@@ -22,6 +22,11 @@ const MATERIAIS := [
 	{"nome": "Pedra", "rampa": ".:oc08@"},
 	{"nome": "Folha", "rampa": ".,;*&%@"},
 	{"nome": "Osso", "rampa": ".-:=+T#"},
+	{"nome": "Chama", "rampa": ".'^*^W@"},
+	{"nome": "Água", "rampa": " .--~~="},
+	{"nome": "Telha", "rampa": ".-=zz%#"},
+	{"nome": "Palha", "rampa": ".,;vvVW"},
+	{"nome": "Luz", "rampa": "=+*#%@@"},
 ]
 
 const TINTAS := [

@@ -21,6 +21,10 @@ var registro: Array = []  ## mensagens de "Mostrar no registro"
 var avisos: Array = []  ## problemas: {"tempo", "texto", "grafo", "no", "entidade"}
 var abortado := false
 
+## O que o jogador está apertando (o jogo preenche a cada quadro) e o que a câmera faz.
+var teclas := {}  ## nome da tecla em maiúsculas -> true
+var camera := {"seguir": null, "zoom": 14.0, "giro": 45.0}
+
 ## Para o laboratório
 var rastrear := false
 var rastro: Array = []  ## [{"grafo", "no", "ent", "lidos", "saidas"}]
@@ -49,6 +53,7 @@ var _estacao_vista := ""
 func _init(p: CowProjeto, semente := 1) -> void:
 	projeto = p
 	rng.seed = semente
+	tempo = float(p.calendario.get("hora_inicial", 0.0)) * float(p.calendario["segundos_por_hora"])
 	mundo = _nova_entidade(CowProjeto.MUNDO, {}, "Mundo")
 
 
@@ -776,8 +781,18 @@ func _calcular_caixinha(cx_id: String, e: CowEntidade) -> Variant:
 
 # --- registro ----------------------------------------------------------------------
 
+## O nome de uma entidade como uma pessoa diria: o nome dela, ou o nome do modelo com o número.
+func rotulo(e: CowEntidade) -> String:
+	if e == null:
+		return "ninguém"
+	if e.nome != "":
+		return e.nome
+	var m: Dictionary = projeto.modelos.get(e.modelo, {})
+	return "%s #%d" % [m.get("nome", e.modelo), e.id]
+
+
 func registrar(texto: String, quem: CowEntidade = null) -> void:
-	var linha := "[%s] %s%s" % [_relogio(), (quem.rotulo() + ": ") if quem and quem != mundo else "", texto]
+	var linha := "[%s] %s%s" % [_relogio(), (rotulo(quem) + ": ") if quem and quem != mundo else "", texto]
 	registro.append(linha)
 	if registro.size() > 2000:
 		registro = registro.slice(-1500)

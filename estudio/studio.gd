@@ -10,7 +10,11 @@ const MAX_COPIAS := 15
 
 var projeto: CowProjeto
 var logica: CowLogica
+var mundo: CowEspacoMundo
+var jogar: CowJogar
 var pecas: Control
+var _b_testar: Button
+var _antes_de_jogar := "Lógica"
 var _conteudo: Control
 var _abas := {}  ## nome -> Button
 var _espaco := ""
@@ -66,6 +70,15 @@ func _ready() -> void:
 	logica.mudou.connect(func() -> void: _sujo = true)
 	logica.recado.connect(avisar)
 	_conteudo.add_child(logica)
+	mundo = CowEspacoMundo.new()
+	mundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mundo.mudou.connect(func() -> void: _sujo = true)
+	mundo.recado.connect(avisar)
+	_conteudo.add_child(mundo)
+	jogar = CowJogar.new()
+	jogar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	jogar.parou.connect(parar_jogo)
+	_conteudo.add_child(jogar)
 	_d_abrir = FileDialog.new()
 	_d_abrir.file_mode = FileDialog.FILE_MODE_OPEN_DIR
 	_d_abrir.access = FileDialog.ACCESS_FILESYSTEM
@@ -94,13 +107,14 @@ func _barra() -> Control:
 	fundo_nav.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.FUNDO, Color.TRANSPARENT, 10, 2))
 	fundo_nav.add_child(nav)
 	hb.add_child(fundo_nav)
-	for nome in ["Peças", "Lógica"]:
+	for nome in ["Peças", "Mundo", "Lógica"]:
 		var b := Button.new()
 		b.text = nome
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(88, 36)
 		b.tooltip_text = {"Peças": "Montar peças com cubinhos: personagens, árvores, casas, objetos.",
+			"Mundo": "Pintar o chão, levantar morros e pôr as coisas no lugar.",
 			"Lógica": "As regras do jogo com caixinhas, e o laboratório para testar."}[nome]
 		b.add_theme_stylebox_override("normal", CowTema.caixa(Color.TRANSPARENT, Color.TRANSPARENT, 8, 8))
 		b.pressed.connect(func() -> void: ir_para(nome))
@@ -112,7 +126,14 @@ func _barra() -> Control:
 	_estado.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_estado.clip_text = true
 	hb.add_child(_estado)
-	var bt := CowTema.botao("? Primeiros passos", "Um tutorial curto que acompanha você fazendo sua primeira mecânica")
+	_b_testar = CowTema.botao("▶ Testar", "Joga o mundo aberto de verdade, com as regras do projeto. Esc para parar.", CowTema.VERDE)
+	_b_testar.pressed.connect(func() -> void:
+		if _espaco == "Jogar":
+			parar_jogo()
+		else:
+			testar())
+	hb.add_child(_b_testar)
+	var bt := CowTema.botao("? Primeiros passos", "Desafios curtos que ensinam criando: uma galinha com fome, que procura comida, bota ovos…")
 	bt.pressed.connect(abrir_tutorial)
 	hb.add_child(bt)
 	var bn := CowTema.botao("Novo", "Começa um projeto vazio")
@@ -132,14 +153,46 @@ func _barra() -> Control:
 	return pc
 
 
+func testar() -> void:
+	if projeto == null:
+		return
+	logica._guardar_posicoes()
+	projeto.atualizar_pecas()
+	if _espaco != "Jogar":
+		_antes_de_jogar = _espaco
+	ir_para("Jogar")
+	jogar.comecar(projeto, mundo.mundo_id)
+	_b_testar.text = "■ Parar"
+	avisar("Jogando \"%s\". W A S D andam, E interage, Esc para." % projeto.mundos[jogar.mundo_id].get("nome", jogar.mundo_id))
+
+
+func parar_jogo() -> void:
+	jogar.parar()
+	_b_testar.text = "▶ Testar"
+	ir_para(_antes_de_jogar)
+
+
 func ir_para(nome: String) -> void:
+	if nome != "Jogar" and _espaco == "Jogar":
+		jogar.parar()
+		_b_testar.text = "▶ Testar"
 	_espaco = nome
+	if projeto and (nome == "Mundo" or nome == "Lógica"):
+		projeto.atualizar_pecas()
+		CowMalhas.esquecer()
+	if nome == "Lógica" and mundo.mundo_id != "":
+		logica.mundo_id = mundo.mundo_id
 	for k in _abas:
 		var b: Button = _abas[k]
 		b.button_pressed = k == nome
 		b.add_theme_color_override("font_color", Color("1a1405") if k == nome else CowTema.TEXTO)
 		b.add_theme_stylebox_override("normal", CowTema.caixa(CowTema.AMBAR if k == nome else Color.TRANSPARENT, Color.TRANSPARENT, 8, 8))
 	logica.visible = nome == "Lógica"
+	mundo.visible = nome == "Mundo"
+	jogar.visible = nome == "Jogar"
+	if nome == "Mundo":
+		mundo.vista.sincronizar([])
+		mundo.abrir_mundo(mundo.mundo_id)
 	if nome == "Peças":
 		if pecas == null:
 			pecas = PECAS.instantiate()
@@ -162,6 +215,8 @@ func abrir(pasta: String) -> void:
 	projeto = p
 	_nome_proj.text = "· " + p.nome
 	_gravar_ultimo(pasta)
+	mundo.usar_projeto(p)
+	logica.mundo_id = mundo.mundo_id
 	logica.usar_projeto(p)
 	if pecas:
 		pecas.pasta_pecas = p.pasta.path_join("pecas")
@@ -192,6 +247,7 @@ func abrir_tutorial() -> void:
 	ir_para("Lógica")
 	_tutorial = CowTutorial.new()
 	_tutorial.logica = logica
+	_tutorial.studio = self
 	_tutorial.acabou.connect(func() -> void: _tutorial = null)
 	add_child(_tutorial)
 	var r := logica.vista.get_global_rect()
@@ -400,11 +456,81 @@ func _rodar_teste() -> void:
 					logica.lab._andar_passo(1)
 				174:
 					_foto("logica_passo")
+					logica.abrir_grafo("regra", "fome_e_sede")
+					logica._escolha_esq = {"tipo": "regra", "id": "fome_e_sede"}
+					logica._no_escolhido = ""
+					logica._mostrar_dir()
+				182:
+					_foto("logica_palavras")
+					logica._puxando = ["n1", "então", "saida", "fluxo"]
+					logica._abrir_busca(Vector2(700, 200))
+				190:
+					_foto("logica_busca_sugere")
+					logica.busca.hide()
+					logica._puxando = []
+					logica._abrir_busca(Vector2(700, 200))
+					logica.busca._busca.text = "machucar"
+					logica.busca._preencher()
+				198:
+					_foto("logica_busca_machucar")
+					logica.busca.hide()
+					for k in ["n10", "n11", "n12", "n13", "n14"]:
+						logica._nos[k].selected = true
+					logica._pedir_nome_para_agrupar()
+				204:
+					var d: CowFabricaGuiada = null
+					for c in logica.get_children():
+						if c is CowFabricaGuiada:
+							d = c
+					d._nome = "Perder vida"
+					d._avancar()
+				210:
+					_foto("fabrica_2")
+					get_tree().quit()
+		"mundo":
+			match _quadro:
+				10:
+					ir_para("Mundo")
+				24:
+					mundo.vista.zoom = 26.0
+				40:
+					_foto("mundo_editor")
+					mundo.vista.letras = false
+				50:
+					_foto("mundo_formas")
+					mundo.vista.letras = true
+					testar()
+				70:
+					_foto("jogar_1")
+					jogar._apertadas = {"S": true, "D": true}
+				100:
+					jogar._apertadas = {}
+					var h: CowEntidade = jogar.sim.todas("heroi")[0]
+					var alvo: CowEntidade = null
+					var md := INF
+					for a: CowEntidade in jogar.sim.todas("arvore"):
+						var d: float = a.props["posicao"].distance_to(h.props["posicao"])
+						if d < md:
+							md = d
+							alvo = a
+					jogar.sim.mudar(h, "posicao", alvo.props["posicao"] + Vector3(1.4, 0, 1.4))
+				110:
+					_foto("jogar_perto")
+					for i in 3:
+						jogar.sim.tecla("E")
+				124:
+					_foto("jogar_toco")
+					jogar.sim.tempo = jogar.sim.tempo + 25.0 * 11.0
+				140:
+					_foto("jogar_noite")
 					get_tree().quit()
 		"tutorial":
 			match _quadro:
 				10:
 					abrir_tutorial()
+				13:
+					_foto("tutorial_menu")
+					_tutorial._comecar(0)
 				16:
 					_foto("tutorial_1")
 					logica._novo_modelo()

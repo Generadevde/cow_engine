@@ -1,0 +1,289 @@
+{
+	"descricao": "Cada golpe tira 1 de vida. Sem vida, vira toco e dá 3 de madeira para quem cortou. Depois de 30 segundos cresce de novo.",
+	"fios": [
+		[
+			"n1",
+			"então",
+			"n4",
+			">"
+		],
+		[
+			"n2",
+			"valor",
+			"n3",
+			"a"
+		],
+		[
+			"n3",
+			"sim",
+			"n4",
+			"condição"
+		],
+		[
+			"n4",
+			"não",
+			"n5",
+			">"
+		],
+		[
+			"n5",
+			"então",
+			"n6",
+			">"
+		],
+		[
+			"n6",
+			"então",
+			"n8",
+			">"
+		],
+		[
+			"n5",
+			"novo",
+			"n7",
+			"a"
+		],
+		[
+			"n7",
+			"sim",
+			"n8",
+			"condição"
+		],
+		[
+			"n8",
+			"sim",
+			"n9",
+			">"
+		],
+		[
+			"n9",
+			"então",
+			"n10",
+			">"
+		],
+		[
+			"n10",
+			"então",
+			"n11",
+			">"
+		],
+		[
+			"n1",
+			"quem",
+			"n11",
+			"entidade"
+		],
+		[
+			"n11",
+			"então",
+			"n12",
+			">"
+		],
+		[
+			"n12",
+			"então",
+			"n13",
+			">"
+		],
+		[
+			"n13",
+			"depois",
+			"n14",
+			">"
+		],
+		[
+			"n14",
+			"então",
+			"n15",
+			">"
+		],
+		[
+			"n15",
+			"então",
+			"n16",
+			">"
+		],
+		[
+			"n16",
+			"então",
+			"n17",
+			">"
+		]
+	],
+	"formato": 1,
+	"id": "ser_cortada",
+	"nome": "Ser cortada e crescer",
+	"nos": {
+		"n1": {
+			"op": "ev.interagir",
+			"pos": [
+				0.0,
+				0.0
+			],
+			"v": {}
+		},
+		"n10": {
+			"op": "ctl.mudar_estado",
+			"pos": [
+				2340.0,
+				0.0
+			],
+			"v": {
+				"estado": "toco"
+			}
+		},
+		"n11": {
+			"op": "dado.somar",
+			"pos": [
+				2730.0,
+				0.0
+			],
+			"v": {
+				"propriedade": "madeira",
+				"quanto": 3.0
+			}
+		},
+		"n12": {
+			"op": "com.registrar",
+			"pos": [
+				3120.0,
+				0.0
+			],
+			"v": {
+				"texto": "Você pegou 3 de madeira."
+			}
+		},
+		"n13": {
+			"op": "ctl.esperar",
+			"pos": [
+				3510.0,
+				0.0
+			],
+			"v": {
+				"segundos": 30.0
+			}
+		},
+		"n14": {
+			"op": "dado.mudar",
+			"pos": [
+				3900.0,
+				0.0
+			],
+			"v": {
+				"propriedade": "vida",
+				"valor": 3.0
+			}
+		},
+		"n15": {
+			"op": "jog.aparencia",
+			"pos": [
+				4290.0,
+				0.0
+			],
+			"v": {
+				"peça": ""
+			}
+		},
+		"n16": {
+			"op": "ctl.mudar_estado",
+			"pos": [
+				4680.0,
+				0.0
+			],
+			"v": {
+				"estado": ""
+			}
+		},
+		"n17": {
+			"op": "com.registrar",
+			"pos": [
+				5070.0,
+				0.0
+			],
+			"v": {
+				"texto": "Uma árvore cresceu de novo."
+			}
+		},
+		"n2": {
+			"op": "dado.ler",
+			"pos": [
+				0.0,
+				250.0
+			],
+			"v": {
+				"propriedade": "estado"
+			}
+		},
+		"n3": {
+			"op": "log.comparar",
+			"pos": [
+				390.0,
+				250.0
+			],
+			"v": {
+				"b": "toco",
+				"comparação": "="
+			}
+		},
+		"n4": {
+			"op": "ctl.se",
+			"pos": [
+				390.0,
+				0.0
+			],
+			"v": {}
+		},
+		"n5": {
+			"op": "dado.somar",
+			"pos": [
+				780.0,
+				0.0
+			],
+			"v": {
+				"propriedade": "vida",
+				"quanto": -1.0
+			}
+		},
+		"n6": {
+			"op": "com.registrar",
+			"pos": [
+				1170.0,
+				0.0
+			],
+			"v": {
+				"texto": "Toc!"
+			}
+		},
+		"n7": {
+			"op": "log.comparar",
+			"pos": [
+				1170.0,
+				250.0
+			],
+			"v": {
+				"b": 0.0,
+				"comparação": "≤"
+			}
+		},
+		"n8": {
+			"op": "ctl.se",
+			"pos": [
+				1560.0,
+				0.0
+			],
+			"v": {}
+		},
+		"n9": {
+			"op": "jog.aparencia",
+			"pos": [
+				1950.0,
+				0.0
+			],
+			"v": {
+				"peça": "toco"
+			}
+		}
+	},
+	"notas": [],
+	"tipo": "regra"
+}

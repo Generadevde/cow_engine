@@ -3,8 +3,38 @@ class_name CowFabrica
 ## Os fios que entravam viram entradas; os que saíam viram saídas; o fluxo que passava continua passando.
 
 
+## O que a caixinha nova teria, antes de fazer: para a Fábrica guiada mostrar e deixar escolher.
+## {"entradas": [{nome, tipo}], "saidas": [{nome, tipo}], "caminhos": [nomes], "valores": [{no, porta, valor, tipo, onde}], "erro"}
+static func analisar(p: CowProjeto, g: CowGrafo, escolhidos: Array) -> Dictionary:
+	var copia := CowProjeto.new()
+	copia.caixinhas = p.caixinhas.duplicate()
+	copia.modelos = p.modelos
+	var gc := g.copia()
+	var r := agrupar(copia, gc, escolhidos, "teste")
+	if not r["ok"]:
+		return {"erro": r["erro"], "entradas": [], "saidas": [], "caminhos": [], "valores": []}
+	var cx: CowGrafo = copia.caixinhas[r["caixinha"]]
+	var valores := []
+	for k in escolhidos:
+		if not g.nos.has(k):
+			continue
+		var m := p.meta(g, g.nos[k])
+		for e: Array in m["ent"]:
+			var extra: Dictionary = e[3] if e.size() > 3 and e[3] is Dictionary else {}
+			if extra.get("fixo", false) or not g.fonte(k, e[0]).is_empty():
+				continue
+			if not (e[1] in ["num", "texto", "sim_nao", "opcao"]):
+				continue
+			if not g.nos[k]["v"].has(e[0]):
+				continue
+			valores.append({"no": k, "porta": e[0], "valor": g.nos[k]["v"][e[0]], "tipo": e[1], "onde": m["nome"]})
+	return {"erro": "", "entradas": cx.entradas, "saidas": cx.saidas, "caminhos": cx.fluxo_saidas, "valores": valores, "fluxo": cx.fluxo}
+
+
 ## Devolve {"ok": bool, "erro": texto, "caixinha": id, "no": id do nó novo no grafo}.
-static func agrupar(p: CowProjeto, g: CowGrafo, escolhidos: Array, nome: String) -> Dictionary:
+## promover: valores escritos lá dentro que viram entradas configuráveis: [{"no", "porta", "nome"}].
+## extra: {"descricao", "categoria", "cor", "icone"}.
+static func agrupar(p: CowProjeto, g: CowGrafo, escolhidos: Array, nome: String, promover: Array = [], extra: Dictionary = {}) -> Dictionary:
 	var sel := {}
 	for k in escolhidos:
 		if g.nos.has(k):
@@ -107,6 +137,24 @@ static func agrupar(p: CowProjeto, g: CowGrafo, escolhidos: Array, nome: String)
 	var en := cx.novo_no("cx.entrada", {}, Vector2(0, 40))
 	for e: Array in entram_dado_lista:
 		cx.ligar(en, entram_dado[e[0] + "|" + e[1]], e[2], e[3])
+	var promovidos := {}
+	for pr: Dictionary in promover:
+		var k: String = pr["no"]
+		if not cx.nos.has(k) or not cx.nos[k]["v"].has(pr["porta"]):
+			continue
+		var valor: Variant = cx.nos[k]["v"][pr["porta"]]
+		var mi := p.meta(cx, cx.nos[k])
+		var nm: String = unico.call(str(pr.get("nome", pr["porta"])).strip_edges() if str(pr.get("nome", "")).strip_edges() != "" else pr["porta"])
+		cx.entradas.append({"nome": nm, "tipo": _tipo_da(mi["ent"], pr["porta"]), "padrao": valor})
+		cx.nos[k]["v"].erase(pr["porta"])
+		cx.ligar(en, nm, k, pr["porta"])
+		promovidos[nm] = valor
+	cx.descricao = str(extra.get("descricao", ""))
+	if extra.has("categoria") and str(extra["categoria"]).strip_edges() != "":
+		cx.categoria = str(extra["categoria"]).strip_edges()
+	if extra.has("cor"):
+		cx.cor = extra["cor"]
+	cx.icone = str(extra.get("icone", ""))
 	var ligados_comeco := {}
 	for e: Array in entram_fluxo:
 		if not ligados_comeco.has(e[2]):
@@ -134,7 +182,7 @@ static func agrupar(p: CowProjeto, g: CowGrafo, escolhidos: Array, nome: String)
 	p.caixinhas[cx.id] = cx
 
 	# troca o que foi escolhido pela caixinha nova
-	var novo := g.novo_no("cx:" + cx.id, {}, canto)
+	var novo := g.novo_no("cx:" + cx.id, promovidos, canto)
 	var resto := []
 	for f: Array in g.fios:
 		if not sel.has(f[0]) and not sel.has(f[2]):

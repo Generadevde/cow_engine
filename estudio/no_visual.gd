@@ -30,7 +30,8 @@ func montar(projeto: CowProjeto, g: CowGrafo, id: String, sugestoes: Callable) -
 	var cor: Color = CowTema.CORES_CATEGORIA.get(m["cat"], Color("8cbf9e"))
 	if no["op"].begins_with("cx:") and projeto.caixinhas.has(no["op"].substr(3)):
 		cor = projeto.caixinhas[no["op"].substr(3)].cor
-		title = "▣ " + title
+		var ic: String = projeto.caixinhas[no["op"].substr(3)].icone
+		title = (ic if ic != "" else "▣") + " " + title
 	if m["erro"] != "":
 		cor = CowTema.VERMELHO
 		title = "?? " + no["op"]

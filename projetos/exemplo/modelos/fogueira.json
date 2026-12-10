@@ -1,0 +1,17 @@
+{
+	"aparencia": "fogueira",
+	"descricao": "",
+	"etiquetas": [],
+	"herda": "",
+	"id": "fogueira",
+	"nome": "Fogueira",
+	"propriedades": [
+		{
+			"inicial": 3.0,
+			"min": 0.0,
+			"nome": "luz",
+			"tipo": "num"
+		}
+	],
+	"regras": []
+}

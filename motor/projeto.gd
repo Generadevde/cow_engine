@@ -14,7 +14,7 @@ const MUNDO := "_mundo"  ## o modelo especial que guarda as regras e propriedade
 
 var pasta := ""
 var nome := "Projeto sem nome"
-var calendario := {"segundos_por_hora": 25.0, "horas_por_dia": 24, "dias_por_estacao": 30,
+var calendario := {"segundos_por_hora": 25.0, "horas_por_dia": 24, "dias_por_estacao": 30, "hora_inicial": 0.0,
 	"estacoes": ["Primavera", "Verão", "Outono", "Inverno"]}
 var mundo_inicial := ""
 var modelos := {}  ## id -> Dictionary
@@ -386,12 +386,18 @@ static func abrir(origem: String) -> CowProjeto:
 	for d in _ler_pasta(origem.path_join("mundos")):
 		var w: Dictionary = CowTipos.de_json(d)
 		p.mundos[str(w.get("id", ""))] = w
-	var dir := DirAccess.open(origem.path_join("pecas"))
+	p.atualizar_pecas()
+	return p
+
+
+## Olha de novo a pasta "pecas" (depois de salvar uma peça no espaço Peças).
+func atualizar_pecas() -> void:
+	pecas.clear()
+	var dir := DirAccess.open(pasta.path_join("pecas"))
 	if dir:
 		for f in dir.get_files():
 			if f.ends_with(".cow.json"):
-				p.pecas[f.trim_suffix(".cow.json")] = origem.path_join("pecas").path_join(f)
-	return p
+				pecas[f.trim_suffix(".cow.json")] = pasta.path_join("pecas").path_join(f)
 
 
 static func _modelo_limpo(m: Dictionary) -> Dictionary:

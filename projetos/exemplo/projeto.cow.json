@@ -7,6 +7,7 @@
 			"Outono",
 			"Inverno"
 		],
+		"hora_inicial": 8.0,
 		"horas_por_dia": 24,
 		"segundos_por_hora": 25.0
 	},
@@ -29,6 +30,6 @@
 			"reino"
 		]
 	},
-	"mundo_inicial": "inicio",
+	"mundo_inicial": "clareira",
 	"nome": "Exemplo"
 }

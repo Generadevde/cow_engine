@@ -1,0 +1,20 @@
+{
+	"aparencia": "carvalho",
+	"descricao": "",
+	"etiquetas": [],
+	"herda": "",
+	"id": "arvore",
+	"nome": "Árvore",
+	"propriedades": [
+		{
+			"inicial": 3.0,
+			"max": 3.0,
+			"min": 0.0,
+			"nome": "vida",
+			"tipo": "num"
+		}
+	],
+	"regras": [
+		"ser_cortada"
+	]
+}

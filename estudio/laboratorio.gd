@@ -154,7 +154,7 @@ func recomecar() -> void:
 			_registro.remove_item(0)
 		_registro.add_item(l)
 		_registro.ensure_current_is_visible())
-	sim.iniciar()
+	sim.iniciar(logica.mundo_id)
 	_atualizar(true)
 	if estava:
 		rodar()
@@ -182,7 +182,7 @@ func proximo() -> void:
 		var resumo := ""
 		for k in r["saidas"]:
 			resumo += "  %s = %s" % [k, CowTipos.texto(r["saidas"][k])]
-		_passos.add_item("%s › %s  (%s)%s" % [g.nome if g else r["grafo"], nome_no, quem.rotulo() if quem else "#%d" % r["ent"], resumo])
+		_passos.add_item("%s › %s  (%s)%s" % [g.nome if g else r["grafo"], nome_no, sim.rotulo(quem) if quem else "#%d" % r["ent"], resumo])
 	_abas.current_tab = 3
 	if _passos.item_count > 0:
 		_passos.select(0)
@@ -258,7 +258,7 @@ func _atualizar(tudo: bool) -> void:
 			mais.set_text(0, "… e mais %d" % (lista.size() - 300))
 			break
 		var it := _ents.create_item(raiz)
-		it.set_text(0, e.rotulo() if e != sim.mundo else "🌐 Mundo")
+		it.set_text(0, sim.rotulo(e) if e != sim.mundo else "🌐 Mundo")
 		it.set_metadata(0, e.id)
 		var est: Variant = e.props.get("estado")
 		it.set_text(1, ("estado: " + str(est)) if est is String and est != "" else "")

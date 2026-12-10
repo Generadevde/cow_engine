@@ -140,6 +140,37 @@ O Cow Studio abre direto (`studio.tscn`), com dois espaços: **Peças** (o edito
 Conferido com fotos da tela numa tela virtual, com roteiros que chamam as mesmas funções dos botões.
 O mouse de verdade (arrastar fios, clicar) não foi testado por uma pessoa.
 
+### Etapa 3 — feita (versão 0.4.0)
+
+- Espaço **Mundo**: chão em grade de alturas com 7 tipos (grama, terra, areia, pedra, água, grama escura, neve),
+  pintar, subir, descer e alisar, carimbar entidades, escolher e mover, girar (R), apagar, desfazer,
+  vários mundos por projeto ("Começa aqui" marca onde o jogo começa), tamanho do chão, hora do dia e
+  letras ou formas.
+- Espaço **Jogar** (botão ▶ Testar): o mundo rodando em letras, isométrico, com o dia andando, luzes de
+  fogo, sombras, a câmera seguindo quem a regra mandar, teclado e a dica "E · Pinheiro" perto do que se usa.
+- Modelos ganharam **Aparência** (uma peça do espaço Peças). Propriedades especiais que o mundo entende:
+  `posicao` (y é a altura acima do chão), `giro`, `tamanho`, `luz` e `aparencia`.
+- Caixinhas novas da categoria Jogador: Tecla apertada, Direção do teclado, Câmera seguir, Mudar aparência.
+  "Mover" e "Ir em direção a" viram a entidade para onde ela anda.
+- Exemplo "Clareira": herói que anda com W A S D, árvores e pinheiros (que herdam de Árvore) que viram toco
+  em 3 golpes de E, dão madeira e crescem de novo depois de 30 segundos; fogueira, casa e pedras. Tudo isso
+  são regras de caixinhas no projeto, nada escrito no motor.
+
+### Descoberta e criação guiada (também na 0.4.0, pela diretriz de descoberta)
+
+- A busca abre com "O que você quer fazer?" e 13 grupos por intenção; pela busca, "Pelo nome" e "Pelo que
+  você escreveu" (palavras como machucar, crescer, ovo, perto, sorte).
+- Sugestões pelo contexto: ao puxar um fio, aparecem primeiro as caixinhas que costumam vir depois daquela.
+- "Em palavras": a regra lida como frases (QUANDO, SE, SENÃO), feita do próprio grafo; clicar numa frase
+  mostra a caixinha. Só leitura por enquanto: editar pelas frases fica para depois.
+- Fábrica guiada em 5 passos (nome, o que dá para configurar, o que devolve, categoria/cor/ícone, pronto):
+  valores escritos lá dentro podem virar entradas configuráveis.
+- Primeiros passos virou uma lista de 5 desafios: galinha com fome, procura comida, bota ovos, ovos chocam,
+  árvore que cresce. Cada passo confere o que a pessoa fez.
+
+Os grupos por intenção de gerar cenário, forma, efeito, som, animação e interface entram quando esses
+estúdios existirem (não há tela vazia para eles).
+
 ## 6. Limites que continuam
 
 - Sem código não quer dizer sem raciocínio: montar uma crise política exige pensar a lógica.

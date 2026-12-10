@@ -1,142 +1,272 @@
 class_name CowTutorial
 extends PanelContainer
-## "Primeiros passos": um tutorial que acompanha o que você faz no próprio estúdio.
-## Cada passo só avança quando você fez de verdade.
+## Primeiros passos e desafios: pequenos objetivos que ensinam criando de verdade.
+## Cada passo só avança quando você fez a coisa no próprio Studio. Tudo é opcional.
 
 signal acabou
 
 var logica: CowLogica
+var studio: Node  ## para olhar o jogo rodando (CowStudio)
+var _desafio := -1
 var _passo := 0
 var _modelos_antes := {}
 var _regras_antes := {}
 var _novo_modelo := ""
 var _nova_regra := ""
-var _texto: Label
-var _conta: Label
+var _corpo: VBoxContainer
 var _t := 0.0
-
-var PASSOS := [
-	["Crie um tipo de coisa para o seu jogo", "Clique em \"+ Modelo\" (em cima, à esquerda). Um modelo é um tipo de coisa: Galinha, Lobo, Vila…"],
-	["Dê um nome e uma propriedade", "No painel da direita, troque o nome (ex.: Galinha) e aperte \"+ Propriedade\". Chame a propriedade de fome e aperte Enter."],
-	["Crie uma regra para ele", "Com o seu modelo escolhido na lista, aperte \"+ Regra\". Ela já nasce presa nele, com um evento \"Ao nascer\"."],
-	["Ponha um relógio", "No quadro do meio, aperte Espaço (ou clique com o botão direito) e procure \"a cada\". Dê dois cliques em \"A cada\"."],
-	["Ponha \"Somar à propriedade\"", "Puxe a bolinha branca da direita de \"A cada\" e solte no vazio: aparecem só caixinhas que encaixam. Escolha \"Somar à propriedade\"."],
-	["Diga qual propriedade", "Na caixinha \"Somar à propriedade\", escreva fome no campo \"propriedade\" (ou use a setinha ▾) e aperte Enter."],
-	["Ponha uma no mundo", "Na lista da esquerda, clique em \"Quem existe no começo\" e aperte \"+ Pôr no começo\". Escolha o seu modelo."],
-	["Rode!", "Lá embaixo, aperte ↺ Recomeçar e depois ▶ Rodar. Abra a sua entidade em \"Entidades\" e veja a fome subir. As caixinhas acendem quando rodam."],
-]
+var _desafios: Array = []
 
 
 func _ready() -> void:
 	add_theme_stylebox_override("panel", CowTema.caixa(Color("1d2420"), CowTema.AMBAR, 12, 14, 2))
-	custom_minimum_size = Vector2(380, 0)
-	var vb := VBoxContainer.new()
-	add_child(vb)
+	custom_minimum_size = Vector2(390, 0)
+	_corpo = VBoxContainer.new()
+	_corpo.custom_minimum_size.x = 360
+	add_child(_corpo)
+	_montar_desafios()
+	_menu()
+
+
+func _cabecalho(texto: String) -> void:
 	var hb := HBoxContainer.new()
-	vb.add_child(hb)
-	_conta = CowTema.rotulo("", 12, CowTema.AMBAR)
-	_conta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_child(_conta)
-	var pula := CowTema.botao("Pular passo", "Vai para o próximo passo sem fazer este")
-	pula.pressed.connect(func() -> void: _avancar())
-	hb.add_child(pula)
-	var fecha := CowTema.botao("✕", "Fechar os primeiros passos")
+	_corpo.add_child(hb)
+	var l := CowTema.rotulo(texto, 12, CowTema.AMBAR)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(l)
+	if _desafio >= 0 and _passo < _passos().size():
+		var pula := CowTema.botao("Pular passo", "Vai para o próximo passo sem fazer este")
+		pula.pressed.connect(func() -> void:
+			_passo += 1
+			_mostrar())
+		hb.add_child(pula)
+	var fecha := CowTema.botao("✕", "Fechar. Dá para abrir de novo em \"? Primeiros passos\".")
 	fecha.pressed.connect(func() -> void:
 		acabou.emit()
 		queue_free())
 	hb.add_child(fecha)
-	_texto = CowTema.rotulo("", 15)
-	_texto.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_texto.custom_minimum_size.x = 350
-	vb.add_child(_texto)
+
+
+func _limpar() -> void:
+	for c in _corpo.get_children():
+		_corpo.remove_child(c)
+		c.queue_free()
+	size = Vector2(size.x, 10)
+
+
+func _menu() -> void:
+	_desafio = -1
+	_limpar()
+	_cabecalho("PRIMEIROS PASSOS E DESAFIOS")
+	var ex := CowTema.explica("Escolha um. Cada desafio ensina uma ideia que você vai usar em muitas outras criações. Nenhum é obrigatório.")
+	ex.custom_minimum_size.x = 360
+	_corpo.add_child(ex)
+	for i in _desafios.size():
+		var d: Dictionary = _desafios[i]
+		var b := CowTema.botao("%d. %s" % [i + 1, d["nome"]], d["conceitos"])
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(func() -> void: _comecar(i))
+		_corpo.add_child(b)
+	reset_size()
+
+
+func _comecar(i: int) -> void:
+	_desafio = i
+	_passo = 0
 	_modelos_antes = logica.projeto.modelos.duplicate()
 	_regras_antes = logica.projeto.regras.duplicate()
+	_novo_modelo = ""
+	_nova_regra = ""
 	_mostrar()
+
+
+func _passos() -> Array:
+	return _desafios[_desafio]["passos"] if _desafio >= 0 else []
 
 
 func _mostrar() -> void:
-	if _passo >= PASSOS.size():
-		_conta.text = "PRONTO!"
-		_texto.text = "Você fez sua primeira mecânica, sem escrever código.\n\nPróximo desafio: ponha um \"Se\" com \"Comparar\" para, quando a fome passar de 10, \"Mostrar no registro\" que a galinha está com fome. Os erros aparecem no painel da direita, explicados."
+	_limpar()
+	var d: Dictionary = _desafios[_desafio]
+	var ps := _passos()
+	if _passo >= ps.size():
+		_cabecalho("PRONTO!")
+		var t := CowTema.rotulo(d["fim"], 15)
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t.custom_minimum_size.x = 360
+		_corpo.add_child(t)
+		var ex := CowTema.explica("O que você usou: " + d["conceitos"])
+		ex.custom_minimum_size.x = 360
+		_corpo.add_child(ex)
+		var b := CowTema.botao("Outro desafio", "Volta para a lista de desafios")
+		b.pressed.connect(_menu)
+		_corpo.add_child(b)
+		reset_size()
 		return
-	_conta.text = "PRIMEIROS PASSOS · %d de %d" % [_passo + 1, PASSOS.size()]
-	_texto.text = "%s\n\n%s" % [PASSOS[_passo][0], PASSOS[_passo][1]]
-
-
-func _avancar() -> void:
-	_passo += 1
-	_mostrar()
+	_cabecalho("%s · %d de %d" % [d["nome"].to_upper(), _passo + 1, ps.size()])
+	var tt := CowTema.rotulo(ps[_passo][0], 16)
+	tt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tt.custom_minimum_size.x = 360
+	_corpo.add_child(tt)
+	var tx := CowTema.rotulo(ps[_passo][1], 14, Color("d8ddd6"))
+	tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tx.custom_minimum_size.x = 360
+	_corpo.add_child(tx)
+	reset_size()
 
 
 func _process(delta: float) -> void:
 	_t -= delta
-	if _t > 0.0 or _passo >= PASSOS.size():
+	if _t > 0.0 or _desafio < 0 or _passo >= _passos().size():
 		return
 	_t = 0.4
-	if _feito(_passo):
-		_avancar()
+	var ok: bool = _passos()[_passo][2].call()
+	if ok:
+		_passo += 1
+		_mostrar()
 
 
-func _feito(i: int) -> bool:
-	var p := logica.projeto
-	match i:
-		0:
-			for k in p.modelos:
-				if not _modelos_antes.has(k):
-					_novo_modelo = k
-					return true
-		1:
-			var m: Dictionary = p.modelos.get(_alvo(), {})
-			for pr: Dictionary in m.get("propriedades", []):
-				if CowBusca.sem_acento(pr["nome"]) == "fome":
-					return true
-		2:
-			for k in p.regras:
-				if not _regras_antes.has(k) and p.modelos.get(_alvo(), {}).get("regras", []).has(k):
-					_nova_regra = k
-					return true
-		3:
-			return _tem_no("ev.cada")
-		4:
-			var g: CowGrafo = p.regras.get(_nova_regra)
-			if g:
-				for f: Array in g.fios:
-					if f[3] == ">" and g.nos.has(f[0]) and g.nos.has(f[2]) and g.nos[f[0]]["op"] == "ev.cada" and g.nos[f[2]]["op"] == "dado.somar":
-						return true
-		5:
-			var g: CowGrafo = p.regras.get(_nova_regra)
-			if g:
-				for no: Dictionary in g.nos.values():
-					if no["op"] == "dado.somar" and CowBusca.sem_acento(str(no["v"].get("propriedade", ""))) == "fome":
-						return true
-		6:
-			for w: Dictionary in p.mundos.values():
-				for e: Dictionary in w.get("entidades", []):
-					if p.resolver_modelo(str(e.get("modelo", ""))) == _alvo():
-						return true
-		7:
-			var s := logica.lab.sim
-			if s:
-				for e: CowEntidade in s.todas(_alvo()):
-					if CowTipos.para("num", e.props.get("fome", e.props.get("Fome", 0.0))) > 0.0:
-						return true
+# --- ajudas para conferir o que a pessoa fez ------------------------------------------
+
+func _modelo(nome: String) -> String:
+	return logica.projeto.resolver_modelo(nome)
+
+
+func _novo() -> String:
+	for k in logica.projeto.modelos:
+		if not _modelos_antes.has(k):
+			_novo_modelo = k
+			return k
+	return _novo_modelo
+
+
+func _regras(mid: String) -> Array:
+	var r := []
+	if mid == "":
+		return r
+	for rid in logica.projeto.regras_de(mid):
+		if logica.projeto.regras.has(rid):
+			r.append(logica.projeto.regras[rid])
+	return r
+
+
+func _nos(mid: String, op: String) -> Array:
+	var r := []
+	for g: CowGrafo in _regras(mid):
+		for k in g.nos:
+			if g.nos[k]["op"] == op:
+				r.append([g, k])
+	return r
+
+
+func _fio(mid: String, op_de: String, op_para: String, porta_para := ">") -> bool:
+	for g: CowGrafo in _regras(mid):
+		for f: Array in g.fios:
+			if g.nos.has(f[0]) and g.nos.has(f[2]) and g.nos[f[0]]["op"] == op_de and g.nos[f[2]]["op"] == op_para and f[3] == porta_para:
+				return true
 	return false
 
 
-func _alvo() -> String:
-	if _novo_modelo != "":
-		return _novo_modelo
-	for k in logica.projeto.modelos:
-		if k != CowProjeto.MUNDO:
-			return k
-	return ""
-
-
-func _tem_no(op: String) -> bool:
-	var g: CowGrafo = logica.projeto.regras.get(_nova_regra)
-	if g == null:
-		return false
-	for no: Dictionary in g.nos.values():
-		if no["op"] == op:
+func _valor(mid: String, op: String, porta: String, quer: String) -> bool:
+	for x: Array in _nos(mid, op):
+		var v: Variant = x[0].nos[x[1]]["v"].get(porta, "")
+		if v is String and (CowBusca.sem_acento(v) == CowBusca.sem_acento(quer) or _modelo(v) == _modelo(quer) and _modelo(quer) != ""):
 			return true
 	return false
+
+
+func _no_lab(nome: String) -> int:
+	var s: CowSim = logica.lab.sim
+	return s.todas(_modelo(nome)).size() if s and _modelo(nome) != "" else 0
+
+
+func _no_mundo(nome: String) -> bool:
+	var mid := _modelo(nome)
+	for w: Dictionary in logica.projeto.mundos.values():
+		for e: Dictionary in w.get("entidades", []):
+			if logica.projeto.resolver_modelo(str(e.get("modelo", ""))) == mid and e.get("props", {}).get("posicao") is Vector3:
+				return true
+	return false
+
+
+func _aparencia(nome: String) -> bool:
+	var mid := _modelo(nome)
+	return mid != "" and str(logica.projeto.modelos[mid].get("aparencia", "")) != ""
+
+
+func _jogando() -> CowSim:
+	if studio and studio.get("jogar") and studio.jogar.sim:
+		return studio.jogar.sim
+	return null
+
+
+# --- os desafios ---------------------------------------------------------------------
+
+func _montar_desafios() -> void:
+	_desafios = [
+		{"nome": "Uma galinha com fome", "conceitos": "modelo (um tipo de coisa), propriedade (o que ela guarda), regra, evento (o QUANDO) e ação.",
+			"fim": "Você fez sua primeira mecânica, sem escrever código. A mesma ideia faz sede, cansaço, medo, sujeira…",
+			"passos": [
+				["Crie um tipo de coisa", "Clique em \"+ Modelo\" (em cima, à esquerda). Um modelo é um tipo de coisa: Galinha, Lobo, Vila…", func() -> bool: return _novo() != ""],
+				["Dê um nome e uma propriedade", "No painel da direita, mude o nome para Galinha e aperte \"+ Propriedade\". Chame a propriedade de fome e aperte Enter.",
+					func() -> bool: return logica.projeto.propriedade(_novo(), "fome").size() > 0],
+				["Crie uma regra para ela", "Com a Galinha escolhida na lista, aperte \"+ Regra\". A regra já nasce presa nela.", func() -> bool:
+					for k in logica.projeto.regras:
+						if not _regras_antes.has(k) and logica.projeto.modelos.get(_novo(), {}).get("regras", []).has(k):
+							_nova_regra = k
+							return true
+					return false],
+				["Ponha um relógio", "No quadro, aperte Espaço (ou + Pôr caixinha). Em \"Quando alguma coisa acontecer\", escolha \"A cada\".", func() -> bool: return not _nos(_novo(), "ev.cada").is_empty()],
+				["Ponha \"Somar à propriedade\"", "Puxe a bolinha branca da direita de \"A cada\" e solte no vazio: aparecem as que encaixam, com as sugeridas em cima. Escolha \"Somar à propriedade\".", func() -> bool: return _fio(_novo(), "ev.cada", "dado.somar")],
+				["Diga qual propriedade", "Na caixinha \"Somar à propriedade\", escreva fome em \"propriedade\" (ou use a setinha ▾) e aperte Enter.", func() -> bool: return _valor(_novo(), "dado.somar", "propriedade", "fome")],
+				["Ponha uma no começo do jogo", "Na lista da esquerda, clique em \"Quem existe no começo\" e aperte \"+ Pôr no começo\". Escolha a Galinha.", func() -> bool:
+					for w: Dictionary in logica.projeto.mundos.values():
+						for e: Dictionary in w.get("entidades", []):
+							if logica.projeto.resolver_modelo(str(e.get("modelo", ""))) == _novo():
+								return true
+					return false],
+				["Rode!", "Lá embaixo, aperte ↺ Recomeçar e ▶ Rodar. Abra a Galinha em \"Entidades\" e veja a fome subir. As caixinhas acendem quando rodam.", func() -> bool:
+					var s: CowSim = logica.lab.sim
+					if s:
+						for e: CowEntidade in s.todas(_novo()):
+							if CowTipos.para("num", e.props.get("fome", 0.0)) > 0.0:
+								return true
+					return false],
+			]},
+		{"nome": "A galinha procura comida", "conceitos": "encontrar (a mais perto), movimentar (ir em direção a) e o fio de valor: a entidade achada vai para o destino.",
+			"fim": "A galinha anda até a comida mais perto. Troque Comida por Inimigo e a mesma regra faz um bicho perseguir. Troque \"Ir em direção a\" por \"Mover\" com a direção contrária e ele foge.",
+			"passos": [
+				["Crie o modelo Comida", "\"+ Modelo\" e mude o nome para Comida.", func() -> bool: return _modelo("comida") != ""],
+				["Procure a comida mais perto", "Abra uma regra da Galinha e ponha \"A mais perto\" (em \"Encontrar alguma coisa\"). Em \"modelo\", escreva Comida.", func() -> bool: return _valor(_modelo("galinha"), "esp.mais_perto", "modelo", "comida")],
+				["Ande até ela", "Ponha \"Ir em direção a\". Ligue a bolinha \"entidade\" de \"A mais perto\" na entrada \"destino\".", func() -> bool: return _fio(_modelo("galinha"), "esp.mais_perto", "esp.ir_para", "destino")],
+				["Faça isso sempre", "Ligue o fio branco de um \"A cada\" (0,2 segundos é bom) até \"Ir em direção a\".", func() -> bool: return _fio(_modelo("galinha"), "ev.cada", "esp.ir_para") or _fio(_modelo("galinha"), "ev.quadro", "esp.ir_para")],
+				["Dê uma aparência às duas", "Clique em cada modelo na lista e escolha uma peça em \"Aparência\" (qualquer uma serve para testar).", func() -> bool: return _aparencia("galinha") and _aparencia("comida")],
+				["Ponha as duas no mundo", "No espaço Mundo, ferramenta 4 Carimbar: carimbe uma Galinha e, longe dela, uma Comida.", func() -> bool: return _no_mundo("galinha") and _no_mundo("comida")],
+				["Teste", "Aperte ▶ Testar (lá em cima) e veja a galinha ir até a comida.", func() -> bool: return _jogando() != null and not _jogando().todas(_modelo("galinha")).is_empty()],
+			]},
+		{"nome": "A galinha bota ovos", "conceitos": "sorte (com chance de), criar entidade e passar um lugar (a posição de quem bota).",
+			"fim": "De vez em quando nasce um ovo onde a galinha está. Com a mesma ideia: árvores soltam frutas, inimigos soltam moedas.",
+			"passos": [
+				["Crie o modelo Ovo", "\"+ Modelo\" e mude o nome para Ovo.", func() -> bool: return _modelo("ovo") != ""],
+				["De vez em quando", "Numa regra da Galinha, ligue \"A cada\" (5 segundos) a \"Com chance de\" (30%).", func() -> bool: return _fio(_modelo("galinha"), "ev.cada", "ctl.chance")],
+				["Nasce um ovo", "No caminho \"sim\" de \"Com chance de\", ponha \"Criar entidade\" e escreva Ovo em \"modelo\".", func() -> bool: return _fio(_modelo("galinha"), "ctl.chance", "ent.criar") and _valor(_modelo("galinha"), "ent.criar", "modelo", "ovo")],
+				["Onde a galinha está", "Ponha \"Posição de\" (ela já lê de quem roda a regra) e ligue em \"posição\" de \"Criar entidade\".", func() -> bool: return _fio(_modelo("galinha"), "esp.posicao", "ent.criar", "posição")],
+				["Rode", "Recomece e rode o laboratório numa velocidade alta (30×). Veja ovos aparecendo em Entidades.", func() -> bool: return _no_lab("ovo") > 0],
+			]},
+		{"nome": "Os ovos chocam", "conceitos": "esperar, criar e destruir; e uma regra num outro modelo (o Ovo tem a sua).",
+			"fim": "O ovo espera, vira galinha e some. Com galinhas botando ovos e ovos chocando, você tem uma população que cresce sozinha.",
+			"passos": [
+				["Uma regra para o Ovo", "Clique no modelo Ovo e aperte \"+ Regra\". Ela vem com \"Ao nascer\".", func() -> bool: return not _regras(_modelo("ovo")).is_empty()],
+				["Espere um pouco", "Ligue \"Ao nascer\" a \"Esperar\" (20 segundos).", func() -> bool: return _fio(_modelo("ovo"), "ev.nascer", "ctl.esperar")],
+				["Nasce a galinha", "Depois de esperar, \"Criar entidade\" com modelo Galinha, e a \"Posição de\" (o ovo) em \"posição\".", func() -> bool: return _fio(_modelo("ovo"), "ctl.esperar", "ent.criar") and _valor(_modelo("ovo"), "ent.criar", "modelo", "galinha")],
+				["O ovo some", "Depois de criar, ponha \"Destruir\" (sem fio, ela destrói quem roda a regra: o ovo).", func() -> bool: return _fio(_modelo("ovo"), "ent.criar", "ent.destruir")],
+				["Rode", "Recomece e rode a 30×. Conte as galinhas em Entidades.", func() -> bool: return _no_lab("galinha") > 1],
+			]},
+		{"nome": "Uma árvore que cresce", "conceitos": "a propriedade especial \"tamanho\" muda o tamanho da aparência no mundo; máximo de uma propriedade.",
+			"fim": "A árvore cresce até o máximo. Outras propriedades especiais: \"giro\" (para onde olha), \"luz\" (brilha como fogueira) e \"aparencia\" (troca a peça).",
+			"passos": [
+				["A propriedade tamanho", "Clique no modelo Árvore e crie a propriedade tamanho, começando com 0,3.", func() -> bool: return logica.projeto.propriedade(_modelo("arvore"), "tamanho").size() > 0],
+				["Um limite", "Na propriedade tamanho, abra \"mais\" e ponha máximo 1,5.", func() -> bool: return logica.projeto.propriedade(_modelo("arvore"), "tamanho").get("max") != null],
+				["Cresça com o tempo", "Numa regra da Árvore: \"A cada\" (1 segundo) ligado a \"Somar à propriedade\" tamanho 0,05.", func() -> bool: return _fio(_modelo("arvore"), "ev.cada", "dado.somar") and _valor(_modelo("arvore"), "dado.somar", "propriedade", "tamanho")],
+				["Veja crescer", "Aperte ▶ Testar e espere: as árvores crescem até o máximo.", func() -> bool: return _jogando() != null],
+			]},
+	]

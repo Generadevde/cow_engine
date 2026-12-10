@@ -48,6 +48,24 @@ static func montar(dir: VBoxContainer, lg: CowLogica, id: String) -> void:
 		hb.add_child(CowTema.rotulo("Herda de", 13, CowTema.APAGADO))
 		hb.add_child(ob)
 		dir.add_child(hb)
+	if not mundo:
+		var ha := HBoxContainer.new()
+		ha.add_child(CowTema.rotulo("Aparência", 13, CowTema.APAGADO))
+		var oa := OptionButton.new()
+		oa.tooltip_text = "A peça de cubinhos que desenha este modelo no mundo. As peças são feitas no espaço Peças."
+		var pecas := [""]
+		oa.add_item("(nenhuma)" if m.get("herda", "") == "" else "(a do modelo de quem herda)")
+		var ids := p.pecas.keys()
+		ids.sort()
+		for k in ids:
+			oa.add_item(k)
+			pecas.append(k)
+		oa.selected = maxi(pecas.find(str(m.get("aparencia", ""))), 0)
+		oa.item_selected.connect(func(i: int) -> void:
+			m["aparencia"] = pecas[i]
+			lg.mudou.emit())
+		ha.add_child(oa)
+		dir.add_child(ha)
 	var de := TextEdit.new()
 	de.text = m.get("descricao", "")
 	de.placeholder_text = "Para que serve (opcional)"
@@ -229,14 +247,18 @@ static func _cartao_propriedade(lg: CowLogica, props: Array, i: int) -> Control:
 ## O que existe quando o jogo começa.
 static func montar_comeco(dir: VBoxContainer, lg: CowLogica) -> void:
 	var p := lg.projeto
-	if p.mundo_inicial == "" or not p.mundos.has(p.mundo_inicial):
-		p.mundo_inicial = "inicio" if p.mundo_inicial == "" else p.mundo_inicial
-		if not p.mundos.has(p.mundo_inicial):
-			p.mundos[p.mundo_inicial] = {"id": p.mundo_inicial, "nome": "Início", "entidades": []}
-	var w: Dictionary = p.mundos[p.mundo_inicial]
+	var mid := lg.mundo_id if p.mundos.has(lg.mundo_id) else p.mundo_inicial
+	if mid == "" or not p.mundos.has(mid):
+		mid = "inicio" if mid == "" else mid
+		if not p.mundos.has(mid):
+			p.mundos[mid] = {"id": mid, "nome": "Início", "entidades": []}
+		if p.mundo_inicial == "":
+			p.mundo_inicial = mid
+	var w: Dictionary = p.mundos[mid]
 	var ents: Array = w["entidades"]
 	dir.add_child(CowTema.titulo("Começo do jogo"))
 	dir.add_child(CowTema.rotulo("Quem existe no começo", 19))
+	dir.add_child(CowTema.rotulo("no mundo \"%s\"%s" % [w.get("nome", mid), "  (onde o jogo começa)" if mid == p.mundo_inicial else ""], 13, CowTema.AMBAR))
 	dir.add_child(CowTema.explica("Estas entidades já existem quando o jogo começa (e quando você aperta ▶ Rodar no laboratório). Lá dentro das regras, \"Criar entidade\" faz nascer outras."))
 	var ids := []
 	var nomes := []
@@ -249,6 +271,8 @@ static func montar_comeco(dir: VBoxContainer, lg: CowLogica) -> void:
 		return
 	for i in ents.size():
 		var e: Dictionary = ents[i]
+		if e.get("props", {}).get("posicao") is Vector3:
+			continue
 		var pc := PanelContainer.new()
 		pc.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.PAINEL_2, CowTema.BORDA, 8, 8))
 		var hb := _linha()
@@ -281,6 +305,9 @@ static func montar_comeco(dir: VBoxContainer, lg: CowLogica) -> void:
 			lg.atualizar_tudo())
 		hb.add_child(x)
 		dir.add_child(pc)
+	var no_mapa := ents.filter(func(e: Dictionary) -> bool: return e.get("props", {}).get("posicao") is Vector3).size()
+	if no_mapa > 0:
+		dir.add_child(CowTema.explica("E mais %d com lugar no mapa: essas se arrumam no espaço Mundo." % no_mapa))
 	var b := CowTema.botao("+ Pôr no começo", "Mais uma entidade existindo no começo do jogo")
 	b.pressed.connect(func() -> void:
 		ents.append({"modelo": ids[0], "nome": "", "quantidade": 1, "props": {}})

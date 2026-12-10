@@ -49,6 +49,10 @@ static func criar() -> Theme:
 		t.set_stylebox("hover_pressed", c, caixa(AMBAR.lightened(0.1), AMBAR, 8, 8))
 		t.set_stylebox("disabled", c, caixa(PAINEL, BORDA, 8, 8))
 		t.set_stylebox("focus", c, StyleBoxEmpty.new())
+	t.set_icon("unchecked", "CheckBox", _icone_caixa(false))
+	t.set_icon("checked", "CheckBox", _icone_caixa(true))
+	t.set_icon("unchecked_disabled", "CheckBox", _icone_caixa(false))
+	t.set_icon("checked_disabled", "CheckBox", _icone_caixa(true))
 	for c in ["CheckBox", "CheckButton"]:
 		t.set_stylebox("normal", c, StyleBoxEmpty.new())
 		t.set_stylebox("hover", c, StyleBoxEmpty.new())
@@ -66,6 +70,16 @@ static func criar() -> Theme:
 		t.set_color("caret_color", c, AMBAR)
 		t.set_color("selection_color", c, Color(AMBAR, 0.35))
 	t.set_stylebox("panel", "PanelContainer", caixa(PAINEL, BORDA, 12, 12))
+	var borda_janela := caixa(PAINEL, BORDA_FORTE, 10, 12)
+	borda_janela.expand_margin_top = 32
+	borda_janela.expand_margin_left = 6
+	borda_janela.expand_margin_right = 6
+	borda_janela.expand_margin_bottom = 6
+	t.set_stylebox("embedded_border", "Window", borda_janela)
+	t.set_stylebox("embedded_unfocused_border", "Window", borda_janela)
+	t.set_color("title_color", "Window", TEXTO)
+	t.set_stylebox("panel", "AcceptDialog", caixa(PAINEL, Color.TRANSPARENT, 0, 12))
+	t.set_stylebox("panel", "ConfirmationDialog", caixa(PAINEL, Color.TRANSPARENT, 0, 12))
 	t.set_stylebox("panel", "PopupPanel", caixa(PAINEL, BORDA_FORTE, 10, 10))
 	t.set_stylebox("panel", "PopupMenu", caixa(PAINEL, BORDA_FORTE, 8, 6))
 	t.set_color("font_color", "PopupMenu", TEXTO)
@@ -104,6 +118,28 @@ static func criar() -> Theme:
 	t.set_constant("separation", "HSplitContainer", 10)
 	t.set_constant("separation", "VSplitContainer", 10)
 	return t
+
+
+## A caixinha de marcar, desenhada aqui para aparecer bem no fundo escuro.
+static func _icone_caixa(marcado: bool) -> ImageTexture:
+	var n := 18
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in n:
+		for x in n:
+			var borda := x <= 1 or y <= 1 or x >= n - 2 or y >= n - 2
+			if marcado:
+				img.set_pixel(x, y, AMBAR)
+			elif borda:
+				img.set_pixel(x, y, APAGADO)
+			else:
+				img.set_pixel(x, y, Color("101312"))
+	if marcado:
+		var traco := [Vector2i(4, 9), Vector2i(5, 10), Vector2i(6, 11), Vector2i(7, 12), Vector2i(8, 11), Vector2i(9, 10), Vector2i(10, 9), Vector2i(11, 8), Vector2i(12, 7), Vector2i(13, 6)]
+		for p in traco:
+			for d in [Vector2i(0, 0), Vector2i(0, -1), Vector2i(1, 0)]:
+				img.set_pixelv(p + d, Color("1a1405"))
+	return ImageTexture.create_from_image(img)
 
 
 static func rotulo(texto: String, tam := 15, cor := TEXTO) -> Label:

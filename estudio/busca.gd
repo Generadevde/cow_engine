@@ -7,6 +7,60 @@ signal escolheu(op: String)
 const MAIS_USADAS := ["ev.nascer", "ev.cada", "ev.receber", "ev.novo_dia", "ctl.se", "ctl.esperar", "dado.ler", "dado.mudar",
 	"dado.somar", "com.emitir", "com.registrar", "log.comparar", "mat.somar", "mat.aleatorio", "ent.criar", "ent.destruir", "ctl.chance"]
 
+## "O que você quer fazer?": as caixinhas agrupadas pela intenção, não pelo nome técnico.
+const GRUPOS := [
+	["Quando alguma coisa acontecer", "O começo de toda regra: nascer, a cada tantos segundos, receber um aviso, apertar uma tecla…",
+		["ev.nascer", "ev.cada", "ev.receber", "ev.interagir", "ev.tecla", "ev.mudou", "ev.novo_dia", "ev.nova_hora", "ev.nova_estacao", "ev.entrar_estado", "ev.sair_estado", "ev.morrer", "ev.quadro"]],
+	["Tomar uma decisão", "Fazer uma coisa ou outra conforme uma condição, ou na sorte.",
+		["ctl.se", "log.comparar", "ctl.chance", "ctl.escolher", "log.e", "log.ou", "log.nao", "log.entre", "log.vazio", "mat.sorte", "log.sim_nao"]],
+	["Alterar alguma coisa", "Mudar valores, estados e a aparência.",
+		["dado.somar", "dado.mudar", "ctl.mudar_estado", "jog.aparencia", "dado.apagar"]],
+	["Saber um valor", "Ler o que uma entidade guarda, quem é, onde está, que horas são.",
+		["dado.ler", "ent.eu", "ent.mundo", "ent.nome", "esp.posicao", "tmp.calendario", "tmp.agora", "dado.tem", "ent.existe", "ent.modelo", "ent.e_do_modelo", "dado.guardado"]],
+	["Fazer um cálculo", "Contas, números sorteados e textos.",
+		["mat.somar", "mat.subtrair", "mat.multiplicar", "mat.dividir", "mat.formula", "mat.aleatorio", "mat.porcentagem", "mat.limitar", "mat.min", "mat.max", "mat.arredondar", "mat.numero", "mat.interpolar", "mat.mapear", "mat.resto", "mat.potencia", "mat.raiz", "mat.abs", "txt.juntar", "txt.texto", "txt.contem"]],
+	["Criar ou destruir alguma coisa", "Fazer nascer entidades novas, copiar, destruir.",
+		["ent.criar", "ent.destruir", "ent.copiar"]],
+	["Movimentar alguma coisa", "Andar, ir até um lugar, pôr em outro lugar.",
+		["esp.mover", "esp.ir_para", "esp.colocar", "esp.direcao", "esp.somar", "esp.ponto", "esp.partes"]],
+	["Encontrar alguma coisa", "Quem está perto, o mais perto, todos de um tipo, quem tem mais.",
+		["esp.mais_perto", "esp.perto", "ent.todas", "ent.contar", "ent.filtrar", "ent.maior", "ent.menor", "esp.distancia", "esp.dentro"]],
+	["Repetir uma ação", "Fazer várias vezes, para cada um de uma lista, ou enquanto algo for verdade.",
+		["ctl.repetir", "ctl.para_cada", "ctl.enquanto", "ctl.interromper"]],
+	["Esperar e organizar", "Esperar um tempo, fazer em ordem, só uma vez, guardar um valor no caminho.",
+		["ctl.esperar", "ctl.sequencia", "ctl.uma_vez", "ctl.guardar"]],
+	["Avisar e conversar", "Avisar outras entidades, interagir, escrever no registro.",
+		["com.emitir", "ent.interagir", "com.registrar"]],
+	["Jogador e câmera", "Teclado, a direção das setas e o que a câmera segue.",
+		["jog.direcao", "jog.tecla", "jog.camera"]],
+	["Listas e tabelas", "Guardar e mexer em vários valores juntos.",
+		["col.lista", "col.mais", "col.menos", "col.tamanho", "col.item", "col.contem", "col.sortear", "col.embaralhar", "col.ordenar", "col.soma", "col.juntar", "col.sem_repetir", "col.posicao", "col.pedaco", "tab.nova", "tab.pegar", "tab.por", "tab.nomes"]],
+]
+
+## O que costuma vir depois de cada caixinha (só sugestão: todas continuam na lista).
+const DEPOIS := {
+	"ev.nascer": ["dado.mudar", "ctl.mudar_estado", "jog.camera", "ctl.esperar", "com.registrar"],
+	"ev.cada": ["dado.somar", "ctl.chance", "ctl.se", "esp.mais_perto", "ent.criar"],
+	"ev.receber": ["dado.somar", "ctl.se", "com.registrar", "dado.mudar"],
+	"ev.interagir": ["dado.somar", "ctl.se", "com.registrar", "ent.destruir", "jog.aparencia"],
+	"ev.tecla": ["ent.interagir", "ent.criar", "com.emitir", "ctl.se"],
+	"ev.quadro": ["esp.mover", "esp.ir_para", "ctl.se"],
+	"ev.mudou": ["ctl.se", "com.registrar", "jog.aparencia"],
+	"ev.novo_dia": ["dado.somar", "ctl.chance", "ctl.se", "ent.criar"],
+	"ctl.se": ["dado.somar", "dado.mudar", "com.emitir", "com.registrar", "ent.destruir"],
+	"ctl.chance": ["ent.criar", "dado.somar", "com.registrar"],
+	"ctl.esperar": ["dado.mudar", "jog.aparencia", "ctl.mudar_estado", "ent.criar", "ent.destruir"],
+}
+const POR_TIPO := {
+	"entidade": ["dado.ler", "ent.existe", "ent.interagir", "ent.destruir", "esp.distancia", "esp.posicao"],
+	"num": ["log.comparar", "mat.somar", "mat.multiplicar", "dado.mudar"],
+	"sim_nao": ["ctl.se", "log.e", "log.ou", "log.nao"],
+	"lista": ["ctl.para_cada", "col.tamanho", "col.sortear", "ent.filtrar"],
+	"ponto": ["esp.mover", "esp.colocar", "esp.distancia", "ent.criar"],
+	"texto": ["com.registrar", "txt.juntar", "ctl.escolher"],
+}
+
+
 ## Palavras do dia a dia -> caixinhas. Assim "quando uma coisa acontecer" acha os eventos.
 const INTENCOES := {
 	"quando": ["ev.receber", "ev.nascer", "ev.cada", "ev.mudou", "ev.interagir", "ev.tecla", "ctl.se"],
@@ -28,7 +82,10 @@ const INTENCOES := {
 	"escrev": ["com.registrar", "txt.juntar", "txt.texto"], "frase": ["txt.juntar"], "texto": ["txt.texto", "txt.juntar"], "registr": ["com.registrar"],
 	"conta": ["mat.formula", "mat.somar", "mat.multiplicar"], "calcul": ["mat.formula"], "formula": ["mat.formula"], "porcent": ["mat.porcentagem", "ctl.chance"], "metade": ["mat.dividir", "mat.porcentagem"],
 	"estado": ["ctl.mudar_estado", "ev.entrar_estado", "ev.sair_estado"], "modo": ["ctl.mudar_estado"], "dorm": ["ctl.mudar_estado", "ev.entrar_estado"],
-	"tecla": ["ev.tecla"], "apert": ["ev.tecla"], "botao": ["ev.tecla"], "jogador": ["ev.tecla", "ev.interagir"],
+	"tecla": ["ev.tecla", "jog.tecla"], "machuc": ["dado.somar"], "dano": ["dado.somar"], "ferir": ["dado.somar"], "curar": ["dado.somar", "dado.mudar"],
+	"explos": ["ent.destruir", "esp.perto", "com.emitir"], "atac": ["esp.mais_perto", "dado.somar", "ent.interagir"], "comer": ["dado.somar", "ev.receber"],
+	"crescer": ["dado.somar", "ev.cada", "jog.aparencia"], "visual": ["jog.aparencia"], "aparencia": ["jog.aparencia"], "camera": ["jog.camera"],
+	"teclado": ["jog.direcao", "jog.tecla", "ev.tecla"], "ovo": ["ent.criar", "ctl.chance"], "plant": ["ev.novo_dia", "dado.somar", "ent.criar"], "apert": ["ev.tecla"], "botao": ["ev.tecla"], "jogador": ["ev.tecla", "ev.interagir"],
 	"interag": ["ev.interagir", "ent.interagir"], "tocar": ["ev.interagir"], "usar": ["ev.interagir", "ent.interagir"], "convers": ["ev.interagir"],
 }
 
@@ -67,6 +124,8 @@ var _arvore: Tree
 var _desc: Label
 var _itens: Array = []  ## [{"op", "nome", "cat", "desc"}]
 var _filtro: Callable
+var _sugeridas: Array = []
+var _titulo: Label
 var _favoritas: Array = []
 var _recentes: Array = []
 var _b_fav: Button
@@ -76,7 +135,8 @@ func _ready() -> void:
 	min_size = Vector2i(460, 520)
 	var vb := VBoxContainer.new()
 	add_child(vb)
-	vb.add_child(CowTema.rotulo("Pôr uma caixinha", 16))
+	_titulo = CowTema.rotulo("O que você quer fazer?", 17)
+	vb.add_child(_titulo)
 	_busca = LineEdit.new()
 	_busca.placeholder_text = "Procure: somar, a cada, se, criar, evento…"
 	_busca.clear_button_enabled = true
@@ -104,7 +164,9 @@ func _ready() -> void:
 
 ## itens_extra: caixinhas personalizadas e, dentro de uma caixinha, Entrada e Saída.
 ## filtro: recebe a descrição das portas e diz se a caixinha serve (para ligar num fio puxado).
-func abrir(onde: Vector2, itens_extra: Array, filtro: Callable = Callable()) -> void:
+func abrir(onde: Vector2, itens_extra: Array, filtro: Callable = Callable(), sugeridas: Array = []) -> void:
+	_sugeridas = sugeridas
+	_titulo.text = "O que você quer fazer?" if not filtro.is_valid() else "O que vem aqui? (só as que encaixam)"
 	_itens.clear()
 	var lista := CowOps.lista()
 	for op: String in lista:
@@ -129,61 +191,90 @@ func _preencher() -> void:
 	_arvore.clear()
 	var raiz := _arvore.create_item()
 	var q := sem_acento(_busca.text.strip_edges())
-	var cats := {}
-	var ordem := ["Pelo que você escreveu", "★ Favoritas", "Usadas há pouco", "Mais usadas"] + Array(CowOps.CATEGORIAS)
-	var por_intencao := {}
-	if q != "":
-		var frase := " " + q + " "
-		for chave: String in INTENCOES:
-			if frase.contains(" " + chave) or frase.contains(chave):
-				for op in INTENCOES[chave]:
-					por_intencao[op] = true
-	var usados := []
-	for it: Dictionary in _itens:
-		if not ordem.has(it["cat"]):
-			ordem.append(it["cat"])
-	for c in ordem:
-		cats[c] = []
+	var por_op := {}
 	for it: Dictionary in _itens:
 		if _filtro.is_valid() and not _filtro.call(it["op"]):
 			continue
-		if por_intencao.has(it["op"]):
-			cats["Pelo que você escreveu"].append(it)
-		if q != "" and not (sem_acento(it["nome"]).contains(q) or sem_acento(it["desc"]).contains(q) or sem_acento(it["cat"]).contains(q)):
-			if por_intencao.has(it["op"]):
-				usados.append(it)
-			continue
-		cats[it["cat"]].append(it)
-		if q == "":
-			if _favoritas.has(it["op"]):
-				cats["★ Favoritas"].append(it)
-			if _recentes.has(it["op"]):
-				cats["Usadas há pouco"].append(it)
-			if MAIS_USADAS.has(it["op"]) and not _filtro.is_valid():
-				cats["Mais usadas"].append(it)
-		usados.append(it)
-	cats["Usadas há pouco"].sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _recentes.find(a["op"]) < _recentes.find(b["op"]))
+		por_op[it["op"]] = it
+	var grupos := []  # [titulo, dica, [itens], aberto]
+	if q != "":
+		var por_intencao := {}
+		var frase := " " + q + " "
+		for chave: String in INTENCOES:
+			if frase.contains(chave):
+				for op in INTENCOES[chave]:
+					por_intencao[op] = true
+		var pela_intencao := []
+		var pelo_nome := []
+		for op in por_op:
+			var it: Dictionary = por_op[op]
+			if sem_acento(it["nome"]).contains(q) or sem_acento(it["desc"]).contains(q):
+				pelo_nome.append(it)
+			elif por_intencao.has(op):
+				pela_intencao.append(it)
+		grupos.append(["Pelo nome", "", pelo_nome, true])
+		grupos.append(["Pelo que você escreveu", "Caixinhas ligadas às palavras que você usou", pela_intencao, true])
+	else:
+		var sug := []
+		for op in _sugeridas:
+			if por_op.has(op):
+				sug.append(por_op[op])
+		grupos.append(["Sugeridas para aqui", "O que costuma vir depois. Todas as outras continuam abaixo.", sug, true])
+		var fav := []
+		var rec := []
+		for op in _favoritas:
+			if por_op.has(op):
+				fav.append(por_op[op])
+		for op in _recentes:
+			if por_op.has(op):
+				rec.append(por_op[op])
+		grupos.append(["★ Favoritas", "", fav, true])
+		grupos.append(["Usadas há pouco", "", rec, _filtro.is_valid() or sug.is_empty()])
+		var usados := {}
+		for gr: Array in GRUPOS:
+			var lista := []
+			for op in gr[2]:
+				if por_op.has(op):
+					lista.append(por_op[op])
+					usados[op] = true
+			grupos.append([gr[0], gr[1], lista, _filtro.is_valid()])
+		var minhas := []
+		var outras := []
+		for op in por_op:
+			if usados.has(op):
+				continue
+			if str(op).begins_with("cx"):
+				minhas.append(por_op[op])
+			else:
+				outras.append(por_op[op])
+		grupos.append(["Usar minhas caixinhas", "As caixinhas que você fez", minhas, true])
+		grupos.append(["Outras", "", outras, false])
 	var primeiro: TreeItem = null
-	for c in ordem:
-		if cats[c].is_empty():
+	var total := 0
+	for gr: Array in grupos:
+		if gr[2].is_empty():
 			continue
 		var pai := _arvore.create_item(raiz)
-		pai.set_text(0, "%s  (%d)" % [c, cats[c].size()])
+		pai.set_text(0, "%s  (%d)" % [gr[0], gr[2].size()])
 		pai.set_selectable(0, false)
-		pai.set_custom_color(0, CowTema.CORES_CATEGORIA.get(c, CowTema.APAGADO))
-		pai.collapsed = not (q != "" or _filtro.is_valid() or c in ["Mais usadas", "★ Favoritas", "Usadas há pouco", "Pelo que você escreveu", "Caixinha"] or c.begins_with("Minhas"))
-		for it: Dictionary in cats[c]:
+		pai.set_custom_color(0, CowTema.AMBAR if gr[0] in ["Sugeridas para aqui", "Pelo nome", "Pelo que você escreveu"] else CowTema.APAGADO)
+		pai.set_tooltip_text(0, gr[1])
+		pai.collapsed = not gr[3]
+		for it: Dictionary in gr[2]:
 			var x := _arvore.create_item(pai)
 			x.set_text(0, it["nome"])
 			x.set_tooltip_text(0, it["desc"])
 			x.set_metadata(0, it)
+			total += 1
 			if primeiro == null and not pai.collapsed:
 				primeiro = x
 	if primeiro:
 		primeiro.select(0)
 		_mostrar_desc()
-	elif usados.is_empty():
-		_desc.text = "Nenhuma caixinha com esse nome. Tente outra palavra (ex.: \"somar\", \"se\", \"a cada\")."
+	elif total == 0:
+		_desc.text = "Nenhuma caixinha com essas palavras. Tente outra (ex.: \"somar\", \"se\", \"a cada\", \"perto\", \"machucar\")."
+	else:
+		_desc.text = "Abra um grupo para ver as caixinhas. Passe o mouse para ver o que cada uma faz."
 
 
 func _mostrar_desc() -> void:

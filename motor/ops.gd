@@ -7,7 +7,7 @@ extends RefCounted
 ##   "entra_fluxo", "fsai": [saídas de fluxo], "pura", "evento", "f": Callable(CowPasso)}
 ## extra: {"fixo": true} (só escrito, sem fio), {"dica": "prop"|"evento"|"modelo"|"estado"|"tecla"}, {"opcoes": [...]}
 
-const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
+const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
 const COMPARA := ["=", "≠", ">", "<", "≥", "≤"]
 
 static var _lista := {}
@@ -127,6 +127,12 @@ func _montar() -> void:
 	_op("ent.menor", "Entidades", "Quem tem menos", "A entidade da lista com o menor valor nesta propriedade.", [["lista", "lista", []], ["propriedade", "texto", "", PROP]], [["entidade", "entidade"]], "", func(p: CowPasso) -> Variant: return _extremo(p, false))
 	_op("ent.interagir", "Entidades", "Interagir com", "Faz \"quem\" interagir com o alvo: dispara \"Ao interagir\" no alvo.", [["quem", "entidade", null], ["alvo", "entidade", null]], [], ">então", f_interagir)
 	_op("ent.nome", "Entidades", "Nome de", "O nome da entidade.", [["entidade", "entidade", null]], [["nome", "texto"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return (e.nome if e.nome != "" else e.modelo) if e else "")
+
+	# --- Jogador ------------------------------------------------------------------
+	_op("jog.tecla", "Jogador", "Tecla apertada", "Sim enquanto o jogador segura esta tecla (ex.: E, ESPAÇO, SHIFT, W).", [["tecla", "texto", "SHIFT", {"dica": "tecla"}]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.teclas.has(p.t("tecla").to_upper()))
+	_op("jog.direcao", "Jogador", "Direção do teclado", "Para onde o jogador está mandando ir com W A S D ou as setas, já do jeito que a câmera vê. \"andando\" é sim se alguma está apertada.", [], [["direção", "ponto"], ["andando", "sim_nao"]], "", f_direcao_teclado)
+	_op("jog.camera", "Jogador", "Câmera seguir", "A câmera passa a acompanhar esta entidade.", [["entidade", "entidade", null], ["zoom", "num", 14.0]], [], ">então", func(p: CowPasso) -> String: p.sim.camera["seguir"] = p.e("entidade"); p.sim.camera["zoom"] = p.n("zoom"); return "então")
+	_op("jog.aparencia", "Jogador", "Mudar aparência", "Troca a peça de cubinhos que desenha a entidade (ex.: árvore vira toco). Vazio volta para a do modelo.", [["entidade", "entidade", null], ["peça", "texto", "", {"dica": "peca"}]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "aparencia", p.t("peça")); return "então")
 
 	# --- Comunicação ---------------------------------------------------------------
 	_op("com.emitir", "Comunicação", "Emitir evento", "Avisa um evento com este nome. \"para\" vazio = todos; uma entidade ou uma lista = só eles. Com atraso, acontece depois.", [["evento", "texto", "", EVT], ["para", "qualquer", null], ["valor", "qualquer", null], ["dados", "tabela", {}], ["atraso", "num", 0.0]], [], ">então", f_emitir)
@@ -485,10 +491,35 @@ func f_mais_perto(p: CowPasso) -> Variant:
 
 func f_mover(p: CowPasso) -> String:
 	var e := p.e("entidade")
-	if e:
+	var d := p.p("direção")
+	if e and d.length() > 0.0001:
 		var pos: Vector3 = e.props.get("posicao", Vector3.ZERO)
-		p.sim.mudar(e, "posicao", pos + p.p("direção").normalized() * p.n("distância"))
+		p.sim.mudar(e, "posicao", pos + d.normalized() * p.n("distância"))
+		p.sim.mudar(e, "giro", rad_to_deg(atan2(d.x, d.z)))
 	return "então"
+
+
+func f_direcao_teclado(p: CowPasso) -> Variant:
+	var t: Dictionary = p.sim.teclas
+	var x := 0.0
+	var y := 0.0
+	if t.has("W") or t.has("CIMA"):
+		y -= 1.0
+	if t.has("S") or t.has("BAIXO"):
+		y += 1.0
+	if t.has("A") or t.has("ESQUERDA"):
+		x -= 1.0
+	if t.has("D") or t.has("DIREITA"):
+		x += 1.0
+	var v := Vector2(x, y)
+	if v.length() < 0.001:
+		return {"direção": Vector3.ZERO, "andando": false}
+	var giro := deg_to_rad(float(p.sim.camera.get("giro", 45.0)))
+	# a tela olha na direção do giro: "para cima" na tela é para longe da câmera
+	var frente := Vector3(-sin(giro), 0, -cos(giro))
+	var lado := Vector3(cos(giro), 0, -sin(giro))
+	var d := (lado * v.x - frente * v.y).normalized()
+	return {"direção": d, "andando": true}
 
 
 func f_ir_para(p: CowPasso) -> String:
@@ -503,5 +534,7 @@ func f_ir_para(p: CowPasso) -> String:
 	if falta <= passo:
 		p.sim.mudar(e, "posicao", alvo)
 		return "chegou"
-	p.sim.mudar(e, "posicao", pos + (alvo - pos).normalized() * passo)
+	var dir := (alvo - pos).normalized()
+	p.sim.mudar(e, "posicao", pos + dir * passo)
+	p.sim.mudar(e, "giro", rad_to_deg(atan2(dir.x, dir.z)))
 	return "andando"

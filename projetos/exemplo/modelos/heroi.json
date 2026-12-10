@@ -1,0 +1,26 @@
+{
+	"aparencia": "guerreiro",
+	"descricao": "Quem o jogador controla.",
+	"etiquetas": [],
+	"herda": "",
+	"id": "heroi",
+	"nome": "Herói",
+	"propriedades": [
+		{
+			"inicial": 4.0,
+			"min": 0.0,
+			"nome": "velocidade",
+			"tipo": "num"
+		},
+		{
+			"inicial": 0.0,
+			"min": 0.0,
+			"nome": "madeira",
+			"tipo": "num"
+		}
+	],
+	"regras": [
+		"andar",
+		"cortar"
+	]
+}

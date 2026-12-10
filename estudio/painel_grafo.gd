@@ -8,6 +8,7 @@ const TIPOS_PORTA := ["num", "texto", "sim_nao", "entidade", "lista", "tabela", 
 static func montar(dir: VBoxContainer, lg: CowLogica) -> void:
 	var g := lg.grafo
 	var p := lg.projeto
+	_em_palavras(dir, lg)
 	dir.add_child(CowTema.titulo("Caixinha sua" if g.tipo == "caixinha" else "Regra"))
 	dir.add_child(CowPainelModelo._campo_texto(g.nome, func(t: String) -> void:
 		if t.strip_edges() != "":
@@ -28,6 +29,35 @@ static func montar(dir: VBoxContainer, lg: CowLogica) -> void:
 		_regra(dir, lg)
 	else:
 		_caixinha(dir, lg)
+
+
+## A regra lida como frases. Clicar numa linha mostra a caixinha no quadro.
+static func _em_palavras(dir: VBoxContainer, lg: CowLogica) -> void:
+	var linhas := CowFrase.ler(lg.projeto, lg.grafo)
+	var d := CowTema.dobravel("Em palavras", true)
+	dir.add_child(d[0])
+	var vb: VBoxContainer = d[1]
+	vb.add_theme_constant_override("separation", 0)
+	if linhas.is_empty():
+		vb.add_child(CowTema.explica("Quadro vazio. Aperte Espaço no quadro para pôr a primeira caixinha (comece por um QUANDO, as amarelas)."))
+	for l: Dictionary in linhas.slice(0, 80):
+		var b := Button.new()
+		b.flat = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.focus_mode = Control.FOCUS_NONE
+		b.text = "      ".repeat(l["nivel"]) + l["texto"]
+		b.add_theme_font_size_override("font_size", 13)
+		var cor: Color = {"quando": CowTema.AMBAR, "se": Color("e98f86"), "senao": Color("e98f86"), "nota": CowTema.APAGADO}.get(l["tipo"], CowTema.TEXTO)
+		b.add_theme_color_override("font_color", cor)
+		b.add_theme_color_override("font_hover_color", Color.WHITE)
+		b.tooltip_text = "Clique para ver esta caixinha no quadro"
+		var no: String = l["no"]
+		b.pressed.connect(func() -> void:
+			if no != "":
+				lg.mostrar_no(lg.grafo.tipo, lg.grafo.id, no))
+		vb.add_child(b)
+	vb.add_child(CowTema.explica("Escrito a partir das caixinhas: mudou o quadro, muda aqui."))
 
 
 static func _regra(dir: VBoxContainer, lg: CowLogica) -> void:

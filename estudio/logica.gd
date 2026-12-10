@@ -7,6 +7,7 @@ signal mudou  ## o projeto mudou (para salvar)
 signal recado(texto: String)
 
 var projeto: CowProjeto
+var mundo_id := ""  ## o mundo usado no laboratório e em "Quem existe no começo"
 var grafo: CowGrafo
 var vista: GraphEdit
 var lab: CowLaboratorio
@@ -67,6 +68,8 @@ func _ready() -> void:
 
 func usar_projeto(p: CowProjeto) -> void:
 	projeto = p
+	if not p.mundos.has(mundo_id):
+		mundo_id = p.mundo_inicial
 	_desfazer.clear()
 	_refazer.clear()
 	_pilha.clear()
@@ -137,6 +140,14 @@ func _meio() -> Control:
 	_b_agrupar.disabled = true
 	_b_agrupar.pressed.connect(_pedir_nome_para_agrupar)
 	cab.add_child(_b_agrupar)
+	var bpal := CowTema.botao("Em palavras", "Mostra no painel da direita o que esta regra faz, escrito em frases (QUANDO, SE, SENÃO)")
+	bpal.pressed.connect(func() -> void:
+		for n: CowNoVisual in _nos.values():
+			n.selected = false
+		_escolha_esq = {"tipo": grafo.tipo, "id": grafo.id} if grafo else {}
+		_no_escolhido = ""
+		_mostrar_dir())
+	cab.add_child(bpal)
 	var bo := CowTema.botao("Organizar", "Arruma as caixinhas em colunas, seguindo os fios. As escolhidas, ou todas se nenhuma estiver escolhida. Dá para desfazer.")
 	bo.pressed.connect(organizar)
 	cab.add_child(bo)
@@ -415,6 +426,11 @@ func _sugestoes(dica: String) -> Array:
 		"tecla":
 			for t in ["E", "F", "Q", "R", "ESPAÇO", "1", "2", "3", "SHIFT", "ENTER", "TAB"]:
 				r.append([t, t])
+		"peca":
+			var ids := projeto.pecas.keys()
+			ids.sort()
+			for k in ids:
+				r.append([k, k])
 	return r
 
 
@@ -543,7 +559,14 @@ func _abrir_busca(onde: Vector2) -> void:
 				if CowTipos.compativel(s[1], tipo):
 					return true
 			return false
-	busca.abrir(onde, extra, filtro)
+	var sugeridas := []
+	if not _puxando.is_empty() and _puxando[2] == "saida":
+		var op_de: String = grafo.nos[_puxando[0]]["op"] if grafo.nos.has(_puxando[0]) else ""
+		if _puxando[3] == "fluxo":
+			sugeridas = CowBusca.DEPOIS.get(op_de, ["ctl.se", "dado.somar", "dado.mudar", "com.registrar"])
+		else:
+			sugeridas = CowBusca.POR_TIPO.get(_puxando[3], [])
+	busca.abrir(onde, extra, filtro, sugeridas)
 
 
 func _por_caixinha(op: String) -> void:
@@ -755,36 +778,18 @@ func _pedir_nome_para_agrupar() -> void:
 	var sel := _escolhidos()
 	if sel.is_empty():
 		return
-	var d := ConfirmationDialog.new()
-	d.title = "Fazer caixinha"
-	d.ok_button_text = "Fazer"
-	d.cancel_button_text = "Cancelar"
-	var vb := VBoxContainer.new()
-	vb.add_child(CowTema.explica("As %d caixinhas escolhidas vão virar uma caixinha só. O que entrava nelas vira entrada; o que saía vira saída. Depois você pode usar a caixinha nova em qualquer regra." % sel.size()))
-	vb.add_child(CowTema.rotulo("Nome da caixinha nova:", 14))
-	var le := LineEdit.new()
-	le.text = "Minha caixinha"
-	le.select_all_on_focus = true
-	vb.add_child(le)
-	d.add_child(vb)
+	_guardar_posicoes()
+	var d := CowFabricaGuiada.new()
+	d.logica = self
+	d.escolhidos = sel
 	add_child(d)
-	d.confirmed.connect(func() -> void:
-		_guardar_posicoes()
-		_lembrar()
-		var r := CowFabrica.agrupar(projeto, grafo, sel, le.text)
-		if not r["ok"]:
-			_desfazer[grafo].pop_back()
-			recado.emit(r["erro"])
-		else:
-			_caixinhas_mudaram()
-			_atualizar_lista()
-			_redesenhar()
-			recado.emit("Caixinha \"%s\" feita. Clique duas vezes nela para ver por dentro." % projeto.caixinhas[r["caixinha"]].nome)
-			_mudou()
-		d.queue_free())
-	d.canceled.connect(d.queue_free)
-	d.popup_centered(Vector2i(460, 220))
-	le.grab_focus()
+	d.feita.connect(func(cx_id: String) -> void:
+		_caixinhas_mudaram()
+		_atualizar_lista()
+		_redesenhar()
+		recado.emit("Caixinha \"%s\" feita. Ela já aparece na busca. Clique duas vezes nela para ver por dentro." % projeto.caixinhas[cx_id].nome)
+		_mudou())
+	d.popup_centered()
 
 
 func _caixinhas_mudaram() -> void:

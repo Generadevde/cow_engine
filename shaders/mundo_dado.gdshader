@@ -1,0 +1,67 @@
+shader_type spatial;
+render_mode unshaded;
+// Passo de dados do mundo: cada ponto escreve o que é (material, tinta) e quanta luz recebe.
+//   R = 64 + material * 6 + 3, G = luz, B = 64 + tinta * 6 + 1 + parte da luz que é de fogo (0 a 3)
+uniform vec3 sol = vec3(-0.45, 0.75, 0.5);  // de onde vem a luz do céu (sol ou lua)
+uniform float sol_f = 0.8;
+uniform float amb = 0.25;
+uniform vec4 luzes[8];  // xyz = onde, w = força
+uniform int n_luzes = 0;
+uniform vec4 sombras[64];  // xy = onde (x, z), z = raio, w = força
+uniform int n_sombras = 0;
+uniform vec3 centro = vec3(0.0);
+uniform float nevoa_ini = 40.0;
+uniform float nevoa_fim = 90.0;
+uniform float realce = 0.0;  // > 0 deixa este objeto mais claro (escolhido no editor)
+varying vec3 pm;
+varying vec3 nm;
+
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float ruido(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), u.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), u.x), u.y);
+}
+vec3 sai(float m, float t, float g, float f) {
+	return vec3((64.0 + m * 6.0 + 3.0) / 255.0, clamp(g, 0.0, 1.0), (64.0 + t * 6.0 + 1.0 + floor(clamp(f, 0.0, 0.999) * 4.0)) / 255.0);
+}
+void vertex() {
+	pm = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	nm = normalize(mat3(MODEL_MATRIX) * NORMAL);
+}
+void fragment() {
+	float m = floor(UV.x + 0.5);
+	float t = floor(UV.y + 0.5);
+	vec3 n = normalize(nm);
+	vec3 L = normalize(sol);
+	float ao = 1.0;
+	if (m > 28.5 || m == 14.0 || m == 10.0) {
+		for (int i = 0; i < n_sombras; i++) {
+			vec2 c = sombras[i].xy - L.xz * sombras[i].z * 0.8;
+			ao *= 1.0 - sombras[i].w * smoothstep(sombras[i].z * 1.2, sombras[i].z * 0.25, length(pm.xz - c));
+		}
+	}
+	float f = 0.0;
+	for (int i = 0; i < n_luzes; i++) {
+		vec3 d = luzes[i].xyz - pm;
+		float dist = length(d);
+		float tremor = 0.85 + 0.15 * sin(TIME * 9.0 + float(i) * 3.7) * sin(TIME * 5.3 + float(i));
+		f += luzes[i].w * tremor / (1.0 + dist * dist * 0.18) * (0.25 + 0.75 * max(dot(n, d / max(dist, 0.001)), 0.0));
+	}
+	float tot;
+	if (m == 14.0) {
+		float onda = ruido(pm.xz * vec2(1.6, 4.0) + vec2(TIME * 0.4, TIME * 0.2)) * 0.7 + ruido(pm.xz * vec2(5.0, 9.0) - vec2(TIME * 0.6, 0.0)) * 0.3;
+		tot = (amb + sol_f * 0.55) * (0.3 + 1.0 * onda * onda) * (0.5 + 0.5 * ao) + f * (0.4 + onda);
+	} else if (m == 13.0 || m == 17.0) {
+		tot = 0.62 + 0.38 * h(floor(pm.xy * 14.0) + floor(TIME * 8.0));
+		f = tot;
+	} else {
+		float frente = max(dot(n, L), 0.0);
+		float ceu = 0.5 + 0.5 * n.y;
+		tot = amb * (0.55 + 0.45 * ceu) * (0.55 + 0.45 * ao) + frente * sol_f * ao + f;
+	}
+	tot += realce;
+	float nv = smoothstep(nevoa_ini, nevoa_fim, length(pm.xz - centro.xz));
+	float parte = f / max(tot, 0.001);
+	tot *= mix(1.0, 0.2, nv);
+	ALBEDO = sai(m, t, tot, parte);
+}

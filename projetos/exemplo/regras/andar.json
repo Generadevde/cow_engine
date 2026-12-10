@@ -1,0 +1,128 @@
+{
+	"descricao": "W A S D (ou as setas) andam na velocidade do herói. A câmera segue o herói.",
+	"fios": [
+		[
+			"n1",
+			"então",
+			"n2",
+			">"
+		],
+		[
+			"n3",
+			"então",
+			"n5",
+			">"
+		],
+		[
+			"n4",
+			"andando",
+			"n5",
+			"condição"
+		],
+		[
+			"n5",
+			"sim",
+			"n8",
+			">"
+		],
+		[
+			"n4",
+			"direção",
+			"n8",
+			"direção"
+		],
+		[
+			"n6",
+			"valor",
+			"n7",
+			"a"
+		],
+		[
+			"n3",
+			"dt",
+			"n7",
+			"b"
+		],
+		[
+			"n7",
+			"resultado",
+			"n8",
+			"distância"
+		]
+	],
+	"formato": 1,
+	"id": "andar",
+	"nome": "Andar com o teclado",
+	"nos": {
+		"n1": {
+			"op": "ev.nascer",
+			"pos": [
+				0.0,
+				0.0
+			],
+			"v": {}
+		},
+		"n2": {
+			"op": "jog.camera",
+			"pos": [
+				390.0,
+				0.0
+			],
+			"v": {
+				"zoom": 16.0
+			}
+		},
+		"n3": {
+			"op": "ev.quadro",
+			"pos": [
+				0.0,
+				250.0
+			],
+			"v": {}
+		},
+		"n4": {
+			"op": "jog.direcao",
+			"pos": [
+				0.0,
+				475.0
+			],
+			"v": {}
+		},
+		"n5": {
+			"op": "ctl.se",
+			"pos": [
+				450.0,
+				250.0
+			],
+			"v": {}
+		},
+		"n6": {
+			"op": "dado.ler",
+			"pos": [
+				450.0,
+				500.0
+			],
+			"v": {
+				"propriedade": "velocidade"
+			}
+		},
+		"n7": {
+			"op": "mat.multiplicar",
+			"pos": [
+				840.0,
+				500.0
+			],
+			"v": {}
+		},
+		"n8": {
+			"op": "esp.mover",
+			"pos": [
+				840.0,
+				250.0
+			],
+			"v": {}
+		}
+	},
+	"notas": [],
+	"tipo": "regra"
+}

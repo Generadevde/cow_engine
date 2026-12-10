@@ -20,10 +20,13 @@ func _init() -> void:
 	_teste_checar()
 	_teste_heranca()
 	_teste_fabrica()
+	_teste_clareira()
+	_teste_frase()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
 		var pasta := ProjectSettings.globalize_path("res://projetos/exemplo")
 		_ok(p.salvar(pasta), "gravar projetos/exemplo")
+		CowExemplos.gravar_pecas(pasta.path_join("pecas"))
 	if OS.get_environment("COW_MEDIR") == "1":
 		_medir()
 	print("\n%d ok, %d falhas" % [ok, falhas])
@@ -51,7 +54,7 @@ func _quem(s: CowSim, nome: String) -> CowEntidade:
 
 func _teste_fome_e_sede() -> void:
 	var s := CowSim.new(CowExemplos.projeto())
-	s.iniciar()
+	s.iniciar("inicio")
 	var ana := _quem(s, "Ana")
 	s.avancar(49.0)
 	_ok(ana.props["fome"] == 49.0 and ana.props["sede"] == 98.0 and ana.props["vida"] == 100.0, "fome e sede aos 49 s: %s" % ana.props)
@@ -73,7 +76,7 @@ func _teste_fome_e_sede() -> void:
 
 func _teste_crise() -> void:
 	var s := CowSim.new(CowExemplos.projeto(), 7)
-	s.iniciar()
+	s.iniciar("inicio")
 	var seco := _quem(s, "Vale Seco")
 	var verde := _quem(s, "Vale Verde")
 	s.avancar(s.segundos_por_dia() * 38.0)  # 38 viradas de dia
@@ -106,8 +109,8 @@ func _teste_salvar_e_reabrir() -> void:
 		_ok(JSON.stringify(CowTipos.para_json(p.modelos[k])) == JSON.stringify(CowTipos.para_json(p2.modelos[k])), "modelo %s igual" % k)
 	var a := CowSim.new(p, 3)
 	var b := CowSim.new(p2, 3)
-	a.iniciar()
-	b.iniciar()
+	a.iniciar("inicio")
+	b.iniciar("inicio")
 	a.avancar(600.0 * 50)
 	b.avancar(600.0 * 50)
 	_ok(JSON.stringify(a.salvar_estado()) == JSON.stringify(b.salvar_estado()), "o projeto reaberto roda igual")
@@ -116,7 +119,7 @@ func _teste_salvar_e_reabrir() -> void:
 func _teste_salvar_partida() -> void:
 	var p := CowExemplos.projeto()
 	var a := CowSim.new(p, 5)
-	a.iniciar()
+	a.iniciar("inicio")
 	a.avancar(30.5)
 	var texto := JSON.stringify(a.salvar_estado())
 	var b := CowSim.carregar_estado(p, JSON.parse_string(texto))
@@ -341,8 +344,8 @@ func _teste_fabrica() -> void:
 			_ok(p.checar(k).is_empty(), "%s sem problemas depois de agrupar: %s" % [k.id, p.checar(k)])
 	var a := CowSim.new(CowExemplos.projeto())
 	var b := CowSim.new(p)
-	a.iniciar()
-	b.iniciar()
+	a.iniciar("inicio")
+	b.iniciar("inicio")
 	for t in [30.0, 30.0, 40.0]:
 		a.avancar(t)
 		b.avancar(t)
@@ -350,6 +353,78 @@ func _teste_fabrica() -> void:
 	_sem_avisos(b, "fábrica")
 	var r3 := CowFabrica.agrupar(p, g, ["n1"], "x")
 	_ok(not r3["ok"], "evento não entra em caixinha")
+	# promover um valor escrito a entrada configurável
+	var q := CowExemplos.projeto()
+	var gq: CowGrafo = q.regras["fome_e_sede"]
+	var an := CowFabrica.analisar(q, gq, ["n2", "n3"])
+	_ok(an["valores"].size() == 4, "a Fábrica acha os 4 valores escritos (propriedade e quanto, duas vezes): %d" % an["valores"].size())
+	var r4 := CowFabrica.agrupar(q, gq, ["n2", "n3"], "Cansar", [{"no": "n2", "porta": "quanto", "nome": "fome por segundo"}], {"descricao": "sobe fome e sede", "categoria": "Vida", "icone": "♥"})
+	var cx4: CowGrafo = q.caixinhas.get("cansar")
+	_ok(r4["ok"] and cx4.entradas.size() == 1 and cx4.entradas[0]["nome"] == "fome por segundo" and cx4.entradas[0]["padrao"] == 1.0, "valor virou entrada com o padrão certo")
+	_ok(gq.nos[r4["no"]]["v"].get("fome por segundo") == 1.0 and cx4.categoria == "Vida" and cx4.icone == "♥", "a caixinha usada guarda o valor, categoria e ícone")
+	var sa := CowSim.new(CowExemplos.projeto())
+	var sb := CowSim.new(q)
+	sa.iniciar("inicio")
+	sb.iniciar("inicio")
+	sa.avancar(40.0)
+	sb.avancar(40.0)
+	_ok(JSON.stringify(sa.salvar_estado()["entidades"]) == JSON.stringify(sb.salvar_estado()["entidades"]), "com o valor promovido o jogo continua igual")
+
+
+func _teste_clareira() -> void:
+	var p := CowExemplos.projeto()
+	var s := CowSim.new(p)
+	s.iniciar("clareira")
+	_ok(s.hora() == 8, "o jogo começa às 8 h: %d" % s.hora())
+	var h: CowEntidade = s.todas("heroi")[0]
+	_ok(s.camera["seguir"] == h, "a câmera segue o herói (regra Ao nascer)")
+	var antes: Vector3 = h.props["posicao"]
+	s.teclas = {"W": true}
+	for i in 30:
+		s.avancar(1.0 / 30.0)
+	s.teclas = {}
+	var andou: Vector3 = h.props["posicao"] - antes
+	_ok(absf(andou.length() - 4.0) < 0.2, "andou 4 m em 1 s com velocidade 4: %s" % str(andou.length()))
+	_ok(andou.x < 0 and andou.z < 0, "W anda para longe da câmera (giro 45): %s" % str(andou))
+	var arv: CowEntidade = null
+	var md := INF
+	for a: CowEntidade in s.todas("arvore"):
+		if a.modelo == "arvore":
+			var d: float = a.props["posicao"].distance_to(h.props["posicao"])
+			if d < md:
+				md = d
+				arv = a
+	s.mudar(h, "posicao", arv.props["posicao"] + Vector3(1.5, 0, 0))
+	for i in 3:
+		s.tecla("E")
+	_ok(arv.props.get("estado") == "toco" and arv.props.get("aparencia") == "toco", "três golpes viram toco: %s" % str(arv.props))
+	_ok(h.props["madeira"] == 3.0, "o herói ganhou 3 de madeira: %s" % str(h.props["madeira"]))
+	s.tecla("E")
+	_ok(arv.props["vida"] == 0.0 and h.props["madeira"] == 3.0, "toco não se corta de novo")
+	s.avancar(30.5)
+	_ok(arv.props.get("estado") == "" and arv.props.get("aparencia") == "" and arv.props["vida"] == 3.0, "a árvore cresceu de novo depois de 30 s: %s" % str(arv.props))
+	var pin: CowEntidade = s.todas("pinheiro")[0]
+	s.mudar(h, "posicao", pin.props["posicao"] + Vector3(0, 0, 1.2))
+	for i in 3:
+		s.tecla("E")
+	_ok(pin.props.get("estado") == "toco", "o pinheiro herda a regra da árvore")
+	_ok(s.registro.any(func(l: String) -> bool: return l.contains("cresceu")), "registro da árvore crescendo")
+	_sem_avisos(s, "clareira")
+
+
+func _teste_frase() -> void:
+	var p := CowExemplos.projeto()
+	var linhas := CowFrase.ler(p, p.regras["fome_e_sede"])
+	var txt := "\n".join(linhas.map(func(l: Dictionary) -> String: return "  ".repeat(l["nivel"]) + l["texto"]))
+	_ok(txt.contains("QUANDO a cada 1 segundos:"), "frase do evento:\n" + txt)
+	_ok(txt.contains("SE fome ≥ 100 ou sede ≥ 100:"), "frase da condição")
+	_ok(txt.contains("Tirar 5 de vida"), "frase de tirar vida")
+	_ok(txt.contains("QUANDO recebe o evento \"beber\":"), "frase do segundo evento")
+	var t2 := "\n".join(CowFrase.ler(p, p.caixinhas["crise_climatica"]).map(func(l: Dictionary) -> String: return l["texto"]))
+	_ok(t2.contains("QUANDO a caixinha é usada:") and t2.contains("A caixinha termina por \"revolta\""), "frase da caixinha:\n" + t2)
+	if OS.get_environment("COW_MOSTRAR_FRASE") == "1":
+		print(txt)
+		print(t2)
 
 
 func _medir() -> void:
@@ -357,7 +432,7 @@ func _medir() -> void:
 		var p := CowExemplos.projeto()
 		p.mundos["inicio"]["entidades"] = [{"modelo": "pessoa", "quantidade": n, "props": {"vida": 100.0}}]
 		var s := CowSim.new(p)
-		s.iniciar()
+		s.iniciar("inicio")
 		var t0 := Time.get_ticks_usec()
 		s.avancar(10.0)
 		var us := Time.get_ticks_usec() - t0
