@@ -1,0 +1,99 @@
+# Cow Studio — análise do estado atual e plano por etapas
+
+Feito a partir da [diretriz](DIRETRIZ.md), seção 20. Data: 10/12/2026. Versão analisada: 0.1.0.
+Atualizar este arquivo quando uma etapa terminar ou uma decisão for aprovada.
+
+## 1. O que existe hoje
+
+Código lido: `scripts/principal.gd`, `scripts/vista.gd`, `scripts/modelo.gd`, `scripts/catalogo.gd`,
+`shaders/dado.gdshader`, `shaders/letras.gdshader` (cerca de 1.600 linhas no total).
+
+Existe **um** estúdio, e só em parte: o editor de cubinhos, que é o começo do Estúdio de Arte.
+
+| O que | Estado |
+|---|---|
+| Pôr, tirar, pintar, pegar cor, balde, pincel redondo de 1 a 8, espelho em X | Funciona (testado por script) |
+| Desfazer e refazer (200 passos), salvar e abrir modelo | Funciona (testado por script) |
+| Vista em letras, vista em formas, câmeras frente/lado/cima/livre | Funciona (testado por script) |
+| Palco (modelo girando com fogo e lua) | Demonstração: luz fixa, não configurável |
+| Foto de referência | Funciona, mas presa na tela (não gira com o modelo) |
+| Mouse (girar, aproximar, arrastar) | Não testado por uma pessoa |
+| Cena da clareira em 3D e os esboços do Cow Studio | Fora do repositório, só demonstração |
+
+Dependências: `principal` usa `vista`; `vista` usa `modelo`, `catalogo` e os dois shaders.
+Os shaders dependem do código de cores do passo de dados (material e tinta escritos no vermelho e no azul).
+
+## 2. Comparação com a diretriz
+
+| Estúdio | Hoje |
+|---|---|
+| Lógica (caixinhas) | Não existe |
+| Arte | Cubinhos sim. Cortar, deformar, partes, hierarquia, variações: não. Materiais e tintas fixos no código |
+| Animação | Não existe |
+| Som e música | Não existe |
+| Efeitos visuais | Não existe |
+| Mundos | Não existe |
+| Entidades | Não existe |
+| Interfaces | Não existe |
+| Inteligência artificial | Não existe |
+| Narrativas e cinemáticas | Não existe |
+| Física e controles | Não existe |
+| Dados e salvamento | Só salvar e abrir um modelo |
+| Laboratório de testes | Não existe |
+| Integração e biblioteca | Não existe: não há "projeto" nem recursos com nome e endereço |
+
+## 3. Limitações reais da arquitetura atual
+
+1. **Materiais e tintas estão escritos no código** (`catalogo.gd`). Precisam virar recursos do projeto, criados pelo usuário.
+2. **Teto de 28 materiais e 31 tintas**, porque cada um ocupa um canal de 8 bits no passo de dados. Dá para subir usando mais canais ou uma tabela por objeto; decidir na etapa de Arte.
+3. **O modelo é uma peça só**, sem partes nem hierarquia. Animação de esqueleto exige partes.
+4. **Não existe "projeto"**: cada modelo é um arquivo solto. Sem projeto não há biblioteca, nem referência entre estúdios.
+5. **A malha do modelo é refeita inteira a cada traço.** Serve para peças (até dezenas de milhares de cubinhos); um mundo vai precisar de pedaços (chunks).
+6. **O desenho em letras está preso ao editor** (`vista.gd`). Engine e Studio precisam usar o mesmo desenhador, separado.
+
+Nada disso impede começar: o que existe é pequeno e pode ser preservado.
+
+## 4. Soluções escolhidas (simples e reaproveitáveis)
+
+- **Projeto** = uma pasta com `projeto.cow.json` e uma subpasta por tipo de recurso.
+- **Recurso** = um arquivo JSON com `id`, `tipo`, `nome`, `versao` e o conteúdo. Todo estúdio lê e grava recursos; é isso que integra os estúdios.
+- **Entidade** = um saco de propriedades livres (nenhuma obrigatória) mais as regras ligadas a ela. Modelos de entidade com herança.
+- **Propriedade** = nome, tipo (número, texto, sim/não, lista, referência a entidade, coordenada, opção de uma lista), valor inicial, limites, e um evento quando muda.
+- **Evento** = nome mais dados. Pode ser local (para uma entidade), global, ou agendado. Fila única, com limite de encadeamento para não travar em ciclo, e registro para o laboratório.
+- **Regra** = um grafo de caixinhas guardado em JSON e executado por um interpretador pequeno.
+- **Caixinha personalizada** = um grafo com entradas, saídas e parâmetros, salvo como recurso. Pode conter outras caixinhas personalizadas.
+- **Por baixo continua o Godot**: o jogo exportado é um programa Godot, que roda sem internet e sem o Studio.
+
+## 5. Etapas
+
+Cada etapa entrega algo que funciona de ponta a ponta, com teste automático. Nada de telas vazias.
+
+**Etapa 1 — Núcleo de lógica (sem telas novas)**
+Projeto e recursos; entidades com propriedades livres; eventos; interpretador com as operações
+fundamentais (eventos, condições, matemática, dados, entidades, controle, comunicação, tempo,
+coleções e espaço básico); caixinhas personalizadas.
+*Pronto quando:* fome e sede, e o exemplo da seca que vira crise política (transformado na caixinha
+"Crise climática" e usado em duas vilas), rodam em teste automático sem nenhum código específico
+dessas mecânicas na engine; o projeto salva e reabre igual; fica medido quantas entidades e
+eventos por segundo o interpretador aguenta nesta máquina.
+
+**Etapa 2 — Estúdio de Lógica (a tela)**
+Arrastar e ligar caixinhas, pesquisa, descrição de cada caixinha, validação, sugestão de ligação,
+agrupar em caixinha personalizada, rodar passo a passo e ver os valores mudando.
+*Pronto quando:* fome e sede é montado do zero pela tela, sem editar arquivo.
+
+**Etapa 3 — Entidades e mundo mínimo**
+Peça do editor de cubinhos vira aparência de entidade; mundo fixo com carimbar; câmera isométrica; botão Testar.
+*Pronto quando:* um personagem anda, corta uma árvore (regra feita na tela) e a árvore cresce de novo.
+
+**Depois, nesta ordem:** Arte ampliada (materiais e tintas do usuário, partes e hierarquia) →
+Animação → Efeitos visuais → Interfaces → Som → Mundo procedural, chunks e níveis de simulação →
+Inteligência artificial → Narrativa e cinemática → Exportar e laboratório completo.
+
+## 6. Limites que continuam
+
+- Sem código não quer dizer sem raciocínio: montar uma crise política exige pensar a lógica.
+- Caixinha interpretada é mais lenta que código. Mundos grandes dependem de eventos, frequências diferentes e simulação simplificada à distância, que o usuário desenha para cada sistema.
+- O visual é sempre feito de letras.
+- Os números de desempenho medidos aqui (sem placa de vídeo) não valem para o Ryzen 7 7735HS com Radeon 680M; precisam ser medidos lá.
+- É um projeto de muitas sessões.

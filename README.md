@@ -37,6 +37,11 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
+## Direção do projeto
+
+- `docs/DIRETRIZ.md`: a visão do Cow Studio. Consultar antes de qualquer decisão grande.
+- `docs/PLANO.md`: o que existe hoje, o que falta e a ordem das etapas.
+
 ## O que tem em cada pasta
 
 - `scripts/principal.gd`: a tela (painéis, botões, atalhos).
