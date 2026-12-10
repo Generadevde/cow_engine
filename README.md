@@ -37,10 +37,13 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Motor de lógica (0.2.0)
+## Cow Studio (0.3.0)
 
-O núcleo das caixinhas já roda, ainda sem tela: veja `motor/` e o projeto `projetos/exemplo`.
-Para conferir, rode os testes:
+Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio, com os espaços **Peças** (cubinhos) e
+**Lógica** (regras com caixinhas e laboratório). Na primeira vez ele copia o projeto de exemplo para
+`Documentos/Cow Studio/projetos/exemplo`. Aperte **? Primeiros passos** para o tutorial.
+
+O motor das caixinhas fica em `motor/`, a tela do Studio em `estudio/`. Para conferir o motor, rode os testes:
 
 ```
 godot --headless --path . -s testes/rodar.gd
@@ -49,6 +52,8 @@ godot --headless --path . -s testes/rodar.gd
 ## Direção do projeto
 
 - `docs/DIRETRIZ.md`: a visão do Cow Studio. Consultar antes de qualquer decisão grande.
+- `docs/DIRETRIZ_EXPERIENCIA.md`: como cada estúdio deve ser fácil de aprender e de usar.
+- `docs/DIRETRIZ_SIMPLICIDADE.md`: potência sem complexidade: simples na superfície, profundo na criação.
 - `docs/PLANO.md`: o que existe hoje, o que falta e a ordem das etapas.
 
 ## O que tem em cada pasta

@@ -19,6 +19,7 @@ func _init() -> void:
 	_teste_exportar_importar()
 	_teste_checar()
 	_teste_heranca()
+	_teste_fabrica()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
 		var pasta := ProjectSettings.globalize_path("res://projetos/exemplo")
@@ -321,6 +322,34 @@ func _teste_heranca() -> void:
 	s.avancar(3.0)
 	_ok(x.props["patas"] == 2.0 and x.props["asas"] == 2.0 and x.props["fome"] == 13.0, "ave herda de animal e troca as patas: %s" % x.props)
 	_ok(s.todas("animal").size() == 1, "a ave conta como animal")
+
+
+func _teste_fabrica() -> void:
+	var p := CowExemplos.projeto()
+	var g: CowGrafo = p.regras["fome_e_sede"]
+	# n9 = perde vida, n10 compara, n11 se, n12 registra, n13 destrói; n3..n7 = a conta da condição
+	var r := CowFabrica.agrupar(p, g, ["n10", "n11", "n12", "n13", "n14"], "Perder vida")
+	_ok(r["ok"], "agrupar a parte de perder vida: %s" % r.get("erro"))
+	var r2 := CowFabrica.agrupar(p, g, ["n4", "n5", "n6", "n7", "n8"], "Fome ou sede no máximo")
+	_ok(r2["ok"], "agrupar a condição: %s" % r2.get("erro"))
+	var cx: CowGrafo = p.caixinhas.get("fome_ou_sede_no_maximo")
+	_ok(cx != null and not cx.fluxo and cx.saidas.size() == 1, "a condição virou caixinha de cálculo com uma saída")
+	var cx2: CowGrafo = p.caixinhas.get("perder_vida")
+	_ok(cx2 != null and cx2.fluxo, "perder vida virou caixinha de ação")
+	for k in [g, cx, cx2]:
+		if k:
+			_ok(p.checar(k).is_empty(), "%s sem problemas depois de agrupar: %s" % [k.id, p.checar(k)])
+	var a := CowSim.new(CowExemplos.projeto())
+	var b := CowSim.new(p)
+	a.iniciar()
+	b.iniciar()
+	for t in [30.0, 30.0, 40.0]:
+		a.avancar(t)
+		b.avancar(t)
+		_ok(JSON.stringify(a.salvar_estado()["entidades"]) == JSON.stringify(b.salvar_estado()["entidades"]), "depois de agrupar o jogo continua igual (t = %s)" % a.tempo)
+	_sem_avisos(b, "fábrica")
+	var r3 := CowFabrica.agrupar(p, g, ["n1"], "x")
+	_ok(not r3["ok"], "evento não entra em caixinha")
 
 
 func _medir() -> void:

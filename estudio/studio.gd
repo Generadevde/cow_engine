@@ -1,0 +1,458 @@
+class_name CowStudio
+extends Control
+## O Cow Studio: a barra de cima com os espaços (Peças, Lógica), o projeto aberto,
+## salvar sozinho e as cópias de segurança.
+
+const PECAS := preload("res://principal.tscn")
+const INTERVALO_SALVAR := 20.0
+const INTERVALO_COPIA := 300.0
+const MAX_COPIAS := 15
+
+var projeto: CowProjeto
+var logica: CowLogica
+var pecas: Control
+var _conteudo: Control
+var _abas := {}  ## nome -> Button
+var _espaco := ""
+var _nome_proj: Label
+var _estado: Label
+var _sujo := false
+var _t_salvar := 0.0
+var _t_copia := 0.0
+var _recado_ate := 0.0
+var _tutorial: CowTutorial
+var _d_abrir: FileDialog
+var _teste := ""
+var _quadro := 0
+
+
+static func pasta_base() -> String:
+	var docs := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+	if docs == "":
+		return OS.get_user_data_dir()
+	return docs.path_join("Cow Studio")
+
+
+static func pasta_projetos() -> String:
+	return pasta_base().path_join("projetos")
+
+
+static func pasta_biblioteca() -> String:
+	return pasta_base().path_join("biblioteca")
+
+
+func _ready() -> void:
+	get_tree().auto_accept_quit = false
+	theme = CowTema.criar()
+	var fundo := ColorRect.new()
+	fundo.color = CowTema.FUNDO
+	fundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(fundo)
+	var mg := MarginContainer.new()
+	mg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for k in ["left", "right", "top", "bottom"]:
+		mg.add_theme_constant_override("margin_" + k, 10)
+	add_child(mg)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	mg.add_child(vb)
+	vb.add_child(_barra())
+	_conteudo = Control.new()
+	_conteudo.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(_conteudo)
+	logica = CowLogica.new()
+	logica.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	logica.mudou.connect(func() -> void: _sujo = true)
+	logica.recado.connect(avisar)
+	_conteudo.add_child(logica)
+	_d_abrir = FileDialog.new()
+	_d_abrir.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	_d_abrir.access = FileDialog.ACCESS_FILESYSTEM
+	_d_abrir.title = "Abrir projeto (escolha a pasta do projeto)"
+	_d_abrir.dir_selected.connect(func(d: String) -> void: abrir(d))
+	add_child(_d_abrir)
+	var ultimo := _ler_ultimo()
+	if ultimo == "" or not FileAccess.file_exists(ultimo.path_join("projeto.cow.json")):
+		ultimo = _instalar_exemplo()
+	abrir(ultimo)
+	ir_para("Lógica")
+	_teste = OS.get_environment("COW_ESTUDIO_TESTE")
+
+
+func _barra() -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.PAINEL, CowTema.BORDA, 14, 6))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	pc.add_child(hb)
+	var logo := CowTema.rotulo("  Cow Studio", 18)
+	hb.add_child(logo)
+	var nav := HBoxContainer.new()
+	nav.add_theme_constant_override("separation", 2)
+	var fundo_nav := PanelContainer.new()
+	fundo_nav.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.FUNDO, Color.TRANSPARENT, 10, 2))
+	fundo_nav.add_child(nav)
+	hb.add_child(fundo_nav)
+	for nome in ["Peças", "Lógica"]:
+		var b := Button.new()
+		b.text = nome
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(88, 36)
+		b.tooltip_text = {"Peças": "Montar peças com cubinhos: personagens, árvores, casas, objetos.",
+			"Lógica": "As regras do jogo com caixinhas, e o laboratório para testar."}[nome]
+		b.add_theme_stylebox_override("normal", CowTema.caixa(Color.TRANSPARENT, Color.TRANSPARENT, 8, 8))
+		b.pressed.connect(func() -> void: ir_para(nome))
+		nav.add_child(b)
+		_abas[nome] = b
+	_nome_proj = CowTema.rotulo("", 14, CowTema.APAGADO)
+	hb.add_child(_nome_proj)
+	_estado = CowTema.rotulo("", 13, CowTema.APAGADO)
+	_estado.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_estado.clip_text = true
+	hb.add_child(_estado)
+	var bt := CowTema.botao("? Primeiros passos", "Um tutorial curto que acompanha você fazendo sua primeira mecânica")
+	bt.pressed.connect(abrir_tutorial)
+	hb.add_child(bt)
+	var bn := CowTema.botao("Novo", "Começa um projeto vazio")
+	bn.pressed.connect(_pedir_novo)
+	hb.add_child(bn)
+	var ba := CowTema.botao("Abrir", "Abre outro projeto (a pasta dele)")
+	ba.pressed.connect(func() -> void:
+		_d_abrir.current_dir = pasta_projetos()
+		_d_abrir.popup_centered_ratio(0.6))
+	hb.add_child(ba)
+	var bc := CowTema.botao("Cópias", "Voltar o projeto para como ele estava antes. Uma cópia é guardada sozinha a cada 5 minutos.")
+	bc.pressed.connect(_mostrar_copias)
+	hb.add_child(bc)
+	var bs := CowTema.botao("Salvar", "O projeto também salva sozinho a cada %d segundos (Ctrl + S)" % int(INTERVALO_SALVAR))
+	bs.pressed.connect(salvar)
+	hb.add_child(bs)
+	return pc
+
+
+func ir_para(nome: String) -> void:
+	_espaco = nome
+	for k in _abas:
+		var b: Button = _abas[k]
+		b.button_pressed = k == nome
+		b.add_theme_color_override("font_color", Color("1a1405") if k == nome else CowTema.TEXTO)
+		b.add_theme_stylebox_override("normal", CowTema.caixa(CowTema.AMBAR if k == nome else Color.TRANSPARENT, Color.TRANSPARENT, 8, 8))
+	logica.visible = nome == "Lógica"
+	if nome == "Peças":
+		if pecas == null:
+			pecas = PECAS.instantiate()
+			pecas.embutido = true
+			pecas.pasta_pecas = projeto.pasta.path_join("pecas") if projeto else ""
+			pecas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		if pecas.get_parent() == null:
+			_conteudo.add_child(pecas)
+	elif pecas and pecas.get_parent():
+		_conteudo.remove_child(pecas)
+
+
+func abrir(pasta: String) -> void:
+	if projeto and _sujo:
+		salvar()
+	var p := CowProjeto.abrir(pasta)
+	if p == null:
+		avisar("Não consegui abrir \"%s\": não achei o arquivo projeto.cow.json dentro dela." % pasta)
+		return
+	projeto = p
+	_nome_proj.text = "· " + p.nome
+	_gravar_ultimo(pasta)
+	logica.usar_projeto(p)
+	if pecas:
+		pecas.pasta_pecas = p.pasta.path_join("pecas")
+	_sujo = false
+	avisar("Projeto aberto: " + p.pasta)
+
+
+func salvar() -> void:
+	if projeto == null:
+		return
+	logica._guardar_posicoes()
+	if projeto.salvar():
+		_sujo = false
+		_t_salvar = 0.0
+		avisar("Salvo.")
+	else:
+		avisar("Não consegui salvar em %s. A pasta existe e dá para escrever nela?" % projeto.pasta)
+
+
+func avisar(t: String) -> void:
+	_estado.text = t
+	_recado_ate = Time.get_ticks_msec() / 1000.0 + 6.0
+
+
+func abrir_tutorial() -> void:
+	if _tutorial:
+		return
+	ir_para("Lógica")
+	_tutorial = CowTutorial.new()
+	_tutorial.logica = logica
+	_tutorial.acabou.connect(func() -> void: _tutorial = null)
+	add_child(_tutorial)
+	var r := logica.vista.get_global_rect()
+	_tutorial.position = Vector2(r.end.x - 412, r.position.y + 12)
+	_tutorial.size = Vector2(400, 10)
+
+
+func _mostrar_copias() -> void:
+	if projeto == null:
+		return
+	if _sujo:
+		salvar()
+	_copia_de_seguranca()
+	_t_copia = 0.0
+	var base := projeto.pasta.path_join(".copias")
+	var dir := DirAccess.open(base)
+	var lista := Array(dir.get_directories()) if dir else []
+	lista.sort()
+	lista.reverse()
+	var d := AcceptDialog.new()
+	d.title = "Cópias do projeto"
+	d.ok_button_text = "Fechar"
+	var vb := VBoxContainer.new()
+	vb.custom_minimum_size = Vector2(460, 0)
+	vb.add_child(CowTema.explica("Escolha para quando voltar. Antes de voltar, o projeto como está agora também vira uma cópia, então nada se perde."))
+	for nome in lista:
+		var partes := str(nome).split("_")
+		var quando := str(nome)
+		if partes.size() == 2:
+			var dt := partes[0].split("-")
+			quando = "%s/%s às %s" % [dt[2], dt[1], partes[1].replace("-", ":")] if dt.size() == 3 else str(nome)
+		var b := CowTema.botao("Voltar para " + quando, "Volta o projeto inteiro para como ele estava nesse momento")
+		var caminho := base.path_join(nome)
+		b.pressed.connect(func() -> void:
+			for sub in ["modelos", "regras", "caixinhas", "mundos"]:
+				_apagar_pasta(projeto.pasta.path_join(sub))
+			_copiar_pasta(caminho, projeto.pasta, [".copias"])
+			abrir(projeto.pasta)
+			avisar("Projeto voltou para a cópia de " + str(nome))
+			d.hide())
+		vb.add_child(b)
+	d.add_child(vb)
+	add_child(d)
+	d.confirmed.connect(d.queue_free)
+	d.close_requested.connect(d.queue_free)
+	d.popup_centered()
+
+
+func _pedir_novo() -> void:
+	var d := ConfirmationDialog.new()
+	d.title = "Projeto novo"
+	d.ok_button_text = "Criar"
+	d.cancel_button_text = "Cancelar"
+	var vb := VBoxContainer.new()
+	vb.add_child(CowTema.rotulo("Nome do projeto:", 14))
+	var le := LineEdit.new()
+	le.text = "Meu jogo"
+	le.select_all_on_focus = true
+	vb.add_child(le)
+	vb.add_child(CowTema.explica("Ele fica em " + pasta_projetos()))
+	d.add_child(vb)
+	add_child(d)
+	d.confirmed.connect(func() -> void:
+		var nome := le.text.strip_edges() if le.text.strip_edges() != "" else "Meu jogo"
+		var existentes := {}
+		var dir := DirAccess.open(pasta_projetos())
+		if dir:
+			for x in dir.get_directories():
+				existentes[x] = true
+		var id := CowProjeto.id_de(nome, existentes)
+		var p := CowProjeto.new()
+		p.nome = nome
+		p.mundo_inicial = "inicio"
+		p.mundos["inicio"] = {"id": "inicio", "nome": "Início", "entidades": []}
+		p.salvar(pasta_projetos().path_join(id))
+		abrir(p.pasta)
+		d.queue_free())
+	d.canceled.connect(d.queue_free)
+	d.popup_centered(Vector2i(420, 180))
+	le.grab_focus()
+
+
+func _process(delta: float) -> void:
+	if Time.get_ticks_msec() / 1000.0 > _recado_ate:
+		_estado.text = "  •  não salvo ainda" if _sujo else ""
+	_t_salvar += delta
+	_t_copia += delta
+	if _sujo and _t_salvar >= INTERVALO_SALVAR:
+		salvar()
+	if _t_copia >= INTERVALO_COPIA and projeto:
+		_t_copia = 0.0
+		_copia_de_seguranca()
+	if _teste != "":
+		_quadro += 1
+		_rodar_teste()
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and e.ctrl_pressed and e.keycode == KEY_S:
+		salvar()
+		get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if _sujo:
+			salvar()
+		get_tree().quit()
+
+
+## Guarda uma cópia do projeto como estava, para dar para voltar atrás sem medo.
+func _copia_de_seguranca() -> void:
+	if projeto == null or projeto.pasta == "":
+		return
+	var base := projeto.pasta.path_join(".copias")
+	var nome := Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
+	_copiar_pasta(projeto.pasta, base.path_join(nome), [".copias"])
+	var dir := DirAccess.open(base)
+	if dir:
+		var todas := Array(dir.get_directories())
+		todas.sort()
+		while todas.size() > MAX_COPIAS:
+			_apagar_pasta(base.path_join(todas.pop_front()))
+
+
+static func _copiar_pasta(de: String, para: String, menos: Array = []) -> void:
+	DirAccess.make_dir_recursive_absolute(para)
+	var dir := DirAccess.open(de)
+	if dir == null:
+		return
+	for f in dir.get_files():
+		dir.copy(de.path_join(f), para.path_join(f))
+	for d in dir.get_directories():
+		if not menos.has(d):
+			_copiar_pasta(de.path_join(d), para.path_join(d), menos)
+
+
+static func _apagar_pasta(caminho: String) -> void:
+	var dir := DirAccess.open(caminho)
+	if dir == null:
+		return
+	for f in dir.get_files():
+		dir.remove(f)
+	for d in dir.get_directories():
+		_apagar_pasta(caminho.path_join(d))
+	DirAccess.remove_absolute(caminho)
+
+
+func _instalar_exemplo() -> String:
+	var destino := pasta_projetos().path_join("exemplo")
+	if not FileAccess.file_exists(destino.path_join("projeto.cow.json")):
+		_copiar_pasta(ProjectSettings.globalize_path("res://projetos/exemplo"), destino)
+	return destino
+
+
+func _ler_ultimo() -> String:
+	var f := FileAccess.open("user://ultimo_projeto.txt", FileAccess.READ)
+	if f == null:
+		return ""
+	var t := f.get_as_text().strip_edges()
+	f.close()
+	return t
+
+
+func _gravar_ultimo(pasta: String) -> void:
+	var f := FileAccess.open("user://ultimo_projeto.txt", FileAccess.WRITE)
+	if f:
+		f.store_string(pasta)
+		f.close()
+
+
+# --- testes com tela (COW_ESTUDIO_TESTE) --------------------------------------------------
+
+func _foto(nome: String) -> void:
+	var saida := OS.get_environment("COW_FOTOS")
+	if saida == "":
+		saida = OS.get_temp_dir()
+	get_viewport().get_texture().get_image().save_png(saida.path_join(nome + ".png"))
+
+
+func _rodar_teste() -> void:
+	match _teste:
+		"quadro":
+			match _quadro:
+				10:
+					logica.abrir_grafo("caixinha", "crise_climatica")
+				20:
+					_foto("logica_crise")
+					logica.abrir_grafo("regra", "fome_e_sede")
+				30:
+					logica.vista.zoom = 0.85
+				36:
+					_foto("logica_fome")
+					logica.lab.recomecar()
+					logica.lab.velocidade = 5.0
+					logica.lab.rodar()
+				150:
+					logica.lab.pausar()
+					logica.lab._abas.current_tab = 0
+					logica.lab._atualizar(true)
+				156:
+					_foto("logica_rodando")
+					logica.lab.proximo()
+				166:
+					logica.lab._andar_passo(1)
+					logica.lab._andar_passo(1)
+				174:
+					_foto("logica_passo")
+					get_tree().quit()
+		"tutorial":
+			match _quadro:
+				10:
+					abrir_tutorial()
+				16:
+					_foto("tutorial_1")
+					logica._novo_modelo()
+				24:
+					var id := ""
+					for k in projeto.modelos:
+						if k != CowProjeto.MUNDO and not ["pessoa", "vila"].has(k):
+							id = k
+					projeto.modelos[id]["nome"] = "Galinha"
+					projeto.modelos[id]["propriedades"].append({"nome": "fome", "tipo": "num", "inicial": 0.0})
+					logica._escolha_esq = {"tipo": "modelo", "id": id}
+					logica.atualizar_tudo()
+				34:
+					logica._nova_regra()
+				44:
+					logica._onde_por = Vector2(60, 220)
+					logica._puxando = []
+					logica._por_caixinha("ev.cada")
+				50:
+					var g := logica.grafo
+					var cada := ""
+					for k in g.nos:
+						if g.nos[k]["op"] == "ev.cada":
+							cada = k
+					logica._puxando = [cada, "então", "saida", "fluxo"]
+					logica._onde_por = Vector2(320, 220)
+					logica._por_caixinha("dado.somar")
+				56:
+					var g := logica.grafo
+					for k in g.nos:
+						if g.nos[k]["op"] == "dado.somar":
+							logica._valor_mudou(k, "propriedade", "fome")
+							logica._redesenhar()
+				64:
+					_foto("tutorial_6")
+					var w: Dictionary = projeto.mundos[projeto.mundo_inicial]
+					w["entidades"].append({"modelo": "galinha", "nome": "Cocó", "quantidade": 1, "props": {}})
+					logica._escolha_esq = {"tipo": "comeco", "id": ""}
+					logica._mostrar_dir()
+				72:
+					_foto("tutorial_7")
+					logica.lab.recomecar()
+					logica.lab.velocidade = 5.0
+					logica.lab.rodar()
+				150:
+					logica.lab._abas.current_tab = 0
+					logica.lab._abertos.clear()
+					logica.lab._atualizar(true)
+				160:
+					_foto("tutorial_fim")
+					get_tree().quit()

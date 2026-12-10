@@ -118,6 +118,75 @@ func descendentes(modelo_id: String) -> Array:
 	return r
 
 
+## Acha o modelo pelo id ou pelo nome, sem ligar para maiúsculas e acentos ("Pessoa" acha "pessoa").
+func resolver_modelo(texto: String) -> String:
+	if modelos.has(texto):
+		return texto
+	var alvo := id_de(texto, {})
+	for k: String in modelos:
+		if k == alvo or id_de(str(modelos[k]["nome"]), {}) == alvo:
+			return k
+	return ""
+
+
+## Troca o nome de uma porta de uma caixinha em todo lugar (dentro dela e em quem a usa).
+## lado: "entrada", "saida" ou "fluxo". novo = "" apaga a porta e os fios dela.
+func renomear_porta(cx_id: String, lado: String, antigo: String, novo: String) -> void:
+	var cx: CowGrafo = caixinhas.get(cx_id)
+	if cx == null:
+		return
+	for k: String in cx.nos:
+		var no: Dictionary = cx.nos[k]
+		if lado == "fluxo" and no["op"] == "cx.saida" and no["v"].get("porta", "") == antigo:
+			no["v"]["porta"] = novo
+		if lado == "saida" and no["op"] == "cx.saida" and no["v"].has(antigo):
+			if novo != "":
+				no["v"][novo] = no["v"][antigo]
+			no["v"].erase(antigo)
+	var nf := []
+	for f: Array in cx.fios:
+		var ent: bool = lado == "entrada" and cx.nos.has(f[0]) and cx.nos[f[0]]["op"] == "cx.entrada" and f[1] == antigo
+		var sai: bool = lado == "saida" and cx.nos.has(f[2]) and cx.nos[f[2]]["op"] == "cx.saida" and f[3] == antigo
+		if ent or sai:
+			if novo == "":
+				continue
+			f = f.duplicate()
+			if ent:
+				f[1] = novo
+			else:
+				f[3] = novo
+		nf.append(f)
+	cx.fios = nf
+	cx.indexar()
+	for g: CowGrafo in regras.values() + caixinhas.values():
+		var mexeu := false
+		for k: String in g.nos:
+			var no: Dictionary = g.nos[k]
+			if no["op"] != "cx:" + cx_id:
+				continue
+			if lado == "entrada" and no["v"].has(antigo):
+				if novo != "":
+					no["v"][novo] = no["v"][antigo]
+				no["v"].erase(antigo)
+			var nf2 := []
+			for f: Array in g.fios:
+				var bate: bool = (lado == "entrada" and f[2] == k and f[3] == antigo) or (lado != "entrada" and f[0] == k and f[1] == antigo)
+				if bate:
+					mexeu = true
+					if novo == "":
+						continue
+					f = f.duplicate()
+					if lado == "entrada":
+						f[3] = novo
+					else:
+						f[1] = novo
+				nf2.append(f)
+			g.fios = nf2
+		if mexeu:
+			g.indexar()
+		g.cache.clear()
+
+
 # --- descrição das portas de um nó -------------------------------------------------
 
 ## O que um nó tem: entradas, saídas, fluxo. Vale para as caixinhas prontas e para as personalizadas.

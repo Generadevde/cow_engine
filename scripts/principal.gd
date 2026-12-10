@@ -43,6 +43,8 @@ var _d_novo: ConfirmationDialog
 var _o_cubinho: OptionButton
 var _teste := ""
 var _quadro := 0
+var pasta_pecas := ""  ## quando roda dentro do Cow Studio: a pasta "pecas" do projeto
+var embutido := false  ## dentro do Cow Studio (sem o nome grande na barra)
 
 
 func _ready() -> void:
@@ -187,6 +189,9 @@ func _barra_de_cima() -> Control:
 	logo.text = "COW ENGINE"
 	logo.add_theme_color_override("font_color", OURO)
 	logo.add_theme_font_size_override("font_size", 18)
+	if embutido:
+		logo.text = "PEÇAS"
+		logo.add_theme_font_size_override("font_size", 14)
 	h.add_child(logo)
 	var esp := Control.new()
 	esp.custom_minimum_size.x = 14
@@ -400,6 +405,9 @@ func _fazer_dialogos() -> void:
 # --- ações -----------------------------------------------------------------------------
 
 func _pasta() -> String:
+	if pasta_pecas != "":
+		DirAccess.make_dir_recursive_absolute(pasta_pecas)
+		return pasta_pecas
 	if OS.has_feature("editor"):
 		return ProjectSettings.globalize_path("res://modelos")
 	return OS.get_executable_path().get_base_dir().path_join("modelos")

@@ -26,6 +26,10 @@ static func projeto() -> CowProjeto:
 		{"modelo": "vila", "nome": "Vale Verde", "props": {"chance_chuva": 100.0}},
 	]}
 	p.mundo_inicial = "inicio"
+	# afasta as caixinhas para ficarem folgadas no quadro
+	for g: CowGrafo in p.regras.values() + p.caixinhas.values():
+		for no: Dictionary in g.nos.values():
+			no["pos"] = [no["pos"][0] * 1.5, no["pos"][1] * 1.25]
 	return p
 
 

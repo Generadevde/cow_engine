@@ -7,6 +7,7 @@ const LIMITE_PASSOS := 200000  ## caixinhas por acontecimento antes de parar (pr
 const LIMITE_GERACOES := 64  ## eventos que disparam eventos que disparam eventos...
 const LIMITE_PROFUNDIDADE := 64  ## caixinhas personalizadas uma dentro da outra
 const CEL := 4.0  ## tamanho da casa do índice de espaço, em metros
+const LIMITE_ENTIDADES := 100000  ## proteção contra criar entidades sem parar
 
 signal registrou(texto: String)
 signal avisou(aviso: Dictionary)
@@ -58,7 +59,12 @@ func iniciar(mundo_id := "") -> void:
 	var w: Dictionary = projeto.mundos.get(mundo_id, {})
 	for d: Dictionary in w.get("entidades", []):
 		for i in int(d.get("quantidade", 1)):
-			_nova_entidade(str(d.get("modelo", "")), d.get("props", {}).duplicate(true), str(d.get("nome", "")))
+			var mid := projeto.resolver_modelo(str(d.get("modelo", "")))
+			if mid == "" or mid == CowProjeto.MUNDO:
+				avisar("No começo do jogo há uma entidade do modelo \"%s\", que não existe mais. Tire ela de \"Quem existe no começo\" ou crie o modelo." % d.get("modelo", ""))
+				continue
+			_nova_entidade(mid, d.get("props", {}).duplicate(true), str(d.get("nome", "")))
+	_fila.append(["_nascer", {}, mundo, 0])
 	for id in entidades.keys():
 		_fila.append(["_nascer", {}, entidades[id], 0])
 	_calendario(true)
@@ -81,7 +87,8 @@ func _nova_entidade(modelo: String, props: Dictionary, nome := "") -> CowEntidad
 			e.props[pr["nome"]] = v.duplicate(true)
 	for k in props:
 		e.props[k] = props[k]
-	entidades[e.id] = e
+	if e.id != 0:
+		entidades[e.id] = e
 	if not _por_modelo.has(modelo):
 		_por_modelo[modelo] = {}
 	_por_modelo[modelo][e.id] = e
@@ -92,8 +99,13 @@ func _nova_entidade(modelo: String, props: Dictionary, nome := "") -> CowEntidad
 
 
 func criar(modelo: String, props := {}, nome := "") -> CowEntidade:
-	if not projeto.modelos.has(modelo) or modelo == CowProjeto.MUNDO:
-		avisar("Não existe modelo de entidade chamado \"%s\"." % modelo)
+	var id := projeto.resolver_modelo(modelo)
+	if id == "" or id == CowProjeto.MUNDO:
+		avisar("Não existe modelo de entidade chamado \"%s\". Confira o nome ou crie o modelo com \"+ Modelo\"." % modelo)
+		return null
+	modelo = id
+	if entidades.size() >= LIMITE_ENTIDADES:
+		avisar("Já existem %d entidades: não criei mais para o jogo não travar. Alguma regra está criando entidades sem parar?" % LIMITE_ENTIDADES)
 		return null
 	var e := _nova_entidade(modelo, props, nome)
 	_fila.append(["_nascer", {}, e, _geracao + 1])
@@ -127,7 +139,8 @@ func destruir(e: CowEntidade) -> void:
 
 func _desc(modelo: String) -> Array:
 	if not _desc_cache.has(modelo):
-		_desc_cache[modelo] = projeto.descendentes(modelo)
+		var id := projeto.resolver_modelo(modelo)
+		_desc_cache[modelo] = projeto.descendentes(id) if id != "" else []
 	return _desc_cache[modelo]
 
 
@@ -371,6 +384,20 @@ func _rodar_agendado(a: Array) -> void:
 				correr_porta(q, a[3], a[4])
 		2:  # evento com atraso: a2 = chave, a3 = saidas, a4 = para
 			_enfileirar(a[2], a[3], a[4])
+
+
+## Quando acontece a próxima coisa marcada (ou -1 se não há nada).
+func proximo_instante() -> float:
+	var t := INF
+	if not _chaves.is_empty():
+		t = _chaves[0] / 1000.0
+	var sph := float(projeto.calendario["segundos_por_hora"])
+	if _globais.has("_hora"):
+		t = minf(t, (floorf(tempo / sph) + 1.0) * sph)
+	if _globais.has("_dia") or _globais.has("_estacao"):
+		var spd := segundos_por_dia()
+		t = minf(t, (floorf(tempo / spd) + 1.0) * spd)
+	return t if t < INF else -1.0
 
 
 func continuar_depois(q: CowQuadro, no_id: String, porta: String, segundos: float) -> void:

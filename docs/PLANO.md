@@ -111,6 +111,35 @@ Medida nesta máquina de nuvem, sem placa de vídeo (`COW_MEDIR=1`): cerca de 10
 Precisa ser medido no Ryzen 7 7735HS. Para passar disso, o caminho previsto é transformar cada grafo em
 código GDScript na hora de abrir o projeto (etapa de Escala).
 
+### Etapa 2 — feita (versão 0.3.0)
+
+O Cow Studio abre direto (`studio.tscn`), com dois espaços: **Peças** (o editor de cubinhos) e **Lógica**.
+
+- Estúdio de Lógica: lista do projeto (modelos, regras, caixinhas, começo do jogo), quadro de caixinhas,
+  painel de detalhes e laboratório embaixo.
+- Quadro: pôr caixinha com Espaço, botão direito ou "+ Pôr caixinha"; puxar um fio até o vazio mostra só
+  as caixinhas que encaixam e liga sozinho; fios que não encaixam são recusados com explicação; campos para
+  escrever valores direto na caixinha, com lista ▾ de propriedades, modelos e eventos do projeto;
+  desfazer e refazer; duplicar (Ctrl + D); organizar sozinho; abrir caixinha por dentro (dois cliques) e voltar.
+- Busca de caixinhas: por nome, por descrição e por intenção com palavras comuns ("quando acontecer",
+  "sorte", "aumentar", "perto"…); exemplo de uso nas mais comuns; ★ favoritas; usadas há pouco; categorias
+  recolhidas, com as mais usadas abertas.
+- Fábrica: escolher caixinhas e "Fazer caixinha"; editar entradas, saídas e caminhos de uma caixinha sua,
+  com os fios renomeados em todo lugar que a usa; categoria, cor, versão, quem usa, guardar na biblioteca.
+- Modelos: nome, herança, propriedades (tipo, valor inicial; mínimo, máximo, opções e cálculo ficam em
+  "mais"), regras marcadas; começo do jogo.
+- Problemas em português no painel da direita, com a caixinha marcada em vermelho e clique para achar;
+  nomes errados ("Fome" em vez de "fome") com sugestão.
+- Laboratório: rodar, pausar, velocidade, recomeçar, emitir evento, entidades com valores mudando (e
+  editáveis), registro, problemas, caixinhas acendendo quando rodam, e o passo a passo com o valor lido e
+  devolvido por cada caixinha.
+- Primeiros passos: tutorial de 8 passos que só avança quando a pessoa faz de verdade.
+- Sem medo de errar: salva sozinho a cada 20 s, cópia de segurança a cada 5 min (as 15 últimas), voltar
+  para uma cópia, duplicar modelos, regras e caixinhas.
+
+Conferido com fotos da tela numa tela virtual, com roteiros que chamam as mesmas funções dos botões.
+O mouse de verdade (arrastar fios, clicar) não foi testado por uma pessoa.
+
 ## 6. Limites que continuam
 
 - Sem código não quer dizer sem raciocínio: montar uma crise política exige pensar a lógica.

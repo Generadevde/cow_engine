@@ -1,0 +1,288 @@
+class_name CowPainelModelo
+## Painel da direita para um modelo de entidade (propriedades, herança, regras) e para o começo do jogo.
+
+
+static func _linha() -> HBoxContainer:
+	return HBoxContainer.new()
+
+
+static func _campo_texto(valor: String, ao_mudar: Callable, largura := 120, dica := "") -> LineEdit:
+	var le := LineEdit.new()
+	le.text = valor
+	le.custom_minimum_size.x = largura
+	le.tooltip_text = dica
+	var manda := func(_x: Variant = null) -> void:
+		if le.text != valor:
+			ao_mudar.call(le.text)
+	le.text_submitted.connect(manda)
+	le.focus_exited.connect(manda)
+	return le
+
+
+static func montar(dir: VBoxContainer, lg: CowLogica, id: String) -> void:
+	var p := lg.projeto
+	var m: Dictionary = p.modelos[id]
+	var mundo := id == CowProjeto.MUNDO
+	dir.add_child(CowTema.titulo("Modelo de entidade"))
+	if mundo:
+		dir.add_child(CowTema.rotulo("🌐 Mundo", 20))
+		dir.add_child(CowTema.explica("O Mundo existe uma vez só e o jogo todo enxerga. Bom para coisas como clima, dinheiro do reino, ano atual, e para regras gerais (\"a cada novo dia, ...\")."))
+	else:
+		dir.add_child(CowTema.rotulo("Nome", 13, CowTema.APAGADO))
+		dir.add_child(_campo_texto(m["nome"], func(t: String) -> void:
+			m["nome"] = t.strip_edges() if t.strip_edges() != "" else m["nome"]
+			lg.atualizar_tudo(), 200, "Como o modelo aparece para você. As caixinhas acham o modelo por este nome."))
+		var ob := OptionButton.new()
+		ob.tooltip_text = "Herdar: o modelo ganha todas as propriedades e regras do outro, e pode trocar ou somar as suas. Ex.: Lobo herda de Animal."
+		ob.add_item("(nenhum)")
+		var opcoes := [""]
+		for k in p.modelos:
+			if k != id and k != CowProjeto.MUNDO and not p.herda_de(k, id):
+				ob.add_item(p.modelos[k]["nome"])
+				opcoes.append(k)
+		ob.selected = maxi(opcoes.find(m.get("herda", "")), 0)
+		ob.item_selected.connect(func(i: int) -> void:
+			m["herda"] = opcoes[i]
+			lg.atualizar_tudo())
+		var hb := _linha()
+		hb.add_child(CowTema.rotulo("Herda de", 13, CowTema.APAGADO))
+		hb.add_child(ob)
+		dir.add_child(hb)
+	var de := TextEdit.new()
+	de.text = m.get("descricao", "")
+	de.placeholder_text = "Para que serve (opcional)"
+	de.custom_minimum_size.y = 54
+	de.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	de.focus_exited.connect(func() -> void:
+		m["descricao"] = de.text
+		lg.mudou.emit())
+	dir.add_child(de)
+
+	# propriedades
+	dir.add_child(CowTema.titulo("Propriedades"))
+	dir.add_child(CowTema.explica("O que cada entidade deste modelo guarda: vida, fome, dinheiro, nome, se está acesa… Você inventa quantas quiser."))
+	var herdadas := {}
+	for x: Dictionary in p.cadeia(id):
+		if x["id"] != id:
+			for pr: Dictionary in x["propriedades"]:
+				herdadas[pr["nome"]] = x["nome"]
+	for nome_h in herdadas:
+		var proprias: Array = m["propriedades"].map(func(x: Dictionary) -> String: return x["nome"])
+		if not proprias.has(nome_h):
+			dir.add_child(CowTema.rotulo("  %s   (vem de %s)" % [nome_h, herdadas[nome_h]], 13, CowTema.APAGADO))
+	var props: Array = m["propriedades"]
+	for i in props.size():
+		dir.add_child(_cartao_propriedade(lg, props, i))
+	var bp := CowTema.botao("+ Propriedade", "Cria uma propriedade nova neste modelo")
+	bp.pressed.connect(func() -> void:
+		var n := "nova"
+		var k := 2
+		while props.any(func(x: Dictionary) -> bool: return x["nome"] == n):
+			n = "nova %d" % k
+			k += 1
+		props.append({"nome": n, "tipo": "num", "inicial": 0.0})
+		lg.atualizar_tudo())
+	dir.add_child(bp)
+
+	# regras
+	dir.add_child(CowTema.titulo("Regras deste modelo"))
+	if p.regras.is_empty():
+		dir.add_child(CowTema.explica("Ainda não há regras no projeto."))
+	for rid in p.regras:
+		var hb := _linha()
+		var cb := CheckBox.new()
+		cb.text = p.regras[rid].nome
+		cb.button_pressed = m["regras"].has(rid)
+		cb.tooltip_text = "Marcado: esta regra vale para todas as entidades deste modelo."
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cb.toggled.connect(func(on: bool) -> void:
+			if on and not m["regras"].has(rid):
+				m["regras"].append(rid)
+			elif not on:
+				m["regras"].erase(rid)
+			lg.atualizar_tudo())
+		hb.add_child(cb)
+		var ab := CowTema.botao("abrir", "Abre a regra no quadro")
+		ab.pressed.connect(func() -> void: lg.abrir_grafo("regra", rid))
+		hb.add_child(ab)
+		dir.add_child(hb)
+	if not mundo:
+		var bdu := CowTema.botao("Duplicar modelo", "Faz uma cópia deste modelo, com as mesmas propriedades e regras")
+		bdu.pressed.connect(func() -> void: lg.duplicar_recurso("modelo", id))
+		dir.add_child(bdu)
+		var bap := CowTema.botao("Apagar modelo", "Apaga este modelo do projeto")
+		bap.add_theme_color_override("font_color", CowTema.VERMELHO)
+		bap.pressed.connect(func() -> void: lg._apagar_recurso("modelo", id))
+		dir.add_child(CowTema.rotulo(" ", 6))
+		dir.add_child(bap)
+
+
+static func _cartao_propriedade(lg: CowLogica, props: Array, i: int) -> Control:
+	var pr: Dictionary = props[i]
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.PAINEL_2, CowTema.BORDA, 8, 8))
+	var vb := VBoxContainer.new()
+	pc.add_child(vb)
+	var hb := _linha()
+	vb.add_child(hb)
+	var nome := _campo_texto(pr["nome"], func(t: String) -> void:
+		t = t.strip_edges()
+		if t != "":
+			pr["nome"] = t
+		lg.atualizar_tudo(), 104, "O nome que as caixinhas usam para ler e mudar esta propriedade")
+	hb.add_child(nome)
+	var ot := OptionButton.new()
+	ot.tooltip_text = "Que tipo de valor ela guarda"
+	for t in CowTipos.DE_PROPRIEDADE:
+		ot.add_item(CowTipos.nome(t))
+	ot.selected = maxi(CowTipos.DE_PROPRIEDADE.find(pr.get("tipo", "num")), 0)
+	ot.item_selected.connect(func(k: int) -> void:
+		pr["tipo"] = CowTipos.DE_PROPRIEDADE[k]
+		pr["inicial"] = CowTipos.padrao(pr["tipo"], pr.get("opcoes", []))
+		lg.atualizar_tudo())
+	hb.add_child(ot)
+	var x := CowTema.botao("✕", "Apagar esta propriedade")
+	x.pressed.connect(func() -> void:
+		props.remove_at(i)
+		lg.atualizar_tudo())
+	hb.add_child(x)
+	var hb2 := _linha()
+	vb.add_child(hb2)
+	hb2.add_child(CowTema.rotulo("começa com", 12, CowTema.APAGADO))
+	var tipo: String = pr.get("tipo", "num")
+	match tipo:
+		"num", "texto":
+			hb2.add_child(_campo_texto(CowTipos.texto(pr.get("inicial")) if pr.get("inicial") != null else "", func(t: String) -> void:
+				pr["inicial"] = t.replace(",", ".").to_float() if tipo == "num" else t
+				lg.mudou.emit(), 90))
+		"sim_nao":
+			var cb := CheckBox.new()
+			cb.button_pressed = bool(pr.get("inicial", false))
+			cb.text = "sim" if cb.button_pressed else "não"
+			cb.toggled.connect(func(on: bool) -> void:
+				pr["inicial"] = on
+				cb.text = "sim" if on else "não"
+				lg.mudou.emit())
+			hb2.add_child(cb)
+		"opcao":
+			var ops: Array = pr.get("opcoes", [])
+			var oi := OptionButton.new()
+			for o in ops:
+				oi.add_item(str(o))
+			oi.selected = maxi(ops.find(pr.get("inicial", "")), 0)
+			oi.item_selected.connect(func(k: int) -> void:
+				pr["inicial"] = ops[k]
+				lg.mudou.emit())
+			hb2.add_child(oi)
+		_:
+			hb2.add_child(CowTema.rotulo("vazio", 12, CowTema.APAGADO))
+	var d := CowTema.dobravel("mais", false)
+	vb.add_child(d[0])
+	var mais: VBoxContainer = d[1]
+	if tipo == "num":
+		var hl := _linha()
+		hl.add_child(CowTema.rotulo("mín", 12, CowTema.APAGADO))
+		hl.add_child(_campo_texto(CowTipos.texto(pr["min"]) if pr.get("min") != null else "", func(t: String) -> void:
+			if t.strip_edges() == "":
+				pr.erase("min")
+			else:
+				pr["min"] = t.replace(",", ".").to_float()
+			lg.mudou.emit(), 54, "O menor valor que ela pode ter (vazio = sem limite)"))
+		hl.add_child(CowTema.rotulo("máx", 12, CowTema.APAGADO))
+		hl.add_child(_campo_texto(CowTipos.texto(pr["max"]) if pr.get("max") != null else "", func(t: String) -> void:
+			if t.strip_edges() == "":
+				pr.erase("max")
+			else:
+				pr["max"] = t.replace(",", ".").to_float()
+			lg.mudou.emit(), 54, "O maior valor que ela pode ter (vazio = sem limite)"))
+		mais.add_child(hl)
+	if tipo == "opcao":
+		mais.add_child(CowTema.rotulo("opções (separe com |)", 12, CowTema.APAGADO))
+		mais.add_child(_campo_texto("|".join(pr.get("opcoes", [])), func(t: String) -> void:
+			var ops := []
+			for o in t.split("|", false):
+				ops.append(o.strip_edges())
+			pr["opcoes"] = ops
+			if not ops.has(pr.get("inicial")):
+				pr["inicial"] = ops[0] if not ops.is_empty() else ""
+			lg.atualizar_tudo(), 200, "Ex.: primavera|verão|outono|inverno"))
+	var calcs := [""]
+	var oc := OptionButton.new()
+	oc.add_item("(guardada, não calculada)")
+	for k in lg.projeto.caixinhas:
+		var cx: CowGrafo = lg.projeto.caixinhas[k]
+		if not cx.fluxo:
+			oc.add_item("calculada por: " + cx.nome)
+			calcs.append(k)
+	oc.selected = maxi(calcs.find(pr.get("calculo", "")), 0)
+	oc.tooltip_text = "Calculada: em vez de guardar um valor, a propriedade é sempre a conta de uma caixinha de cálculo sua (ela recebe a entidade na entrada \"entidade\")."
+	oc.item_selected.connect(func(k: int) -> void:
+		if calcs[k] == "":
+			pr.erase("calculo")
+		else:
+			pr["calculo"] = calcs[k]
+		lg.mudou.emit())
+	mais.add_child(oc)
+	return pc
+
+
+## O que existe quando o jogo começa.
+static func montar_comeco(dir: VBoxContainer, lg: CowLogica) -> void:
+	var p := lg.projeto
+	if p.mundo_inicial == "" or not p.mundos.has(p.mundo_inicial):
+		p.mundo_inicial = "inicio" if p.mundo_inicial == "" else p.mundo_inicial
+		if not p.mundos.has(p.mundo_inicial):
+			p.mundos[p.mundo_inicial] = {"id": p.mundo_inicial, "nome": "Início", "entidades": []}
+	var w: Dictionary = p.mundos[p.mundo_inicial]
+	var ents: Array = w["entidades"]
+	dir.add_child(CowTema.titulo("Começo do jogo"))
+	dir.add_child(CowTema.rotulo("Quem existe no começo", 19))
+	dir.add_child(CowTema.explica("Estas entidades já existem quando o jogo começa (e quando você aperta ▶ Rodar no laboratório). Lá dentro das regras, \"Criar entidade\" faz nascer outras."))
+	var ids := []
+	var nomes := []
+	for k in p.modelos:
+		if k != CowProjeto.MUNDO:
+			ids.append(k)
+			nomes.append(p.modelos[k]["nome"])
+	if ids.is_empty():
+		dir.add_child(CowTema.explica("Crie um modelo primeiro (\"+ Modelo\")."))
+		return
+	for i in ents.size():
+		var e: Dictionary = ents[i]
+		var pc := PanelContainer.new()
+		pc.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.PAINEL_2, CowTema.BORDA, 8, 8))
+		var hb := _linha()
+		pc.add_child(hb)
+		var ob := OptionButton.new()
+		for n in nomes:
+			ob.add_item(n)
+		ob.selected = maxi(ids.find(p.resolver_modelo(str(e.get("modelo", "")))), 0)
+		ob.item_selected.connect(func(k: int) -> void:
+			e["modelo"] = ids[k]
+			lg.mudou.emit())
+		hb.add_child(ob)
+		var nm := _campo_texto(str(e.get("nome", "")), func(t: String) -> void:
+			e["nome"] = t
+			lg.mudou.emit(), 90, "Nome (opcional)")
+		nm.placeholder_text = "nome"
+		hb.add_child(nm)
+		var sb := SpinBox.new()
+		sb.min_value = 1
+		sb.max_value = 100000
+		sb.value = int(e.get("quantidade", 1))
+		sb.tooltip_text = "Quantas iguais"
+		sb.value_changed.connect(func(v: float) -> void:
+			e["quantidade"] = int(v)
+			lg.mudou.emit())
+		hb.add_child(sb)
+		var x := CowTema.botao("✕", "Tirar do começo")
+		x.pressed.connect(func() -> void:
+			ents.remove_at(i)
+			lg.atualizar_tudo())
+		hb.add_child(x)
+		dir.add_child(pc)
+	var b := CowTema.botao("+ Pôr no começo", "Mais uma entidade existindo no começo do jogo")
+	b.pressed.connect(func() -> void:
+		ents.append({"modelo": ids[0], "nome": "", "quantidade": 1, "props": {}})
+		lg.atualizar_tudo())
+	dir.add_child(b)
