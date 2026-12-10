@@ -1,0 +1,34 @@
+{
+	"calendario": {
+		"dias_por_estacao": 30,
+		"estacoes": [
+			"Primavera",
+			"Verão",
+			"Outono",
+			"Inverno"
+		],
+		"horas_por_dia": 24,
+		"segundos_por_hora": 25.0
+	},
+	"formato": 1,
+	"mundo": {
+		"aparencia": "",
+		"descricao": "",
+		"etiquetas": [],
+		"herda": "",
+		"id": "_mundo",
+		"nome": "Mundo",
+		"propriedades": [
+			{
+				"inicial": 0.0,
+				"nome": "revoltas_no_reino",
+				"tipo": "num"
+			}
+		],
+		"regras": [
+			"reino"
+		]
+	},
+	"mundo_inicial": "inicio",
+	"nome": "Exemplo"
+}

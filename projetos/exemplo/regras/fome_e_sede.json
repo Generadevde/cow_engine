@@ -1,0 +1,309 @@
+{
+	"descricao": "A cada segundo a fome e a sede sobem. Cheias, tiram vida. Sem vida, a pessoa morre. Comer e beber baixam.",
+	"fios": [
+		[
+			"n1",
+			"então",
+			"n2",
+			">"
+		],
+		[
+			"n2",
+			"então",
+			"n3",
+			">"
+		],
+		[
+			"n3",
+			"então",
+			"n9",
+			">"
+		],
+		[
+			"n4",
+			"valor",
+			"n5",
+			"a"
+		],
+		[
+			"n6",
+			"valor",
+			"n7",
+			"a"
+		],
+		[
+			"n5",
+			"sim",
+			"n8",
+			"a"
+		],
+		[
+			"n7",
+			"sim",
+			"n8",
+			"b"
+		],
+		[
+			"n8",
+			"sim",
+			"n9",
+			"condição"
+		],
+		[
+			"n9",
+			"sim",
+			"n10",
+			">"
+		],
+		[
+			"n10",
+			"então",
+			"n12",
+			">"
+		],
+		[
+			"n10",
+			"novo",
+			"n11",
+			"a"
+		],
+		[
+			"n11",
+			"sim",
+			"n12",
+			"condição"
+		],
+		[
+			"n12",
+			"sim",
+			"n13",
+			">"
+		],
+		[
+			"n13",
+			"então",
+			"n14",
+			">"
+		],
+		[
+			"n15",
+			"então",
+			"n16",
+			">"
+		],
+		[
+			"n17",
+			"então",
+			"n19",
+			">"
+		],
+		[
+			"n17",
+			"valor",
+			"n18",
+			"a"
+		],
+		[
+			"n18",
+			"resultado",
+			"n19",
+			"quanto"
+		]
+	],
+	"formato": 1,
+	"id": "fome_e_sede",
+	"nome": "Fome e sede",
+	"nos": {
+		"n1": {
+			"op": "ev.cada",
+			"pos": [
+				0.0,
+				0.0
+			],
+			"v": {
+				"segundos": 1.0
+			}
+		},
+		"n10": {
+			"op": "dado.somar",
+			"pos": [
+				1240.0,
+				0.0
+			],
+			"v": {
+				"propriedade": "vida",
+				"quanto": -5.0
+			}
+		},
+		"n11": {
+			"op": "log.comparar",
+			"pos": [
+				1500.0,
+				200.0
+			],
+			"v": {
+				"b": 0.0,
+				"comparação": "≤"
+			}
+		},
+		"n12": {
+			"op": "ctl.se",
+			"pos": [
+				1500.0,
+				0.0
+			],
+			"v": {}
+		},
+		"n13": {
+			"op": "com.registrar",
+			"pos": [
+				1740.0,
+				0.0
+			],
+			"v": {
+				"texto": "morreu de fome ou de sede"
+			}
+		},
+		"n14": {
+			"op": "ent.destruir",
+			"pos": [
+				1990.0,
+				0.0
+			],
+			"v": {}
+		},
+		"n15": {
+			"op": "ev.receber",
+			"pos": [
+				0.0,
+				560.0
+			],
+			"v": {
+				"evento": "comer"
+			}
+		},
+		"n16": {
+			"op": "dado.somar",
+			"pos": [
+				260.0,
+				560.0
+			],
+			"v": {
+				"propriedade": "fome",
+				"quanto": -30.0
+			}
+		},
+		"n17": {
+			"op": "ev.receber",
+			"pos": [
+				0.0,
+				760.0
+			],
+			"v": {
+				"evento": "beber"
+			}
+		},
+		"n18": {
+			"op": "mat.multiplicar",
+			"pos": [
+				260.0,
+				860.0
+			],
+			"v": {
+				"b": -1.0
+			}
+		},
+		"n19": {
+			"op": "dado.somar",
+			"pos": [
+				500.0,
+				760.0
+			],
+			"v": {
+				"propriedade": "sede"
+			}
+		},
+		"n2": {
+			"op": "dado.somar",
+			"pos": [
+				240.0,
+				0.0
+			],
+			"v": {
+				"propriedade": "fome",
+				"quanto": 1.0
+			}
+		},
+		"n3": {
+			"op": "dado.somar",
+			"pos": [
+				500.0,
+				0.0
+			],
+			"v": {
+				"propriedade": "sede",
+				"quanto": 2.0
+			}
+		},
+		"n4": {
+			"op": "dado.ler",
+			"pos": [
+				500.0,
+				220.0
+			],
+			"v": {
+				"propriedade": "fome"
+			}
+		},
+		"n5": {
+			"op": "log.comparar",
+			"pos": [
+				760.0,
+				220.0
+			],
+			"v": {
+				"b": 100.0,
+				"comparação": "≥"
+			}
+		},
+		"n6": {
+			"op": "dado.ler",
+			"pos": [
+				500.0,
+				380.0
+			],
+			"v": {
+				"propriedade": "sede"
+			}
+		},
+		"n7": {
+			"op": "log.comparar",
+			"pos": [
+				760.0,
+				380.0
+			],
+			"v": {
+				"b": 100.0,
+				"comparação": "≥"
+			}
+		},
+		"n8": {
+			"op": "log.ou",
+			"pos": [
+				1010.0,
+				300.0
+			],
+			"v": {}
+		},
+		"n9": {
+			"op": "ctl.se",
+			"pos": [
+				1010.0,
+				0.0
+			],
+			"v": {}
+		}
+	},
+	"notas": [],
+	"tipo": "regra"
+}

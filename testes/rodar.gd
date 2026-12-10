@@ -1,0 +1,337 @@
+extends SceneTree
+## Testes do núcleo. Rodar:
+##   godot --headless --path . -s testes/rodar.gd
+## Com COW_MEDIR=1, mede também o desempenho. Com COW_GRAVAR_EXEMPLO=1, grava projetos/exemplo.
+
+var ok := 0
+var falhas := 0
+
+
+func _init() -> void:
+	_teste_fome_e_sede()
+	_teste_crise()
+	_teste_salvar_e_reabrir()
+	_teste_salvar_partida()
+	_teste_protecoes()
+	_teste_esperar_e_estados()
+	_teste_calculo_e_propriedade_calculada()
+	_teste_espaco()
+	_teste_exportar_importar()
+	_teste_checar()
+	_teste_heranca()
+	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
+		var p := CowExemplos.projeto()
+		var pasta := ProjectSettings.globalize_path("res://projetos/exemplo")
+		_ok(p.salvar(pasta), "gravar projetos/exemplo")
+	if OS.get_environment("COW_MEDIR") == "1":
+		_medir()
+	print("\n%d ok, %d falhas" % [ok, falhas])
+	quit(1 if falhas > 0 else 0)
+
+
+func _ok(cond: bool, texto: String) -> void:
+	if cond:
+		ok += 1
+	else:
+		falhas += 1
+		print("FALHOU: ", texto)
+
+
+func _sem_avisos(s: CowSim, onde: String) -> void:
+	_ok(s.avisos.is_empty(), onde + ": sem avisos (" + str(s.avisos.map(func(a: Dictionary) -> String: return a["texto"])) + ")")
+
+
+func _quem(s: CowSim, nome: String) -> CowEntidade:
+	for e: CowEntidade in s.entidades.values():
+		if e.nome == nome:
+			return e
+	return null
+
+
+func _teste_fome_e_sede() -> void:
+	var s := CowSim.new(CowExemplos.projeto())
+	s.iniciar()
+	var ana := _quem(s, "Ana")
+	s.avancar(49.0)
+	_ok(ana.props["fome"] == 49.0 and ana.props["sede"] == 98.0 and ana.props["vida"] == 100.0, "fome e sede aos 49 s: %s" % ana.props)
+	s.avancar(11.0)
+	_ok(ana.props["sede"] == 100.0, "sede para no máximo 100")
+	_ok(ana.props["vida"] == 45.0, "vida aos 60 s deve ser 45: %s" % ana.props["vida"])
+	s.emitir("beber", 50.0, {}, ana)
+	s.emitir("comer", null, {}, null)
+	s.avancar(0.0)
+	_ok(ana.props["sede"] == 50.0, "beber 50 baixa a sede para 50: %s" % ana.props["sede"])
+	_ok(ana.props["fome"] == 30.0, "comer baixa a fome em 30: %s" % ana.props["fome"])
+	s.avancar(10.0)
+	_ok(s.todas("pessoa").size() == 1, "aos 70 s só quem bebeu está viva: %d" % s.todas("pessoa").size())
+	_ok(s.registro.filter(func(l: String) -> bool: return l.contains("morreu")).size() == 2, "duas mortes no registro")
+	s.avancar(30.0)
+	_ok(s.todas("pessoa").is_empty(), "aos 100 s todas morreram")
+	_sem_avisos(s, "fome e sede")
+
+
+func _teste_crise() -> void:
+	var s := CowSim.new(CowExemplos.projeto(), 7)
+	s.iniciar()
+	var seco := _quem(s, "Vale Seco")
+	var verde := _quem(s, "Vale Verde")
+	s.avancar(s.segundos_por_dia() * 38.0)  # 38 viradas de dia
+	_ok(seco.props["revoltas"] == 1.0, "Vale Seco: primeira revolta na 38ª virada de dia (revoltas = %s, insatisfação = %s)" % [seco.props["revoltas"], seco.props["insatisfacao"]])
+	_ok(seco.props["governo"] == "Junta Revolucionária", "Vale Seco: o governo caiu")
+	_ok(seco.props["preco_comida"] > 20.0, "Vale Seco: comida cara (%s)" % seco.props["preco_comida"])
+	_ok(verde.props["dias_sem_chuva"] == 0.0 and verde.props["insatisfacao"] == 0.0 and verde.props["governo"] == "Conselho", "Vale Verde: tudo calmo")
+	s.avancar(s.segundos_por_dia() * 82.0)
+	_ok(seco.props["revoltas"] >= 3.0, "Vale Seco: várias revoltas em 120 dias (%s)" % seco.props["revoltas"])
+	_ok(s.mundo.props["revoltas_no_reino"] == seco.props["revoltas"], "o reino contou as revoltas pelo evento")
+	_ok(s.registro.any(func(l: String) -> bool: return l.contains("Revolta em Vale Seco")), "registro da revolta")
+	_ok(s.dia() == 121, "dia 121 depois de 120 dias: %d" % s.dia())
+	_sem_avisos(s, "crise")
+
+
+func _teste_salvar_e_reabrir() -> void:
+	var p := CowExemplos.projeto()
+	var pasta := OS.get_temp_dir().path_join("cow_teste_projeto")
+	_ok(p.salvar(pasta), "salvar o projeto")
+	var p2 := CowProjeto.abrir(pasta)
+	_ok(p2 != null, "abrir o projeto")
+	if p2 == null:
+		return
+	_ok(p2.modelos.size() == p.modelos.size() and p2.regras.size() == p.regras.size() and p2.caixinhas.size() == p.caixinhas.size(), "mesma quantidade de recursos")
+	for k in p.regras:
+		_ok(JSON.stringify(p.regras[k].para_json()) == JSON.stringify(p2.regras[k].para_json()), "regra %s igual depois de reabrir" % k)
+	for k in p.caixinhas:
+		_ok(JSON.stringify(p.caixinhas[k].para_json()) == JSON.stringify(p2.caixinhas[k].para_json()), "caixinha %s igual depois de reabrir" % k)
+	for k in p.modelos:
+		_ok(JSON.stringify(CowTipos.para_json(p.modelos[k])) == JSON.stringify(CowTipos.para_json(p2.modelos[k])), "modelo %s igual" % k)
+	var a := CowSim.new(p, 3)
+	var b := CowSim.new(p2, 3)
+	a.iniciar()
+	b.iniciar()
+	a.avancar(600.0 * 50)
+	b.avancar(600.0 * 50)
+	_ok(JSON.stringify(a.salvar_estado()) == JSON.stringify(b.salvar_estado()), "o projeto reaberto roda igual")
+
+
+func _teste_salvar_partida() -> void:
+	var p := CowExemplos.projeto()
+	var a := CowSim.new(p, 5)
+	a.iniciar()
+	a.avancar(30.5)
+	var texto := JSON.stringify(a.salvar_estado())
+	var b := CowSim.carregar_estado(p, JSON.parse_string(texto))
+	a.avancar(40.0)
+	b.avancar(40.0)
+	var ea: Dictionary = a.salvar_estado()
+	var eb: Dictionary = b.salvar_estado()
+	_ok(JSON.stringify(ea["entidades"]) == JSON.stringify(eb["entidades"]), "partida salva e carregada continua igual")
+
+
+func _teste_protecoes() -> void:
+	var p := CowProjeto.new()
+	var m := CowProjeto.novo_modelo_vazio("eco", "Eco")
+	m["regras"] = ["eco"]
+	p.modelos["eco"] = m
+	var g := CowGrafo.new()
+	g.id = "eco"
+	g.nome = "Eco"
+	var ouve := g.novo_no("ev.receber", {"evento": "ping"})
+	var fala := g.novo_no("com.emitir", {"evento": "ping"})
+	g.ligar(ouve, "então", fala, ">")
+	var sem_fim := g.novo_no("ev.receber", {"evento": "travar"})
+	var enq := g.novo_no("ctl.enquanto", {"condição": true})
+	g.ligar(sem_fim, "então", enq, ">")
+	p.regras["eco"] = g
+	var s := CowSim.new(p)
+	s.criar("eco")
+	s.avancar(0.0)
+	var t0 := Time.get_ticks_msec()
+	s.emitir("ping")
+	s.avancar(0.0)
+	_ok(s.avisos.any(func(a: Dictionary) -> bool: return a["texto"].contains("ciclo")), "evento que se repete para sozinho com aviso")
+	s.emitir("travar")
+	s.avancar(0.0)
+	_ok(s.avisos.any(func(a: Dictionary) -> bool: return a["texto"].contains("10.000 voltas")), "Enquanto sem fim para com aviso")
+	_ok(Time.get_ticks_msec() - t0 < 5000, "as proteções não travam o jogo")
+
+
+func _teste_esperar_e_estados() -> void:
+	var p := CowProjeto.new()
+	var m := CowProjeto.novo_modelo_vazio("bicho", "Bicho")
+	m["regras"] = ["bicho"]
+	p.modelos["bicho"] = m
+	var g := CowGrafo.new()
+	g.id = "bicho"
+	var nasce := g.novo_no("ev.nascer")
+	var dorme := g.novo_no("ctl.mudar_estado", {"estado": "dormindo"})
+	var espera := g.novo_no("ctl.esperar", {"segundos": 5.0})
+	var acorda := g.novo_no("ctl.mudar_estado", {"estado": "caçando"})
+	g.ligar(nasce, "então", dorme, ">")
+	g.ligar(dorme, "então", espera, ">")
+	g.ligar(espera, "depois", acorda, ">")
+	var entra := g.novo_no("ev.entrar_estado", {"estado": "caçando"})
+	var diz := g.novo_no("com.registrar", {"texto": "acordou com fome"})
+	g.ligar(entra, "então", diz, ">")
+	var sai := g.novo_no("ev.sair_estado", {"estado": "dormindo"})
+	var conta := g.novo_no("dado.somar", {"propriedade": "acordadas", "quanto": 1.0})
+	g.ligar(sai, "então", conta, ">")
+	p.regras["bicho"] = g
+	var s := CowSim.new(p)
+	var b := s.criar("bicho")
+	s.avancar(4.9)
+	_ok(b.props.get("estado") == "dormindo" and s.registro.is_empty(), "dormindo antes dos 5 s")
+	s.avancar(0.2)
+	_ok(b.props.get("estado") == "caçando", "acordou aos 5 s")
+	_ok(s.registro.size() == 1 and s.registro[0].contains("acordou"), "\"Ao entrar no estado\" rodou")
+	_ok(b.props.get("acordadas") == 1.0, "\"Ao sair do estado\" rodou e criou a propriedade nova")
+	_sem_avisos(s, "esperar e estados")
+
+
+func _teste_calculo_e_propriedade_calculada() -> void:
+	var p := CowProjeto.new()
+	var cx := CowGrafo.new()
+	cx.id = "forca_total"
+	cx.nome = "Força total"
+	cx.tipo = "caixinha"
+	cx.fluxo = false
+	cx.fluxo_saidas = []
+	cx.entradas = [{"nome": "entidade", "tipo": "entidade", "padrao": null}]
+	cx.saidas = [{"nome": "valor", "tipo": "num"}]
+	var en := cx.novo_no("cx.entrada")
+	var lf := cx.novo_no("dado.ler", {"propriedade": "força"})
+	var lb := cx.novo_no("dado.ler", {"propriedade": "bônus"})
+	var so := cx.novo_no("mat.somar")
+	var sa := cx.novo_no("cx.saida")
+	cx.ligar(en, "entidade", lf, "entidade")
+	cx.ligar(en, "entidade", lb, "entidade")
+	cx.ligar(lf, "valor", so, "a")
+	cx.ligar(lb, "valor", so, "b")
+	cx.ligar(so, "resultado", sa, "valor")
+	p.caixinhas[cx.id] = cx
+	var m := CowProjeto.novo_modelo_vazio("heroi", "Herói")
+	m["propriedades"] = [{"nome": "força", "tipo": "num", "inicial": 7.0}, {"nome": "bônus", "tipo": "num", "inicial": 3.0},
+		{"nome": "total", "tipo": "num", "inicial": 0.0, "calculo": "forca_total"}]
+	m["regras"] = ["golpe"]
+	p.modelos["heroi"] = m
+	var g := CowGrafo.new()
+	g.id = "golpe"
+	var ev := g.novo_no("ev.receber", {"evento": "golpear"})
+	var usa := g.novo_no("cx:forca_total")
+	var eu := g.novo_no("ent.eu")
+	var dobra := g.novo_no("mat.formula", {"fórmula": "a * 2"})
+	var guarda := g.novo_no("dado.mudar", {"propriedade": "último golpe"})
+	g.ligar(ev, "então", guarda, ">")
+	g.ligar(eu, "eu", usa, "entidade")
+	g.ligar(usa, "valor", dobra, "a")
+	g.ligar(dobra, "resultado", guarda, "valor")
+	p.regras["golpe"] = g
+	var s := CowSim.new(p)
+	var h := s.criar("heroi")
+	s.avancar(0.0)
+	_ok(s.ler(h, "total") == 10.0, "propriedade calculada por uma caixinha: %s" % s.ler(h, "total"))
+	s.mudar(h, "bônus", 5.0)
+	_ok(s.ler(h, "total") == 12.0, "a propriedade calculada acompanha a mudança")
+	s.emitir("golpear")
+	s.avancar(0.0)
+	_ok(h.props.get("último golpe") == 24.0, "caixinha de cálculo dentro de uma regra: %s" % h.props.get("último golpe"))
+	_sem_avisos(s, "cálculo")
+
+
+func _teste_espaco() -> void:
+	var p := CowProjeto.new()
+	p.modelos["arvore"] = CowProjeto.novo_modelo_vazio("arvore", "Árvore")
+	p.modelos["pedra"] = CowProjeto.novo_modelo_vazio("pedra", "Pedra")
+	var s := CowSim.new(p)
+	for i in 10:
+		s.criar("arvore", {"posicao": Vector3(i * 3.0, 0, 0)})
+	s.criar("pedra", {"posicao": Vector3(1, 0, 1)})
+	s.avancar(0.0)
+	_ok(s.perto(Vector3.ZERO, 7.0).size() == 4, "três árvores e uma pedra a até 7 m: %d" % s.perto(Vector3.ZERO, 7.0).size())
+	_ok(s.perto(Vector3.ZERO, 7.0, "arvore").size() == 3, "só árvores: 3")
+	var a: CowEntidade = s.todas("arvore")[0]
+	s.mudar(a, "posicao", Vector3(100, 0, 100))
+	_ok(s.perto(Vector3.ZERO, 7.0, "arvore").size() == 2, "o índice acompanha quem se move")
+
+
+func _teste_exportar_importar() -> void:
+	var p := CowExemplos.projeto()
+	var pasta := OS.get_temp_dir().path_join("cow_teste_biblioteca")
+	var levou := p.exportar_caixinhas(["crise_climatica"], pasta)
+	_ok(levou.has("crise_climatica") and levou.has("preco_da_comida"), "exportar leva junto a caixinha de dentro: %s" % str(levou))
+	var q := CowProjeto.new()
+	var veio := q.importar_caixinhas(pasta)
+	_ok(veio.size() == 2 and q.caixinhas.has("preco_da_comida"), "importar traz as duas")
+	_ok(p.quem_usa("preco_da_comida") == ["caixinha:crise_climatica"], "quem usa a caixinha de preço")
+	q.caixinhas["crise_climatica"].versao = 5
+	q.exportar_caixinhas(["crise_climatica"], pasta)
+	var r := CowExemplos.projeto()
+	r.importar_caixinhas(pasta)
+	_ok(r.caixinhas["crise_climatica"].versao == 5, "importar fica com a versão mais nova")
+
+
+func _teste_checar() -> void:
+	var p := CowExemplos.projeto()
+	for k in p.regras:
+		_ok(p.checar(p.regras[k]).is_empty(), "regra %s sem problemas: %s" % [k, p.checar(p.regras[k])])
+	for k in p.caixinhas:
+		_ok(p.checar(p.caixinhas[k]).is_empty(), "caixinha %s sem problemas: %s" % [k, p.checar(p.caixinhas[k])])
+	var g := CowGrafo.new()
+	g.id = "torta"
+	var t := g.novo_no("txt.texto")
+	var se := g.novo_no("ctl.se")
+	var solto := g.novo_no("dado.somar")
+	g.fios.append([t, "texto", se, "condição"])
+	g.indexar()
+	var probs := p.checar(g)
+	var textos := " | ".join(probs.map(func(x: Dictionary) -> String: return x["texto"]))
+	_ok(textos.contains("espera Sim ou não"), "aponta tipo errado: " + textos)
+	_ok(textos.contains("Nada leva até"), "aponta caixinha que nunca acontece")
+	_ok(textos.contains("não tem nenhum evento"), "aponta regra sem evento")
+	var cx := CowGrafo.new()
+	cx.id = "a"
+	cx.tipo = "caixinha"
+	cx.novo_no("cx:b")
+	var cx2 := CowGrafo.new()
+	cx2.id = "b"
+	cx2.tipo = "caixinha"
+	cx2.novo_no("cx:a")
+	p.caixinhas["a"] = cx
+	p.caixinhas["b"] = cx2
+	_ok(p.checar(cx).any(func(x: Dictionary) -> bool: return x["texto"].contains("usa a si mesma")), "aponta caixinha que usa a si mesma")
+	_ok(solto != "", "")
+
+
+func _teste_heranca() -> void:
+	var p := CowProjeto.new()
+	var animal := CowProjeto.novo_modelo_vazio("animal", "Animal")
+	animal["propriedades"] = [{"nome": "fome", "tipo": "num", "inicial": 10.0}, {"nome": "patas", "tipo": "num", "inicial": 4.0}]
+	animal["regras"] = ["respira"]
+	p.modelos["animal"] = animal
+	var ave := CowProjeto.novo_modelo_vazio("ave", "Ave")
+	ave["herda"] = "animal"
+	ave["propriedades"] = [{"nome": "patas", "tipo": "num", "inicial": 2.0}, {"nome": "asas", "tipo": "num", "inicial": 2.0}]
+	p.modelos["ave"] = ave
+	var g := CowGrafo.new()
+	g.id = "respira"
+	var c := g.novo_no("ev.cada", {"segundos": 1.0})
+	var s_ := g.novo_no("dado.somar", {"propriedade": "fome", "quanto": 1.0})
+	g.ligar(c, "então", s_, ">")
+	p.regras["respira"] = g
+	var s := CowSim.new(p)
+	var x := s.criar("ave")
+	s.avancar(3.0)
+	_ok(x.props["patas"] == 2.0 and x.props["asas"] == 2.0 and x.props["fome"] == 13.0, "ave herda de animal e troca as patas: %s" % x.props)
+	_ok(s.todas("animal").size() == 1, "a ave conta como animal")
+
+
+func _medir() -> void:
+	for n in [500, 2000, 8000]:
+		var p := CowExemplos.projeto()
+		p.mundos["inicio"]["entidades"] = [{"modelo": "pessoa", "quantidade": n, "props": {"vida": 100.0}}]
+		var s := CowSim.new(p)
+		s.iniciar()
+		var t0 := Time.get_ticks_usec()
+		s.avancar(10.0)
+		var us := Time.get_ticks_usec() - t0
+		var cx: int = s.n_caixinhas
+		print("MEDIDA: %d pessoas, 10 s de jogo: %.1f ms de processador; %d execuções de regra; %d caixinhas; %.0f mil caixinhas por segundo; %.1f ms por segundo de jogo" % [
+			n, us / 1000.0, s.n_eventos, cx, cx / (us / 1000000.0) / 1000.0, us / 10000.0])

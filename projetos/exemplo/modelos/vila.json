@@ -1,0 +1,62 @@
+{
+	"aparencia": "",
+	"descricao": "",
+	"etiquetas": [],
+	"herda": "",
+	"id": "vila",
+	"nome": "Vila",
+	"propriedades": [
+		{
+			"inicial": 30.0,
+			"max": 100.0,
+			"min": 0.0,
+			"nome": "chance_chuva",
+			"tipo": "num"
+		},
+		{
+			"inicial": 0.0,
+			"min": 0.0,
+			"nome": "dias_sem_chuva",
+			"tipo": "num"
+		},
+		{
+			"inicial": 100.0,
+			"max": 100.0,
+			"min": 0.0,
+			"nome": "producao",
+			"tipo": "num"
+		},
+		{
+			"inicial": 10.0,
+			"min": 0.0,
+			"nome": "preco_comida",
+			"tipo": "num"
+		},
+		{
+			"inicial": 0.0,
+			"max": 100.0,
+			"min": 0.0,
+			"nome": "insatisfacao",
+			"tipo": "num"
+		},
+		{
+			"inicial": false,
+			"nome": "manifestando",
+			"tipo": "sim_nao"
+		},
+		{
+			"inicial": "Conselho",
+			"nome": "governo",
+			"tipo": "texto"
+		},
+		{
+			"inicial": 0.0,
+			"min": 0.0,
+			"nome": "revoltas",
+			"tipo": "num"
+		}
+	],
+	"regras": [
+		"vida_da_vila"
+	]
+}

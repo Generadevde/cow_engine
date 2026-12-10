@@ -1,0 +1,34 @@
+{
+	"aparencia": "",
+	"descricao": "",
+	"etiquetas": [],
+	"herda": "",
+	"id": "pessoa",
+	"nome": "Pessoa",
+	"propriedades": [
+		{
+			"inicial": 0.0,
+			"max": 100.0,
+			"min": 0.0,
+			"nome": "fome",
+			"tipo": "num"
+		},
+		{
+			"inicial": 0.0,
+			"max": 100.0,
+			"min": 0.0,
+			"nome": "sede",
+			"tipo": "num"
+		},
+		{
+			"inicial": 100.0,
+			"max": 100.0,
+			"min": 0.0,
+			"nome": "vida",
+			"tipo": "num"
+		}
+	],
+	"regras": [
+		"fome_e_sede"
+	]
+}

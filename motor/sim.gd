@@ -1,0 +1,818 @@
+class_name CowSim
+extends RefCounted
+## O motor da lógica: guarda as entidades, entrega os eventos e roda as regras.
+## Funciona igual no Cow Studio (para testar) e no jogo exportado.
+
+const LIMITE_PASSOS := 200000  ## caixinhas por acontecimento antes de parar (protege de repetição sem fim)
+const LIMITE_GERACOES := 64  ## eventos que disparam eventos que disparam eventos...
+const LIMITE_PROFUNDIDADE := 64  ## caixinhas personalizadas uma dentro da outra
+const CEL := 4.0  ## tamanho da casa do índice de espaço, em metros
+
+signal registrou(texto: String)
+signal avisou(aviso: Dictionary)
+
+var projeto: CowProjeto
+var tempo := 0.0
+var entidades := {}  ## id -> CowEntidade
+var mundo: CowEntidade
+var rng := RandomNumberGenerator.new()
+var registro: Array = []  ## mensagens de "Mostrar no registro"
+var avisos: Array = []  ## problemas: {"tempo", "texto", "grafo", "no", "entidade"}
+var abortado := false
+
+## Para o laboratório
+var rastrear := false
+var rastro: Array = []  ## [{"grafo", "no", "ent", "lidos", "saidas"}]
+var estat := {"regras": {}}  ## regras: grafo_id -> {"vezes", "us"}
+
+var _proximo_id := 1
+var _por_modelo := {}  ## modelo -> {id: ent}
+var _globais := {}  ## chave -> [[ent, grafo, no], ...]
+var _fila: Array = []  ## [chave, saidas, alvo, geracao]
+var _baldes := {}  ## milissegundo -> [[tempo, tipo, a, b, c, d], ...] (o que acontece naquele instante)
+var _chaves: Array[int] = []  ## os milissegundos com algo marcado, em monte (o menor no topo)
+var _geracao := 0
+var _passos := 0
+var _espaco := {}  ## Vector3i -> {id: ent}
+var _desc_cache := {}
+var _pool: Array[CowPasso] = []
+const _NADA := {}
+var _esquemas := {}  ## modelo -> {nome da propriedade: descrição}
+var n_eventos := 0
+var n_caixinhas := 0
+var _dia_visto := -1
+var _hora_vista := -1
+var _estacao_vista := ""
+
+
+func _init(p: CowProjeto, semente := 1) -> void:
+	projeto = p
+	rng.seed = semente
+	mundo = _nova_entidade(CowProjeto.MUNDO, {}, "Mundo")
+
+
+## Põe no mundo as entidades da cena inicial e dispara "Ao nascer" em todas.
+func iniciar(mundo_id := "") -> void:
+	if mundo_id == "":
+		mundo_id = projeto.mundo_inicial
+	var w: Dictionary = projeto.mundos.get(mundo_id, {})
+	for d: Dictionary in w.get("entidades", []):
+		for i in int(d.get("quantidade", 1)):
+			_nova_entidade(str(d.get("modelo", "")), d.get("props", {}).duplicate(true), str(d.get("nome", "")))
+	for id in entidades.keys():
+		_fila.append(["_nascer", {}, entidades[id], 0])
+	_calendario(true)
+	_despachar()
+
+
+# --- entidades ---------------------------------------------------------------------
+
+func _nova_entidade(modelo: String, props: Dictionary, nome := "") -> CowEntidade:
+	var e := CowEntidade.new()
+	e.id = 0 if modelo == CowProjeto.MUNDO else _proximo_id
+	if modelo != CowProjeto.MUNDO:
+		_proximo_id += 1
+	e.modelo = modelo
+	e.nome = nome
+	for pr: Dictionary in projeto.propriedades_de(modelo):
+		var v: Variant = pr.get("inicial", CowTipos.padrao(pr.get("tipo", "num"), pr.get("opcoes", [])))
+		e.props[pr["nome"]] = CowTipos.para(pr.get("tipo", "qualquer"), v) if v != null else null
+		if v is Array or v is Dictionary:
+			e.props[pr["nome"]] = v.duplicate(true)
+	for k in props:
+		e.props[k] = props[k]
+	entidades[e.id] = e
+	if not _por_modelo.has(modelo):
+		_por_modelo[modelo] = {}
+	_por_modelo[modelo][e.id] = e
+	_ligar_ouvintes(e)
+	if e.props.get("posicao") is Vector3:
+		_espaco_por(e)
+	return e
+
+
+func criar(modelo: String, props := {}, nome := "") -> CowEntidade:
+	if not projeto.modelos.has(modelo) or modelo == CowProjeto.MUNDO:
+		avisar("Não existe modelo de entidade chamado \"%s\"." % modelo)
+		return null
+	var e := _nova_entidade(modelo, props, nome)
+	_fila.append(["_nascer", {}, e, _geracao + 1])
+	return e
+
+
+func copiar(e: CowEntidade) -> CowEntidade:
+	if e == null or e == mundo:
+		return null
+	var props := {}
+	for k in e.props:
+		var v: Variant = e.props[k]
+		props[k] = v.duplicate(true) if (v is Array or v is Dictionary) else v
+	return criar(e.modelo, props, e.nome)
+
+
+func destruir(e: CowEntidade) -> void:
+	if e == null or not e.viva or e == mundo:
+		return
+	for o: Array in e.ouvintes.get("_morrer", []):
+		_disparar(e, o[0], o[1], {})
+	e.viva = false
+	entidades.erase(e.id)
+	if _por_modelo.has(e.modelo):
+		_por_modelo[e.modelo].erase(e.id)
+	_espaco_tirar(e)
+	for k in e.ouvintes:
+		if _globais.has(k):
+			_globais[k] = _globais[k].filter(func(o: Array) -> bool: return o[0] != e)
+
+
+func _desc(modelo: String) -> Array:
+	if not _desc_cache.has(modelo):
+		_desc_cache[modelo] = projeto.descendentes(modelo)
+	return _desc_cache[modelo]
+
+
+func todas(modelo: String) -> Array:
+	var r := []
+	for m in _desc(modelo):
+		if _por_modelo.has(m):
+			r.append_array(_por_modelo[m].values())
+	return r
+
+
+func achar(id: int) -> CowEntidade:
+	return mundo if id == 0 else entidades.get(id)
+
+
+# --- propriedades ------------------------------------------------------------------
+
+func ler(e: CowEntidade, nome: String) -> Variant:
+	if e == null:
+		return null
+	var pr: Variant = _esquema(e.modelo).get(nome)
+	if pr != null and pr.get("calculo", "") != "":
+		return _calcular_caixinha(str(pr["calculo"]), e)
+	return e.props.get(nome)
+
+
+func mudar(e: CowEntidade, nome: String, valor: Variant) -> void:
+	if e == null or not e.viva or nome == "":
+		return
+	var pr: Variant = _esquema(e.modelo).get(nome)
+	if pr != null:
+		var tipo: String = pr.get("tipo", "qualquer")
+		valor = CowTipos.para(tipo, valor)
+		if tipo == "num":
+			if pr.has("min") and pr["min"] != null:
+				valor = maxf(valor, float(pr["min"]))
+			if pr.has("max") and pr["max"] != null:
+				valor = minf(valor, float(pr["max"]))
+	var antes: Variant = e.props.get(nome)
+	if typeof(antes) == typeof(valor) and antes == valor and not (valor is Array or valor is Dictionary):
+		return
+	e.props[nome] = valor
+	if nome == "posicao" and valor is Vector3:
+		_espaco_por(e)
+	var k := "mud:" + nome
+	if e.ouvintes.has(k):
+		_fila.append([k, {"antes": antes, "depois": valor}, e, _geracao + 1])
+
+
+func mudar_estado(e: CowEntidade, estado: String) -> void:
+	if e == null:
+		return
+	var antes := str(e.props.get("estado", ""))
+	if antes == estado:
+		return
+	e.props["estado"] = estado
+	if antes != "" and e.ouvintes.has("sai:" + antes):
+		_fila.append(["sai:" + antes, {"proximo": estado}, e, _geracao + 1])
+	if e.ouvintes.has("entra:" + estado):
+		_fila.append(["entra:" + estado, {"anterior": antes}, e, _geracao + 1])
+	if e.ouvintes.has("mud:estado"):
+		_fila.append(["mud:estado", {"antes": antes, "depois": estado}, e, _geracao + 1])
+
+
+# --- eventos -----------------------------------------------------------------------
+
+## A chave pela qual um nó de evento escuta.
+func _chave(no: Dictionary) -> String:
+	var v: Dictionary = no.get("v", {})
+	match no["op"]:
+		"ev.nascer":
+			return "_nascer"
+		"ev.morrer":
+			return "_morrer"
+		"ev.quadro":
+			return "_quadro"
+		"ev.receber":
+			return "ev:" + str(v.get("evento", ""))
+		"ev.mudou":
+			return "mud:" + str(v.get("propriedade", ""))
+		"ev.novo_dia":
+			return "_dia"
+		"ev.nova_hora":
+			return "_hora"
+		"ev.nova_estacao":
+			return "_estacao"
+		"ev.entrar_estado":
+			return "entra:" + str(v.get("estado", ""))
+		"ev.sair_estado":
+			return "sai:" + str(v.get("estado", ""))
+		"ev.interagir":
+			return "_interagir"
+		"ev.tecla":
+			return "tecla:" + str(v.get("tecla", "")).to_upper()
+	return ""
+
+
+func _ligar_ouvintes(e: CowEntidade) -> void:
+	for rid in projeto.regras_de(e.modelo):
+		var g: CowGrafo = projeto.regras.get(rid)
+		if g == null:
+			continue
+		for k: String in g.nos:
+			var no: Dictionary = g.nos[k]
+			if no["op"] == "ev.cada":
+				var s := maxf(float(no["v"].get("segundos", 1.0)), 0.01)
+				_agendar(tempo + s, 0, e, g, k, s)
+				continue
+			var ch := _chave(no)
+			if ch == "":
+				continue
+			if not e.ouvintes.has(ch):
+				e.ouvintes[ch] = []
+			e.ouvintes[ch].append([g, k])
+			if not _globais.has(ch):
+				_globais[ch] = []
+			_globais[ch].append([e, g, k])
+
+
+## Emite um evento do usuário. para = null (todos), uma entidade, ou uma lista de entidades.
+func emitir(nome: String, valor: Variant = null, dados := {}, para: Variant = null, atraso := 0.0, origem: CowEntidade = null) -> void:
+	var saidas := {"valor": valor, "dados": dados, "origem": origem}
+	if atraso > 0.0:
+		_agendar(tempo + atraso, 2, "ev:" + nome, saidas, para, null)
+		return
+	_enfileirar("ev:" + nome, saidas, para)
+
+
+func _enfileirar(chave: String, saidas: Dictionary, para: Variant) -> void:
+	if para is Array:
+		for x in para:
+			if x is CowEntidade:
+				_fila.append([chave, saidas, x, _geracao + 1])
+	else:
+		_fila.append([chave, saidas, para, _geracao + 1])
+
+
+func interagir(quem: CowEntidade, alvo: CowEntidade) -> void:
+	if alvo and alvo.viva:
+		_fila.append(["_interagir", {"quem": quem}, alvo, _geracao + 1])
+
+
+## O jogador apertou uma tecla (ou ação). Vai para quem escuta "Ao apertar tecla".
+func tecla(nome: String) -> void:
+	_fila.append(["tecla:" + nome.to_upper(), {}, null, 0])
+	_despachar()
+
+
+func _despachar() -> void:
+	var feitos := 0
+	while not _fila.is_empty():
+		var it: Array = _fila.pop_front()
+		feitos += 1
+		if feitos > 100000:
+			avisar("Mais de 100.000 eventos de uma vez: o resto foi descartado. Algum evento está se repetindo sem parar.")
+			_fila.clear()
+			break
+		var ger: int = it[3]
+		if ger > LIMITE_GERACOES:
+			avisar("O evento \"%s\" foi parado: ele dispara outros eventos que voltam a dispará-lo (um ciclo sem fim)." % _nome_evento(it[0]))
+			continue
+		_geracao = ger
+		var alvo: Variant = it[2]
+		if alvo == null:
+			for o: Array in _globais.get(it[0], []).duplicate():
+				if o[0].viva:
+					_disparar(o[0], o[1], o[2], it[1])
+		elif alvo is CowEntidade and alvo.viva:
+			for o: Array in alvo.ouvintes.get(it[0], []).duplicate():
+				_disparar(alvo, o[0], o[1], it[1])
+	_geracao = 0
+
+
+func _nome_evento(chave: String) -> String:
+	return chave.substr(3) if chave.begins_with("ev:") else chave
+
+
+func _disparar(e: CowEntidade, g: CowGrafo, no_id: String, saidas: Dictionary) -> void:
+	n_eventos += 1
+	var q := CowQuadro.new(g, e)
+	q.saidas[no_id] = saidas
+	var t0 := Time.get_ticks_usec()
+	_passos = 0
+	abortado = false
+	if rastrear:
+		rastro.append({"grafo": g.id, "no": no_id, "ent": e.id, "lidos": {}, "saidas": saidas.duplicate()})
+	correr_porta(q, no_id, "então")
+	var r: Dictionary = estat["regras"].get(g.id, {"vezes": 0, "us": 0})
+	r["vezes"] += 1
+	r["us"] += Time.get_ticks_usec() - t0
+	estat["regras"][g.id] = r
+
+
+# --- tempo -------------------------------------------------------------------------
+
+## Faz o tempo do jogo andar. Tudo o que estava marcado para acontecer acontece na ordem,
+## e as viradas de hora, dia e estação acontecem na hora certa.
+func avancar(dt: float) -> void:
+	_despachar()  # o que ficou na fila acontece agora, antes de o tempo andar
+	var fim := tempo + maxf(dt, 0.0)
+	var sph := float(projeto.calendario["segundos_por_hora"])
+	while true:
+		var prox_hora := (floorf(tempo / sph) + 1.0) * sph
+		var limite := minf(fim, prox_hora)
+		while not _chaves.is_empty() and _chaves[0] <= int(limite * 1000.0):
+			var k: int = _chaves[0]
+			var balde: Array = _baldes[k]
+			var i := 0
+			while i < balde.size():  # o que for marcado para o mesmo instante entra no fim e roda também
+				var a: Array = balde[i]
+				i += 1
+				tempo = maxf(tempo, a[0])
+				_rodar_agendado(a)
+				_despachar()
+			_baldes.erase(k)
+			_tirar_chave()
+		if prox_hora <= fim:
+			tempo = prox_hora
+			_calendario(false)
+			_despachar()
+		else:
+			break
+	tempo = fim
+	if _globais.has("_quadro"):
+		_fila.append(["_quadro", {"dt": dt}, null, 0])
+	_despachar()
+
+
+func _rodar_agendado(a: Array) -> void:
+	match a[1]:
+		0:  # "A cada": a2 = ent, a3 = grafo, a4 = no, a5 = intervalo
+			var e: CowEntidade = a[2]
+			if e.viva:
+				_agendar(a[0] + a[5], 0, e, a[3], a[4], a[5])
+				_disparar(e, a[3], a[4], {})
+		1:  # continuar depois de "Esperar": a2 = quadro, a3 = no, a4 = porta
+			var q: CowQuadro = a[2]
+			if q.eu.viva:
+				_passos = 0
+				abortado = false
+				correr_porta(q, a[3], a[4])
+		2:  # evento com atraso: a2 = chave, a3 = saidas, a4 = para
+			_enfileirar(a[2], a[3], a[4])
+
+
+func continuar_depois(q: CowQuadro, no_id: String, porta: String, segundos: float) -> void:
+	_agendar(tempo + segundos, 1, q, no_id, porta, null)
+
+
+func _agendar(t: float, tipo: int, a: Variant, b: Variant, c: Variant, d: Variant) -> void:
+	var k := int(ceilf(t * 1000.0 - 0.001))
+	if not _baldes.has(k):
+		_baldes[k] = []
+		_chaves.append(k)
+		var i := _chaves.size() - 1
+		while i > 0:
+			var pai := (i - 1) >> 1
+			if _chaves[i] < _chaves[pai]:
+				var x := _chaves[i]
+				_chaves[i] = _chaves[pai]
+				_chaves[pai] = x
+				i = pai
+			else:
+				break
+	_baldes[k].append([t, tipo, a, b, c, d])
+
+
+func _tirar_chave() -> void:
+	var ult: int = _chaves.pop_back()
+	if _chaves.is_empty():
+		return
+	_chaves[0] = ult
+	var n := _chaves.size()
+	var i := 0
+	while true:
+		var m := i
+		var a := 2 * i + 1
+		var b := a + 1
+		if a < n and _chaves[a] < _chaves[m]:
+			m = a
+		if b < n and _chaves[b] < _chaves[m]:
+			m = b
+		if m == i:
+			return
+		var x := _chaves[i]
+		_chaves[i] = _chaves[m]
+		_chaves[m] = x
+		i = m
+
+
+func segundos_por_dia() -> float:
+	return float(projeto.calendario["segundos_por_hora"]) * int(projeto.calendario["horas_por_dia"])
+
+
+func dia() -> int:
+	return int(tempo / segundos_por_dia()) + 1
+
+
+func hora() -> int:
+	return int(tempo / float(projeto.calendario["segundos_por_hora"])) % int(projeto.calendario["horas_por_dia"])
+
+
+func estacao() -> String:
+	var est: Array = projeto.calendario["estacoes"]
+	if est.is_empty():
+		return ""
+	return str(est[int((dia() - 1) / int(projeto.calendario["dias_por_estacao"])) % est.size()])
+
+
+func ano() -> int:
+	var est: Array = projeto.calendario["estacoes"]
+	return int((dia() - 1) / (int(projeto.calendario["dias_por_estacao"]) * maxi(est.size(), 1))) + 1
+
+
+## Dispara as viradas de hora, dia e estação que aconteceram até agora.
+func _calendario(inicio: bool) -> void:
+	var d := dia()
+	var h := int(tempo / float(projeto.calendario["segundos_por_hora"]))
+	var es := estacao()
+	if inicio:
+		_dia_visto = d
+		_hora_vista = h
+		_estacao_vista = es
+		return
+	while _hora_vista < h:
+		_hora_vista += 1
+		if _globais.has("_hora"):
+			_fila.append(["_hora", {"hora": float(_hora_vista % int(projeto.calendario["horas_por_dia"]))}, null, 0])
+	while _dia_visto < d:
+		_dia_visto += 1
+		if _globais.has("_dia"):
+			_fila.append(["_dia", {"dia": float(_dia_visto)}, null, 0])
+	if es != _estacao_vista:
+		_estacao_vista = es
+		if _globais.has("_estacao"):
+			_fila.append(["_estacao", {"estacao": es}, null, 0])
+
+
+# --- espaço ------------------------------------------------------------------------
+
+func _casa(p: Vector3) -> Vector3i:
+	return Vector3i(floori(p.x / CEL), 0, floori(p.z / CEL))
+
+
+func _espaco_por(e: CowEntidade) -> void:
+	var c := _casa(e.props["posicao"])
+	if c == e.cel:
+		return
+	_espaco_tirar(e)
+	if not _espaco.has(c):
+		_espaco[c] = {}
+	_espaco[c][e.id] = e
+	e.cel = c
+
+
+func _espaco_tirar(e: CowEntidade) -> void:
+	if _espaco.has(e.cel):
+		_espaco[e.cel].erase(e.id)
+	e.cel = Vector3i(0x7fffffff, 0, 0)
+
+
+## Entidades a até "raio" metros do centro. "menos" fica de fora (para não achar a si mesma).
+func perto(centro: Vector3, raio: float, modelo := "", menos: CowEntidade = null) -> Array:
+	var r := []
+	var a := _casa(centro - Vector3(raio, 0, raio))
+	var b := _casa(centro + Vector3(raio, 0, raio))
+	var aceita := {}
+	if modelo != "":
+		for m in _desc(modelo):
+			aceita[m] = true
+	for x in range(a.x, b.x + 1):
+		for z in range(a.z, b.z + 1):
+			var cel: Dictionary = _espaco.get(Vector3i(x, 0, z), {})
+			for id in cel:
+				var e: CowEntidade = cel[id]
+				if e == menos or (modelo != "" and not aceita.has(e.modelo)):
+					continue
+				var p: Vector3 = e.props["posicao"]
+				if Vector2(p.x - centro.x, p.z - centro.z).length() <= raio:
+					r.append(e)
+	return r
+
+
+# --- o interpretador ---------------------------------------------------------------
+
+func meta(g: CowGrafo, no_id: String) -> Dictionary:
+	var c: Variant = g.cache.get(no_id)
+	if c == null:
+		c = projeto.meta(g, g.nos[no_id])
+		var pad := {}
+		for e: Array in c["ent"]:
+			pad[e[0]] = e[2]
+		c["pad"] = pad
+		g.cache[no_id] = c
+		# cada entrada já resolvida: [0, valor escrito] | [1, no, porta] (cálculo) | [2, no, porta] (já rodou)
+		var res := {}
+		var v: Dictionary = g.nos[no_id]["v"]
+		for e: Array in c["ent"]:
+			var f := g.fonte(no_id, e[0])
+			if f.is_empty():
+				res[e[0]] = [0, v[e[0]] if v.has(e[0]) else e[2]]
+			else:
+				var ms := meta(g, f[0])
+				res[e[0]] = [1 if ms["pura"] else 2, f[0], f[1], ms]
+		c["res"] = res
+	return c
+
+
+## Esquece o que sabia sobre as portas (depois de editar grafos com o jogo rodando).
+func esquecer_metas() -> void:
+	for g: CowGrafo in projeto.regras.values() + projeto.caixinhas.values():
+		g.cache.clear()
+	_desc_cache.clear()
+	_esquemas.clear()
+
+
+func _esquema(modelo: String) -> Dictionary:
+	var e: Variant = _esquemas.get(modelo)
+	if e == null:
+		e = {}
+		for pr: Dictionary in projeto.propriedades_de(modelo):
+			e[pr["nome"]] = pr
+		_esquemas[modelo] = e
+	return e
+
+
+## Roda tudo o que está ligado em uma saída de fluxo, até acabar.
+func correr_porta(q: CowQuadro, no_id: String, porta: String) -> void:
+	for alvo in q.grafo.alvos(no_id, porta):
+		_correr(q, alvo)
+
+
+func _correr(q: CowQuadro, no_id: String) -> void:
+	var atual_q := q
+	var atual := no_id
+	while atual != "" and not abortado:
+		var prox: Array = _executar(atual_q, atual)
+		if prox.is_empty():
+			return
+		atual_q = prox[0]
+		atual = prox[1]
+
+
+## Executa um nó e diz qual é o próximo: [quadro, no] ou [] se acabou.
+func _executar(q: CowQuadro, no_id: String) -> Array:
+	_passos += 1
+	n_caixinhas += 1
+	if _passos > LIMITE_PASSOS:
+		abortado = true
+		avisar("A regra \"%s\" passou de %d caixinhas de uma vez e foi parada. Provavelmente há uma repetição que não termina." % [q.grafo.nome, LIMITE_PASSOS], q.grafo.id, no_id, q.eu)
+		return []
+	if not q.grafo.nos.has(no_id):
+		return []
+	var no: Dictionary = q.grafo.nos[no_id]
+	var m := meta(q.grafo, no_id)
+	if m["erro"] != "":
+		avisar(m["erro"], q.grafo.id, no_id, q.eu)
+		return []
+	var op: String = no["op"]
+	if op.begins_with("cx:"):
+		return _chamar(q, no_id, op.substr(3), m)
+	if op == "cx.saida":
+		return _sair_da_caixinha(q, no_id, m)
+	var d: Dictionary = CowOps.lista().get(op, {})
+	if d.get("f") == null:
+		return []
+	var p := _passo(q, no_id, m)
+	var porta: Variant = d["f"].call(p)
+	if rastrear:
+		rastro.append({"grafo": q.grafo.id, "no": no_id, "ent": q.eu.id, "lidos": p.lidos, "saidas": q.saidas.get(no_id, {}).duplicate()})
+	_devolver(p)
+	if not (porta is String) or porta == "":
+		return []
+	return _proximo(q, no_id, porta)
+
+
+func _passo(q: CowQuadro, no_id: String, m: Dictionary) -> CowPasso:
+	var p: CowPasso
+	if _pool.is_empty():
+		p = CowPasso.new()
+	else:
+		p = _pool.pop_back()
+	p.sim = self
+	p.q = q
+	p.no_id = no_id
+	p.no = q.grafo.nos[no_id]
+	p.m = m
+	if rastrear:
+		p.lidos = {}
+	return p
+
+
+func _devolver(p: CowPasso) -> void:
+	p.q = null
+	p.sim = null
+	_pool.append(p)
+
+
+func _proximo(q: CowQuadro, no_id: String, porta: String) -> Array:
+	var alvos := q.grafo.alvos(no_id, porta)
+	if alvos.is_empty():
+		return []
+	for i in alvos.size() - 1:
+		_correr(q, alvos[i])
+	return [q, alvos[alvos.size() - 1]]
+
+
+func _chamar(q: CowQuadro, no_id: String, cx_id: String, m: Dictionary) -> Array:
+	var cx: CowGrafo = projeto.caixinhas[cx_id]
+	if q.profundidade >= LIMITE_PROFUNDIDADE:
+		avisar("Caixinhas demais uma dentro da outra (mais de %d)." % LIMITE_PROFUNDIDADE, q.grafo.id, no_id, q.eu)
+		return []
+	var q2 := _quadro_filho(q, no_id, cx, m)
+	var entrada := _no_de(cx, "cx.entrada")
+	if entrada == "":
+		avisar("A caixinha \"%s\" não tem a caixinha \"Entrada\" por dentro." % cx.nome, q.grafo.id, no_id, q.eu)
+		return []
+	if rastrear:
+		rastro.append({"grafo": q.grafo.id, "no": no_id, "ent": q.eu.id, "lidos": q2.saidas[entrada].duplicate(), "saidas": {}})
+	return _proximo(q2, entrada, "começo")
+
+
+func _quadro_filho(q: CowQuadro, no_id: String, cx: CowGrafo, m: Dictionary) -> CowQuadro:
+	var q2 := CowQuadro.new(cx, q.eu)
+	q2.pai = q
+	q2.no_pai = no_id
+	q2.profundidade = q.profundidade + 1
+	var valores := {}
+	for e: Array in m["ent"]:
+		valores[e[0]] = valor(q, no_id, e[0], m)
+	var entrada := _no_de(cx, "cx.entrada")
+	q2.saidas[entrada] = valores
+	return q2
+
+
+func _sair_da_caixinha(q: CowQuadro, no_id: String, m: Dictionary) -> Array:
+	if q.pai == null:
+		return []
+	var vals := {}
+	for e: Array in m["ent"]:
+		if e[0] != "porta":
+			vals[e[0]] = valor(q, no_id, e[0], m)
+	q.pai.saidas[q.no_pai] = vals
+	var porta := str(q.grafo.nos[no_id]["v"].get("porta", q.grafo.fluxo_saidas[0] if not q.grafo.fluxo_saidas.is_empty() else ""))
+	return _proximo(q.pai, q.no_pai, porta)
+
+
+func _no_de(g: CowGrafo, op: String) -> String:
+	for k: String in g.nos:
+		if g.nos[k]["op"] == op:
+			return k
+	return ""
+
+
+## O valor que chega numa entrada de um nó.
+func valor(q: CowQuadro, no_id: String, porta: String, m: Dictionary = {}) -> Variant:
+	if m.is_empty():
+		m = meta(q.grafo, no_id)
+	var r: Variant = m["res"].get(porta)
+	if r == null:
+		return null
+	match r[0]:
+		0:
+			var x: Variant = r[1]
+			return x.duplicate() if (x is Array or x is Dictionary) else x
+		1:
+			return _calcular(q, r[1], r[3]).get(r[2])
+	return q.saidas.get(r[1], _NADA).get(r[2])
+
+
+## Roda um nó de cálculo (sem fluxo) e devolve suas saídas.
+func _calcular(q: CowQuadro, no_id: String, m: Dictionary) -> Dictionary:
+	_passos += 1
+	n_caixinhas += 1
+	if _passos > LIMITE_PASSOS:
+		abortado = true
+		return {}
+	var op: String = q.grafo.nos[no_id]["op"]
+	if op.begins_with("cx:"):
+		var cx: CowGrafo = projeto.caixinhas[op.substr(3)]
+		if q.profundidade >= LIMITE_PROFUNDIDADE:
+			return {}
+		var q2 := _quadro_filho(q, no_id, cx, m)
+		var saida := _no_de(cx, "cx.saida")
+		var r := {}
+		if saida != "":
+			var ms := meta(cx, saida)
+			for e: Array in ms["ent"]:
+				r[e[0]] = valor(q2, saida, e[0], ms)
+		return r
+	var d: Dictionary = CowOps.lista().get(op, {})
+	if d.get("f") == null:
+		return {}
+	var p := _passo(q, no_id, m)
+	var x: Variant = d["f"].call(p)
+	_devolver(p)
+	if m["sai"].size() == 1:
+		return {m["sai"][0][0]: x}
+	return x if x is Dictionary else {}
+
+
+## Uma propriedade calculada: a caixinha (de cálculo) recebe a entidade na entrada "entidade".
+func _calcular_caixinha(cx_id: String, e: CowEntidade) -> Variant:
+	var cx: CowGrafo = projeto.caixinhas.get(cx_id)
+	if cx == null:
+		return null
+	var q := CowQuadro.new(cx, e)
+	var entrada := _no_de(cx, "cx.entrada")
+	q.saidas[entrada] = {"entidade": e}
+	var saida := _no_de(cx, "cx.saida")
+	if saida == "":
+		return null
+	var ms := meta(cx, saida)
+	for s: Array in ms["ent"]:
+		if s[0] != "porta":
+			return valor(q, saida, s[0], ms)
+	return null
+
+
+# --- registro ----------------------------------------------------------------------
+
+func registrar(texto: String, quem: CowEntidade = null) -> void:
+	var linha := "[%s] %s%s" % [_relogio(), (quem.rotulo() + ": ") if quem and quem != mundo else "", texto]
+	registro.append(linha)
+	if registro.size() > 2000:
+		registro = registro.slice(-1500)
+	registrou.emit(linha)
+
+
+func avisar(texto: String, grafo := "", no := "", quem: CowEntidade = null) -> void:
+	var a := {"tempo": tempo, "texto": texto, "grafo": grafo, "no": no, "entidade": quem.id if quem else -1}
+	for x: Dictionary in avisos.slice(-20):
+		if x["texto"] == texto and x["grafo"] == grafo and x["no"] == no:
+			return
+	avisos.append(a)
+	if avisos.size() > 500:
+		avisos = avisos.slice(-400)
+	avisou.emit(a)
+
+
+func _relogio() -> String:
+	return "dia %d, %02d h" % [dia(), hora()]
+
+
+# --- salvar a partida --------------------------------------------------------------
+
+## O estado do jogo (entidades, propriedades, tempo). Esperas em andamento não são guardadas.
+func salvar_estado() -> Dictionary:
+	var ents := []
+	for e: CowEntidade in [mundo] + entidades.values():
+		ents.append({"id": e.id, "modelo": e.modelo, "nome": e.nome, "props": CowTipos.para_json(e.props), "feitos": e.feitos.keys()})
+	return {"formato": 1, "tempo": tempo, "proximo_id": _proximo_id, "semente": rng.seed, "estado_rng": rng.state, "entidades": ents}
+
+
+static func carregar_estado(p: CowProjeto, d: Dictionary) -> CowSim:
+	var s := CowSim.new(p)
+	s.tempo = float(d.get("tempo", 0.0))
+	s.rng.seed = int(d.get("semente", 1))
+	s.rng.state = int(d.get("estado_rng", s.rng.state))
+	var cruas := {}
+	for x: Dictionary in d.get("entidades", []):
+		var e: CowEntidade = s.mundo if int(x["id"]) == 0 else CowEntidade.new()
+		e.id = int(x["id"])
+		e.modelo = str(x["modelo"])
+		e.nome = str(x.get("nome", ""))
+		for f in x.get("feitos", []):
+			e.feitos[f] = true
+		cruas[e.id] = x.get("props", {})
+		if e.id != 0:
+			s.entidades[e.id] = e
+			if not s._por_modelo.has(e.modelo):
+				s._por_modelo[e.modelo] = {}
+			s._por_modelo[e.modelo][e.id] = e
+	var achar_ := func(id: int) -> CowEntidade: return s.achar(id)
+	for id in cruas:
+		var e: CowEntidade = s.achar(id)
+		e.props = CowTipos.de_json(cruas[id], achar_)
+	s.mundo.ouvintes.clear()
+	s._globais.clear()
+	s._baldes.clear()
+	s._chaves.clear()
+	for e: CowEntidade in [s.mundo] + s.entidades.values():
+		s._ligar_ouvintes(e)
+		if e.props.get("posicao") is Vector3:
+			s._espaco_por(e)
+	s._proximo_id = int(d.get("proximo_id", s._proximo_id))
+	s._calendario(true)
+	return s

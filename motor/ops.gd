@@ -1,0 +1,507 @@
+class_name CowOps
+extends RefCounted
+## As caixinhas prontas: as operações fundamentais que se combinam para fazer qualquer mecânica.
+## Nenhuma delas sabe o que é fome, magia ou política; isso o usuário monta.
+##
+## Cada uma: id -> {"cat", "nome", "desc", "ent": [[nome, tipo, padrão, extra]], "sai": [[nome, tipo]],
+##   "entra_fluxo", "fsai": [saídas de fluxo], "pura", "evento", "f": Callable(CowPasso)}
+## extra: {"fixo": true} (só escrito, sem fio), {"dica": "prop"|"evento"|"modelo"|"estado"|"tecla"}, {"opcoes": [...]}
+
+const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
+const COMPARA := ["=", "≠", ">", "<", "≥", "≤"]
+
+static var _lista := {}
+static var _eu: CowOps
+static var _formulas := {}
+
+
+static func lista() -> Dictionary:
+	if _lista.is_empty():
+		_eu = CowOps.new()
+		_eu._montar()
+	return _lista
+
+
+func _op(id: String, cat: String, nome: String, desc: String, ent: Array, sai: Array, fluxo: String, f: Variant = null) -> void:
+	var evento := fluxo.begins_with("*")
+	var entra := fluxo.begins_with(">")
+	var fsai: Array = []
+	if evento or entra:
+		for s in fluxo.substr(1).split(",", false):
+			fsai.append(s)
+	var ents := []
+	for e: Array in ent:
+		var x := e.duplicate()
+		while x.size() < 4:
+			x.append({} if x.size() == 3 else null)
+		if evento:
+			x[3] = x[3].duplicate()
+			x[3]["fixo"] = true
+		ents.append(x)
+	_lista[id] = {"id": id, "cat": cat, "nome": nome, "desc": desc, "ent": ents, "sai": sai, "entra_fluxo": entra,
+		"fsai": fsai, "pura": fluxo == "", "evento": evento, "f": f}
+
+
+static func comparar(a: Variant, op: String, b: Variant) -> bool:
+	var na := (a is float or a is int) and (b is float or b is int)
+	if not na and (op == "=" or op == "≠"):
+		var ig: bool = typeof(a) == typeof(b) and a == b
+		if a is String and (b is float or b is int):
+			ig = a == CowTipos.texto(b)
+		return ig if op == "=" else not ig
+	var x := CowTipos.para("num", a) as float
+	var y := CowTipos.para("num", b) as float
+	match op:
+		"=":
+			return is_equal_approx(x, y)
+		"≠":
+			return not is_equal_approx(x, y)
+		">":
+			return x > y
+		"<":
+			return x < y
+		"≥":
+			return x >= y or is_equal_approx(x, y)
+		"≤":
+			return x <= y or is_equal_approx(x, y)
+	return false
+
+
+func _montar() -> void:
+	var PROP := {"dica": "prop"}
+	var EVT := {"dica": "evento"}
+	var MOD := {"dica": "modelo"}
+	var EST := {"dica": "estado"}
+	var OPS := {"opcoes": COMPARA}
+
+	# --- Eventos: onde uma regra começa --------------------------------------------
+	_op("ev.nascer", "Eventos", "Ao nascer", "Quando a entidade passa a existir (ou quando o jogo começa, para as que já estão no mundo).", [], [], "*então")
+	_op("ev.morrer", "Eventos", "Ao ser destruída", "Logo antes de a entidade deixar de existir.", [], [], "*então")
+	_op("ev.cada", "Eventos", "A cada", "Repete sozinho, para sempre, a cada tantos segundos do jogo.", [["segundos", "num", 1.0]], [], "*então")
+	_op("ev.quadro", "Eventos", "A cada quadro", "Toda vez que a tela é desenhada. Use para movimento suave. \"dt\" é o tempo desde o último quadro.", [], [["dt", "num"]], "*então")
+	_op("ev.receber", "Eventos", "Ao receber evento", "Quando alguém emite um evento com este nome para esta entidade ou para todos.", [["evento", "texto", "", EVT]], [["valor", "qualquer"], ["dados", "tabela"], ["origem", "entidade"]], "*então")
+	_op("ev.mudou", "Eventos", "Ao mudar propriedade", "Quando o valor desta propriedade muda nesta entidade.", [["propriedade", "texto", "", PROP]], [["antes", "qualquer"], ["depois", "qualquer"]], "*então")
+	_op("ev.novo_dia", "Eventos", "A cada novo dia", "Na virada de cada dia do calendário do jogo.", [], [["dia", "num"]], "*então")
+	_op("ev.nova_hora", "Eventos", "A cada nova hora", "Na virada de cada hora do calendário do jogo.", [], [["hora", "num"]], "*então")
+	_op("ev.nova_estacao", "Eventos", "Ao mudar a estação", "Quando a estação do ano muda.", [], [["estacao", "texto"]], "*então")
+	_op("ev.entrar_estado", "Eventos", "Ao entrar no estado", "Quando a entidade passa para este estado (veja \"Mudar estado\").", [["estado", "texto", "", EST]], [["anterior", "texto"]], "*então")
+	_op("ev.sair_estado", "Eventos", "Ao sair do estado", "Quando a entidade deixa este estado.", [["estado", "texto", "", EST]], [["proximo", "texto"]], "*então")
+	_op("ev.interagir", "Eventos", "Ao interagir", "Quando alguém interage com esta entidade (pela caixinha \"Interagir com\" ou pelo jogador).", [], [["quem", "entidade"]], "*então")
+	_op("ev.tecla", "Eventos", "Ao apertar tecla", "Quando o jogador aperta esta tecla (ou este botão de ação).", [["tecla", "texto", "E", {"dica": "tecla"}]], [], "*então")
+
+	# --- Controle --------------------------------------------------------------------
+	_op("ctl.se", "Controle", "Se", "Segue por \"sim\" ou por \"não\".", [["condição", "sim_nao", false]], [], ">sim,não", f_se)
+	_op("ctl.escolher", "Controle", "Escolher pelo valor", "Escreva os casos separados por | (ex.: verão|inverno). Segue pela saída do caso igual ao valor, ou por \"outro\".", [["valor", "qualquer", ""], ["casos", "texto", "a|b", {"fixo": true}]], [], ">outro", f_escolher)
+	_op("ctl.repetir", "Controle", "Repetir", "Faz o que está em \"cada vez\" várias vezes, e depois segue em \"fim\".", [["vezes", "num", 3.0]], [["volta", "num"]], ">cada vez,fim", f_repetir)
+	_op("ctl.para_cada", "Controle", "Para cada item", "Faz o que está em \"cada item\" uma vez para cada item da lista.", [["lista", "lista", []]], [["item", "qualquer"], ["posição", "num"]], ">cada item,fim", f_para_cada)
+	_op("ctl.enquanto", "Controle", "Enquanto", "Repete \"cada vez\" enquanto a condição for sim (no máximo 10.000 voltas).", [["condição", "sim_nao", false]], [["volta", "num"]], ">cada vez,fim", f_enquanto)
+	_op("ctl.interromper", "Controle", "Interromper repetição", "Para a repetição em que está (Repetir, Para cada ou Enquanto).", [], [], ">", func(p: CowPasso) -> String: p.q.interromper = true; return "")
+	_op("ctl.esperar", "Controle", "Esperar", "Espera tantos segundos do jogo e depois segue. Dentro de uma repetição, não segura a repetição.", [["segundos", "num", 1.0]], [], ">depois", f_esperar)
+	_op("ctl.sequencia", "Controle", "Em sequência", "Faz \"primeiro\", depois \"segundo\", depois \"terceiro\".", [], [], ">primeiro,segundo,terceiro", f_sequencia)
+	_op("ctl.uma_vez", "Controle", "Só uma vez", "Deixa passar só na primeira vez, para cada entidade.", [], [], ">então", f_uma_vez)
+	_op("ctl.chance", "Controle", "Com chance de", "Sorteia: segue por \"sim\" com esta chance em porcento.", [["porcento", "num", 50.0]], [], ">sim,não", func(p: CowPasso) -> String: return "sim" if p.sim.rng.randf() * 100.0 < p.n("porcento") else "não")
+	_op("ctl.mudar_estado", "Controle", "Mudar estado", "Põe a entidade num estado (ex.: dormindo, caçando). Dispara \"Ao sair do estado\" e \"Ao entrar no estado\".", [["entidade", "entidade", null], ["estado", "texto", "", EST]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar_estado(p.e("entidade"), p.t("estado")); return "então")
+	_op("ctl.guardar", "Controle", "Guardar valor", "Guarda um valor com um nome, só durante esta execução da regra.", [["nome", "texto", "x"], ["valor", "qualquer", null]], [], ">então", func(p: CowPasso) -> String: p.q.vars[p.t("nome")] = p.v("valor"); return "então")
+	_op("dado.guardado", "Controle", "Valor guardado", "Lê um valor que foi guardado com \"Guardar valor\".", [["nome", "texto", "x"]], [["valor", "qualquer"]], "", func(p: CowPasso) -> Variant: return p.q.vars.get(p.t("nome")))
+
+	# --- Dados: propriedades -----------------------------------------------------
+	_op("dado.ler", "Dados", "Ler propriedade", "O valor de uma propriedade. Sem entidade ligada, lê de quem está rodando a regra.", [["entidade", "entidade", null], ["propriedade", "texto", "", PROP]], [["valor", "qualquer"]], "", func(p: CowPasso) -> Variant: return p.sim.ler(p.e("entidade"), p.t("propriedade")))
+	_op("dado.mudar", "Dados", "Mudar propriedade", "Troca o valor. Se a propriedade não existe ainda nessa entidade, ela é criada.", [["entidade", "entidade", null], ["propriedade", "texto", "", PROP], ["valor", "qualquer", null]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), p.t("propriedade"), p.v("valor")); return "então")
+	_op("dado.somar", "Dados", "Somar à propriedade", "Soma (ou tira, com número negativo) e respeita o mínimo e o máximo da propriedade.", [["entidade", "entidade", null], ["propriedade", "texto", "", PROP], ["quanto", "num", 1.0]], [["novo", "num"]], ">então", f_somar_prop)
+	_op("dado.tem", "Dados", "Tem propriedade", "Sim se a entidade tem esta propriedade.", [["entidade", "entidade", null], ["propriedade", "texto", "", PROP]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return e != null and e.props.has(p.t("propriedade")))
+	_op("dado.apagar", "Dados", "Apagar propriedade", "Tira a propriedade da entidade.", [["entidade", "entidade", null], ["propriedade", "texto", "", PROP]], [], ">então", f_apagar)
+
+	# --- Entidades ----------------------------------------------------------------
+	_op("ent.eu", "Entidades", "Eu", "Quem está rodando esta regra.", [], [["eu", "entidade"]], "", func(p: CowPasso) -> Variant: return p.q.eu)
+	_op("ent.mundo", "Entidades", "Mundo", "A entidade do mundo, onde moram as propriedades e regras globais.", [], [["mundo", "entidade"]], "", func(p: CowPasso) -> Variant: return p.sim.mundo)
+	_op("ent.criar", "Entidades", "Criar entidade", "Cria uma entidade nova a partir de um modelo.", [["modelo", "texto", "", MOD], ["posição", "ponto", null], ["propriedades", "tabela", {}], ["nome", "texto", ""]], [["nova", "entidade"]], ">então", f_criar)
+	_op("ent.destruir", "Entidades", "Destruir", "A entidade deixa de existir. Sem entidade ligada, destrói quem roda a regra.", [["entidade", "entidade", null]], [], ">então", func(p: CowPasso) -> String: p.sim.destruir(p.e("entidade")); return "então")
+	_op("ent.copiar", "Entidades", "Copiar entidade", "Cria outra entidade igual, com as mesmas propriedades.", [["entidade", "entidade", null]], [["cópia", "entidade"]], ">então", func(p: CowPasso) -> String: p.sai("cópia", p.sim.copiar(p.e("entidade"))); return "então")
+	_op("ent.todas", "Entidades", "Todas do modelo", "Lista de todas as entidades deste modelo (e dos que herdam dele).", [["modelo", "texto", "", MOD]], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: return p.sim.todas(p.t("modelo")))
+	_op("ent.contar", "Entidades", "Quantas do modelo", "Quantas entidades deste modelo existem agora.", [["modelo", "texto", "", MOD]], [["quantas", "num"]], "", func(p: CowPasso) -> Variant: return float(p.sim.todas(p.t("modelo")).size()))
+	_op("ent.existe", "Entidades", "Existe", "Sim se a entidade ainda existe.", [["entidade", "entidade", null]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: var x: Variant = p.v("entidade"); return x is CowEntidade and x.viva)
+	_op("ent.modelo", "Entidades", "Modelo de", "O id do modelo da entidade.", [["entidade", "entidade", null]], [["modelo", "texto"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return e.modelo if e else "")
+	_op("ent.e_do_modelo", "Entidades", "É do modelo", "Sim se a entidade é deste modelo ou herda dele.", [["entidade", "entidade", null], ["modelo", "texto", "", MOD]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return e != null and p.sim.projeto.herda_de(e.modelo, p.t("modelo")))
+	_op("ent.filtrar", "Entidades", "Filtrar por propriedade", "Só as entidades da lista cuja propriedade compara bem com o valor.", [["lista", "lista", []], ["propriedade", "texto", "", PROP], ["comparação", "opcao", "=", OPS], ["valor", "qualquer", 0.0]], [["lista", "lista"]], "", f_filtrar)
+	_op("ent.maior", "Entidades", "Quem tem mais", "A entidade da lista com o maior valor nesta propriedade.", [["lista", "lista", []], ["propriedade", "texto", "", PROP]], [["entidade", "entidade"]], "", func(p: CowPasso) -> Variant: return _extremo(p, true))
+	_op("ent.menor", "Entidades", "Quem tem menos", "A entidade da lista com o menor valor nesta propriedade.", [["lista", "lista", []], ["propriedade", "texto", "", PROP]], [["entidade", "entidade"]], "", func(p: CowPasso) -> Variant: return _extremo(p, false))
+	_op("ent.interagir", "Entidades", "Interagir com", "Faz \"quem\" interagir com o alvo: dispara \"Ao interagir\" no alvo.", [["quem", "entidade", null], ["alvo", "entidade", null]], [], ">então", f_interagir)
+	_op("ent.nome", "Entidades", "Nome de", "O nome da entidade.", [["entidade", "entidade", null]], [["nome", "texto"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return (e.nome if e.nome != "" else e.modelo) if e else "")
+
+	# --- Comunicação ---------------------------------------------------------------
+	_op("com.emitir", "Comunicação", "Emitir evento", "Avisa um evento com este nome. \"para\" vazio = todos; uma entidade ou uma lista = só eles. Com atraso, acontece depois.", [["evento", "texto", "", EVT], ["para", "qualquer", null], ["valor", "qualquer", null], ["dados", "tabela", {}], ["atraso", "num", 0.0]], [], ">então", f_emitir)
+	_op("com.registrar", "Comunicação", "Mostrar no registro", "Escreve no registro do laboratório. Bom para descobrir o que está acontecendo.", [["texto", "qualquer", ""]], [], ">então", func(p: CowPasso) -> String: p.sim.registrar(CowTipos.texto(p.v("texto")), p.q.eu); return "então")
+
+	# --- Matemática ----------------------------------------------------------------
+	var ab := [["a", "num", 0.0], ["b", "num", 0.0]]
+	var R := [["resultado", "num"]]
+	_op("mat.numero", "Matemática", "Número", "Um número escrito.", [["valor", "num", 0.0]], R, "", func(p: CowPasso) -> Variant: return p.n("valor"))
+	_op("mat.somar", "Matemática", "Somar", "a + b", ab, R, "", func(p: CowPasso) -> Variant: return p.n("a") + p.n("b"))
+	_op("mat.subtrair", "Matemática", "Subtrair", "a − b", ab, R, "", func(p: CowPasso) -> Variant: return p.n("a") - p.n("b"))
+	_op("mat.multiplicar", "Matemática", "Multiplicar", "a × b", ab, R, "", func(p: CowPasso) -> Variant: return p.n("a") * p.n("b"))
+	_op("mat.dividir", "Matemática", "Dividir", "a ÷ b (dividir por zero dá zero).", ab, R, "", func(p: CowPasso) -> Variant: var d := p.n("b"); return p.n("a") / d if d != 0.0 else 0.0)
+	_op("mat.resto", "Matemática", "Resto", "O que sobra da divisão de a por b.", ab, R, "", func(p: CowPasso) -> Variant: var d := p.n("b"); return fposmod(p.n("a"), d) if d != 0.0 else 0.0)
+	_op("mat.potencia", "Matemática", "Potência", "a elevado a b.", ab, R, "", func(p: CowPasso) -> Variant: return pow(p.n("a"), p.n("b")))
+	_op("mat.raiz", "Matemática", "Raiz quadrada", "", [["valor", "num", 0.0]], R, "", func(p: CowPasso) -> Variant: return sqrt(maxf(p.n("valor"), 0.0)))
+	_op("mat.abs", "Matemática", "Sem sinal", "O número sem o sinal de menos.", [["valor", "num", 0.0]], R, "", func(p: CowPasso) -> Variant: return absf(p.n("valor")))
+	_op("mat.arredondar", "Matemática", "Arredondar", "Para o inteiro mais perto. \"modo\": perto, para baixo ou para cima.", [["valor", "num", 0.0], ["modo", "opcao", "perto", {"opcoes": ["perto", "para baixo", "para cima"]}]], R, "", f_arredondar)
+	_op("mat.min", "Matemática", "Menor dos dois", "", ab, R, "", func(p: CowPasso) -> Variant: return minf(p.n("a"), p.n("b")))
+	_op("mat.max", "Matemática", "Maior dos dois", "", ab, R, "", func(p: CowPasso) -> Variant: return maxf(p.n("a"), p.n("b")))
+	_op("mat.limitar", "Matemática", "Limitar", "Prende o valor entre o mínimo e o máximo.", [["valor", "num", 0.0], ["mínimo", "num", 0.0], ["máximo", "num", 100.0]], R, "", func(p: CowPasso) -> Variant: return clampf(p.n("valor"), p.n("mínimo"), p.n("máximo")))
+	_op("mat.interpolar", "Matemática", "Misturar", "De a até b pela fração t (0 = a, 1 = b, 0,5 = metade).", [["a", "num", 0.0], ["b", "num", 1.0], ["t", "num", 0.5]], R, "", func(p: CowPasso) -> Variant: return lerpf(p.n("a"), p.n("b"), p.n("t")))
+	_op("mat.porcentagem", "Matemática", "Porcentagem de", "Quanto é tantos porcento do valor.", [["porcento", "num", 10.0], ["de", "num", 100.0]], R, "", func(p: CowPasso) -> Variant: return p.n("de") * p.n("porcento") / 100.0)
+	_op("mat.mapear", "Matemática", "Converter faixa", "Leva o valor de uma faixa para outra (ex.: 0–100 para 0–1).", [["valor", "num", 0.0], ["de mín", "num", 0.0], ["de máx", "num", 100.0], ["para mín", "num", 0.0], ["para máx", "num", 1.0]], R, "", func(p: CowPasso) -> Variant: return remap(p.n("valor"), p.n("de mín"), p.n("de máx"), p.n("para mín"), p.n("para máx")))
+	_op("mat.aleatorio", "Matemática", "Número sorteado", "Um número sorteado entre \"de\" e \"até\". Com \"inteiro\", só números inteiros.", [["de", "num", 1.0], ["até", "num", 6.0], ["inteiro", "sim_nao", true]], R, "", f_aleatorio)
+	_op("mat.sorte", "Matemática", "Sorte de", "Sim com esta chance em porcento.", [["porcento", "num", 50.0]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.rng.randf() * 100.0 < p.n("porcento"))
+	_op("mat.formula", "Matemática", "Fórmula", "Escreva uma conta usando a, b, c e d. Ex.: a * 2 + b / 3, max(a, b), pow(a, 2), sqrt(a).", [["fórmula", "texto", "a + b", {"fixo": true}], ["a", "num", 0.0], ["b", "num", 0.0], ["c", "num", 0.0], ["d", "num", 0.0]], R, "", f_formula)
+
+	# --- Lógica --------------------------------------------------------------------
+	_op("log.comparar", "Lógica", "Comparar", "Compara a com b.", [["a", "qualquer", 0.0], ["comparação", "opcao", ">", OPS], ["b", "qualquer", 0.0]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return comparar(p.v("a"), p.t("comparação"), p.v("b")))
+	_op("log.e", "Lógica", "E", "Sim quando os dois são sim.", [["a", "sim_nao", false], ["b", "sim_nao", false]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.b("a") and p.b("b"))
+	_op("log.ou", "Lógica", "Ou", "Sim quando pelo menos um é sim.", [["a", "sim_nao", false], ["b", "sim_nao", false]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.b("a") or p.b("b"))
+	_op("log.nao", "Lógica", "Não", "Troca sim por não e não por sim.", [["valor", "sim_nao", false]], [["resultado", "sim_nao"]], "", func(p: CowPasso) -> Variant: return not p.b("valor"))
+	_op("log.entre", "Lógica", "Está entre", "Sim se o valor está entre o mínimo e o máximo (incluindo eles).", [["valor", "num", 0.0], ["mínimo", "num", 0.0], ["máximo", "num", 10.0]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: var x := p.n("valor"); return x >= p.n("mínimo") and x <= p.n("máximo"))
+	_op("log.vazio", "Lógica", "Está vazio", "Sim se não há nada: nenhum valor, texto vazio, lista vazia ou entidade que não existe.", [["valor", "qualquer", null]], [["sim", "sim_nao"]], "", f_vazio)
+	_op("log.sim_nao", "Lógica", "Sim ou não", "Um sim ou não escrito.", [["valor", "sim_nao", true]], [["valor", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.b("valor"))
+
+	# --- Texto ---------------------------------------------------------------------
+	_op("txt.texto", "Texto", "Texto", "Um texto escrito.", [["texto", "texto", ""]], [["texto", "texto"]], "", func(p: CowPasso) -> Variant: return p.t("texto"))
+	_op("txt.juntar", "Texto", "Juntar textos", "Junta os pedaços num texto só (números e entidades viram texto).", [["a", "qualquer", ""], ["b", "qualquer", ""], ["c", "qualquer", ""], ["d", "qualquer", ""]], [["texto", "texto"]], "", f_juntar)
+	_op("txt.contem", "Texto", "Texto contém", "Sim se o texto tem este pedaço.", [["texto", "texto", ""], ["pedaço", "texto", ""]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.t("texto").contains(p.t("pedaço")))
+
+	# --- Coleções ------------------------------------------------------------------
+	_op("col.lista", "Coleções", "Lista", "Uma lista com os itens ligados (os vazios ficam de fora).", [["a", "qualquer", null], ["b", "qualquer", null], ["c", "qualquer", null], ["d", "qualquer", null]], [["lista", "lista"]], "", f_lista)
+	_op("col.mais", "Coleções", "Lista com mais um", "A lista com o item no fim.", [["lista", "lista", []], ["item", "qualquer", null]], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: var r := p.l("lista").duplicate(); r.append(p.v("item")); return r)
+	_op("col.menos", "Coleções", "Lista sem o item", "A lista sem nenhuma cópia do item.", [["lista", "lista", []], ["item", "qualquer", null]], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: var it: Variant = p.v("item"); return p.l("lista").filter(func(x: Variant) -> bool: return not (typeof(x) == typeof(it) and x == it)))
+	_op("col.tamanho", "Coleções", "Tamanho", "Quantos itens tem a lista (ou a tabela).", [["lista", "qualquer", []]], [["tamanho", "num"]], "", func(p: CowPasso) -> Variant: var x: Variant = p.v("lista"); return float(x.size()) if (x is Array or x is Dictionary) else 0.0)
+	_op("col.item", "Coleções", "Item na posição", "O item na posição (a primeira é 1). Posição negativa conta do fim.", [["lista", "lista", []], ["posição", "num", 1.0]], [["item", "qualquer"]], "", f_item)
+	_op("col.contem", "Coleções", "Lista contém", "Sim se o item está na lista.", [["lista", "lista", []], ["item", "qualquer", null]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.l("lista").has(p.v("item")))
+	_op("col.posicao", "Coleções", "Posição do item", "Em que posição o item está (0 se não está).", [["lista", "lista", []], ["item", "qualquer", null]], [["posição", "num"]], "", func(p: CowPasso) -> Variant: return float(p.l("lista").find(p.v("item")) + 1))
+	_op("col.sortear", "Coleções", "Sortear item", "Um item qualquer da lista, sorteado.", [["lista", "lista", []]], [["item", "qualquer"]], "", func(p: CowPasso) -> Variant: var l := p.l("lista"); return null if l.is_empty() else l[p.sim.rng.randi() % l.size()])
+	_op("col.embaralhar", "Coleções", "Embaralhar", "A lista em ordem sorteada.", [["lista", "lista", []]], [["lista", "lista"]], "", f_embaralhar)
+	_op("col.juntar", "Coleções", "Juntar listas", "Os itens de a seguidos dos de b.", [["a", "lista", []], ["b", "lista", []]], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: return p.l("a") + p.l("b"))
+	_op("col.sem_repetir", "Coleções", "Sem repetidos", "A lista sem itens repetidos (um conjunto).", [["lista", "lista", []]], [["lista", "lista"]], "", f_sem_repetir)
+	_op("col.ordenar", "Coleções", "Ordenar", "Do menor para o maior. Para entidades, escreva a propriedade que decide a ordem.", [["lista", "lista", []], ["propriedade", "texto", "", PROP], ["do maior para o menor", "sim_nao", false]], [["lista", "lista"]], "", f_ordenar)
+	_op("col.soma", "Coleções", "Somar a lista", "A soma e a média dos números da lista.", [["lista", "lista", []]], [["soma", "num"], ["média", "num"]], "", f_soma)
+	_op("col.pedaco", "Coleções", "Pedaço da lista", "Os itens da posição \"de\" até \"até\".", [["lista", "lista", []], ["de", "num", 1.0], ["até", "num", 3.0]], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: return p.l("lista").slice(maxi(int(p.n("de")) - 1, 0), maxi(int(p.n("até")), 0)))
+	_op("tab.nova", "Coleções", "Tabela", "Uma tabela com até três pares de nome e valor.", [["nome 1", "texto", ""], ["valor 1", "qualquer", null], ["nome 2", "texto", ""], ["valor 2", "qualquer", null], ["nome 3", "texto", ""], ["valor 3", "qualquer", null]], [["tabela", "tabela"]], "", f_tabela)
+	_op("tab.pegar", "Coleções", "Pegar da tabela", "O valor guardado com este nome na tabela.", [["tabela", "tabela", {}], ["nome", "texto", ""]], [["valor", "qualquer"]], "", func(p: CowPasso) -> Variant: return p.v("tabela").get(p.t("nome")) if p.v("tabela") is Dictionary else null)
+	_op("tab.por", "Coleções", "Pôr na tabela", "A tabela com este nome valendo este valor.", [["tabela", "tabela", {}], ["nome", "texto", ""], ["valor", "qualquer", null]], [["tabela", "tabela"]], "", func(p: CowPasso) -> Variant: var tb: Dictionary = CowTipos.para("tabela", p.v("tabela")).duplicate(); tb[p.t("nome")] = p.v("valor"); return tb)
+	_op("tab.nomes", "Coleções", "Nomes da tabela", "A lista dos nomes guardados na tabela.", [["tabela", "tabela", {}]], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: return CowTipos.para("tabela", p.v("tabela")).keys())
+
+	# --- Espaço --------------------------------------------------------------------
+	_op("esp.ponto", "Espaço", "Ponto", "Um lugar: x para o lado, y para cima, z para a frente (em metros).", [["x", "num", 0.0], ["y", "num", 0.0], ["z", "num", 0.0]], [["ponto", "ponto"]], "", func(p: CowPasso) -> Variant: return Vector3(p.n("x"), p.n("y"), p.n("z")))
+	_op("esp.partes", "Espaço", "Partes do ponto", "Separa x, y e z.", [["ponto", "ponto", null]], [["x", "num"], ["y", "num"], ["z", "num"]], "", func(p: CowPasso) -> Variant: var v := p.p("ponto"); return {"x": v.x, "y": v.y, "z": v.z})
+	_op("esp.posicao", "Espaço", "Posição de", "Onde a entidade está (a propriedade \"posicao\").", [["entidade", "entidade", null]], [["ponto", "ponto"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return e.props.get("posicao", Vector3.ZERO) if e else Vector3.ZERO)
+	_op("esp.distancia", "Espaço", "Distância", "Entre dois pontos ou duas entidades, em metros.", [["a", "qualquer", null], ["b", "qualquer", null]], [["metros", "num"]], "", func(p: CowPasso) -> Variant: return p.p("a").distance_to(p.p("b")))
+	_op("esp.direcao", "Espaço", "Direção para", "Para que lado fica \"para\" olhando de \"de\" (um ponto de tamanho 1).", [["de", "qualquer", null], ["para", "qualquer", null]], [["direção", "ponto"]], "", func(p: CowPasso) -> Variant: var d := p.p("para") - p.p("de"); d.y = 0.0; return d.normalized())
+	_op("esp.somar", "Espaço", "Andar a partir de", "O ponto mais a direção vezes a distância.", [["ponto", "ponto", null], ["direção", "ponto", null], ["distância", "num", 1.0]], [["ponto", "ponto"]], "", func(p: CowPasso) -> Variant: return p.p("ponto") + p.p("direção") * p.n("distância"))
+	_op("esp.perto", "Espaço", "Entidades perto", "As entidades a até tantos metros do centro (ponto ou entidade). Com modelo, só desse modelo.", [["centro", "qualquer", null], ["raio", "num", 5.0], ["modelo", "texto", "", MOD]], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: return p.sim.perto(_centro(p), p.n("raio"), p.t("modelo"), p.v("centro") if p.v("centro") is CowEntidade else null))
+	_op("esp.mais_perto", "Espaço", "A mais perto", "A entidade mais perto do centro, até o raio. Com modelo, só desse modelo.", [["centro", "qualquer", null], ["raio", "num", 20.0], ["modelo", "texto", "", MOD]], [["entidade", "entidade"], ["metros", "num"]], "", f_mais_perto)
+	_op("esp.dentro", "Espaço", "Está na área", "Sim se o ponto está a até \"raio\" metros do centro.", [["ponto", "qualquer", null], ["centro", "qualquer", null], ["raio", "num", 5.0]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.p("ponto").distance_to(p.p("centro")) <= p.n("raio"))
+	_op("esp.mover", "Espaço", "Mover", "Anda com a entidade nesta direção, esta distância.", [["entidade", "entidade", null], ["direção", "ponto", null], ["distância", "num", 1.0]], [], ">então", f_mover)
+	_op("esp.ir_para", "Espaço", "Ir em direção a", "Anda um passo em direção ao destino. Segue por \"chegou\" quando estiver lá.", [["entidade", "entidade", null], ["destino", "qualquer", null], ["passo", "num", 1.0]], [], ">andando,chegou", f_ir_para)
+	_op("esp.colocar", "Espaço", "Pôr em", "Põe a entidade neste lugar.", [["entidade", "entidade", null], ["ponto", "ponto", null]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "posicao", p.p("ponto")); return "então")
+
+	# --- Tempo ---------------------------------------------------------------------
+	_op("tmp.agora", "Tempo", "Tempo de jogo", "Quantos segundos de jogo passaram desde o começo.", [], [["segundos", "num"]], "", func(p: CowPasso) -> Variant: return p.sim.tempo)
+	_op("tmp.calendario", "Tempo", "Calendário", "Dia, hora, estação e ano de agora.", [], [["dia", "num"], ["hora", "num"], ["estação", "texto"], ["ano", "num"]], "", func(p: CowPasso) -> Variant: return {"dia": float(p.sim.dia()), "hora": float(p.sim.hora()), "estação": p.sim.estacao(), "ano": float(p.sim.ano())})
+
+
+# --- implementações maiores --------------------------------------------------------
+
+func f_se(p: CowPasso) -> String:
+	return "sim" if p.b("condição") else "não"
+
+
+func f_escolher(p: CowPasso) -> String:
+	var x := p.t("valor")
+	for c in str(p.escrito("casos", "")).split("|", false):
+		if c.strip_edges() == x:
+			return c.strip_edges()
+	return "outro"
+
+
+func f_repetir(p: CowPasso) -> String:
+	var n := mini(int(p.n("vezes")), 100000)
+	for i in n:
+		p.sai("volta", float(i + 1))
+		p.seguir("cada vez")
+		if p.q.interromper or p.sim.abortado:
+			break
+	p.q.interromper = false
+	return "fim"
+
+
+func f_para_cada(p: CowPasso) -> String:
+	var l := p.l("lista").duplicate()
+	for i in l.size():
+		p.sai("item", l[i])
+		p.sai("posição", float(i + 1))
+		p.seguir("cada item")
+		if p.q.interromper or p.sim.abortado:
+			break
+	p.q.interromper = false
+	return "fim"
+
+
+func f_enquanto(p: CowPasso) -> String:
+	var i := 0
+	while p.b("condição") and not p.sim.abortado:
+		i += 1
+		if i > 10000:
+			p.avisar("\"Enquanto\" deu 10.000 voltas e foi parado. A condição nunca ficou \"não\"?")
+			break
+		p.sai("volta", float(i))
+		p.seguir("cada vez")
+		if p.q.interromper:
+			break
+	p.q.interromper = false
+	return "fim"
+
+
+func f_esperar(p: CowPasso) -> String:
+	p.sim.continuar_depois(p.q, p.no_id, "depois", maxf(p.n("segundos"), 0.0))
+	return ""
+
+
+func f_sequencia(p: CowPasso) -> String:
+	p.seguir("primeiro")
+	p.seguir("segundo")
+	return "terceiro"
+
+
+func f_apagar(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e:
+		e.props.erase(p.t("propriedade"))
+	return "então"
+
+
+func f_uma_vez(p: CowPasso) -> String:
+	var k := p.q.grafo.id + "|" + p.no_id
+	if p.q.eu.feitos.has(k):
+		return ""
+	p.q.eu.feitos[k] = true
+	return "então"
+
+
+func f_somar_prop(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	var nome := p.t("propriedade")
+	var novo := 0.0
+	if e:
+		novo = CowTipos.para("num", p.sim.ler(e, nome)) + p.n("quanto")
+		p.sim.mudar(e, nome, novo)
+		novo = CowTipos.para("num", e.props.get(nome, novo))
+	p.sai("novo", novo)
+	return "então"
+
+
+func f_criar(p: CowPasso) -> String:
+	var props: Dictionary = CowTipos.para("tabela", p.v("propriedades")).duplicate()
+	if p.ligada("posição") or p.escrito("posição", null) != null:
+		props["posicao"] = p.p("posição")
+	var e := p.sim.criar(p.t("modelo"), props, p.t("nome"))
+	p.sai("nova", e)
+	return "então"
+
+
+func f_filtrar(p: CowPasso) -> Variant:
+	var nome := p.t("propriedade")
+	var op := p.t("comparação")
+	var alvo: Variant = p.v("valor")
+	var r := []
+	for x in p.l("lista"):
+		if x is CowEntidade and x.viva and comparar(p.sim.ler(x, nome), op, alvo):
+			r.append(x)
+	return r
+
+
+func _extremo(p: CowPasso, maior: bool) -> Variant:
+	var nome := p.t("propriedade")
+	var melhor: CowEntidade = null
+	var mv := 0.0
+	for x in p.l("lista"):
+		if x is CowEntidade and x.viva:
+			var v: float = CowTipos.para("num", p.sim.ler(x, nome))
+			if melhor == null or (v > mv if maior else v < mv):
+				melhor = x
+				mv = v
+	return melhor
+
+
+func f_interagir(p: CowPasso) -> String:
+	var alvo: Variant = p.v("alvo")
+	if alvo is CowEntidade and alvo.viva:
+		p.sim.interagir(p.e("quem"), alvo)
+	return "então"
+
+
+func f_emitir(p: CowPasso) -> String:
+	var para: Variant = p.v("para")
+	if para is String and para == "":
+		para = null
+	p.sim.emitir(p.t("evento"), p.v("valor"), CowTipos.para("tabela", p.v("dados")), para, p.n("atraso"), p.q.eu)
+	return "então"
+
+
+func f_arredondar(p: CowPasso) -> Variant:
+	match p.t("modo"):
+		"para baixo":
+			return floorf(p.n("valor"))
+		"para cima":
+			return ceilf(p.n("valor"))
+	return roundf(p.n("valor"))
+
+
+func f_aleatorio(p: CowPasso) -> Variant:
+	var a := p.n("de")
+	var b := p.n("até")
+	if p.b("inteiro"):
+		return float(p.sim.rng.randi_range(int(minf(a, b)), int(maxf(a, b))))
+	return p.sim.rng.randf_range(minf(a, b), maxf(a, b))
+
+
+func f_formula(p: CowPasso) -> Variant:
+	var txt: String = str(p.escrito("fórmula", "a + b"))
+	var ex: Expression = _formulas.get(txt)
+	if ex == null:
+		ex = Expression.new()
+		if ex.parse(txt, ["a", "b", "c", "d"]) != OK:
+			p.avisar("A fórmula \"%s\" tem um erro: %s" % [txt, ex.get_error_text()])
+			return 0.0
+		_formulas[txt] = ex
+	var r: Variant = ex.execute([p.n("a"), p.n("b"), p.n("c"), p.n("d")], null, false)
+	if ex.has_execute_failed():
+		p.avisar("A fórmula \"%s\" não conseguiu calcular." % txt)
+		return 0.0
+	return CowTipos.para("num", r)
+
+
+func f_vazio(p: CowPasso) -> Variant:
+	var x: Variant = p.v("valor")
+	if x == null:
+		return true
+	if x is String or x is Array or x is Dictionary:
+		return x.is_empty()
+	if x is CowEntidade:
+		return not x.viva
+	return false
+
+
+func f_juntar(p: CowPasso) -> Variant:
+	var s := ""
+	for k in ["a", "b", "c", "d"]:
+		var x: Variant = p.v(k)
+		if x != null:
+			s += x if x is String else CowTipos.texto(x)
+	return s
+
+
+func f_lista(p: CowPasso) -> Variant:
+	var r := []
+	for k in ["a", "b", "c", "d"]:
+		var x: Variant = p.v(k)
+		if x != null and not (x is String and x == ""):
+			r.append(x)
+	return r
+
+
+func f_item(p: CowPasso) -> Variant:
+	var l := p.l("lista")
+	var i := int(p.n("posição"))
+	if l.is_empty() or i == 0:
+		return null
+	i = i - 1 if i > 0 else l.size() + i
+	return l[i] if i >= 0 and i < l.size() else null
+
+
+func f_embaralhar(p: CowPasso) -> Variant:
+	var l := p.l("lista").duplicate()
+	for i in range(l.size() - 1, 0, -1):
+		var j := p.sim.rng.randi_range(0, i)
+		var t: Variant = l[i]
+		l[i] = l[j]
+		l[j] = t
+	return l
+
+
+func f_sem_repetir(p: CowPasso) -> Variant:
+	var r := []
+	for x in p.l("lista"):
+		if not r.has(x):
+			r.append(x)
+	return r
+
+
+func f_ordenar(p: CowPasso) -> Variant:
+	var l := p.l("lista").duplicate()
+	var nome := p.t("propriedade")
+	var desc := p.b("do maior para o menor")
+	var sim := p.sim
+	var chave := func(x: Variant) -> float:
+		if x is CowEntidade:
+			return CowTipos.para("num", sim.ler(x, nome))
+		return CowTipos.para("num", x)
+	l.sort_custom(func(a: Variant, b: Variant) -> bool: return chave.call(a) > chave.call(b) if desc else chave.call(a) < chave.call(b))
+	return l
+
+
+func f_soma(p: CowPasso) -> Variant:
+	var s := 0.0
+	var l := p.l("lista")
+	for x in l:
+		s += CowTipos.para("num", x)
+	return {"soma": s, "média": s / l.size() if not l.is_empty() else 0.0}
+
+
+func f_tabela(p: CowPasso) -> Variant:
+	var r := {}
+	for i in [1, 2, 3]:
+		var k := p.t("nome %d" % i)
+		if k != "":
+			r[k] = p.v("valor %d" % i)
+	return r
+
+
+func _centro(p: CowPasso) -> Vector3:
+	return p.p("centro") if p.v("centro") != null else (p.q.eu.props.get("posicao", Vector3.ZERO) as Vector3)
+
+
+func f_mais_perto(p: CowPasso) -> Variant:
+	var c := _centro(p)
+	var quem: Variant = p.v("centro")
+	var lista: Array = p.sim.perto(c, p.n("raio"), p.t("modelo"), quem if quem is CowEntidade else p.q.eu)
+	var melhor: CowEntidade = null
+	var md := INF
+	for x: CowEntidade in lista:
+		var d: float = c.distance_to(x.props.get("posicao", Vector3.ZERO))
+		if d < md:
+			md = d
+			melhor = x
+	return {"entidade": melhor, "metros": md if melhor else 0.0}
+
+
+func f_mover(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e:
+		var pos: Vector3 = e.props.get("posicao", Vector3.ZERO)
+		p.sim.mudar(e, "posicao", pos + p.p("direção").normalized() * p.n("distância"))
+	return "então"
+
+
+func f_ir_para(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e == null:
+		return ""
+	var pos: Vector3 = e.props.get("posicao", Vector3.ZERO)
+	var alvo := p.p("destino")
+	alvo.y = pos.y
+	var falta := pos.distance_to(alvo)
+	var passo := p.n("passo")
+	if falta <= passo:
+		p.sim.mudar(e, "posicao", alvo)
+		return "chegou"
+	p.sim.mudar(e, "posicao", pos + (alvo - pos).normalized() * passo)
+	return "andando"

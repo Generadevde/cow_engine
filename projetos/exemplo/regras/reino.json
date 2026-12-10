@@ -1,0 +1,39 @@
+{
+	"descricao": "O mundo conta quantas revoltas houve no reino todo.",
+	"fios": [
+		[
+			"n1",
+			"então",
+			"n2",
+			">"
+		]
+	],
+	"formato": 1,
+	"id": "reino",
+	"nome": "Reino",
+	"nos": {
+		"n1": {
+			"op": "ev.receber",
+			"pos": [
+				0.0,
+				0.0
+			],
+			"v": {
+				"evento": "revolta"
+			}
+		},
+		"n2": {
+			"op": "dado.somar",
+			"pos": [
+				260.0,
+				0.0
+			],
+			"v": {
+				"propriedade": "revoltas_no_reino",
+				"quanto": 1.0
+			}
+		}
+	},
+	"notas": [],
+	"tipo": "regra"
+}

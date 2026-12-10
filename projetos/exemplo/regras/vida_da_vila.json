@@ -1,0 +1,116 @@
+{
+	"descricao": "Todo dia a vila passa pela Crise climática. Se houver revolta, o reino fica sabendo.",
+	"fios": [
+		[
+			"n1",
+			"então",
+			"n3",
+			">"
+		],
+		[
+			"n2",
+			"eu",
+			"n3",
+			"vila"
+		],
+		[
+			"n3",
+			"revolta",
+			"n4",
+			">"
+		],
+		[
+			"n2",
+			"eu",
+			"n4",
+			"valor"
+		],
+		[
+			"n5",
+			"nome",
+			"n6",
+			"b"
+		],
+		[
+			"n4",
+			"então",
+			"n7",
+			">"
+		],
+		[
+			"n6",
+			"texto",
+			"n7",
+			"texto"
+		]
+	],
+	"formato": 1,
+	"id": "vida_da_vila",
+	"nome": "Vida da vila",
+	"nos": {
+		"n1": {
+			"op": "ev.novo_dia",
+			"pos": [
+				0.0,
+				0.0
+			],
+			"v": {}
+		},
+		"n2": {
+			"op": "ent.eu",
+			"pos": [
+				0.0,
+				180.0
+			],
+			"v": {}
+		},
+		"n3": {
+			"op": "cx:crise_climatica",
+			"pos": [
+				240.0,
+				0.0
+			],
+			"v": {
+				"dias para a seca": 15.0
+			}
+		},
+		"n4": {
+			"op": "com.emitir",
+			"pos": [
+				560.0,
+				60.0
+			],
+			"v": {
+				"evento": "revolta"
+			}
+		},
+		"n5": {
+			"op": "ent.nome",
+			"pos": [
+				560.0,
+				300.0
+			],
+			"v": {}
+		},
+		"n6": {
+			"op": "txt.juntar",
+			"pos": [
+				800.0,
+				300.0
+			],
+			"v": {
+				"a": "Revolta em "
+			}
+		},
+		"n7": {
+			"op": "com.registrar",
+			"pos": [
+				1040.0,
+				60.0
+			],
+			"v": {}
+		}
+	},
+	"notas": [],
+	"tipo": "regra"
+}

@@ -1,0 +1,35 @@
+{
+	"entidades": [
+		{
+			"modelo": "pessoa",
+			"nome": "Ana",
+			"props": {}
+		},
+		{
+			"modelo": "pessoa",
+			"nome": "Beto",
+			"props": {}
+		},
+		{
+			"modelo": "pessoa",
+			"nome": "Caio",
+			"props": {}
+		},
+		{
+			"modelo": "vila",
+			"nome": "Vale Seco",
+			"props": {
+				"chance_chuva": 0.0
+			}
+		},
+		{
+			"modelo": "vila",
+			"nome": "Vale Verde",
+			"props": {
+				"chance_chuva": 100.0
+			}
+		}
+	],
+	"id": "inicio",
+	"nome": "Início"
+}

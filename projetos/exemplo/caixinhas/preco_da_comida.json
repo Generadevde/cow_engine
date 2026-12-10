@@ -1,0 +1,70 @@
+{
+	"categoria": "Economia",
+	"cor": "8cbf9e",
+	"descricao": "Quanto menos se produz, mais cara a comida. Com produção 100 o preço é 10.",
+	"entradas": [
+		{
+			"nome": "produção",
+			"padrao": 100.0,
+			"tipo": "num"
+		}
+	],
+	"fios": [
+		[
+			"n1",
+			"produção",
+			"n2",
+			"a"
+		],
+		[
+			"n2",
+			"resultado",
+			"n3",
+			"preço"
+		]
+	],
+	"fluxo": false,
+	"fluxo_saidas": [],
+	"formato": 1,
+	"icone": "",
+	"id": "preco_da_comida",
+	"nome": "Preço da comida",
+	"nos": {
+		"n1": {
+			"op": "cx.entrada",
+			"pos": [
+				0.0,
+				0.0
+			],
+			"v": {}
+		},
+		"n2": {
+			"op": "mat.formula",
+			"pos": [
+				260.0,
+				0.0
+			],
+			"v": {
+				"fórmula": "10 * 100 / max(a, 10)"
+			}
+		},
+		"n3": {
+			"op": "cx.saida",
+			"pos": [
+				520.0,
+				0.0
+			],
+			"v": {}
+		}
+	},
+	"notas": [],
+	"saidas": [
+		{
+			"nome": "preço",
+			"tipo": "num"
+		}
+	],
+	"tipo": "caixinha",
+	"usa": [],
+	"versao": 1
+}

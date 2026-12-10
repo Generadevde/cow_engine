@@ -37,6 +37,15 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
+## Motor de lógica (0.2.0)
+
+O núcleo das caixinhas já roda, ainda sem tela: veja `motor/` e o projeto `projetos/exemplo`.
+Para conferir, rode os testes:
+
+```
+godot --headless --path . -s testes/rodar.gd
+```
+
 ## Direção do projeto
 
 - `docs/DIRETRIZ.md`: a visão do Cow Studio. Consultar antes de qualquer decisão grande.

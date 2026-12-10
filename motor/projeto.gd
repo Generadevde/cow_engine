@@ -1,0 +1,405 @@
+class_name CowProjeto
+extends RefCounted
+## Um projeto é uma pasta. Tudo o que o usuário cria vira um recurso com id, nome e arquivo próprio,
+## e qualquer estúdio pode usar o que o outro criou pelo id.
+##
+##   projeto.cow.json     nome, calendário, o modelo "Mundo" e qual mundo abre primeiro
+##   modelos/<id>.json    modelos de entidade (propriedades, regras, aparência, herança)
+##   regras/<id>.json     grafos de regras
+##   caixinhas/<id>.json  caixinhas personalizadas
+##   mundos/<id>.json     o que existe quando o jogo começa
+##   pecas/<id>.cow.json  peças de cubinhos (o formato do editor de cubinhos)
+
+const MUNDO := "_mundo"  ## o modelo especial que guarda as regras e propriedades globais
+
+var pasta := ""
+var nome := "Projeto sem nome"
+var calendario := {"segundos_por_hora": 25.0, "horas_por_dia": 24, "dias_por_estacao": 30,
+	"estacoes": ["Primavera", "Verão", "Outono", "Inverno"]}
+var mundo_inicial := ""
+var modelos := {}  ## id -> Dictionary
+var regras := {}  ## id -> CowGrafo
+var caixinhas := {}  ## id -> CowGrafo
+var mundos := {}  ## id -> Dictionary
+var pecas := {}  ## id -> caminho do arquivo da peça
+
+
+func _init() -> void:
+	modelos[MUNDO] = novo_modelo_vazio(MUNDO, "Mundo")
+
+
+static func novo_modelo_vazio(id: String, nome_: String) -> Dictionary:
+	return {"id": id, "nome": nome_, "herda": "", "descricao": "", "propriedades": [], "regras": [], "aparencia": "", "etiquetas": []}
+
+
+# --- ids e nomes -------------------------------------------------------------------
+
+## Um id que ainda não existe em "onde", feito a partir do nome ("Crise climática" -> "crise_climatica").
+static func id_de(nome_: String, onde: Dictionary) -> String:
+	var base := ""
+	var tira := {"á": "a", "à": "a", "â": "a", "ã": "a", "é": "e", "ê": "e", "í": "i", "ó": "o", "ô": "o", "õ": "o", "ú": "u", "ü": "u", "ç": "c"}
+	for ch in nome_.to_lower():
+		var c: String = tira.get(ch, ch)
+		if (c >= "a" and c <= "z") or (c >= "0" and c <= "9"):
+			base += c
+		elif not base.ends_with("_") and base != "":
+			base += "_"
+	base = base.trim_suffix("_")
+	if base == "":
+		base = "item"
+	var id := base
+	var n := 2
+	while onde.has(id):
+		id = "%s_%d" % [base, n]
+		n += 1
+	return id
+
+
+# --- modelos de entidade e herança -------------------------------------------------
+
+## O modelo e todos os de quem ele herda, do mais distante para ele mesmo.
+func cadeia(modelo_id: String) -> Array:
+	var r := []
+	var visto := {}
+	var m := modelo_id
+	while m != "" and modelos.has(m) and not visto.has(m):
+		visto[m] = true
+		r.push_front(modelos[m])
+		m = str(modelos[m].get("herda", ""))
+	return r
+
+
+func herda_de(modelo_id: String, base_id: String) -> bool:
+	for m: Dictionary in cadeia(modelo_id):
+		if m["id"] == base_id:
+			return true
+	return false
+
+
+## As propriedades do modelo, já com as herdadas (a do filho vence a do pai com o mesmo nome).
+func propriedades_de(modelo_id: String) -> Array:
+	var por_nome := {}
+	var ordem := []
+	for m: Dictionary in cadeia(modelo_id):
+		for p: Dictionary in m.get("propriedades", []):
+			if not por_nome.has(p["nome"]):
+				ordem.append(p["nome"])
+			por_nome[p["nome"]] = p
+	var r := []
+	for n in ordem:
+		r.append(por_nome[n])
+	return r
+
+
+func propriedade(modelo_id: String, nome_: String) -> Dictionary:
+	var achou := {}
+	for m: Dictionary in cadeia(modelo_id):
+		for p: Dictionary in m.get("propriedades", []):
+			if p["nome"] == nome_:
+				achou = p
+	return achou
+
+
+func regras_de(modelo_id: String) -> Array:
+	var r := []
+	for m: Dictionary in cadeia(modelo_id):
+		for g in m.get("regras", []):
+			if not r.has(g):
+				r.append(g)
+	return r
+
+
+## Todos os modelos que herdam deste (incluindo ele).
+func descendentes(modelo_id: String) -> Array:
+	var r := []
+	for k: String in modelos:
+		if herda_de(k, modelo_id):
+			r.append(k)
+	return r
+
+
+# --- descrição das portas de um nó -------------------------------------------------
+
+## O que um nó tem: entradas, saídas, fluxo. Vale para as caixinhas prontas e para as personalizadas.
+## {"ent": [[nome, tipo, padrao, extra]], "sai": [[nome, tipo]], "entra_fluxo": bool, "fsai": [nomes],
+##  "pura": bool, "evento": bool, "nome": texto, "desc": texto, "cat": texto, "erro": texto}
+func meta(grafo: CowGrafo, no: Dictionary) -> Dictionary:
+	var op: String = no["op"]
+	if op.begins_with("cx:"):
+		var cx: CowGrafo = caixinhas.get(op.substr(3))
+		if cx == null:
+			return {"ent": [], "sai": [], "entra_fluxo": true, "fsai": [], "pura": false, "evento": false,
+				"nome": op.substr(3), "desc": "", "cat": "Minhas caixinhas", "erro": "A caixinha \"%s\" não existe neste projeto." % op.substr(3)}
+		var ent := []
+		for e: Dictionary in cx.entradas:
+			ent.append([e["nome"], e["tipo"], e.get("padrao", CowTipos.padrao(e["tipo"])), {}])
+		var sai := []
+		for s: Dictionary in cx.saidas:
+			sai.append([s["nome"], s["tipo"]])
+		return {"ent": ent, "sai": sai, "entra_fluxo": cx.fluxo, "fsai": cx.fluxo_saidas.duplicate() if cx.fluxo else [],
+			"pura": not cx.fluxo, "evento": false, "nome": cx.nome, "desc": cx.descricao, "cat": cx.categoria, "erro": ""}
+	if op == "cx.entrada" or op == "cx.saida":
+		var sai := []
+		var ent := []
+		if op == "cx.entrada":
+			for e: Dictionary in grafo.entradas:
+				sai.append([e["nome"], e["tipo"]])
+			return {"ent": [], "sai": sai, "entra_fluxo": false, "fsai": ["começo"] if grafo.fluxo else [], "pura": false,
+				"evento": false, "nome": "Entrada da caixinha", "desc": "O que chega de fora quando a caixinha é usada.", "cat": "Caixinha", "erro": ""}
+		ent.append(["porta", "opcao", grafo.fluxo_saidas[0] if not grafo.fluxo_saidas.is_empty() else "", {"fixo": true, "opcoes": grafo.fluxo_saidas}])
+		for s: Dictionary in grafo.saidas:
+			ent.append([s["nome"], s["tipo"], CowTipos.padrao(s["tipo"]), {}])
+		if not grafo.fluxo:
+			ent.remove_at(0)
+		return {"ent": ent, "sai": [], "entra_fluxo": grafo.fluxo, "fsai": [], "pura": false, "evento": false,
+			"nome": "Saída da caixinha", "desc": "O que a caixinha devolve, e por qual saída de fluxo ela continua.", "cat": "Caixinha", "erro": ""}
+	var d: Dictionary = CowOps.lista().get(op, {})
+	if d.is_empty():
+		return {"ent": [], "sai": [], "entra_fluxo": false, "fsai": [], "pura": true, "evento": false, "nome": op, "desc": "",
+			"cat": "", "erro": "Não existe caixinha chamada \"%s\"." % op}
+	var fsai: Array = d["fsai"]
+	if op == "ctl.escolher":
+		fsai = []
+		for c in str(no.get("v", {}).get("casos", "")).split("|", false):
+			fsai.append(c.strip_edges())
+		fsai.append("outro")
+	return {"ent": d["ent"], "sai": d["sai"], "entra_fluxo": d["entra_fluxo"], "fsai": fsai, "pura": d["pura"],
+		"evento": d["evento"], "nome": d["nome"], "desc": d["desc"], "cat": d["cat"], "erro": ""}
+
+
+# --- checagens ---------------------------------------------------------------------
+
+## Problemas de um grafo, em português: [{"no": id ou "", "texto": ...}]
+func checar(g: CowGrafo) -> Array:
+	var r := []
+	var tem_comeco := false
+	for k: String in g.nos:
+		var no: Dictionary = g.nos[k]
+		var m := meta(g, no)
+		if m["erro"] != "":
+			r.append({"no": k, "texto": m["erro"]})
+			continue
+		if m["evento"] or no["op"] == "cx.entrada":
+			tem_comeco = true
+		var nomes_ent := {}
+		for e: Array in m["ent"]:
+			nomes_ent[e[0]] = e
+		for e: Array in m["ent"]:
+			var extra: Dictionary = e[3] if e.size() > 3 else {}
+			if extra.get("fixo", false) and not g.fonte(k, e[0]).is_empty():
+				r.append({"no": k, "texto": "Em \"%s\", a entrada \"%s\" precisa ser escrita na caixinha, não ligada por fio." % [m["nome"], e[0]]})
+		if m["entra_fluxo"] and not m["pura"]:
+			var chega := false
+			for f: Array in g.fios:
+				if f[2] == k and f[3] == ">":
+					chega = true
+					break
+			if not chega:
+				r.append({"no": k, "texto": "Nada leva até \"%s\": ela nunca vai acontecer. Ligue um fio branco nela." % m["nome"]})
+	for f: Array in g.fios:
+		if not g.nos.has(f[0]) or not g.nos.has(f[2]):
+			r.append({"no": "", "texto": "Um fio está solto (liga uma caixinha que não existe mais)."})
+			continue
+		if f[3] == ">":
+			continue
+		var md := meta(g, g.nos[f[0]])
+		var mp := meta(g, g.nos[f[2]])
+		var td := ""
+		var tp := ""
+		for s: Array in md["sai"]:
+			if s[0] == f[1]:
+				td = s[1]
+		for e: Array in mp["ent"]:
+			if e[0] == f[3]:
+				tp = e[1]
+		if td == "" or tp == "":
+			r.append({"no": f[2], "texto": "O fio que chega em \"%s\" usa uma porta que não existe mais (\"%s\")." % [mp["nome"], f[3]]})
+		elif not CowTipos.compativel(td, tp):
+			r.append({"no": f[2], "texto": "\"%s\" espera %s, mas o fio traz %s." % [f[3], CowTipos.nome(tp), CowTipos.nome(td)]})
+	if g.tipo == "regra" and not tem_comeco and not g.nos.is_empty():
+		r.append({"no": "", "texto": "Esta regra não tem nenhum evento (caixinha amarela \"Ao ...\"), então nunca começa."})
+	if g.tipo == "caixinha":
+		var ciclo := _ciclo_de_caixinhas(g.id, [])
+		if ciclo != "":
+			r.append({"no": "", "texto": "A caixinha usa a si mesma por dentro (%s). Isso nunca terminaria." % ciclo})
+	return r
+
+
+func _ciclo_de_caixinhas(id: String, caminho: Array) -> String:
+	if caminho.has(id):
+		return " → ".join(caminho + [id])
+	var cx: CowGrafo = caixinhas.get(id)
+	if cx == null:
+		return ""
+	for u in cx.usa():
+		var c := _ciclo_de_caixinhas(u, caminho + [id])
+		if c != "":
+			return c
+	return ""
+
+
+## Todas as caixinhas de que esta depende, mesmo as de dentro das de dentro.
+func dependencias(cx_id: String, junta: Array = []) -> Array:
+	var cx: CowGrafo = caixinhas.get(cx_id)
+	if cx == null:
+		return junta
+	for u in cx.usa():
+		if not junta.has(u):
+			junta.append(u)
+			dependencias(u, junta)
+	return junta
+
+
+## Quem usa esta caixinha (regras e outras caixinhas).
+func quem_usa(cx_id: String) -> Array:
+	var r := []
+	for k: String in regras:
+		if regras[k].usa().has(cx_id):
+			r.append("regra:" + k)
+	for k: String in caixinhas:
+		if caixinhas[k].usa().has(cx_id):
+			r.append("caixinha:" + k)
+	return r
+
+
+# --- arquivos ----------------------------------------------------------------------
+
+func salvar(destino := "") -> bool:
+	if destino != "":
+		pasta = destino
+	if pasta == "":
+		return false
+	for sub in ["modelos", "regras", "caixinhas", "mundos", "pecas"]:
+		DirAccess.make_dir_recursive_absolute(pasta.path_join(sub))
+	var cab := {"formato": 1, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial,
+		"mundo": CowTipos.para_json(modelos[MUNDO])}
+	if not _gravar(pasta.path_join("projeto.cow.json"), cab):
+		return false
+	_limpar(pasta.path_join("modelos"), modelos.keys().filter(func(k: String) -> bool: return k != MUNDO), ".json")
+	_limpar(pasta.path_join("regras"), regras.keys(), ".json")
+	_limpar(pasta.path_join("caixinhas"), caixinhas.keys(), ".json")
+	_limpar(pasta.path_join("mundos"), mundos.keys(), ".json")
+	for k: String in modelos:
+		if k != MUNDO:
+			_gravar(pasta.path_join("modelos/%s.json" % k), CowTipos.para_json(modelos[k]))
+	for k: String in regras:
+		_gravar(pasta.path_join("regras/%s.json" % k), regras[k].para_json())
+	for k: String in caixinhas:
+		_gravar(pasta.path_join("caixinhas/%s.json" % k), caixinhas[k].para_json())
+	for k: String in mundos:
+		_gravar(pasta.path_join("mundos/%s.json" % k), CowTipos.para_json(mundos[k]))
+	return true
+
+
+static func abrir(origem: String) -> CowProjeto:
+	var cab: Variant = _ler(origem.path_join("projeto.cow.json"))
+	if not (cab is Dictionary):
+		return null
+	var p := CowProjeto.new()
+	p.pasta = origem
+	p.nome = str(cab.get("nome", origem.get_file()))
+	p.calendario.merge(cab.get("calendario", {}), true)
+	p.mundo_inicial = str(cab.get("mundo_inicial", ""))
+	if cab.has("mundo"):
+		p.modelos[MUNDO] = _modelo_limpo(CowTipos.de_json(cab["mundo"]))
+		p.modelos[MUNDO]["id"] = MUNDO
+	for d in _ler_pasta(origem.path_join("modelos")):
+		var m := _modelo_limpo(CowTipos.de_json(d))
+		p.modelos[m["id"]] = m
+	for d in _ler_pasta(origem.path_join("regras")):
+		var g := CowGrafo.de_json(d)
+		g.tipo = "regra"
+		p.regras[g.id] = g
+	for d in _ler_pasta(origem.path_join("caixinhas")):
+		var g := CowGrafo.de_json(d)
+		g.tipo = "caixinha"
+		p.caixinhas[g.id] = g
+	for d in _ler_pasta(origem.path_join("mundos")):
+		var w: Dictionary = CowTipos.de_json(d)
+		p.mundos[str(w.get("id", ""))] = w
+	var dir := DirAccess.open(origem.path_join("pecas"))
+	if dir:
+		for f in dir.get_files():
+			if f.ends_with(".cow.json"):
+				p.pecas[f.trim_suffix(".cow.json")] = origem.path_join("pecas").path_join(f)
+	return p
+
+
+static func _modelo_limpo(m: Dictionary) -> Dictionary:
+	var base := novo_modelo_vazio(str(m.get("id", "")), str(m.get("nome", "")))
+	base.merge(m, true)
+	return base
+
+
+## Copia caixinhas (com tudo de que dependem) para a pasta de outro projeto ou de uma biblioteca.
+func exportar_caixinhas(ids: Array, destino: String) -> Array:
+	var todas := []
+	for id in ids:
+		if not todas.has(id):
+			todas.append(id)
+		for d in dependencias(id):
+			if not todas.has(d):
+				todas.append(d)
+	DirAccess.make_dir_recursive_absolute(destino.path_join("caixinhas"))
+	for id in todas:
+		if caixinhas.has(id):
+			_gravar(destino.path_join("caixinhas/%s.json" % id), caixinhas[id].para_json())
+	return todas
+
+
+## Traz as caixinhas de outra pasta. Se já existe uma com o mesmo id, fica a de versão maior.
+func importar_caixinhas(origem: String) -> Array:
+	var vindas := []
+	for d in _ler_pasta(origem.path_join("caixinhas")):
+		var g := CowGrafo.de_json(d)
+		g.tipo = "caixinha"
+		if caixinhas.has(g.id) and caixinhas[g.id].versao >= g.versao:
+			continue
+		caixinhas[g.id] = g
+		vindas.append(g.id)
+	return vindas
+
+
+static func _gravar(caminho: String, dados: Variant) -> bool:
+	var f := FileAccess.open(caminho, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(dados, "\t"))
+	f.close()
+	return true
+
+
+static func _ler(caminho: String) -> Variant:
+	var f := FileAccess.open(caminho, FileAccess.READ)
+	if f == null:
+		return null
+	var v: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	return v
+
+
+static func _ler_pasta(caminho: String) -> Array:
+	var r := []
+	var dir := DirAccess.open(caminho)
+	if dir == null:
+		return r
+	var arqs := dir.get_files()
+	arqs.sort()
+	for f in arqs:
+		if f.ends_with(".json") and not f.ends_with(".cow.json"):
+			var d: Variant = _ler(caminho.path_join(f))
+			if d is Dictionary:
+				if not d.has("id"):
+					d["id"] = f.trim_suffix(".json")
+				r.append(d)
+	return r
+
+
+## Apaga os arquivos que não estão mais no projeto (recurso apagado ou renomeado).
+static func _limpar(caminho: String, ficam: Array, fim: String) -> void:
+	var dir := DirAccess.open(caminho)
+	if dir == null:
+		return
+	for f in dir.get_files():
+		if f.ends_with(fim) and not f.ends_with(".cow.json") and not ficam.has(f.trim_suffix(fim)):
+			dir.remove(f)

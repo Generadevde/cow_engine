@@ -1,0 +1,603 @@
+{
+	"categoria": "Política",
+	"cor": "d98c4d",
+	"descricao": "Uma vez por dia: sem chuva por muito tempo, a produção cai, a comida encarece, o povo se irrita, protesta e pode derrubar o governo.",
+	"entradas": [
+		{
+			"nome": "vila",
+			"padrao": null,
+			"tipo": "entidade"
+		},
+		{
+			"nome": "dias para a seca",
+			"padrao": 15.0,
+			"tipo": "num"
+		}
+	],
+	"fios": [
+		[
+			"n1",
+			"vila",
+			"n2",
+			"entidade"
+		],
+		[
+			"n1",
+			"vila",
+			"n5",
+			"entidade"
+		],
+		[
+			"n1",
+			"vila",
+			"n6",
+			"entidade"
+		],
+		[
+			"n1",
+			"vila",
+			"n7",
+			"entidade"
+		],
+		[
+			"n1",
+			"vila",
+			"n10",
+			"entidade"
+		],
+		[
+			"n1",
+			"vila",
+			"n11",
+			"entidade"
+		],
+		[
+			"n1",
+			"vila",
+			"n12",
+			"entidade"
+		],
+		[
+			"n1",
+			"vila",
+			"n14",
+			"entidade"
+		],
+		[
+			"n1",
+			"vila",
+			"n17",
+			"entidade"
+		],
+		[
+			"n1",
+			"vila",
+			"n18",
+			"entidade"
+		],
+		[
+			"n1",
+			"vila",
+			"n19",
+			"entidade"
+		],
+		[
+			"n1",
+			"vila",
+			"n21",
+			"entidade"
+		],
+		[
+			"n1",
+			"vila",
+			"n24",
+			"entidade"
+		],
+		[
+			"n1",
+			"vila",
+			"n25",
+			"entidade"
+		],
+		[
+			"n1",
+			"vila",
+			"n26",
+			"entidade"
+		],
+		[
+			"n2",
+			"valor",
+			"n3",
+			"porcento"
+		],
+		[
+			"n3",
+			"sim",
+			"n4",
+			"condição"
+		],
+		[
+			"n1",
+			"começo",
+			"n4",
+			">"
+		],
+		[
+			"n4",
+			"sim",
+			"n5",
+			">"
+		],
+		[
+			"n4",
+			"não",
+			"n6",
+			">"
+		],
+		[
+			"n7",
+			"valor",
+			"n8",
+			"a"
+		],
+		[
+			"n1",
+			"dias para a seca",
+			"n8",
+			"b"
+		],
+		[
+			"n8",
+			"sim",
+			"n9",
+			"condição"
+		],
+		[
+			"n5",
+			"então",
+			"n9",
+			">"
+		],
+		[
+			"n6",
+			"então",
+			"n9",
+			">"
+		],
+		[
+			"n9",
+			"sim",
+			"n10",
+			">"
+		],
+		[
+			"n9",
+			"não",
+			"n11",
+			">"
+		],
+		[
+			"n12",
+			"valor",
+			"n13",
+			"produção"
+		],
+		[
+			"n13",
+			"preço",
+			"n14",
+			"valor"
+		],
+		[
+			"n10",
+			"então",
+			"n14",
+			">"
+		],
+		[
+			"n11",
+			"então",
+			"n14",
+			">"
+		],
+		[
+			"n13",
+			"preço",
+			"n15",
+			"a"
+		],
+		[
+			"n15",
+			"sim",
+			"n16",
+			"condição"
+		],
+		[
+			"n14",
+			"então",
+			"n16",
+			">"
+		],
+		[
+			"n16",
+			"sim",
+			"n17",
+			">"
+		],
+		[
+			"n16",
+			"não",
+			"n18",
+			">"
+		],
+		[
+			"n19",
+			"valor",
+			"n20",
+			"a"
+		],
+		[
+			"n20",
+			"sim",
+			"n21",
+			"valor"
+		],
+		[
+			"n17",
+			"então",
+			"n21",
+			">"
+		],
+		[
+			"n18",
+			"então",
+			"n21",
+			">"
+		],
+		[
+			"n19",
+			"valor",
+			"n22",
+			"a"
+		],
+		[
+			"n22",
+			"sim",
+			"n23",
+			"condição"
+		],
+		[
+			"n21",
+			"então",
+			"n23",
+			">"
+		],
+		[
+			"n23",
+			"sim",
+			"n24",
+			">"
+		],
+		[
+			"n24",
+			"então",
+			"n25",
+			">"
+		],
+		[
+			"n25",
+			"então",
+			"n26",
+			">"
+		],
+		[
+			"n26",
+			"então",
+			"n27",
+			">"
+		],
+		[
+			"n23",
+			"não",
+			"n28",
+			">"
+		]
+	],
+	"fluxo": true,
+	"fluxo_saidas": [
+		"depois",
+		"revolta"
+	],
+	"formato": 1,
+	"icone": "",
+	"id": "crise_climatica",
+	"nome": "Crise climática",
+	"nos": {
+		"n1": {
+			"op": "cx.entrada",
+			"pos": [
+				0.0,
+				200.0
+			],
+			"v": {}
+		},
+		"n10": {
+			"op": "dado.somar",
+			"pos": [
+				1440.0,
+				0.0
+			],
+			"v": {
+				"propriedade": "producao",
+				"quanto": -10.0
+			}
+		},
+		"n11": {
+			"op": "dado.somar",
+			"pos": [
+				1440.0,
+				200.0
+			],
+			"v": {
+				"propriedade": "producao",
+				"quanto": 5.0
+			}
+		},
+		"n12": {
+			"op": "dado.ler",
+			"pos": [
+				1680.0,
+				320.0
+			],
+			"v": {
+				"propriedade": "producao"
+			}
+		},
+		"n13": {
+			"op": "cx:preco_da_comida",
+			"pos": [
+				1920.0,
+				320.0
+			],
+			"v": {}
+		},
+		"n14": {
+			"op": "dado.mudar",
+			"pos": [
+				1920.0,
+				100.0
+			],
+			"v": {
+				"propriedade": "preco_comida"
+			}
+		},
+		"n15": {
+			"op": "log.comparar",
+			"pos": [
+				2160.0,
+				320.0
+			],
+			"v": {
+				"b": 20.0,
+				"comparação": ">"
+			}
+		},
+		"n16": {
+			"op": "ctl.se",
+			"pos": [
+				2160.0,
+				100.0
+			],
+			"v": {}
+		},
+		"n17": {
+			"op": "dado.somar",
+			"pos": [
+				2400.0,
+				0.0
+			],
+			"v": {
+				"propriedade": "insatisfacao",
+				"quanto": 5.0
+			}
+		},
+		"n18": {
+			"op": "dado.somar",
+			"pos": [
+				2400.0,
+				200.0
+			],
+			"v": {
+				"propriedade": "insatisfacao",
+				"quanto": -2.0
+			}
+		},
+		"n19": {
+			"op": "dado.ler",
+			"pos": [
+				2640.0,
+				320.0
+			],
+			"v": {
+				"propriedade": "insatisfacao"
+			}
+		},
+		"n2": {
+			"op": "dado.ler",
+			"pos": [
+				240.0,
+				320.0
+			],
+			"v": {
+				"propriedade": "chance_chuva"
+			}
+		},
+		"n20": {
+			"op": "log.comparar",
+			"pos": [
+				2880.0,
+				320.0
+			],
+			"v": {
+				"b": 60.0,
+				"comparação": "≥"
+			}
+		},
+		"n21": {
+			"op": "dado.mudar",
+			"pos": [
+				2880.0,
+				100.0
+			],
+			"v": {
+				"propriedade": "manifestando"
+			}
+		},
+		"n22": {
+			"op": "log.comparar",
+			"pos": [
+				3120.0,
+				320.0
+			],
+			"v": {
+				"b": 90.0,
+				"comparação": "≥"
+			}
+		},
+		"n23": {
+			"op": "ctl.se",
+			"pos": [
+				3120.0,
+				100.0
+			],
+			"v": {}
+		},
+		"n24": {
+			"op": "dado.somar",
+			"pos": [
+				3360.0,
+				0.0
+			],
+			"v": {
+				"propriedade": "revoltas",
+				"quanto": 1.0
+			}
+		},
+		"n25": {
+			"op": "dado.mudar",
+			"pos": [
+				3600.0,
+				0.0
+			],
+			"v": {
+				"propriedade": "governo",
+				"valor": "Junta Revolucionária"
+			}
+		},
+		"n26": {
+			"op": "dado.mudar",
+			"pos": [
+				3840.0,
+				0.0
+			],
+			"v": {
+				"propriedade": "insatisfacao",
+				"valor": 40.0
+			}
+		},
+		"n27": {
+			"op": "cx.saida",
+			"pos": [
+				4080.0,
+				0.0
+			],
+			"v": {
+				"porta": "revolta"
+			}
+		},
+		"n28": {
+			"op": "cx.saida",
+			"pos": [
+				3360.0,
+				220.0
+			],
+			"v": {
+				"porta": "depois"
+			}
+		},
+		"n3": {
+			"op": "mat.sorte",
+			"pos": [
+				480.0,
+				320.0
+			],
+			"v": {}
+		},
+		"n4": {
+			"op": "ctl.se",
+			"pos": [
+				480.0,
+				120.0
+			],
+			"v": {}
+		},
+		"n5": {
+			"op": "dado.mudar",
+			"pos": [
+				720.0,
+				0.0
+			],
+			"v": {
+				"propriedade": "dias_sem_chuva",
+				"valor": 0.0
+			}
+		},
+		"n6": {
+			"op": "dado.somar",
+			"pos": [
+				720.0,
+				200.0
+			],
+			"v": {
+				"propriedade": "dias_sem_chuva",
+				"quanto": 1.0
+			}
+		},
+		"n7": {
+			"op": "dado.ler",
+			"pos": [
+				960.0,
+				320.0
+			],
+			"v": {
+				"propriedade": "dias_sem_chuva"
+			}
+		},
+		"n8": {
+			"op": "log.comparar",
+			"pos": [
+				1200.0,
+				320.0
+			],
+			"v": {
+				"comparação": ">"
+			}
+		},
+		"n9": {
+			"op": "ctl.se",
+			"pos": [
+				1200.0,
+				100.0
+			],
+			"v": {}
+		}
+	},
+	"notas": [],
+	"saidas": [],
+	"tipo": "caixinha",
+	"usa": [
+		"preco_da_comida"
+	],
+	"versao": 1
+}

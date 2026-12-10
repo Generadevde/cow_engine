@@ -90,6 +90,27 @@ Peça do editor de cubinhos vira aparência de entidade; mundo fixo com carimbar
 Animação → Efeitos visuais → Interfaces → Som → Mundo procedural, chunks e níveis de simulação →
 Inteligência artificial → Narrativa e cinemática → Exportar e laboratório completo.
 
+## Andamento
+
+### Etapa 1 — feita (versão 0.2.0)
+
+- `motor/`: projeto e recursos (`projeto.gd`), entidades (`entidade.gd`), grafos (`grafo.gd`), as 109 caixinhas
+  fundamentais em 11 categorias (`ops.gd`), o interpretador com eventos, agenda e índice de espaço (`sim.gd`).
+- Caixinhas personalizadas de ação (com várias saídas de fluxo) e de cálculo; caixinha dentro de caixinha;
+  propriedade calculada por uma caixinha; herança de modelos; estados; esperar; eventos locais, globais,
+  para uma lista, com atraso; calendário com hora, dia e estação; salvar e carregar a partida.
+- Exportar e importar caixinhas com as dependências; versão de cada caixinha; quem usa cada caixinha.
+- Checagem em português: tipo errado no fio, caixinha que nunca acontece, regra sem evento, caixinha que usa a si mesma.
+- Proteções: evento que dispara a si mesmo (para em 64 gerações), repetição sem fim (para em 200.000 caixinhas
+  ou 10.000 voltas), caixinhas aninhadas demais.
+- `projetos/exemplo`: fome e sede, e a Crise climática usada por duas vilas (uma com seca, outra com chuva).
+- `testes/rodar.gd`: 63 verificações passando.
+
+Medida nesta máquina de nuvem, sem placa de vídeo (`COW_MEDIR=1`): cerca de 100 mil caixinhas por segundo.
+2.000 pessoas com fome e sede a cada segundo gastam cerca de 160 ms por segundo de jogo; 8.000 gastam 610 ms.
+Precisa ser medido no Ryzen 7 7735HS. Para passar disso, o caminho previsto é transformar cada grafo em
+código GDScript na hora de abrir o projeto (etapa de Escala).
+
 ## 6. Limites que continuam
 
 - Sem código não quer dizer sem raciocínio: montar uma crise política exige pensar a lógica.
