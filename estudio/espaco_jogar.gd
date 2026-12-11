@@ -146,8 +146,18 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		_tecla(ev)
 
 
+func _unhandled_input(ev: InputEvent) -> void:
+	if is_visible_in_tree() and ev is InputEventJoypadButton:
+		_tecla(ev)
+
+
 func _tecla(ev: InputEvent) -> void:
-	if sim == null or not (ev is InputEventKey) or ev.echo:
+	if sim == null:
+		return
+	if ev is InputEventJoypadButton or (ev is InputEventMouseButton and ev.button_index in CowControles.MOUSE):
+		_botao(ev)
+		return
+	if not (ev is InputEventKey) or ev.echo:
 		return
 	if ev.keycode == KEY_ESCAPE and ev.pressed:
 		parou.emit()
@@ -176,22 +186,84 @@ func _tecla(ev: InputEvent) -> void:
 		sim.marcas.clear()
 		accept_event()
 		return
-	var nome := nome_da_tecla(ev)
-	if ev.pressed:
+	_apertar(nome_da_tecla(ev), ev.pressed)
+	accept_event()
+
+
+## Botões do controle de videogame e do mouse: viram teclas com nome (CONTROLE A, MOUSE ESQUERDO).
+func _botao(ev: InputEvent) -> void:
+	var nome := CowControles.nome_botao(ev.button_index) if ev is InputEventJoypadButton else CowControles.nome_mouse(ev.button_index)
+	if ev.pressed and not sim.conversa.is_empty() and ev is InputEventJoypadButton:
+		# conversa: A continua quando não há respostas; o direcional e A escolhem pelo número
+		if nome == "CONTROLE A" and CowConversa.respostas(sim).is_empty():
+			CowConversa.escolher(sim, 0)
+			accept_event()
+			return
+	if sim.em_cena() and sim.conversa.is_empty():
+		var c: Dictionary = projeto.cenas.get(sim.cena.get("id", ""), {})
+		if bool(c.get("bloqueia", true)):
+			if ev.pressed and nome in ["CONTROLE START", "CONTROLE A"] and bool(c.get("pular", true)):
+				sim.parar_cena(true)
+			accept_event()
+			return
+	_apertar(nome, ev.pressed)
+	accept_event()
+
+
+func _apertar(nome: String, apertou: bool) -> void:
+	if apertou:
 		_apertadas[nome] = true
-		sim.teclas = _apertadas.duplicate()
+		sim.definir_teclas(_apertadas)
 		sim.tecla(nome)
 	else:
 		_apertadas.erase(nome)
-		sim.teclas = _apertadas.duplicate()
-	accept_event()
+		sim.definir_teclas(_apertadas)
+
+
+static func _zona(v: Vector2, zm: float) -> Vector2:
+	var l := minf(v.length(), 1.0)
+	if l < zm:
+		return Vector2.ZERO
+	return v.normalized() * inverse_lerp(zm, 1.0, l)
+
+
+## Analógicos, gatilhos, mouse e vibração, a cada quadro.
+func _controle_e_mouse(segura: bool) -> void:
+	var zm := float(projeto.controles.get("zona_morta", 0.2))
+	var ja := Input.get_connected_joypads()
+	var j: int = ja[0] if not ja.is_empty() else 0
+	if segura or ja.is_empty():
+		sim.eixos["andar"] = Vector2.ZERO
+		sim.eixos["mirar"] = Vector2.ZERO
+	else:
+		sim.eixos["andar"] = _zona(Vector2(Input.get_joy_axis(j, JOY_AXIS_LEFT_X), Input.get_joy_axis(j, JOY_AXIS_LEFT_Y)), zm)
+		sim.eixos["mirar"] = _zona(Vector2(Input.get_joy_axis(j, JOY_AXIS_RIGHT_X), Input.get_joy_axis(j, JOY_AXIS_RIGHT_Y)), zm)
+		for par: Array in [[JOY_AXIS_TRIGGER_LEFT, "CONTROLE LT"], [JOY_AXIS_TRIGGER_RIGHT, "CONTROLE RT"]]:
+			var on := Input.get_joy_axis(j, par[0]) > 0.5
+			if on != _apertadas.has(par[1]):
+				_apertar(par[1], on)
+	var mp := vista.get_local_mouse_position()
+	var mm: Variant = vista.chao_em(mp) if Rect2(Vector2.ZERO, vista.size).has_point(mp) else null
+	if mm is Vector3:
+		mm.y = 0.0  # como as posições das entidades: altura acima do chão
+	sim.mouse["mundo"] = mm
+	sim.mouse["esquerdo"] = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	sim.mouse["direito"] = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	if not sim.vibrar.is_empty():
+		if not ja.is_empty():
+			Input.start_joy_vibration(j, float(sim.vibrar["fraca"]), float(sim.vibrar["forte"]), float(sim.vibrar["segundos"]))
+		sim.vibrar = {}
 
 
 func _process(delta: float) -> void:
 	if sim == null:
 		return
 	var segura := sim.em_cena() and bool(projeto.cenas.get(sim.cena.get("id", ""), {}).get("bloqueia", true))
-	sim.teclas = {} if segura else _apertadas.duplicate()
+	if segura:
+		sim.teclas = {}
+	else:
+		sim.definir_teclas(_apertadas)
+	_controle_e_mouse(segura)
 	sim.avancar(minf(delta, 0.1))
 	# o chão mudou pelas regras (cavar, construir terreno...): refaz a malha, no máximo 10 vezes por segundo
 	_t_chao -= delta

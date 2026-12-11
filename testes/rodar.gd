@@ -40,6 +40,7 @@ func _init() -> void:
 	_teste_biblioteca()
 	_teste_cenas()
 	_teste_ia()
+	_teste_controles_e_fisica()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -1943,3 +1944,117 @@ func _espalhamento(l: Array) -> float:
 	for x: CowEntidade in l:
 		r += (x.props["posicao"] as Vector3).distance_to(c)
 	return r / l.size()
+
+
+## Ações com nome, analógico e mouse; corpos: pulo, impulso com massa, força contínua, quicar, corda, encostar.
+func _teste_controles_e_fisica() -> void:
+	var p := CowProjeto.new()
+	var pular := CowControles.acao("pular")
+	pular["entradas"] = ["ESPAÇO", "CONTROLE A"]
+	p.controles["acoes"] = [pular]
+	p.controles["andar"]["cima"] = ["I"]
+	p.modelos["bola"] = CowProjeto.novo_modelo_vazio("bola", "Bola")
+	p.modelos["bola"]["propriedades"] = [{"nome": "gravidade", "tipo": "num", "inicial": 20.0}, {"nome": "pulos", "tipo": "num", "inicial": 0.0},
+		{"nome": "bateu", "tipo": "num", "inicial": 0.0}, {"nome": "encostou", "tipo": "num", "inicial": 0.0}]
+	p.modelos["bola"]["regras"] = ["r"]
+	var g := CowGrafo.new()
+	g.id = "r"
+	var et := g.novo_no("ev.tecla", {"tecla": "pular"})
+	var fp := g.novo_no("fis.pular", {"altura": 2.0})
+	g.ligar(et, "então", fp, ">")
+	g.ligar(fp, "pulou", g.novo_no("dado.somar", {"propriedade": "pulos", "quanto": 1.0}), ">")
+	g.ligar(g.novo_no("ev.bater"), "então", g.novo_no("dado.somar", {"propriedade": "bateu", "quanto": 1.0}), ">")
+	g.ligar(g.novo_no("ev.encostar"), "então", g.novo_no("dado.somar", {"propriedade": "encostou", "quanto": 1.0}), ">")
+	p.regras["r"] = g
+	var s := CowSim.new(p, 1)
+	var b := s.criar("bola", {"posicao": Vector3.ZERO})
+	s.avancar(0.0)
+	_ok(CowControles.mapa(p.controles)["ESPAÇO"] == ["PULAR"], "mapa: a tecla aciona a ação")
+	s.definir_teclas({"CONTROLE A": true})
+	_ok(s.teclas.has("PULAR") and s.teclas.has("CONTROLE A"), "segurando o botão, a ação fica apertada")
+	s.tecla("ESPAÇO")
+	_ok(float(b.props["pulos"]) == 1.0, "a tecla dispara \"Ao apertar tecla\" pelo nome da ação")
+	var maior := 0.0
+	for i in 120:
+		s.avancar(1.0 / 60.0)
+		maior = maxf(maior, (b.props["posicao"] as Vector3).y)
+	_ok(absf(maior - 2.0) < 0.15 and (b.props["posicao"] as Vector3).y == 0.0, "pula 2 m e volta ao chão (subiu %.2f)" % maior)
+	s.tecla("ESPAÇO")
+	s.avancar(1.0 / 60.0)
+	s.tecla("ESPAÇO")
+	_ok(float(b.props["pulos"]) == 2.0, "no ar não pula de novo")
+	for i in 120:
+		s.avancar(1.0 / 60.0)
+
+	# direção: tecla trocada e analógico
+	var gd := CowGrafo.new()
+	var nd := gd.novo_no("jog.direcao")
+	var q := CowQuadro.new(gd, b)
+	s.definir_teclas({"I": true})
+	var dd: Variant = s._calcular(q, nd, s.meta(gd, nd)).get("direção")
+	_ok(dd is Vector3 and (dd as Vector3).length() > 0.9 and not s.teclas.has("W"), "a tecla de andar trocada (I) anda")
+	s.definir_teclas({})
+	s.eixos["andar"] = Vector2(0.5, 0)
+	var q2 := CowQuadro.new(gd, b)
+	_ok(_perto(s._calcular(q2, nd, s.meta(gd, nd)).get("força"), 0.5), "o analógico meio inclinado dá força 0,5")
+	s.eixos["andar"] = Vector2.ZERO
+	# mira pelo mouse
+	s.camera["seguir"] = b
+	s.mouse["mundo"] = Vector3(3, 0, 0)
+	var nm := gd.novo_no("jog.mira")
+	var q3 := CowQuadro.new(gd, b)
+	_ok((s._calcular(q3, nm, s.meta(gd, nm)).get("direção") as Vector3).distance_to(Vector3(1, 0, 0)) < 0.01, "sem analógico, mira do personagem até o mouse")
+
+	# impulso com massa, força contínua, quicar
+	var leve := s.criar("bola", {"posicao": Vector3(0, 0, 20), "gravidade": 0.0, "atrito": 2.0})
+	var pesada := s.criar("bola", {"posicao": Vector3(0, 0, 30), "gravidade": 0.0, "atrito": 2.0, "massa": 2.0})
+	var gi := CowGrafo.new()
+	for x: CowEntidade in [leve, pesada]:
+		var ni := gi.novo_no("fis.impulso", {"direção": Vector3(1, 0, 0), "força": 6.0})
+		s._correr(CowQuadro.new(gi, x), ni)
+	for i in 240:
+		s.avancar(1.0 / 60.0)
+	var xl := (leve.props["posicao"] as Vector3).x
+	var xp := (pesada.props["posicao"] as Vector3).x
+	_ok(xl > 2.0 and absf(xp - xl * 0.5) < 0.2, "massa 2 anda a metade (%.2f e %.2f)" % [xl, xp])
+	var vento := s.criar("bola", {"posicao": Vector3(0, 0, 40), "gravidade": 0.0, "atrito": 0.0})
+	var gf := CowGrafo.new()
+	var nf := gf.novo_no("fis.forca", {"força": Vector3(5, 0, 0)})
+	for i in 60:
+		s._correr(CowQuadro.new(gf, vento), nf)
+		s.avancar(1.0 / 60.0)
+	var vv: Vector3 = vento.props.get("velocidade", Vector3.ZERO)
+	_ok(absf(vv.x - 5.0) < 0.3, "força contínua de 5 por 1 s dá 5 m/s (%.2f)" % vv.x)
+	var quica := s.criar("bola", {"posicao": Vector3(0, 5, 50), "quica": 0.6, "velocidade": Vector3(0, -0.1, 0)})
+	var subiu := false
+	var tocou := false
+	for i in 180:
+		s.avancar(1.0 / 60.0)
+		var y := (quica.props["posicao"] as Vector3).y
+		if y <= 0.0:
+			tocou = true
+		elif tocou and y > 1.0:
+			subiu = true
+	_ok(subiu and float(quica.props["bateu"]) >= 1.0, "quica no chão e dispara \"Ao bater\" na queda forte")
+
+	# corda e encostar
+	var preso := s.criar("bola", {"posicao": Vector3(0, 0, 60), "gravidade": 0.0, "atrito": 0.5})
+	var gc := CowGrafo.new()
+	var nc := gc.novo_no("fis.corda", {"presa a": Vector3(0, 0, 60), "comprimento": 2.0})
+	s.mudar(preso, "velocidade", Vector3(10, 0, 0))
+	var longe := 0.0
+	for i in 120:
+		s.avancar(1.0 / 60.0)
+		s._correr(CowQuadro.new(gc, preso), nc)
+		longe = maxf(longe, (preso.props["posicao"] as Vector3).distance_to(Vector3(0, 0, 60)))
+	_ok(longe <= 2.0 + 0.2, "a corda segura em 2 m (chegou a %.2f)" % longe)
+	var alvo := s.criar("bola", {"posicao": Vector3(4, 0, 70)})
+	var bola2 := s.criar("bola", {"posicao": Vector3(0, 0, 70), "gravidade": 0.0, "atrito": 0.0, "velocidade": Vector3(6, 0, 0)})
+	for i in 60:
+		s.avancar(1.0 / 60.0)
+	_ok(float(bola2.props["encostou"]) == 1.0 and float(alvo.props["encostou"]) == 1.0, "\"Ao encostar\" vale para as duas, uma vez por encontro")
+	var gg := CowGrafo.new()
+	var ng := gg.novo_no("jog.girar_camera", {"modo": "somar", "graus": 90.0})
+	s.camera["giro"] = 300.0
+	s._correr(CowQuadro.new(gg, b), ng)
+	_ok(_perto(float(s.camera["giro"]), 30.0), "girar a câmera dá a volta (300 + 90 = 30)")

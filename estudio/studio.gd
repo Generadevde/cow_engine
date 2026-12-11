@@ -716,6 +716,9 @@ func _rodar_teste() -> void:
 		"ia":
 			if _quadro == 10:
 				_teste_ia()
+		"controles":
+			if _quadro == 10:
+				_teste_controles()
 		"materiais":
 			match _quadro:
 				10:
@@ -1593,4 +1596,39 @@ func _teste_ia() -> void:
 	for i in 50:
 		await get_tree().process_frame
 	_foto("ia_jogo")
+	get_tree().quit()
+
+
+## Fotos do painel Controles e física e da física no modelo (COW_ESTUDIO_TESTE=controles). A ação é
+## criada só aqui, no teste.
+func _teste_controles() -> void:
+	var a := CowControles.acao("pular")
+	a["entradas"] = ["ESPAÇO", "CONTROLE A"]
+	var b := CowControles.acao("atacar")
+	b["entradas"] = ["MOUSE ESQUERDO", "CONTROLE RT", "F"]
+	projeto.controles["acoes"] = [a, b]
+	ir_para("Lógica")
+	logica._escolha_esq = {"tipo": "controles", "id": ""}
+	logica._mostrar_dir()
+	for i in 8:
+		await get_tree().process_frame
+	_foto("controles_painel")
+	logica._escolha_esq = {"tipo": "modelo", "id": "heroi"}
+	logica._mostrar_dir()
+	for i in 6:
+		await get_tree().process_frame
+	var anc: Node = logica._dir
+	while anc and not (anc is ScrollContainer):
+		anc = anc.get_parent()
+	for no: Node in logica._dir.get_children():
+		if no is Label and (no as Label).text.to_upper().begins_with("FÍSICA"):
+			if anc:
+				(anc as ScrollContainer).scroll_vertical = int((no as Control).position.y) - 40
+	for i in 4:
+		await get_tree().process_frame
+	_foto("controles_modelo")
+	for no: Node in logica._dir.get_children():
+		if no is Button and (no as Button).text == "Dar corpo físico":
+			(no as Button).pressed.emit()
+	print("CHECAGEM corpo: ", projeto.propriedades_de("heroi").map(func(pr: Dictionary) -> String: return "%s=%s" % [pr["nome"], pr.get("inicial")]))
 	get_tree().quit()

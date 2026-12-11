@@ -37,7 +37,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Interfaces | HUD, menus, inventários, telas no mundo e arrastar itens (0.8.0, 0.13.0) |
 | Inteligência artificial | Mentes: necessidades, traços, emoções, percepção, decisão por pontuação, memória, relações, grupos, bando, aprendizado (0.16.0) |
 | Narrativas e cinemáticas | Conversas ramificadas (0.8.0) e cenas com linha do tempo (0.15.0). Missões: não |
-| Física e controles | Colisão e força nas caixinhas de poderes (0.7.1). Mapa de controles e controle de videogame: não |
+| Física e controles | Ações com nome em teclas, controle de videogame e mouse; analógicos, mira, vibração; corpos com massa, atrito, quica, pulo, força, corda e encostar (0.17.0) |
 | Dados e salvamento | Projeto inteiro salvo e exportado (0.9.0). Salvar o jogo em espaços (save): não |
 | Laboratório de testes | Laboratório de regras e mundo-arena de habilidades (0.3.0, 0.7.1) |
 | Integração e biblioteca | Projeto com recursos; biblioteca que leva qualquer recurso com as dependências (0.14.0) |
@@ -571,6 +571,32 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   também deixa mais rápido todo andar que não atravessa paredes. Antes: 6,0 ms com 200 mentes.
 - Escolhas feitas por Claude: os atores de uma cena tocando não decidem sozinhos (a cena manda neles);
   a mente desligada continua sentindo e percebendo; o F3 não mostra os "+0" das necessidades subindo.
+
+### Controles e física (0.17.0)
+
+- Na Lógica, "Começo do jogo › Controles e física":
+  - **Ações** com nome (pular, atacar...) ligadas a teclas, botões do controle de videogame e do mouse.
+    O "+ entrada" espera a próxima tecla ou botão.
+  - **Teclas de andar** trocáveis (o direcional do controle já vem junto) e a folga do analógico.
+  - **Gravidade do mundo**.
+- Uma ação vale como tecla: "Ao apertar tecla" e "Tecla apertada" aceitam PULAR, e também CONTROLE A ou
+  MOUSE ESQUERDO direto. Trocar a tecla não mexe nas regras.
+- No jogo: o analógico esquerdo anda (com força de 0 a 1 em "Direção do teclado"); o direito mira
+  (caixinha "Mira"; sem controle, a mira vai do personagem até o mouse). Gatilhos LT e RT viram botões. A
+  conversa continua com A, a cena pula com START ou A, e "Vibrar o controle" faz o controle tremer.
+  Caixinhas "Mouse" (ponto no chão, quem está ali, botões) e "Girar a câmera".
+- **Corpos**: a física de cada coisa vem das propriedades dela (massa, atrito no chão, arrasto no ar,
+  quica, gravidade, raio). No modelo, o botão "Dar corpo físico" põe as que faltam.
+- Caixinhas do grupo **Física**: Impulso (divide pela massa; "Empurrar" também), Força contínua (vento,
+  correnteza, nadar), Pular (até tantos metros), Está no chão?, Velocidade, Parar o movimento e Corda
+  (coleira, corrente, balanço; pode puxar os dois). Eventos: "Ao bater" agora vale também para um corpo
+  que bate na parede ou cai forte no chão, e "Ao encostar" vale para as duas coisas que se encontram.
+- Andar, nadar, voar e escalar são regras dele: força contínua, gravidade 0 para voar, "O chão em" para
+  saber se está na água.
+- Escolhas feitas por Claude:
+  - no ar o atrito não freia (só o "arrasto"), mas quem não tem gravidade continua parando pelo atrito,
+    como antes;
+  - uma força dura só o quadro em que foi dada.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

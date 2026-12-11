@@ -23,7 +23,11 @@ var avisos: Array = []  ## problemas: {"tempo", "texto", "grafo", "no", "entidad
 var abortado := false
 
 ## O que o jogador está apertando (o jogo preenche a cada quadro) e o que a câmera faz.
-var teclas := {}  ## nome da tecla em maiúsculas -> true
+var teclas := {}  ## nome da tecla em maiúsculas -> true (e as ações que elas acionam)
+var eixos := {"andar": Vector2.ZERO, "mirar": Vector2.ZERO}  ## os analógicos do controle (-1 a 1)
+var mouse := {"mundo": null, "esquerdo": false, "direito": false}  ## onde o mouse aponta no chão
+var vibrar := {}  ## pedido para o controle tremer: {"fraca", "forte", "segundos"}
+var _mapa_ctl: Variant = null
 var camera := {"seguir": null, "zoom": 14.0, "giro": 45.0}
 ## Pedidos para a tela (efeitos para mostrar uma vez). Quem desenha lê e esvazia.
 var visuais: Array = []
@@ -367,6 +371,8 @@ func _chave(no: Dictionary) -> String:
 			return "_fim_anim"
 		"ev.fim_cena":
 			return "_fim_cena"
+		"ev.encostar":
+			return "_encostou"
 		"ev.perceber":
 			return "_perceber"
 		"ev.perder":
@@ -441,14 +447,48 @@ func _fisica(dt: float) -> void:
 			var novo := pos + v * h
 			var projetil := bool(e.props.get("acerta", false))
 			if not projetil:
-				# empurrado: anda sem atravessar paredes e para aos poucos
+				# corpo: forças, empurrões e pulos; anda sem atravessar paredes, quica e para pelo atrito
+				var f: Variant = e.props.get("_forca")
+				var com_forca := f is Vector3 and (f as Vector3).length() > 0.0001
+				if com_forca:
+					v += (f as Vector3) / maxf(_np(e, "massa", 1.0), 0.01) * h
+					novo = pos + v * h
+				var quer := novo
 				novo = mover_sem_atravessar(e, pos, novo)
+				var quica := clampf(_np(e, "quica", 0.0), 0.0, 1.0)
+				var bx := absf(novo.x - quer.x) > 0.0001
+				var bz := absf(novo.z - quer.z) > 0.0001
+				if bx or bz:
+					v.x = -v.x * quica if bx else v.x
+					v.z = -v.z * quica if bz else v.z
+					if not e.has_meta("_na_parede") and e.ouvintes.has("_bateu"):
+						_fila.append(["_bateu", {"onde": novo, "em": bloqueio(e, quer)}, e, _geracao + 1])
+					e.set_meta("_na_parede", true)
+				elif e.has_meta("_na_parede"):
+					e.remove_meta("_na_parede")
 				novo.y = maxf(novo.y, 0.0)
-				var atr := float(e.props.get("atrito", 4.0))
-				v = v * maxf(1.0 - atr * h, 0.0)
-				v.y = 0.0 if novo.y <= 0.0 else v.y
-				mudar(e, "velocidade", v if v.length() > 0.05 else Vector3.ZERO)
+				if novo.y <= 0.0 and v.y < 0.0:  # chegou no chão
+					var caiu := -v.y
+					v.y = caiu * quica if quica > 0.0 and caiu > 1.0 else 0.0
+					if caiu > 3.0 and e.ouvintes.has("_bateu"):
+						_fila.append(["_bateu", {"onde": novo, "em": null}, e, _geracao + 1])
+				# no chão (ou sem gravidade) o atrito freia; no ar, só o "arrasto" (0 se não tiver)
+				var sem_gravidade := _np(e, "gravidade", 0.0) <= 0.0
+				var no_chao := novo.y <= 0.001 or sem_gravidade
+				var freio := _np(e, "atrito", 4.0) if no_chao else _np(e, "arrasto", 0.0)
+				if sem_gravidade:
+					v = v * maxf(1.0 - freio * h, 0.0)
+				else:
+					var hz := Vector2(v.x, v.z) * maxf(1.0 - freio * h, 0.0)
+					v.x = hz.x
+					v.z = hz.y
+				var parado := no_chao and v.length() <= 0.05 and not com_forca and (novo.y <= 0.001 or sem_gravidade)
+				if parado and e.has_meta("_contatos"):
+					e.remove_meta("_contatos")
+				mudar(e, "velocidade", Vector3.ZERO if parado else v)
 				mudar(e, "posicao", novo)
+				if _globais.has("_encostou"):
+					_encostos(e, novo)
 				continue
 			# projétil
 			if depurar:
@@ -490,8 +530,37 @@ func _fisica(dt: float) -> void:
 				e.props["_some"] = true
 				e.props["acerta"] = false
 		_despachar()
+	for e: CowEntidade in _moveis.values():  # forças valem só no quadro em que foram dadas
+		e.props.erase("_forca")
 	if depurar:
 		marcas = marcas.filter(func(m: Dictionary) -> bool: return float(m["ate"]) > tempo)
+
+
+## Um número das propriedades da entidade (o padrão se não tem ou não é número).
+func _np(e: CowEntidade, nome: String, padrao: float) -> float:
+	var v: Variant = e.props.get(nome)
+	return float(v) if (v is float or v is int) else padrao
+
+
+## "Ao encostar": um corpo em movimento chegou em outra coisa (não sólida) pelo raio das duas.
+func _encostos(e: CowEntidade, pos: Vector3) -> void:
+	var raio := _np(e, "raio", 0.5)
+	var antes: Dictionary = e.get_meta("_contatos", {})
+	var agora := {}
+	for o: CowEntidade in perto(pos, raio + 1.5, "", e):
+		if bool(o.props.get("acerta", false)) or _solido(o):
+			continue
+		var op: Vector3 = o.props["posicao"]
+		if Vector2(op.x - pos.x, op.z - pos.z).length() > raio + _np(o, "raio", 0.5) or absf(op.y - pos.y) > 2.0:
+			continue
+		agora[o.id] = true
+		if antes.has(o.id):
+			continue
+		if e.ouvintes.has("_encostou"):
+			_fila.append(["_encostou", {"em": o}, e, _geracao + 1])
+		if o.ouvintes.has("_encostou"):
+			_fila.append(["_encostou", {"em": e}, o, _geracao + 1])
+	e.set_meta("_contatos", agora)
 
 
 ## Roda as regras "Ao gerar o mundo" (no Mundo). area vazia = o mundo todo.
@@ -711,7 +780,23 @@ func interagir(quem: CowEntidade, alvo: CowEntidade) -> void:
 ## O jogador apertou uma tecla (ou ação). Vai para quem escuta "Ao apertar tecla".
 func tecla(nome: String) -> void:
 	_fila.append(["tecla:" + nome.to_upper(), {}, null, 0])
+	for ac: String in acoes_de(nome):
+		_fila.append(["tecla:" + ac, {}, null, 0])
 	_despachar()
+
+
+## As ações (do mapa de controles) que esta tecla ou botão aciona.
+func acoes_de(nome: String) -> Array:
+	if _mapa_ctl == null:
+		_mapa_ctl = CowControles.mapa(projeto.controles)
+	return (_mapa_ctl as Dictionary).get(nome.to_upper(), [])
+
+
+## O que está apertado agora (teclas, botões do controle e do mouse); as ações vêm junto.
+func definir_teclas(apertadas: Dictionary) -> void:
+	if _mapa_ctl == null:
+		_mapa_ctl = CowControles.mapa(projeto.controles)
+	teclas = CowControles.com_acoes(apertadas, _mapa_ctl)
 
 
 func _despachar() -> void:

@@ -125,6 +125,20 @@ static func montar(dir: VBoxContainer, lg: CowLogica, id: String) -> void:
 		hb.add_child(ab)
 		dir.add_child(hb)
 	if not mundo:
+		dir.add_child(CowTema.titulo("Física"))
+		var nomes_fis := ["massa", "atrito", "arrasto", "quica", "gravidade", "raio"]
+		var tem_fis: Array = nomes_fis.filter(func(n: String) -> bool: return not p.propriedade(str(m.get("id", "")), n).is_empty())
+		dir.add_child(CowTema.explica(("Tem: %s." % ", ".join(tem_fis)) if not tem_fis.is_empty() else "Sem corpo físico: anda só pelas regras. Com corpo, impulsos, pulos e forças mexem nele, ele quica, para pelo atrito e encosta nas coisas."))
+		if tem_fis.size() < nomes_fis.size():
+			var bcf := CowTema.botao("Dar corpo físico", "Põe as propriedades que faltam: massa 1, atrito 4 (no chão), arrasto 0 (no ar), quica 0, gravidade do mundo, raio 0,5 m")
+			bcf.pressed.connect(func() -> void:
+				var valores := {"massa": 1.0, "atrito": 4.0, "arrasto": 0.0, "quica": 0.0, "gravidade": float(p.fisica.get("gravidade", 20.0)), "raio": 0.5}
+				for n: String in nomes_fis:
+					if p.propriedade(str(m.get("id", "")), n).is_empty():
+						m["propriedades"].append({"nome": n, "tipo": "num", "inicial": valores[n]})
+				lg.atualizar_tudo())
+			dir.add_child(bcf)
+	if not mundo:
 		dir.add_child(CowTema.titulo("Mente (IA)"))
 		var hmn := _linha()
 		var omn := OptionButton.new()

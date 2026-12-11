@@ -7,7 +7,7 @@ extends RefCounted
 ##   "entra_fluxo", "fsai": [saídas de fluxo], "pura", "evento", "f": Callable(CowPasso)}
 ## extra: {"fixo": true} (só escrito, sem fio), {"dica": "prop"|"evento"|"modelo"|"estado"|"tecla"}, {"opcoes": [...]}
 
-const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Animação", "Som", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Cenas", "IA", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
+const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Animação", "Som", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Cenas", "IA", "Física", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
 const COMPARA := ["=", "≠", ">", "<", "≥", "≤"]
 
 static var _lista := {}
@@ -88,7 +88,7 @@ func _montar() -> void:
 	_op("ev.entrar_estado", "Eventos", "Ao entrar no estado", "Quando a entidade passa para este estado (veja \"Mudar estado\").", [["estado", "texto", "", EST]], [["anterior", "texto"]], "*então")
 	_op("ev.sair_estado", "Eventos", "Ao sair do estado", "Quando a entidade deixa este estado.", [["estado", "texto", "", EST]], [["proximo", "texto"]], "*então")
 	_op("ev.interagir", "Eventos", "Ao interagir", "Quando alguém interage com esta entidade (pela caixinha \"Interagir com\" ou pelo jogador).", [], [["quem", "entidade"]], "*então")
-	_op("ev.tecla", "Eventos", "Ao apertar tecla", "Quando o jogador aperta esta tecla (ou este botão de ação).", [["tecla", "texto", "E", {"dica": "tecla"}]], [], "*então")
+	_op("ev.tecla", "Eventos", "Ao apertar tecla", "Quando o jogador aperta esta tecla, um botão do controle (CONTROLE A) ou do mouse (MOUSE ESQUERDO), ou uma ação dos Controles (PULAR: vale qualquer entrada dela).", [["tecla", "texto", "E", {"dica": "tecla"}]], [], "*então")
 
 	# --- Controle --------------------------------------------------------------------
 	_op("ctl.se", "Controle", "Se", "Segue por \"sim\" ou por \"não\".", [["condição", "sim_nao", false]], [], ">sim,não", f_se)
@@ -130,8 +130,12 @@ func _montar() -> void:
 	_op("ent.nome", "Entidades", "Nome de", "O nome da entidade.", [["entidade", "entidade", null]], [["nome", "texto"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return (e.nome if e.nome != "" else e.modelo) if e else "")
 
 	# --- Jogador ------------------------------------------------------------------
-	_op("jog.tecla", "Jogador", "Tecla apertada", "Sim enquanto o jogador segura esta tecla (ex.: E, ESPAÇO, SHIFT, W).", [["tecla", "texto", "SHIFT", {"dica": "tecla"}]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.teclas.has(p.t("tecla").to_upper()))
-	_op("jog.direcao", "Jogador", "Direção do teclado", "Para onde o jogador está mandando ir com W A S D ou as setas, já do jeito que a câmera vê. \"andando\" é sim se alguma está apertada.", [], [["direção", "ponto"], ["andando", "sim_nao"]], "", f_direcao_teclado)
+	_op("jog.tecla", "Jogador", "Tecla apertada", "Sim enquanto o jogador segura esta tecla (ex.: E, ESPAÇO, SHIFT, W), um botão (CONTROLE A, MOUSE ESQUERDO) ou uma ação dos Controles (PULAR).", [["tecla", "texto", "SHIFT", {"dica": "tecla"}]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.teclas.has(p.t("tecla").to_upper()))
+	_op("jog.direcao", "Jogador", "Direção do teclado", "Para onde o jogador está mandando ir (as teclas de andar dos Controles, W A S D e setas, ou o analógico esquerdo e o direcional do controle), já do jeito que a câmera vê. \"força\": de 0 a 1 (o analógico meio inclinado dá menos).", [], [["direção", "ponto"], ["andando", "sim_nao"], ["força", "num"]], "", f_direcao_teclado)
+	_op("jog.mira", "Jogador", "Mira", "Para onde o jogador mira: o analógico direito do controle ou, sem ele, do personagem que a câmera segue até onde está o mouse.", [], [["direção", "ponto"], ["mirando", "sim_nao"], ["força", "num"]], "", f_mira)
+	_op("jog.mouse", "Jogador", "Mouse", "Onde o mouse aponta no chão, quem está ali (até 1,5 m) e se os botões estão apertados. Os botões também valem como teclas: MOUSE ESQUERDO, MOUSE DIREITO.", [], [["ponto", "ponto"], ["no chão", "sim_nao"], ["entidade", "entidade"], ["esquerdo", "sim_nao"], ["direito", "sim_nao"]], "", f_mouse)
+	_op("jog.vibrar", "Jogador", "Vibrar o controle", "Faz o controle de videogame tremer (motor fraco e forte, de 0 a 1).", [["fraca", "num", 0.5], ["forte", "num", 0.5], ["segundos", "num", 0.3]], [], ">então", func(p: CowPasso) -> String: p.sim.vibrar = {"fraca": clampf(p.n("fraca"), 0.0, 1.0), "forte": clampf(p.n("forte"), 0.0, 1.0), "segundos": maxf(p.n("segundos"), 0.0)}; return "então")
+	_op("jog.girar_camera", "Jogador", "Girar a câmera", "Vira a câmera em volta: \"somar\" graus ao giro de agora, ou ir \"para\" um ângulo.", [["modo", "opcao", "somar", {"opcoes": ["somar", "para"]}], ["graus", "num", 90.0]], [], ">então", f_girar_camera)
 	_op("jog.zoom", "Jogador", "Zoom da câmera", "Aproxima ou afasta a câmera. \"modo\": ver (a tela passa a mostrar tantos metros), aproximar ou afastar (tantas vezes). Respeita os limites de \"Letras e zoom\".", [["modo", "opcao", "ver", {"opcoes": ["ver", "aproximar", "afastar"]}], ["valor", "num", 16.0]], [], ">então", f_zoom)
 	_op("jog.zoom_agora", "Jogador", "Zoom agora", "Quantos metros a tela mostra agora (o zoom pedido).", [], [["metros", "num"]], "", func(p: CowPasso) -> Variant: return float(p.sim.camera.get("zoom", 16.0)))
 	_op("jog.material", "Jogador", "Trocar material", "Na aparência desta entidade, um material passa a ser desenhado como outro (ex.: Pedra vira Pedra quente). Para desfazer, troque pelo mesmo.", [["entidade", "entidade", null], ["de", "texto", "", MAT], ["para", "texto", "", MAT]], [], ">então", f_trocar_material)
@@ -164,6 +168,16 @@ func _montar() -> void:
 	_op("cena.tocar", "Cenas", "Tocar cena", "Começa uma cena (cinemática) do espaço Telas › Cenas: câmera, personagens andando, falas, sons, legendas e transições numa linha do tempo.", [["cena", "texto", "", CENA]], [], ">então", func(p: CowPasso) -> String: p.sim.tocar_cena(p.t("cena")); return "então")
 	_op("cena.parar", "Cenas", "Parar cena", "Termina a cena agora. \"pular\": quem ia andar chega direto ao lugar final.", [["pular", "sim_nao", true]], [], ">então", func(p: CowPasso) -> String: p.sim.parar_cena(p.b("pular")); return "então")
 	_op("cena.em", "Cenas", "Em cena?", "Se uma cena está tocando agora.", [], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.em_cena())
+
+	# --- Física: corpos, forças, pulos, cordas ---------------------------------------------
+	_op("ev.encostar", "Eventos", "Ao encostar", "Quando uma coisa em movimento pela física (empurrada, pulando, com força) encosta em outra, pelo \"raio\" das duas (0,5 m se não tiver). Vale para as duas.", [], [["em", "entidade"]], "*então")
+	_op("fis.impulso", "Física", "Impulso", "Um empurrão de uma vez numa direção (e para cima). Quanto mais \"massa\", menos anda. Desliza sem atravessar paredes, quica pelo \"quica\" e para pelo \"atrito\".", [["entidade", "entidade", null], ["direção", "ponto", null], ["força", "num", 8.0], ["para cima", "num", 0.0]], [], ">então", f_impulso)
+	_op("fis.forca", "Física", "Força contínua", "Empurra um pouco a cada quadro (vento, correnteza, ímã, motor, nadar). Use em \"A cada quadro\": vale enquanto continuar sendo chamada. Divide pela \"massa\".", [["entidade", "entidade", null], ["força", "ponto", null], ["vezes", "num", 1.0]], [], ">então", f_forca)
+	_op("fis.pular", "Física", "Pular", "Pula até tantos metros de altura se estiver no chão. Usa a \"gravidade\" da entidade (ou a do mundo, se ela não tiver).", [["entidade", "entidade", null], ["altura", "num", 1.5]], [], ">pulou,no ar", f_pular)
+	_op("fis.no_chao", "Física", "Está no chão?", "Sim se a entidade não está no ar (pulando, caindo, voando).", [["entidade", "entidade", null]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return e != null and (not (e.props.get("posicao") is Vector3) or (e.props["posicao"] as Vector3).y <= 0.01))
+	_op("fis.velocidade", "Física", "Velocidade", "Para onde e quão rápido (metros por segundo) a entidade está indo pela física.", [["entidade", "entidade", null]], [["velocidade", "ponto"], ["rapidez", "num"]], "", f_velocidade)
+	_op("fis.parar", "Física", "Parar o movimento", "Zera a velocidade e as forças da entidade.", [["entidade", "entidade", null]], [], ">então", func(p: CowPasso) -> String: var e := p.e("entidade"); p.sim.mudar(e, "velocidade", Vector3.ZERO); return "então")
+	_op("fis.corda", "Física", "Corda", "Prende a entidade a um ponto ou a outra entidade: se passar do comprimento, volta (corda, coleira, corrente, balanço). Use em \"A cada quadro\". \"puxa os dois\": a outra também é puxada.", [["entidade", "entidade", null], ["presa a", "qualquer", null], ["comprimento", "num", 3.0], ["puxa os dois", "sim_nao", false]], [], ">esticada,solta", f_corda)
 
 	# --- IA: mentes, percepção, memória, relações, grupos e aprendizado ------------------
 	var CMP := {"dica": "comportamento"}
@@ -225,7 +239,7 @@ func _montar() -> void:
 	_op("esp.caminhar", "Espaço", "Ir até (contornando)", "Anda um passo até o destino achando caminho em volta de paredes e coisas sólidas (para NPCs dentro de casas e vilas). Use em \"A cada\". Segue por \"andando\", \"chegou\" ou \"sem caminho\".", [["entidade", "entidade", null], ["destino", "ponto", null], ["passo", "num", 0.2]], [], ">andando,chegou,sem caminho", f_caminhar)
 	_op("cmb.lancar", "Combate", "Lançar", "Cria um projétil (flecha, bola de fogo, pedra, magia...) que voa e acerta coisas. Use \"Ao acertar\" e \"Ao bater\" no modelo dele para dizer o que acontece. Sem direção, vai para onde quem lança está olhando.", [["modelo", "texto", "", MOD], ["de", "entidade", null], ["direção", "ponto", null], ["velocidade", "num", 14.0], ["gravidade", "num", 0.0], ["alcance", "num", 20.0], ["raio", "num", 0.3], ["altura", "num", 1.2], ["atravessa", "sim_nao", false]], [["projétil", "entidade"]], ">então", f_lancar)
 	_op("cmb.area", "Combate", "Quem está na área", "As entidades numa área de impacto: círculo em volta, cone na frente, linha reta ou quadrado. Para golpes, explosões, auras e magias.", [["forma", "opcao", "círculo", {"opcoes": ["círculo", "cone", "linha", "quadrado"]}], ["centro", "entidade", null], ["direção", "ponto", null], ["alcance", "num", 3.0], ["ângulo", "num", 90.0], ["largura", "num", 1.0], ["modelo", "texto", "", MOD], ["sem quem lança", "sim_nao", true]], [["entidades", "lista"], ["quantas", "num"]], "", f_area)
-	_op("cmb.empurrar", "Combate", "Empurrar", "Dá um empurrão (força numa direção): a coisa desliza e para aos poucos, sem atravessar paredes.", [["entidade", "entidade", null], ["direção", "ponto", null], ["força", "num", 8.0], ["para cima", "num", 0.0]], [], ">então", f_empurrar)
+	_op("cmb.empurrar", "Combate", "Empurrar", "Dá um empurrão (força numa direção): a coisa desliza e para aos poucos, sem atravessar paredes. Quanto mais \"massa\", menos anda.", [["entidade", "entidade", null], ["direção", "ponto", null], ["força", "num", 8.0], ["para cima", "num", 0.0]], [], ">então", f_empurrar)
 	_op("cmb.mudar_por", "Combate", "Mudar por um tempo", "Soma um valor numa propriedade por alguns segundos e depois tira (veneno, força extra, lentidão). Para sempre, use \"Somar\".", [["entidade", "entidade", null], ["propriedade", "texto", "", PROP], ["quanto", "num", 1.0], ["segundos", "num", 5.0]], [], ">então", f_mudar_por)
 	_op("cmb.pronto", "Combate", "Recarga pronta?", "Uma habilidade só pode ser usada de tantos em tantos segundos. Segue por \"pode\" (e começa a recarga) ou \"ainda não\".", [["entidade", "entidade", null], ["habilidade", "texto", "golpe"], ["recarga", "num", 1.0]], [["falta", "num"]], ">pode,ainda não", f_pronto)
 	_op("cmb.interromper", "Combate", "Interromper", "Cancela o que esta entidade estava esperando para fazer (golpe que ia sair, magia sendo carregada).", [["entidade", "entidade", null]], [], ">então", func(p: CowPasso) -> String: p.sim.interromper(p.e("entidade")); return "então")
@@ -706,8 +720,9 @@ func f_empurrar(p: CowPasso) -> String:
 	d.y = 0.0
 	if d.length() < 0.0001:
 		d = _frente(e)
+	var m := maxf(p.sim._np(e, "massa", 1.0), 0.01)
 	var v: Vector3 = e.props.get("velocidade", Vector3.ZERO) if e.props.get("velocidade") is Vector3 else Vector3.ZERO
-	p.sim.mudar(e, "velocidade", v + d.normalized() * p.n("força") + Vector3(0, p.n("para cima"), 0))
+	p.sim.mudar(e, "velocidade", v + (d.normalized() * p.n("força") + Vector3(0, p.n("para cima"), 0)) / m)
 	return "então"
 
 
@@ -773,6 +788,119 @@ func f_conversa(p: CowPasso) -> String:
 		return "então"
 	var jog: CowEntidade = p.e("jogador") if p.ligada("jogador") else (p.sim.camera.get("seguir") if p.sim.camera.get("seguir") is CowEntidade else null)
 	CowConversa.comecar(p.sim, c, p.e("com"), jog)
+	return "então"
+
+
+func f_impulso(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e == null:
+		return "então"
+	var d := p.p("direção")
+	d.y = 0.0
+	if d.length() < 0.0001 and p.n("para cima") == 0.0:
+		d = _frente(e)
+	var m := maxf(p.sim._np(e, "massa", 1.0), 0.01)
+	var v: Vector3 = e.props.get("velocidade", Vector3.ZERO) if e.props.get("velocidade") is Vector3 else Vector3.ZERO
+	var dd := d.normalized() if d.length() > 0.0001 else Vector3.ZERO
+	p.sim.mudar(e, "velocidade", v + (dd * p.n("força") + Vector3(0, p.n("para cima"), 0)) / m)
+	return "então"
+
+
+func f_forca(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e == null:
+		return "então"
+	var f := p.p("força") * p.n("vezes")
+	var antes: Vector3 = e.props.get("_forca", Vector3.ZERO) if e.props.get("_forca") is Vector3 else Vector3.ZERO
+	e.props["_forca"] = antes + f
+	p.sim._moveis[e.id] = e
+	return "então"
+
+
+func f_pular(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e == null or not (e.props.get("posicao") is Vector3):
+		return "no ar"
+	if (e.props["posicao"] as Vector3).y > 0.01:
+		return "no ar"
+	var g := p.sim._np(e, "gravidade", 0.0)
+	if g <= 0.0:
+		g = float(p.sim.projeto.fisica.get("gravidade", 20.0))
+		p.sim.mudar(e, "gravidade", g)  # sem gravidade ela nunca voltaria
+	var v: Vector3 = e.props.get("velocidade", Vector3.ZERO) if e.props.get("velocidade") is Vector3 else Vector3.ZERO
+	v.y = sqrt(2.0 * g * maxf(p.n("altura"), 0.0))
+	p.sim.mudar(e, "velocidade", v)
+	return "pulou"
+
+
+func f_velocidade(p: CowPasso) -> Variant:
+	var e := p.e("entidade")
+	var v: Vector3 = e.props.get("velocidade", Vector3.ZERO) if e and e.props.get("velocidade") is Vector3 else Vector3.ZERO
+	return {"velocidade": v, "rapidez": v.length()}
+
+
+func f_corda(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e == null or not (e.props.get("posicao") is Vector3):
+		return "solta"
+	var ancora: Variant = p.v("presa a")
+	var outro: CowEntidade = ancora if ancora is CowEntidade and (ancora as CowEntidade).viva else null
+	var ap: Vector3 = outro.props.get("posicao", Vector3.ZERO) if outro else (ancora if ancora is Vector3 else CowTipos.para("ponto", ancora))
+	var pos: Vector3 = e.props["posicao"]
+	var dif := Vector3(pos.x - ap.x, 0, pos.z - ap.z)
+	var L := maxf(p.n("comprimento"), 0.0)
+	var d := dif.length()
+	if d <= L or d < 0.0001:
+		return "solta"
+	var dir := dif / d
+	var sobra := d - L
+	var dois := p.b("puxa os dois") and outro != null
+	var meu := sobra * (0.5 if dois else 1.0)
+	p.sim.mudar(e, "posicao", p.sim.mover_sem_atravessar(e, pos, pos - dir * meu))
+	if dois:
+		var op: Vector3 = outro.props["posicao"]
+		p.sim.mudar(outro, "posicao", p.sim.mover_sem_atravessar(outro, op, op + dir * (sobra - meu)))
+	# tira a parte da velocidade que puxava para longe
+	var v: Variant = e.props.get("velocidade")
+	if v is Vector3:
+		var fora := (v as Vector3).dot(dir)
+		if fora > 0.0:
+			p.sim.mudar(e, "velocidade", (v as Vector3) - dir * fora)
+	return "esticada"
+
+
+func f_mira(p: CowPasso) -> Variant:
+	var st: Vector2 = p.sim.eixos.get("mirar", Vector2.ZERO)
+	if st.length() > 0.05:
+		return {"direção": CowControles.para_o_mundo(st, float(p.sim.camera.get("giro", 45.0))).normalized(), "mirando": true, "força": minf(st.length(), 1.0)}
+	var seg: Variant = p.sim.camera.get("seguir")
+	var mm: Variant = p.sim.mouse.get("mundo")
+	if seg is CowEntidade and mm is Vector3 and (seg as CowEntidade).props.get("posicao") is Vector3:
+		var sp: Vector3 = (seg as CowEntidade).props["posicao"]
+		var d := Vector3(mm.x - sp.x, 0, mm.z - sp.z)
+		if d.length() > 0.05:
+			return {"direção": d.normalized(), "mirando": true, "força": 1.0}
+	return {"direção": Vector3.ZERO, "mirando": false, "força": 0.0}
+
+
+func f_mouse(p: CowPasso) -> Variant:
+	var mm: Variant = p.sim.mouse.get("mundo")
+	var quem: CowEntidade = null
+	if mm is Vector3:
+		var md := 1.5
+		for o: CowEntidade in p.sim.perto(mm, 1.5):
+			var op: Vector3 = o.props["posicao"]
+			var dd := Vector2(op.x - mm.x, op.z - mm.z).length()
+			if dd < md:
+				md = dd
+				quem = o
+	return {"ponto": mm if mm is Vector3 else Vector3.ZERO, "no chão": mm is Vector3, "entidade": quem,
+		"esquerdo": bool(p.sim.mouse.get("esquerdo", false)), "direito": bool(p.sim.mouse.get("direito", false))}
+
+
+func f_girar_camera(p: CowPasso) -> String:
+	var g := float(p.sim.camera.get("giro", 45.0))
+	p.sim.camera["giro"] = fposmod(g + p.n("graus") if p.t("modo") == "somar" else p.n("graus"), 360.0)
 	return "então"
 
 
@@ -1190,26 +1318,15 @@ func f_mover(p: CowPasso) -> String:
 
 
 func f_direcao_teclado(p: CowPasso) -> Variant:
-	var t: Dictionary = p.sim.teclas
-	var x := 0.0
-	var y := 0.0
-	if t.has("W") or t.has("CIMA"):
-		y -= 1.0
-	if t.has("S") or t.has("BAIXO"):
-		y += 1.0
-	if t.has("A") or t.has("ESQUERDA"):
-		x -= 1.0
-	if t.has("D") or t.has("DIREITA"):
-		x += 1.0
-	var v := Vector2(x, y)
+	var ctl: Dictionary = p.sim.projeto.controles
+	var v := CowControles.andar_teclas(ctl, p.sim.teclas)
+	var st: Vector2 = p.sim.eixos.get("andar", Vector2.ZERO)
+	if st.length() > v.length():
+		v = st
 	if v.length() < 0.001:
-		return {"direção": Vector3.ZERO, "andando": false}
-	var giro := deg_to_rad(float(p.sim.camera.get("giro", 45.0)))
+		return {"direção": Vector3.ZERO, "andando": false, "força": 0.0}
 	# a tela olha na direção do giro: "para cima" na tela é para longe da câmera
-	var frente := Vector3(-sin(giro), 0, -cos(giro))
-	var lado := Vector3(cos(giro), 0, -sin(giro))
-	var d := (lado * v.x - frente * v.y).normalized()
-	return {"direção": d, "andando": true}
+	return {"direção": CowControles.para_o_mundo(v, float(p.sim.camera.get("giro", 45.0))).normalized(), "andando": true, "força": minf(v.length(), 1.0)}
 
 
 func f_ir_para(p: CowPasso) -> String:

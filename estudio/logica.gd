@@ -231,6 +231,10 @@ func _atualizar_lista() -> void:
 	var it := _arvore.create_item(sw)
 	it.set_text(0, "Quem existe no começo")
 	it.set_metadata(0, {"tipo": "comeco", "id": ""})
+	var ic := _arvore.create_item(sw)
+	ic.set_text(0, "Controles e física")
+	ic.set_tooltip_text(0, "Ações (pular, atacar...) ligadas a teclas, controle de videogame e mouse; gravidade do mundo")
+	ic.set_metadata(0, {"tipo": "controles", "id": ""})
 	if grafo:
 		_marcar_na_lista()
 
@@ -460,7 +464,11 @@ func _sugestoes(dica: String) -> Array:
 							vistos[bn3] = true
 							r.append(["%s   (mente %s)" % [bn3, mt3.get("nome", "")], bn3])
 		"tecla":
-			for t in ["E", "F", "Q", "R", "ESPAÇO", "1", "2", "3", "SHIFT", "ENTER", "TAB"]:
+			for ac: Dictionary in projeto.controles.get("acoes", []):
+				var an := str(ac.get("nome", "")).to_upper()
+				if an != "":
+					r.append(["%s   (ação: %s)" % [an, ", ".join(ac.get("entradas", []))], an])
+			for t in ["E", "F", "Q", "R", "ESPAÇO", "1", "2", "3", "SHIFT", "ENTER", "TAB", "CONTROLE A", "CONTROLE B", "CONTROLE X", "CONTROLE Y", "CONTROLE RT", "MOUSE ESQUERDO", "MOUSE DIREITO"]:
 				r.append([t, t])
 		"tela":
 			for k: String in projeto.telas:
@@ -1044,6 +1052,8 @@ func _mostrar_dir() -> void:
 				return
 		"comeco":
 			CowPainelModelo.montar_comeco(_dir, self)
+		"controles":
+			CowPainelControles.montar(_dir, self)
 			return
 	if grafo == null:
 		_dir.add_child(CowTema.rotulo("Nada aberto", 17))
