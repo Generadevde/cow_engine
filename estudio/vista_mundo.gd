@@ -469,6 +469,7 @@ func _aplicar(x: Variant) -> void:
 		for k: String in o["partes_mat"]:
 			o["partes_feitas"][k] = "?"
 	if not o["juntas"].is_empty():
+		_equipar(o, props.get("equipar"))
 		var pose := {}
 		if x is CowEntidade:
 			if not x.anim.is_empty():
@@ -700,6 +701,7 @@ func _montar_obj(peca: String, chave_peca: String, malha_direta: ArrayMesh) -> D
 			if p["malha"] != null:
 				_malhas_em(j, p["malha"], o, p["chave"])
 		caixa = partes["caixa"]
+		o["encaixes"] = partes.get("encaixes", [])
 	_tela.add_child(raiz)
 	o["raio"] = maxf(caixa.size.x, caixa.size.z) * 0.45
 	return o
@@ -779,6 +781,34 @@ func _posar(o: Dictionary, pose: Dictionary, pintar: Dictionary, realce_parte: S
 			m.set_shader_parameter("tinta_troca", cor)
 		par[0].set_shader_parameter("realce", maxf(rl, o["realce"]))
 		par[1].set_shader_parameter("realce", maxf(rl, o["realce"]) * 0.7)
+
+
+## Prende peças nos encaixes do esqueleto (propriedade "equipar": encaixe -> peça). Só refaz quando muda.
+func _equipar(o: Dictionary, equip: Variant) -> void:
+	var chave := str(equip) if equip is Dictionary and not (equip as Dictionary).is_empty() else ""
+	if str(o.get("equip", "")) == chave:
+		return
+	o["equip"] = chave
+	for n: Node in o.get("equip_nos", []):
+		n.queue_free()
+	o["equip_nos"] = []
+	if chave == "":
+		return
+	for enc: Dictionary in o.get("encaixes", []):
+		var peca: Variant = (equip as Dictionary).get(enc["nome"])
+		if not (peca is String) or peca == "":
+			continue
+		var mm := CowMalhas.da_peca(projeto, peca)
+		var j: Node3D = o["juntas"].get(enc["chave_parte"])
+		if mm.is_empty() or j == null:
+			continue
+		var no := Node3D.new()
+		no.position = enc["pos"]
+		var g: Vector3 = enc["giro"]
+		no.rotation = Vector3(deg_to_rad(g.x), deg_to_rad(g.y), deg_to_rad(g.z))
+		j.add_child(no)
+		_malhas_em(no, mm[0], o, "")
+		(o["equip_nos"] as Array).append(no)
 
 
 ## As juntas de uma entidade desenhada (parte -> Node3D), para o editor apontar e mexer.

@@ -14,11 +14,15 @@ var _memoria := {}
 var _alvos: Array = []  ## [Rect2, acao] montado ao desenhar, para os cliques
 var _mouse := Vector2(-1, -1)
 var _abriu := {}  ## id da tela -> quando abriu (para o movimento de entrada)
+var _memoria_ent := {}  ## id da entidade -> memória dos elementos (telas no mundo)
+var _slots: Array = []  ## [Rect2, elemento, tela, posição, entidade, propriedade, quantos itens] (grades que arrastam)
+var _arraste := {}  ## o item sendo arrastado
 var _alfa := 1.0  ## transparência do elemento sendo desenhado (movimentos)
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
+	clip_contents = true  # telas no mundo perto da borda não desenham por cima do resto do Studio
 
 
 func _process(_d: float) -> void:
@@ -53,42 +57,100 @@ func _draw() -> void:
 	telas.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.get("camada", 0.0)) < float(b.get("camada", 0.0)))
 	var agora := sim.tempo if sim else Time.get_ticks_msec() / 1000.0
 	var relogio := Time.get_ticks_msec() / 1000.0  # os movimentos andam mesmo com o jogo pausado
+	_slots.clear()
 	for id: String in _abriu.keys():
 		if not ids.has(id):
 			_abriu.erase(id)
+	# primeiro as telas no mundo (vida em cima da cabeça), embaixo das outras
+	var no_mundo := telas.filter(func(t: Dictionary) -> bool: return CowTela.caixa_mundo(t) != Vector2.ZERO)
+	for t: Dictionary in no_mundo:
+		var caixa := CowTela.caixa_mundo(t)
+		if previa:
+			var o := (tam_base - caixa) * 0.5 * k
+			draw_rect(Rect2(o, caixa * k), Color(1, 1, 1, 0.18), false, 1.0)
+			var pe := o + Vector2(caixa.x * 0.5, caixa.y) * k
+			draw_line(pe, pe + Vector2(0, 40), Color(CowTema.AZUL, 0.6), 2.0)
+			draw_string(fonte, pe + Vector2(6, 36), "a entidade fica aqui", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(CowTema.AZUL, 0.8))
+			_desenhar_tela(t, caixa, o, k, fonte, _memoria, agora, relogio)
+			continue
+		_telas_no_mundo(t, caixa, k, fonte, agora, relogio)
 	for t: Dictionary in telas:
-		var tid := str(t.get("id", ""))
-		if not _abriu.has(tid):
-			_abriu[tid] = relogio
-		# entrada da tela ao abrir
-		var u := clampf((relogio - float(_abriu[tid])) / maxf(float(t.get("entrada_s", 0.25)), 0.01), 0.0, 1.0)
-		u = 1.0 - (1.0 - u) * (1.0 - u)
-		var entrada := str(t.get("entrada", "nenhuma"))
-		for el: Dictionary in t.get("elementos", []):
-			if not previa and not CowTela.visivel(el, sim, _memoria):
-				continue
-			var r := Rect2(CowTela.posicao(el, tam_base) * k, Vector2(float(el["tam"][0]), float(el["tam"][1])) * k)
-			var mv := CowTela.movimento(el, sim, _memoria, relogio if previa else agora)
-			var esc: float = mv["esc"]
-			var desl: Vector2 = mv["desl"]
-			_alfa = mv["alfa"]
-			match entrada:
-				"surgir":
-					_alfa *= u
-				"deslizar":
-					_alfa *= u
-					desl.y += (1.0 - u) * 60.0
-				"crescer":
-					_alfa *= u
-					esc *= lerpf(0.8, 1.0, u)
-			var mexe := esc != 1.0 or desl != Vector2.ZERO or float(mv["giro"]) != 0.0
-			if mexe:
-				var c := r.get_center()
-				draw_set_transform_matrix(Transform2D(float(mv["giro"]), Vector2(esc, esc), 0.0, c + desl * k) * Transform2D(0.0, -c))
-			_desenhar(el, r, k, fonte, t)
-			if mexe:
-				draw_set_transform_matrix(Transform2D.IDENTITY)
+		if CowTela.caixa_mundo(t) != Vector2.ZERO:
+			continue
+		_desenhar_tela(t, tam_base, Vector2.ZERO, k, fonte, _memoria, agora, relogio)
 	_alfa = 1.0
+	if not _arraste.is_empty() and bool(_arraste.get("ativo", false)):
+		var it: Variant = _arraste["item"]
+		var ic := str(it.get("icone", "")) if it is Dictionary else ""
+		if ic == "":
+			ic = str(it.get("texto", "?")).left(1).to_upper() if it is Dictionary else "?"
+		draw_rect(Rect2(_mouse - Vector2(22, 22), Vector2(44, 44)), Color(0.1, 0.1, 0.1, 0.7))
+		draw_string(fonte, _mouse + Vector2(-22, 10), ic, HORIZONTAL_ALIGNMENT_CENTER, 44, 26, CowTema.AMBAR)
+
+
+## Uma tela inteira: "base" é o tamanho em que os elementos se arrumam (a tela de 1920 ou a caixa de
+## uma tela no mundo) e "origem" onde ela começa, em pixels.
+func _desenhar_tela(t: Dictionary, base: Vector2, origem: Vector2, k: float, fonte: Font, memoria: Dictionary, agora: float, relogio: float) -> void:
+	var tid := str(t.get("id", ""))
+	if not _abriu.has(tid):
+		_abriu[tid] = relogio
+	# entrada da tela ao abrir
+	var u := clampf((relogio - float(_abriu[tid])) / maxf(float(t.get("entrada_s", 0.25)), 0.01), 0.0, 1.0)
+	u = 1.0 - (1.0 - u) * (1.0 - u)
+	var entrada := str(t.get("entrada", "nenhuma"))
+	for el: Dictionary in t.get("elementos", []):
+		if not previa and not CowTela.visivel(el, sim, memoria):
+			continue
+		var r := Rect2(origem + CowTela.posicao(el, base) * k, Vector2(float(el["tam"][0]), float(el["tam"][1])) * k)
+		var mv := CowTela.movimento(el, sim, memoria, relogio if previa else agora)
+		var esc: float = mv["esc"]
+		var desl: Vector2 = mv["desl"]
+		_alfa = mv["alfa"]
+		match entrada:
+			"surgir":
+				_alfa *= u
+			"deslizar":
+				_alfa *= u
+				desl.y += (1.0 - u) * 60.0
+			"crescer":
+				_alfa *= u
+				esc *= lerpf(0.8, 1.0, u)
+		var mexe := esc != 1.0 or desl != Vector2.ZERO or float(mv["giro"]) != 0.0
+		if mexe:
+			var c := r.get_center()
+			draw_set_transform_matrix(Transform2D(float(mv["giro"]), Vector2(esc, esc), 0.0, c + desl * k) * Transform2D(0.0, -c))
+		_desenhar(el, r, k, fonte, t)
+		if mexe:
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## Uma tela no mundo: desenhada em cima de cada entidade do modelo perto da câmera.
+func _telas_no_mundo(t: Dictionary, caixa: Vector2, k: float, fonte: Font, agora: float, relogio: float) -> void:
+	if vista == null:
+		return
+	var nm: Dictionary = t.get("no_mundo", {})
+	var mid := sim.projeto.resolver_modelo(str(nm.get("modelo", "")))
+	if mid == "":
+		return
+	var alt := float(nm.get("altura", 2.6))
+	var dist := float(nm.get("distancia", 30.0))
+	var centro := vista.alvo
+	for e: CowEntidade in sim.todas(mid):
+		var p: Variant = e.props.get("posicao")
+		if not (p is Vector3):
+			continue
+		if Vector2(p.x - centro.x, p.z - centro.z).length() > dist:
+			continue
+		var y := vista.terreno.altura_em(p.x, p.z) if vista.terreno else 0.0
+		var ponto := vista.posicao_na_tela(Vector3(p.x, y + p.y + alt, p.z))
+		if ponto.x < -caixa.x * k or ponto.y < -caixa.y * k or ponto.x > size.x + caixa.x * k or ponto.y > size.y + caixa.y * k:
+			continue
+		if not _memoria_ent.has(e.id):
+			_memoria_ent[e.id] = {}
+		CowTela.contexto = e
+		_desenhar_tela(t, caixa, ponto - Vector2(caixa.x * 0.5, caixa.y) * k, k, fonte, _memoria_ent[e.id], agora, relogio)
+		CowTela.contexto = null
+
 	if previa:
 		return
 	_baloes(fonte)
@@ -132,7 +194,10 @@ func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary
 					continue
 				draw_rect(sr, Color(1, 1, 1, (0.12 if not sr.has_point(_mouse) else 0.28) * _alfa))
 				draw_rect(sr, borda, false, maxf(1.0, k))
-				if i < itens.size():
+				if bool(el.get("arrastar", false)) and not previa:
+					_slots.append([sr, el, tela, i, CowTela.quem(el, sim), str(el.get("liga", {}).get("propriedade", "")), itens.size()])
+				var sendo: bool = not _arraste.is_empty() and bool(_arraste.get("ativo", false)) and _arraste["slot"][1] == el and int(_arraste["slot"][3]) == i and _arraste["slot"][4] == CowTela.quem(el, sim)
+				if i < itens.size() and not sendo:
 					var it: Dictionary = itens[i]
 					var ic := str(it["icone"]) if str(it["icone"]) != "" else str(it["texto"]).left(1).to_upper()
 					draw_string(fonte, Vector2(sr.position.x, sr.get_center().y + lado * 0.18), ic, HORIZONTAL_ALIGNMENT_CENTER, lado, int(lado * 0.55), cor)
@@ -220,8 +285,46 @@ func _conversa(fonte: Font, k: float) -> void:
 func _gui_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseMotion:
 		_mouse = ev.position
-	if previa or sim == null or not (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT):
+		if not _arraste.is_empty():
+			if not bool(_arraste.get("ativo", false)) and ev.position.distance_to(_arraste["de"]) > 6.0:
+				_arraste["ativo"] = true
+			accept_event()
+	if previa or sim == null:
 		return
+	if ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and not _arraste.is_empty():
+		var a := _arraste
+		_arraste = {}
+		accept_event()
+		if not bool(a.get("ativo", false)):
+			var cl: Array = a.get("clique", [])
+			if not cl.is_empty():
+				_acao(cl[1], cl[2], cl[3], cl[4], cl[5])
+			return
+		for i in range(_slots.size() - 1, -1, -1):
+			var sl: Array = _slots[i]
+			if (sl[0] as Rect2).has_point(ev.position):
+				_mover_item(a["slot"], sl)
+				return
+		var s0: Array = a["slot"]
+		sim.emitir("item solto fora", a["item"], {"de": s0[4], "de_tela": str(s0[2].get("nome", "")), "de_posição": float(int(s0[3]) + 1)})
+		return
+	if not (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT):
+		return
+	# começar a arrastar um item de uma grade que deixa
+	for i in range(_slots.size() - 1, -1, -1):
+		var sl2: Array = _slots[i]
+		if (sl2[0] as Rect2).has_point(ev.position) and int(sl2[3]) < int(sl2[6]):
+			var lista: Variant = sim.ler(sl2[4], sl2[5]) if sl2[4] else null
+			if not (lista is Array) or int(sl2[3]) >= (lista as Array).size():
+				break
+			var clique: Array = []
+			for j in range(_alvos.size() - 1, -1, -1):
+				if (_alvos[j][0] as Rect2).has_point(ev.position):
+					clique = _alvos[j]
+					break
+			_arraste = {"slot": sl2, "de": ev.position, "ativo": false, "item": _item_de(lista[int(sl2[3])]), "clique": clique}
+			accept_event()
+			return
 	for i in range(_alvos.size() - 1, -1, -1):
 		var a: Array = _alvos[i]
 		if (a[0] as Rect2).has_point(ev.position):
@@ -254,6 +357,53 @@ func _acao(clique: Dictionary, el: Dictionary, tela: Dictionary, slot: int, item
 				sim.telas_abertas.erase(id)
 			else:
 				sim.telas_abertas[id] = true
+
+
+func _item_de(x: Variant) -> Variant:
+	if x is CowEntidade:
+		return {"texto": (x as CowEntidade).nome if (x as CowEntidade).nome != "" else (x as CowEntidade).modelo, "icone": str((x as CowEntidade).props.get("icone", ""))}
+	return x
+
+
+## Soltou um item arrastado numa casa de uma grade: na mesma lista, troca de lugar; noutra lista (outra
+## grade, um baú, outra entidade), passa para lá (trocando com o que estiver na casa). Depois avisa o
+## evento "item arrastado", para as regras fazerem o resto (equipar, vender, pesar...).
+func _mover_item(de: Array, para: Array) -> void:
+	var e1: CowEntidade = de[4]
+	var e2: CowEntidade = para[4]
+	var p1: String = de[5]
+	var p2: String = para[5]
+	var i1: int = de[3]
+	var i2: int = para[3]
+	if e1 == null or e2 == null or p1 == "" or p2 == "":
+		return
+	var l1v: Variant = sim.ler(e1, p1)
+	if not (l1v is Array) or i1 >= (l1v as Array).size():
+		return
+	var l1: Array = (l1v as Array).duplicate()
+	var item: Variant = l1[i1]
+	if e1 == e2 and p1 == p2:
+		if i2 == i1:
+			return
+		if i2 < l1.size():
+			l1[i1] = l1[i2]
+			l1[i2] = item
+		else:
+			l1.remove_at(i1)
+			l1.append(item)
+		sim.mudar(e1, p1, l1)
+	else:
+		var l2v: Variant = sim.ler(e2, p2)
+		var l2: Array = (l2v as Array).duplicate() if l2v is Array else []
+		if i2 < l2.size():
+			l1[i1] = l2[i2]
+			l2[i2] = item
+		else:
+			l1.remove_at(i1)
+			l2.append(item)
+		sim.mudar(e1, p1, l1)
+		sim.mudar(e2, p2, l2)
+	sim.emitir("item arrastado", item, {"de": e1, "para": e2, "de_tela": str(de[2].get("nome", "")), "para_tela": str(para[2].get("nome", "")), "de_posição": float(i1 + 1), "para_posição": float(i2 + 1)})
 
 
 func _id(nome: String) -> String:

@@ -247,9 +247,20 @@ func _novo_elemento(tipo: String) -> void:
 
 # --- arrastar e redimensionar na tela ----------------------------------------------------------
 
+## Onde os elementos se arrumam: a tela inteira, ou a caixa de uma tela no mundo (no meio da prévia).
+func _base() -> Vector2:
+	var cx := CowTela.caixa_mundo(_tela())
+	return cx if cx != Vector2.ZERO else _previa.size / _previa.escala()
+
+
+func _desl() -> Vector2:
+	var cx := CowTela.caixa_mundo(_tela())
+	return Vector2.ZERO if cx == Vector2.ZERO else (_previa.size / _previa.escala() - cx) * 0.5 * _previa.escala()
+
+
 func _ret(el: Dictionary) -> Rect2:
 	var k := _previa.escala()
-	return Rect2(CowTela.posicao(el, _previa.size / k) * k, Vector2(float(el["tam"][0]), float(el["tam"][1])) * k)
+	return Rect2(_desl() + CowTela.posicao(el, _base()) * k, Vector2(float(el["tam"][0]), float(el["tam"][1])) * k)
 
 
 func _mouse(ev: InputEvent) -> void:
@@ -291,7 +302,7 @@ func _mouse(ev: InputEvent) -> void:
 		if _arrasto == "tamanho":
 			el["tam"] = [maxf(snappedf(float(_arrasto_el["tam"][0]) + d.x, 4.0), 12.0), maxf(snappedf(float(_arrasto_el["tam"][1]) + d.y, 4.0), 12.0)]
 			return
-		var base := _previa.size / k
+		var base := _base()
 		var canto := CowTela.posicao(_arrasto_el, base) + d
 		canto = _alinhar(el, canto, base)
 		el["pos"] = CowTela.pos_de(el, canto, base)
@@ -341,10 +352,11 @@ func _desenhar_sobre() -> void:
 		_sobre.draw_rect(r2, CowTema.AMBAR, false, 2.0)
 		_sobre.draw_rect(Rect2(r2.end - Vector2(10, 10), Vector2(12, 12)), CowTema.AMBAR)
 	for g: Array in _guias:
+		var dl := _desl()
 		if g[0] == "x":
-			_sobre.draw_line(Vector2(float(g[1]) * k, 0), Vector2(float(g[1]) * k, _sobre.size.y), Color(CowTema.VERDE, 0.7), 1.0)
+			_sobre.draw_line(Vector2(dl.x + float(g[1]) * k, 0), Vector2(dl.x + float(g[1]) * k, _sobre.size.y), Color(CowTema.VERDE, 0.7), 1.0)
 		else:
-			_sobre.draw_line(Vector2(0, float(g[1]) * k), Vector2(_sobre.size.x, float(g[1]) * k), Color(CowTema.VERDE, 0.7), 1.0)
+			_sobre.draw_line(Vector2(0, dl.y + float(g[1]) * k), Vector2(_sobre.size.x, dl.y + float(g[1]) * k), Color(CowTema.VERDE, 0.7), 1.0)
 	if els.is_empty():
 		_sobre.draw_string(get_theme_default_font(), Vector2(30, 50), "Tela vazia: use os botões \"+\" acima para pôr uma barra, um texto, um botão...", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, CowTema.APAGADO)
 
@@ -433,6 +445,28 @@ func _painel_tela() -> void:
 			mudou.emit())
 		_dir.add_child(cb)
 		_campo("Camada", str(t.get("camada", 0.0)), func(x: String) -> void: t["camada"] = x.to_float(), "Telas de camada maior ficam na frente (HUD 0, menus 10, avisos 20...)")
+		if not (t.get("no_mundo") is Dictionary):
+			t["no_mundo"] = {"ligado": false, "modelo": "", "altura": 2.6, "distancia": 30.0, "tam": [200.0, 60.0]}
+		var nm: Dictionary = t["no_mundo"]
+		var cm := CheckBox.new()
+		cm.text = "No mundo, em cima das entidades"
+		cm.tooltip_text = "A tela aparece em cima de cada entidade de um modelo (a vida em cima da cabeça dos inimigos, o nome dos NPCs). Nos elementos, \"De quem\" = \"A entidade onde a tela está\"."
+		cm.button_pressed = bool(nm.get("ligado", false))
+		cm.toggled.connect(func(on: bool) -> void:
+			nm["ligado"] = on
+			mudou.emit()
+			_painel_tela())
+		_dir.add_child(cm)
+		if bool(nm.get("ligado", false)):
+			var mods: Array = projeto.modelos.keys().filter(func(k2: String) -> bool: return k2 != CowProjeto.MUNDO)
+			_opcoes("Modelo", mods.map(func(k2: String) -> String: return str(projeto.modelos[k2]["nome"])), mods.map(func(k2: String) -> String: return str(projeto.modelos[k2]["nome"])), str(nm.get("modelo", "")), func(x: String) -> void: nm["modelo"] = x)
+			_campo("Altura (m)", str(nm.get("altura", 2.6)), func(x: String) -> void: nm["altura"] = x.to_float(), "Quantos metros acima do pé da entidade")
+			_campo("Até (m)", str(nm.get("distancia", 30.0)), func(x: String) -> void: nm["distancia"] = x.to_float(), "Só aparece nas entidades até esta distância do meio da tela")
+			var tm: Array = nm.get("tam", [200.0, 60.0])
+			_campo("Caixa (px)", "%d x %d" % [int(tm[0]), int(tm[1])], func(x: String) -> void:
+				var pc := x.replace("×", "x").split("x")
+				if pc.size() == 2 and pc[0].strip_edges().is_valid_float() and pc[1].strip_edges().is_valid_float():
+					nm["tam"] = [maxf(pc[0].to_float(), 20.0), maxf(pc[1].to_float(), 10.0)], "O tamanho da área dos elementos, em cima da entidade (largura x altura)")
 		_opcoes("Ao abrir", CowTela.ENTRADAS, CowTela.ENTRADAS, str(t.get("entrada", "nenhuma")), func(x: String) -> void:
 			t["entrada"] = x
 			mudou.emit())
@@ -481,6 +515,14 @@ func _painel_tela() -> void:
 		_campo("Colunas", str(el.get("colunas", 6.0)), func(x: String) -> void: el["colunas"] = x.to_float())
 		_campo("Slot (px)", str(el.get("slot", 48.0)), func(x: String) -> void: el["slot"] = x.to_float())
 		_dir.add_child(CowTema.explica("A grade mostra uma lista (inventário, hotbar, baú): itens que são entidades ou tabelas com nome, quantidade e ícone (uma letra)."))
+		var ca := CheckBox.new()
+		ca.text = "Itens podem ser arrastados"
+		ca.tooltip_text = "No jogo, dá para arrastar um item para outra casa ou outra grade (outro inventário, um baú). Depois acontece o evento \"item arrastado\" (Ao receber evento), com o item, de onde e para onde; soltar fora de uma grade dá \"item solto fora\"."
+		ca.button_pressed = bool(el.get("arrastar", false))
+		ca.toggled.connect(func(on: bool) -> void:
+			el["arrastar"] = on
+			mudou.emit())
+		_dir.add_child(ca)
 	_dir.add_child(CowTema.rotulo("Quando aparece", 13, CowTema.AMBAR))
 	var q: Dictionary = el["quando"]
 	_opcoes("Aparece", ["Sempre", "Quando a propriedade muda", "Quando a propriedade compara"], ["sempre", "mudou", "compara"], str(q.get("modo", "sempre")), func(x: String) -> void:
@@ -534,7 +576,7 @@ func _painel_tela() -> void:
 	var antes := _dir
 	_dir = m
 	_opcoes("Âncora", CowTela.ANCORAS.map(func(a: String) -> String: return CowTela.NOMES_ANCORAS[a]), CowTela.ANCORAS, str(el.get("ancora", "topo_esq")), func(x: String) -> void:
-		var base := _previa.size / _previa.escala()
+		var base := _base()
 		var canto := CowTela.posicao(el, base)
 		el["ancora"] = x
 		el["pos"] = CowTela.pos_de(el, canto, base))

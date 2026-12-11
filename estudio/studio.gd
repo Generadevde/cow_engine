@@ -1143,6 +1143,25 @@ func _teste_telas() -> void:
 	c["falas"]["f2"] = CowConversa.fala("f2", "npc", "Custa 2 de madeira. Volte amanhã!")
 	c["falas"]["f3"] = CowConversa.fala("f3", "npc", "Dizem que nesta floresta o tempo anda devagar...")
 	projeto.conversas["ana"] = c
+	# uma tela no mundo: o nome e uma barra em cima de cada árvore perto
+	var tm := CowTela.nova("sobre_arvores", "Sobre as árvores")
+	tm["no_mundo"] = {"ligado": true, "modelo": "Árvore", "altura": 4.2, "distancia": 14.0, "tam": [160.0, 44.0]}
+	var tn := CowTela.elemento("texto", "nome")
+	tn["ancora"] = "topo"
+	tn["pos"] = [0.0, 0.0]
+	tn["tam"] = [160.0, 22.0]
+	tn["alinhar"] = "meio"
+	tn["fonte"] = 16.0
+	tn["texto"] = "{nome}"
+	tn["liga"] = {"quem": "ela", "nome": "", "propriedade": "", "maximo": "100"}
+	var tb := CowTela.elemento("barra", "seiva")
+	tb["ancora"] = "baixo"
+	tb["pos"] = [0.0, 0.0]
+	tb["tam"] = [120.0, 12.0]
+	tb["cor"] = "#86d39a"
+	tb["liga"] = {"quem": "ela", "nome": "", "propriedade": "madeira", "maximo": "5"}
+	tm["elementos"] = [tn, tb]
+	projeto.telas["sobre_arvores"] = tm
 	telas.usar_projeto(projeto)
 	telas._modelo_teste = "heroi"
 	telas._novo_laboratorio()
@@ -1221,6 +1240,7 @@ func _teste_animacao() -> void:
 	CowAnimacao.por_chave(fg, 0.32, Vector3(60, 0, 10), "elástico")
 	CowAnimacao.por_chave(fg, 0.6, Vector3(0, 0, 0))
 	projeto.animacoes["golpe_teste"] = golpe
+	CowEsqueleto.adicionar_encaixe(esq, "mão direita", "braço direito", Vector3(7.5, 19, 1))
 	ir_para("Animação")
 	animacao.escolher_peca("guerreiro")
 	animacao.mudar_modo("esqueleto")

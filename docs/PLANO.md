@@ -486,6 +486,23 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - Falta: mundos maiores que a memória (carregar pedaços do disco aos poucos), e regiões do mundo que
   dormem inteiras (hoje a distância vale por modelo).
 
+### Equipamentos, telas no mundo e arrastar itens (0.13.0)
+
+- **Encaixes** no esqueleto (espaço Animação › Esqueleto, ferramenta "◇ Encaixe"): um lugar numa parte
+  onde outra peça pode ser presa, com posição e giro, e uma peça de prévia só para ver ali.
+- **Equipar**: caixinhas Equipar, Desequipar e Equipado em (grupo Visual). A peça presa acompanha a
+  parte quando o corpo anima (espada na mão, elmo na cabeça, mochila nas costas). Fica na propriedade
+  "equipar" da entidade (encaixe → peça).
+- **Telas no mundo**: uma tela pode ficar em cima de cada entidade de um modelo (a vida em cima da cabeça
+  dos inimigos, o nome dos NPCs), numa caixa do tamanho escolhido, a uma altura e até uma distância.
+  Nos elementos, "De quem" ganhou "A entidade onde a tela está". O editor mostra a caixa no meio, com o
+  lugar da entidade marcado.
+- **Arrastar itens**: uma grade pode deixar arrastar os itens para outra casa ou outra grade (outro
+  inventário, um baú): numa casa vazia o item passa, numa ocupada eles trocam. Depois acontece o evento
+  "item arrastado" (com o item, de onde, para onde e as posições); soltar fora dá "item solto fora".
+  Um clique sem arrastar continua fazendo a ação de clique da grade.
+- Corrigido: uma tela no mundo perto da borda desenhava por cima da barra do Studio.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

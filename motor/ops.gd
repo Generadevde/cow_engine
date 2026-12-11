@@ -156,6 +156,10 @@ func _montar() -> void:
 	_op("som.musica", "Som", "Tocar música", "Troca a música (do Estúdio de Som), misturando em \"segundos\". As pistas ligadas a propriedades sobem e descem sozinhas.", [["música", "texto", "", {"dica": "musica"}], ["segundos", "num", 1.0]], [], ">então", func(p: CowPasso) -> String: p.sim.musica = {"id": str(CowMusica.achar(p.sim.projeto.musicas, p.t("música")).get("id", p.t("música"))), "desde": p.sim.tempo, "trans": p.n("segundos")}; return "então")
 	_op("som.parar_musica", "Som", "Parar música", "A música some aos poucos.", [["segundos", "num", 1.0]], [], ">então", func(p: CowPasso) -> String: p.sim.musica = {"id": "", "desde": p.sim.tempo, "trans": p.n("segundos")}; return "então")
 	_op("som.musica_agora", "Som", "Música tocando", "O nome da música tocando agora (vazio se nenhuma).", [], [["música", "texto"]], "", func(p: CowPasso) -> Variant: return str(CowMusica.achar(p.sim.projeto.musicas, str(p.sim.musica.get("id", ""))).get("nome", "")))
+	var ENC := {"dica": "encaixe"}
+	_op("fx.equipar", "Visual", "Equipar", "Prende uma peça num encaixe do esqueleto da entidade (espada na mão, elmo na cabeça, mochila nas costas): ela acompanha a parte quando o corpo se mexe. Os encaixes são feitos no espaço Animação › Esqueleto.", [["entidade", "entidade", null], ["encaixe", "texto", "", ENC], ["peça", "texto", "", {"dica": "peca"}]], [], ">então", f_equipar)
+	_op("fx.desequipar", "Visual", "Desequipar", "Tira a peça presa num encaixe. Vazio tira tudo.", [["entidade", "entidade", null], ["encaixe", "texto", "", ENC]], [], ">então", f_desequipar)
+	_op("fx.equipado", "Visual", "Equipado em", "A peça presa num encaixe (vazio se nenhuma).", [["entidade", "entidade", null], ["encaixe", "texto", "", ENC]], [["peça", "texto"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return str((e.props.get("equipar", {}) as Dictionary).get(p.t("encaixe"), "")) if e and e.props.get("equipar") is Dictionary else "")
 	var MATC := {"dica": "material"}
 	_op("con.parede", "Construção", "Construir parede", "Cria uma parede de um ponto a outro (para jogos com construção, ou geradores de casas). O jogo decide custos e regras antes de chamar.", [["de", "ponto", null], ["até", "ponto", null], ["altura", "num", 3.0], ["espessura", "num", 0.2], ["material", "texto", "Madeira", MATC], ["tinta", "num", 19.0]], [["parede", "entidade"]], ">então", f_con_parede)
 	_op("con.piso", "Construção", "Construir piso", "Cria um piso retangular com o meio no ponto.", [["meio", "ponto", null], ["largura", "num", 4.0], ["fundo", "num", 4.0], ["material", "texto", "Madeira", MATC], ["tinta", "num", 18.0]], [["piso", "entidade"]], ">então", f_con_piso)
@@ -319,6 +323,32 @@ func f_mostrar_efeito(p: CowPasso) -> String:
 	p.sim.visuais.append(pedido)
 	if p.sim.visuais.size() > 500:
 		p.sim.visuais.pop_front()
+	return "então"
+
+
+func f_equipar(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e == null:
+		return "então"
+	var d: Dictionary = (e.props.get("equipar", {}) as Dictionary).duplicate() if e.props.get("equipar") is Dictionary else {}
+	if p.t("peça") == "":
+		d.erase(p.t("encaixe"))
+	else:
+		d[p.t("encaixe")] = p.t("peça")
+	p.sim.mudar(e, "equipar", d)
+	return "então"
+
+
+func f_desequipar(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e == null:
+		return "então"
+	var d: Dictionary = (e.props.get("equipar", {}) as Dictionary).duplicate() if e.props.get("equipar") is Dictionary else {}
+	if p.t("encaixe") == "":
+		d.clear()
+	else:
+		d.erase(p.t("encaixe"))
+	p.sim.mudar(e, "equipar", d)
 	return "então"
 
 

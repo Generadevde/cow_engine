@@ -109,7 +109,18 @@ static func separar(cubos: Dictionary, vox: float, esq: Dictionary) -> Dictionar
 		var casas: Dictionary = por.get(n, {})
 		partes.append({"nome": n, "chave": Catalogo.simples(n), "pai": str(p.get("pai", "")), "pivo": pv,
 			"malha": de_cubos(casas, vox, 0.75, desloc) if not casas.is_empty() else null, "desloc": desloc, "casas": casas})
-	return {"partes": partes, "vox": vox, "centro": centro}
+	# encaixes: o lugar (relativo ao ponto de giro da parte, em metros) e o giro de cada um
+	var encs: Array = []
+	for e: Dictionary in esq.get("encaixes", []):
+		var pn := str(e.get("parte", CowEsqueleto.RAIZ))
+		if CowEsqueleto.parte(esq, pn).is_empty():
+			pn = CowEsqueleto.RAIZ
+		var pos: Array = e.get("pos", [0, 0, 0])
+		var gi: Array = e.get("giro", [0, 0, 0])
+		var pv2 := CowEsqueleto.pivo(esq, pn) * vox - centro
+		encs.append({"nome": str(e["nome"]), "chave_parte": Catalogo.simples(pn), "pos": Vector3(float(pos[0]), float(pos[1]), float(pos[2])) * vox - centro - pv2,
+			"giro": Vector3(float(gi[0]), float(gi[1]), float(gi[2]))})
+	return {"partes": partes, "vox": vox, "centro": centro, "encaixes": encs}
 
 
 ## A malha da peça (ou null). "projeto" diz onde procurar a peça pelo id.

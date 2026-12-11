@@ -5,7 +5,10 @@ class_name CowTela
 ## propriedade "vida" de quem você escolher.
 ##
 ## Tela: {"id", "nome", "camada" (ordem; maior fica na frente), "comeca_aberta", "bloqueia" (cliques não
-##        passam para o jogo), "elementos": [elemento]}
+##        passam para o jogo), "elementos": [elemento],
+##        "no_mundo": {"ligado", "modelo", "altura", "distancia", "tam": [w, h]}}
+## Uma tela "no mundo" é desenhada em cima de cada entidade do modelo (vida em cima da cabeça, nome,
+## ícone de missão), dentro de uma caixa do tamanho "tam"; "De quem" = "ela" lê a própria entidade.
 ## Elemento: {"id", "tipo", "ancora", "pos": [x, y], "tam": [w, h], "texto", "cor": "#rrggbb", "fundo",
 ##            "borda", "fonte", "alinhar", "liga": {"quem", "nome", "propriedade", "maximo"},
 ##            "quando": {"modo", "propriedade", "comparacao", "valor", "segundos"},
@@ -23,8 +26,10 @@ const ANCORAS := ["topo_esq", "topo", "topo_dir", "esq", "meio", "dir", "baixo_e
 const NOMES_ANCORAS := {"topo_esq": "Canto de cima, esquerda", "topo": "Em cima, no meio", "topo_dir": "Canto de cima, direita",
 	"esq": "Esquerda, no meio", "meio": "No meio da tela", "dir": "Direita, no meio", "baixo_esq": "Canto de baixo, esquerda",
 	"baixo": "Embaixo, no meio", "baixo_dir": "Canto de baixo, direita"}
-const QUEM := ["jogador", "mundo", "nome", "modelo"]
-const NOMES_QUEM := {"jogador": "Quem a câmera segue (o jogador)", "mundo": "O Mundo", "nome": "A entidade com o nome...", "modelo": "A primeira do modelo..."}
+const QUEM := ["jogador", "ela", "mundo", "nome", "modelo"]
+const NOMES_QUEM := {"jogador": "Quem a câmera segue (o jogador)", "ela": "A entidade onde a tela está (tela no mundo)", "mundo": "O Mundo", "nome": "A entidade com o nome...", "modelo": "A primeira do modelo..."}
+## Desenhando uma tela no mundo: a entidade dela (para "De quem" = "ela").
+static var contexto: CowEntidade = null
 
 
 ## Movimentos de interface: o elemento se mexe (sempre, quando um valor muda, ou quando uma
@@ -35,7 +40,16 @@ const ENTRADAS := ["nenhuma", "surgir", "deslizar", "crescer"]
 
 static func nova(id: String, nome: String) -> Dictionary:
 	return {"id": id, "nome": nome, "camada": 0.0, "comeca_aberta": true, "bloqueia": false, "elementos": [],
-		"entrada": "nenhuma", "entrada_s": 0.25}
+		"entrada": "nenhuma", "entrada_s": 0.25, "no_mundo": {"ligado": false, "modelo": "", "altura": 2.6, "distancia": 30.0, "tam": [200.0, 60.0]}}
+
+
+## O tamanho da caixa de uma tela no mundo (ou ZERO se ela é uma tela comum).
+static func caixa_mundo(t: Dictionary) -> Vector2:
+	var nm: Dictionary = t.get("no_mundo", {})
+	if not bool(nm.get("ligado", false)):
+		return Vector2.ZERO
+	var tm: Array = nm.get("tam", [200.0, 60.0])
+	return Vector2(float(tm[0]), float(tm[1]))
 
 
 ## O movimento de um elemento agora: {"esc", "desl" (px da tela de 1920), "giro" (rad), "alfa"}.
@@ -136,6 +150,8 @@ static func quem(el: Dictionary, sim: CowSim) -> CowEntidade:
 		return null
 	var l: Dictionary = el.get("liga", {})
 	match str(l.get("quem", "jogador")):
+		"ela":
+			return contexto if contexto != null and contexto.viva else null
 		"mundo":
 			return sim.mundo
 		"nome":

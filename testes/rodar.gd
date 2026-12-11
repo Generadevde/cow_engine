@@ -36,6 +36,7 @@ func _init() -> void:
 	_teste_esqueleto()
 	_teste_som()
 	_teste_escala()
+	_teste_equipar_e_telas_no_mundo()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -1495,6 +1496,78 @@ func _teste_escala() -> void:
 	var r: Dictionary = th.wait_to_finish()
 	_ok(andou > 0.0 and andou < 1.0, "a geração conta o andamento (%.2f)" % andou)
 	_ok(bool(r.get("cancelado", false)) and r["entidades"].is_empty(), "cancelar para a geração sem mudar nada")
+
+
+## Encaixes e equipar; telas em cima das entidades; arrastar itens entre grades.
+func _teste_equipar_e_telas_no_mundo() -> void:
+	var cubos := {}
+	for y in 10:
+		cubos[Vector3i(0, y, 0)] = Modelo.valor(1, 0)
+	for x in range(1, 5):
+		cubos[Vector3i(x, 8, 0)] = Modelo.valor(1, 0)
+	var esq := CowEsqueleto.novo(cubos)
+	var br := CowEsqueleto.adicionar(esq, "braço", "corpo", Vector3(1, 8.5, 0.5))
+	var m := {}
+	for x in range(1, 5):
+		m[Vector3i(x, 8, 0)] = br
+	CowEsqueleto.gravar_mapa(esq, m)
+	var en := CowEsqueleto.adicionar_encaixe(esq, "mão", br, Vector3(5, 8.5, 0.5))
+	_ok(en == "mão" and CowEsqueleto.adicionar_encaixe(esq, "mão", br, Vector3.ZERO) == "mão 2", "encaixes com nomes sem repetir")
+	CowEsqueleto.apagar_encaixe(esq, "mão 2")
+	var sep := CowMalhas.separar(cubos, 0.1, esq)
+	var e0: Dictionary = sep["encaixes"][0]
+	_ok(e0["chave_parte"] == "braco" and _perto(e0["pos"], Vector3(0.4, 0, 0)), "o encaixe fica preso no braço, 0,4 m do ombro: %s" % e0["pos"])
+	CowEsqueleto.renomear(esq, br, "braço direito")
+	_ok(CowEsqueleto.encaixe(esq, "mão")["parte"] == "braço direito", "renomear a parte leva o encaixe junto")
+	CowEsqueleto.apagar(esq, "braço direito")
+	_ok(CowEsqueleto.encaixe(esq, "mão")["parte"] == "corpo", "apagar a parte passa o encaixe para o pai")
+	# caixinhas Equipar / Desequipar / Equipado em
+	var p := CowProjeto.new()
+	p.modelos["heroi"] = CowProjeto.novo_modelo_vazio("heroi", "Herói")
+	p.modelos["heroi"]["propriedades"] = [{"nome": "mochila", "tipo": "lista", "inicial": []}, {"nome": "vida", "tipo": "num", "inicial": 30.0}]
+	p.modelos["bau"] = CowProjeto.novo_modelo_vazio("bau", "Baú")
+	p.modelos["bau"]["propriedades"] = [{"nome": "itens", "tipo": "lista", "inicial": []}]
+	var s := CowSim.new(p)
+	var h := s.criar("heroi", {"posicao": Vector3.ZERO})
+	var q := CowQuadro.new(CowGrafo.new(), h)
+	s._correr(q, q.grafo.novo_no("fx.equipar", {"encaixe": "mão", "peça": "espada"}))
+	s._correr(q, q.grafo.novo_no("fx.equipar", {"encaixe": "cabeça", "peça": "elmo"}))
+	var eq := q.grafo.novo_no("fx.equipado", {"encaixe": "mão"})
+	_ok(s._calcular(q, eq, s.meta(q.grafo, eq))["peça"] == "espada" and (h.props["equipar"] as Dictionary).size() == 2, "Equipar prende peças nos encaixes")
+	s._correr(q, q.grafo.novo_no("fx.desequipar", {"encaixe": "mão"}))
+	_ok(not (h.props["equipar"] as Dictionary).has("mão") and (h.props["equipar"] as Dictionary).has("cabeça"), "Desequipar tira só aquele encaixe")
+	# tela no mundo: "De quem" = "ela" lê a entidade onde a tela está
+	var t := CowTela.nova("vida_inimigo", "Vida do inimigo")
+	_ok(CowTela.caixa_mundo(t) == Vector2.ZERO, "tela comum não tem caixa no mundo")
+	t["no_mundo"]["ligado"] = true
+	_ok(CowTela.caixa_mundo(t) == Vector2(200, 60), "tela no mundo tem caixa")
+	var b := CowTela.elemento("barra", "vida")
+	b["liga"] = {"quem": "ela", "nome": "", "propriedade": "vida", "maximo": "100"}
+	var h2 := s.criar("heroi", {"posicao": Vector3(4, 0, 0)})
+	s.mudar(h2, "vida", 80.0)
+	CowTela.contexto = h2
+	var f2 := CowTela.fracao(b, s)
+	CowTela.contexto = h
+	var f1 := CowTela.fracao(b, s)
+	CowTela.contexto = null
+	_ok(is_equal_approx(f2, 0.8) and is_equal_approx(f1, 0.3), "cada entidade mostra a própria vida (%.2f e %.2f)" % [f2, f1])
+	# arrastar entre grades: do herói para o baú, trocando quando a casa está ocupada
+	var bau := s.criar("bau", {"posicao": Vector3(2, 0, 0)})
+	s.mudar(h, "mochila", [{"nome": "Espada"}, {"nome": "Poção"}])
+	s.mudar(bau, "itens", [{"nome": "Ouro"}])
+	var tj := CowTelasJogo.new()
+	tj.sim = s
+	var g1 := CowTela.elemento("grade", "mochila")
+	var g2 := CowTela.elemento("grade", "bau")
+	var tela_a := {"nome": "Mochila"}
+	var tela_b := {"nome": "Baú"}
+	tj._mover_item([Rect2(), g1, tela_a, 1, h, "mochila", 2], [Rect2(), g2, tela_b, 5, bau, "itens", 1])
+	_ok((h.props["mochila"] as Array).size() == 1 and (bau.props["itens"] as Array).size() == 2 and bau.props["itens"][1]["nome"] == "Poção", "arrastar para uma casa vazia do baú passa o item")
+	tj._mover_item([Rect2(), g1, tela_a, 0, h, "mochila", 1], [Rect2(), g2, tela_b, 0, bau, "itens", 2])
+	_ok(h.props["mochila"][0]["nome"] == "Ouro" and bau.props["itens"][0]["nome"] == "Espada", "soltar numa casa ocupada troca os itens")
+	tj._mover_item([Rect2(), g2, tela_b, 0, bau, "itens", 2], [Rect2(), g2, tela_b, 1, bau, "itens", 2])
+	_ok(bau.props["itens"][0]["nome"] == "Poção" and bau.props["itens"][1]["nome"] == "Espada", "na mesma grade, troca de lugar")
+	tj.free()
 
 
 func _teste_scripts_do_studio() -> void:

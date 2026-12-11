@@ -4,7 +4,10 @@ class_name CowEsqueleto
 ## Os cubinhos que não estão em nenhuma parte são da raiz ("corpo").
 ##
 ## Formato (guardado no projeto, por peça):
-##   {"partes": [{"nome", "pai", "pivo": [x, y, z]}], "cubos": {nome da parte: [x, y, z, x, y, z, ...]}}
+##   {"partes": [{"nome", "pai", "pivo": [x, y, z]}], "cubos": {nome da parte: [x, y, z, x, y, z, ...]},
+##    "encaixes": [{"nome", "parte", "pos": [x, y, z], "giro": [x, y, z], "previa"}]}
+## Um encaixe é um lugar numa parte onde outra peça pode ser presa (espada na mão, elmo na cabeça):
+## a peça presa acompanha a parte quando ela se mexe.
 ## O ponto de giro está em casas de cubinho (pode ter meio: 3.5 é a divisa entre a casa 3 e a 4).
 ## Nenhum nome de parte é especial além da raiz: o esqueleto pode ser de gente, bicho, máquina ou qualquer coisa.
 
@@ -127,6 +130,9 @@ static func renomear(esq: Dictionary, de: String, para: String) -> bool:
 	if cubos.has(de):
 		cubos[para] = cubos[de]
 		cubos.erase(de)
+	for e: Dictionary in encaixes(esq):
+		if str(e.get("parte", "")) == de:
+			e["parte"] = para
 	return true
 
 
@@ -149,6 +155,9 @@ static func apagar(esq: Dictionary, nome: String) -> void:
 			(cubos[pai] as Array).append_array(cubos[nome])
 		cubos.erase(nome)
 	(esq["partes"] as Array).erase(p)
+	for e: Dictionary in encaixes(esq):
+		if str(e.get("parte", "")) == nome:
+			e["parte"] = pai
 
 
 ## Muda o pai de uma parte. Recusa (false) se isso fizer uma parte ser pai dela mesma.
@@ -220,3 +229,36 @@ static func espelhar(esq: Dictionary, cubos: Dictionary, nome: String, novo_nome
 				m[o] = nn
 	gravar_mapa(esq, m)
 	return nn
+
+
+# --- encaixes -------------------------------------------------------------------------------
+
+static func encaixes(esq: Dictionary) -> Array:
+	if not esq.has("encaixes"):
+		esq["encaixes"] = []
+	return esq["encaixes"]
+
+
+static func encaixe(esq: Dictionary, nome: String) -> Dictionary:
+	for e: Dictionary in encaixes(esq):
+		if str(e["nome"]) == nome:
+			return e
+	return {}
+
+
+## Um encaixe novo numa parte (nome sem repetir). "onde" em casas de cubinho, como o ponto de giro.
+static func adicionar_encaixe(esq: Dictionary, nome: String, parte_: String, onde: Vector3) -> String:
+	nome = nome.strip_edges() if nome.strip_edges() != "" else "encaixe"
+	var base := nome
+	var n := 2
+	while not encaixe(esq, nome).is_empty():
+		nome = "%s %d" % [base, n]
+		n += 1
+	encaixes(esq).append({"nome": nome, "parte": parte_ if not parte(esq, parte_).is_empty() else RAIZ, "pos": [onde.x, onde.y, onde.z], "giro": [0.0, 0.0, 0.0], "previa": ""})
+	return nome
+
+
+static func apagar_encaixe(esq: Dictionary, nome: String) -> void:
+	var e := encaixe(esq, nome)
+	if not e.is_empty():
+		encaixes(esq).erase(e)

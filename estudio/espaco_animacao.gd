@@ -31,6 +31,7 @@ var eixo := 0  ## arrastando uma parte na prévia, gira neste eixo: 0 = x, 1 = y
 var junto := ""  ## outra animação tocando junto na prévia (para ver as camadas juntas)
 var vel_previa := 1.0
 var modelo_auto := ""  ## o modelo de entidade cujos movimentos automáticos estão abertos
+var encaixe_sel := ""  ## o encaixe escolhido no esqueleto
 
 var _cubos := {}
 var _vox := 0.04
@@ -362,7 +363,7 @@ func _montar_ferramentas() -> void:
 	for c in _ferr.get_children():
 		c.queue_free()
 	if modo == "esqueleto":
-		for f: Array in [["pintar", "🖌 Pintar parte", "Pinte os cubinhos que são da parte escolhida (à direita). Botão direito arrasta a câmera."], ["giro", "◎ Ponto de giro", "Clique na peça onde a parte escolhida gira (ombro, joelho, dobradiça). O ponto vai para o meio da parte ali."]]:
+		for f: Array in [["pintar", "🖌 Pintar", "Pinte os cubinhos que são da parte escolhida (à direita). Botão direito arrasta a câmera."], ["giro", "◎ Giro", "Clique na peça onde a parte escolhida gira (ombro, joelho, dobradiça). O ponto vai para o meio da parte ali."], ["encaixe", "◇ Encaixe", "Clique na peça para pôr um encaixe na parte escolhida: um lugar onde outra peça pode ser presa (espada na mão, elmo na cabeça)."]]:
 			var b := CowTema.botao(f[1], f[2], CowTema.AMBAR if ferramenta == f[0] else Color.TRANSPARENT)
 			var qual: String = f[0]
 			b.pressed.connect(func() -> void:
@@ -371,8 +372,11 @@ func _montar_ferramentas() -> void:
 			_ferr.add_child(b)
 		if ferramenta == "pintar":
 			var op := OptionButton.new()
+			op.fit_to_longest_item = false
+			op.clip_text = true
+			op.custom_minimum_size.x = 120
 			op.add_item("Bola")
-			op.add_item("Ligados da mesma cor")
+			op.add_item("Ligados (mesma cor)")
 			op.select(0 if pincel == "bola" else 1)
 			op.tooltip_text = "Bola: pinta em volta do mouse. Ligados: pinta de uma vez todos os cubinhos encostados com o mesmo material e cor (ex.: uma bota inteira)."
 			op.item_selected.connect(func(i: int) -> void: pincel = "bola" if i == 0 else "ligados")
@@ -383,7 +387,7 @@ func _montar_ferramentas() -> void:
 			s.max_value = 8.0
 			s.step = 0.5
 			s.value = raio
-			s.custom_minimum_size.x = 110
+			s.custom_minimum_size.x = 80
 			s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			s.tooltip_text = "O raio do pincel, em cubinhos"
 			s.value_changed.connect(func(x: float) -> void: raio = x)
@@ -542,6 +546,7 @@ func _dir_esqueleto() -> void:
 			_montar_direita()
 			_mexeu())
 		he.add_child(bap)
+	_dir_encaixes(esq)
 	var cont := 0
 	var mp := CowEsqueleto.mapa(esq)
 	for c: Vector3i in mp:
@@ -550,6 +555,94 @@ func _dir_esqueleto() -> void:
 	if parte == CowEsqueleto.RAIZ:
 		cont = _cubos.size() - mp.size()
 	_dir.add_child(CowTema.explica("%d cubinhos nesta parte. Ctrl+Z desfaz." % cont))
+
+
+## Os encaixes da parte escolhida: onde outras peças podem ser presas.
+func _dir_encaixes(esq: Dictionary) -> void:
+	_dir.add_child(HSeparator.new())
+	_dir.add_child(CowTema.titulo("Encaixes nesta parte"))
+	var meus: Array = CowEsqueleto.encaixes(esq).filter(func(e: Dictionary) -> bool: return str(e.get("parte", "")) == parte)
+	if meus.is_empty():
+		_dir.add_child(CowTema.explica("Nenhum. Ferramenta \"◇ Encaixe\" e clique na peça: ali dá para prender outra peça (na lógica, caixinha \"Equipar\")."))
+	for e: Dictionary in meus:
+		var b := Button.new()
+		b.text = "◇ " + str(e["nome"]) + ("   (" + str(e.get("previa", "")) + ")" if str(e.get("previa", "")) != "" else "")
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.focus_mode = Control.FOCUS_NONE
+		var nm := str(e["nome"])
+		if nm == encaixe_sel:
+			b.add_theme_stylebox_override("normal", CowTema.caixa(CowTema.PAINEL_2, CowTema.AZUL, 8, 4))
+		b.pressed.connect(func() -> void:
+			encaixe_sel = nm
+			_montar_direita())
+		_dir.add_child(b)
+	var en := CowEsqueleto.encaixe(esq, encaixe_sel)
+	if en.is_empty() or str(en.get("parte", "")) != parte:
+		return
+	var hn := HBoxContainer.new()
+	_dir.add_child(hn)
+	hn.add_child(CowTema.rotulo("Nome", 13))
+	var ln := LineEdit.new()
+	ln.text = str(en["nome"])
+	ln.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ln.tooltip_text = "A caixinha \"Equipar\" acha o encaixe por este nome (ex.: mão direita, cabeça, costas)"
+	var renomear := func(x: String) -> void:
+		x = x.strip_edges()
+		if x == "" or x == str(en["nome"]) or not CowEsqueleto.encaixe(esq, x).is_empty():
+			return
+		en["nome"] = x
+		encaixe_sel = x
+		projeto.esqueleto_mudou(peca)
+		mudou.emit()
+	ln.text_submitted.connect(renomear)
+	ln.focus_exited.connect(func() -> void: renomear.call(ln.text))
+	hn.add_child(ln)
+	var pos: Array = en.get("pos", [0, 0, 0])
+	for i in 3:
+		_linha(_dir, "Lugar " + ["x", "y", "z"][i], "Em cubinhos, como o ponto de giro", float(pos[i]), -64.0, 128.0, 0.5, func(v: float) -> void:
+			var a: Array = (en.get("pos", [0, 0, 0]) as Array).duplicate()
+			a[i] = v
+			en["pos"] = a
+			projeto.esqueleto_mudou(peca)
+			mudou.emit())
+	var gi: Array = en.get("giro", [0, 0, 0])
+	for i in 3:
+		_linha(_dir, "Giro " + ["x", "y", "z"][i], "Como a peça presa fica virada (graus)", float(gi[i]), -180.0, 180.0, 1.0, func(v: float) -> void:
+			var a2: Array = (en.get("giro", [0, 0, 0]) as Array).duplicate()
+			a2[i] = v
+			en["giro"] = a2
+			projeto.esqueleto_mudou(peca)
+			mudou.emit())
+	var hp := HBoxContainer.new()
+	_dir.add_child(hp)
+	hp.add_child(CowTema.rotulo("Ver com", 13))
+	var op := OptionButton.new()
+	op.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	op.tooltip_text = "Só para ver aqui: a peça aparece presa neste encaixe. No jogo, quem prende é a caixinha \"Equipar\"."
+	op.add_item("(nada)")
+	op.set_item_metadata(0, "")
+	var ids: Array = projeto.pecas.keys()
+	ids.sort()
+	for k: String in ids:
+		if k == peca:
+			continue
+		op.add_item(k)
+		op.set_item_metadata(op.item_count - 1, k)
+		if k == str(en.get("previa", "")):
+			op.select(op.item_count - 1)
+	op.item_selected.connect(func(i: int) -> void:
+		en["previa"] = str(op.get_item_metadata(i))
+		mudou.emit())
+	hp.add_child(op)
+	var bx := CowTema.botao("Apagar encaixe", "")
+	bx.pressed.connect(func() -> void:
+		_guardar()
+		CowEsqueleto.apagar_encaixe(esq, str(en["nome"]))
+		encaixe_sel = ""
+		projeto.esqueleto_mudou(peca)
+		_montar_direita()
+		mudou.emit())
+	_dir.add_child(bx)
 
 
 func _nome_espelhado(n: String) -> String:
@@ -1218,6 +1311,12 @@ func _entrada_vista() -> Dictionary:
 	var esq := _esq()
 	if esq.is_empty():
 		return d
+	var equip := {}
+	for en: Dictionary in CowEsqueleto.encaixes(esq):
+		if str(en.get("previa", "")) != "":
+			equip[str(en["nome"])] = str(en["previa"])
+	if not equip.is_empty():
+		d["props"]["equipar"] = equip
 	if modo == "esqueleto":
 		var cores := {}
 		for n: String in CowEsqueleto.ordem(esq):
@@ -1290,6 +1389,17 @@ func _mouse_vista(ev: InputEvent) -> void:
 			if not hit.is_empty():
 				_guardar()
 				_marcar_giro(hit)
+			return
+		if ferramenta == "encaixe":
+			if not hit.is_empty():
+				_guardar()
+				var c: Vector3i = hit["casa"]
+				var onde := Vector3(c) + Vector3(0.5, 0.5, 0.5) + Vector3(hit["normal"]) * 0.5
+				parte = str(hit["parte"])
+				encaixe_sel = CowEsqueleto.adicionar_encaixe(_esq(), "encaixe", parte, onde)
+				projeto.esqueleto_mudou(peca)
+				_montar_direita()
+				mudou.emit()
 			return
 		_guardar()
 		_arrasto = {"tipo": "pintar"}
@@ -1448,6 +1558,18 @@ func _desenhar_sobre() -> void:
 		_sobre.draw_circle(pontos[n], 4.5 if escolhida else 3.0, cor)
 		if modo == "esqueleto" or escolhida:
 			_sobre.draw_string(fonte, pontos[n] + Vector2(8, -6), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(cor, 0.95))
+	# os encaixes
+	var dados := CowMalhas.partes_da_peca(projeto, peca)
+	for en: Dictionary in dados.get("encaixes", []):
+		var j2: Node3D = juntas.get(en["chave_parte"])
+		if j2 == null or not j2.is_inside_tree():
+			continue
+		var q := vista.posicao_na_tela(j2.global_transform * (en["pos"] as Vector3))
+		var esc2 := str(en["nome"]) == encaixe_sel
+		var r := 7.0 if esc2 else 5.0
+		_sobre.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -r), q + Vector2(r, 0), q + Vector2(0, r), q + Vector2(-r, 0)]), CowTema.AZUL if not esc2 else CowTema.AMBAR)
+		if modo == "esqueleto":
+			_sobre.draw_string(fonte, q + Vector2(9, 4), "◇ " + str(en["nome"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, CowTema.AZUL)
 	# o pincel
 	if modo == "esqueleto" and ferramenta == "pintar" and pincel == "bola" and _mouse.x >= 0.0:
 		var px := raio * _vox * vista.size.y / maxf(vista.zoom, 0.01)

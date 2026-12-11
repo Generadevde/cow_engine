@@ -466,6 +466,13 @@ func _sugestoes(dica: String) -> Array:
 					vp[pn] = true
 			for pn: String in vp:
 				r.append([pn, pn])
+		"encaixe":
+			var ve := {}
+			for esq2: Dictionary in projeto.esqueletos.values():
+				for en: Dictionary in esq2.get("encaixes", []):
+					ve[str(en["nome"])] = true
+			for en2: String in ve:
+				r.append([en2, en2])
 		"marca":
 			var vm := {}
 			for an: Dictionary in projeto.animacoes.values():
