@@ -29,7 +29,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 |---|---|
 | Lógica (caixinhas) | Caixinhas, regras como frases, caixinhas personalizadas e laboratório (0.2.0–0.4.0); poder rápido por formulário (0.29.0) |
 | Arte | Cubinhos; materiais e tintas; partes, hierarquia e encaixes (0.10.0, 0.13.0); formas, simetria em volta, transformar, deformar, cortar, juntar e variações (0.21.0) |
-| Animação | Esqueleto por peça, linha do tempo, camadas, marcas e movimentos automáticos (0.10.0) |
+| Animação | Esqueleto por peça, linha do tempo, camadas, marcas e movimentos automáticos (0.10.0); faixas que calculam (fórmula ou caixinha) (0.30.0) |
 | Som e música | Síntese por camadas, sequenciador, trilha dinâmica e som no jogo (0.11.0); sons e músicas gravados, som abafado atrás de paredes, notas e pistas pelas regras (0.28.0) |
 | Efeitos visuais | Emissores de letras em camadas (0.5.1) |
 | Mundos | Edição manual, pincéis, carimbos, construção, geração por caixinhas e regiões, mundos grandes (0.5.2–0.12.0); mundo aberto maior que a memória (0.27.0) |
@@ -430,8 +430,7 @@ Espaço novo **Animação**, com duas partes:
 - A partida salva não guarda as animações que estavam tocando (como as esperas): os movimentos automáticos
   voltam sozinhos.
 - Cinemáticas com várias entidades e câmera vieram nas Cenas (0.15.0), e o som nas marcas com o Estúdio de
-  Som (0.11.0). Falta: animação procedural por caixinha dentro da própria faixa (hoje é pela lógica, com
-  "Mexer parte" a cada quadro, ou pelas ondas).
+  Som (0.11.0). A animação procedural dentro da própria faixa (fórmula ou caixinha) veio na 0.30.0.
 
 ### Som e música (0.11.0)
 
@@ -865,6 +864,21 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - "Em palavras" diz o que o poder vai fazer. "Atualizar" refaz do formulário (o que foi mudado à mão
   dentro da caixinha se perde); "Apagar" tira tudo o que ele fez. O formulário fica salvo no projeto.
 - Nada é fixo: o dano é só "somar menos X" numa propriedade que você escolhe.
+
+### Animação procedural nas faixas (0.30.0)
+
+- Além de quadros-chave e onda, uma faixa pode ser:
+  - **fórmula**: uma conta com t (segundos), u (0 a 1 na animação) e p (as propriedades de quem anima),
+    como `sin(t * 6) * 20` ou `min(p.velocidade, 5) * 4`. Uma fórmula errada aparece em vermelho e deixa
+    o canal normal;
+  - **caixinha**: uma caixinha de cálculo sua com as entradas "tempo", "progresso" e "entidade". Ela pode
+    ler qualquer coisa do jogo (quem está perto, a hora, o vento). "+ Caixinha de animação nova" cria uma
+    para começar.
+- Nos canais de três números (giro, posição, tamanho), "Quanto vai em x, y, z" diz para onde vai o número
+  do resultado; uma caixinha que devolve um ponto manda os três de uma vez.
+- Vale para partes e propriedades, inclusive material, cor e visível.
+- A linha do tempo desenha a curva do que a conta dá. Na prévia do espaço Animação, a caixinha recebe
+  "entidade" vazia (num jogo de mentira); no jogo, quem anima.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

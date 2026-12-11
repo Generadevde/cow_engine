@@ -495,7 +495,9 @@ func _aplicar(x: Variant) -> void:
 		var pose := {}
 		if x is CowEntidade:
 			if not x.anim.is_empty():
+				CowAnimacao.contexto = {"sim": _sim_visto, "e": x}
 				pose = CowAnimacao.pose(projeto.animacoes, x.anim, tempo_anim)
+				CowAnimacao.contexto = {}
 		elif x.get("anim") is Dictionary:
 			pose = CowAnimacao.pose(projeto.animacoes, x["anim"], tempo_anim)
 		elif x.get("pose") is Dictionary:

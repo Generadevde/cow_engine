@@ -757,6 +757,9 @@ func _rodar_teste() -> void:
 		"poder":
 			if _quadro == 10:
 				_teste_poder()
+		"procedural":
+			if _quadro == 10:
+				_teste_procedural()
 		"materiais":
 			match _quadro:
 				10:
@@ -2074,6 +2077,39 @@ func _teste_poder() -> void:
 		await get_tree().process_frame
 	print("CHECAGEM poder no jogo: ", alvos.map(func(e: CowEntidade) -> String: return "%s=%s" % [jogar.sim.projeto.poderes.values()[0]["dano_prop"], str(e.props.get(jogar.sim.projeto.poderes.values()[0]["dano_prop"]))]))
 	_foto("poder_jogo")
+	get_tree().quit()
+
+
+## Foto da animação procedural (COW_ESTUDIO_TESTE=procedural): uma faixa de fórmula balançando o braço,
+## escolhida no espaço Animação. Não salva nada.
+func _teste_procedural() -> void:
+	var cubos: Dictionary = Modelo.abrir(projeto.pecas["guerreiro"]).cubos
+	var esq := CowEsqueleto.novo(cubos)
+	CowEsqueleto.adicionar(esq, "braço direito", "corpo", Vector3(7.5, 33, 0))
+	var m := {}
+	for c: Vector3i in cubos:
+		if c.x >= 6 and c.y >= 17 and c.y <= 37:
+			m[c] = "braço direito"
+	CowEsqueleto.gravar_mapa(esq, m)
+	projeto.esqueletos["guerreiro"] = esq
+	projeto.esqueleto_mudou("guerreiro")
+	var a := CowAnimacao.nova("aceno_teste", "Aceno")
+	a["duracao"] = 2.0
+	var f := CowAnimacao.faixa(a, "parte", "braço direito", "giro", true)
+	f["tipo"] = "formula"
+	f["formula"] = {"texto": "sin(t * 6) * 40 - 60", "eixos": [0.0, 0.0, 1.0]}
+	projeto.animacoes["aceno_teste"] = a
+	ir_para("Animação")
+	animacao.escolher_peca("guerreiro")
+	animacao.anim_id = "aceno_teste"
+	animacao.parte = "braço direito"
+	animacao.mudar_modo("movimento")
+	animacao._sel = {"f": 0}
+	animacao.ir_para(0.3)
+	animacao._montar_direita()
+	for i in 20:
+		await get_tree().process_frame
+	_foto("procedural_formula")
 	get_tree().quit()
 
 

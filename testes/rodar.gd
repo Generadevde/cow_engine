@@ -52,6 +52,7 @@ func _init() -> void:
 	_teste_mundo_aberto()
 	_teste_sons_gravados()
 	_teste_poderes()
+	_teste_anim_procedural()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -2865,4 +2866,58 @@ func _teste_poderes() -> void:
 	_ok(not (p.modelos["heroi"]["regras"] as Array).has(ids2.get("regra_tecla", "x")) and not p.regras.has(str(ids2.get("regra_tecla", "x"))), "atualizar sem tecla tira a regra da tecla")
 	CowPoder.apagar(p, id2)
 	_ok(not p.poderes.has(id2) and not p.modelos.has(str(ids2.get("modelo_projetil", ""))) and not p.caixinhas.has(str(ids2["caixinha"])), "apagar o poder tira o que ele fez")
+
+## Animação procedural: faixas de fórmula e de caixinha.
+func _teste_anim_procedural() -> void:
+	var p := CowProjeto.new()
+	var a := CowAnimacao.nova("aceno", "Aceno")
+	var f1 := CowAnimacao.faixa(a, "parte", "braco", "giro", true)
+	f1["tipo"] = "formula"
+	f1["formula"] = {"texto": "u * 90", "eixos": [1.0, 0.0, 0.0]}
+	var am := CowAnimacao.amostrar(a, 0.5)
+	_ok(_perto(am["partes"]["braco"]["giro"], Vector3(45, 0, 0)), "fórmula: u × 90 no meio da animação gira 45 em x")
+	var f2 := CowAnimacao.faixa(a, "prop", "brilho", "valor", true)
+	f2["tipo"] = "formula"
+	f2["formula"] = {"texto": "p.vida * 2 + t"}
+	var e := CowEntidade.new()
+	e.props["vida"] = 7.0
+	CowAnimacao.contexto = {"e": e}
+	_ok(_perto(float(CowAnimacao.amostrar(a, 0.5)["props"]["brilho"]), 14.5), "fórmula lê as propriedades de quem anima (p.vida)")
+	CowAnimacao.contexto = {}
+	_ok(CowAnimacao.erro_formula("sin(t * ") != "" and CowAnimacao.erro_formula("sin(t * 6) * 20") == "", "diz quando a fórmula está errada")
+	f2["formula"] = {"texto": "sin(t *"}
+	_ok(CowAnimacao.amostrar(a, 0.5)["props"]["brilho"] == 0.0, "fórmula errada deixa o canal normal (sem travar)")
+	# caixinha de cálculo
+	var g := CowGrafo.new()
+	g.id = "anim_sobe"
+	g.tipo = "caixinha"
+	g.nome = "Sobe"
+	g.fluxo = false
+	g.fluxo_saidas = []
+	g.entradas = [{"nome": "tempo", "tipo": "num", "padrao": 0.0}, {"nome": "entidade", "tipo": "entidade", "padrao": null}]
+	g.saidas = [{"nome": "valor", "tipo": "num"}]
+	var en := g.novo_no("cx.entrada")
+	var mu := g.novo_no("mat.multiplicar", {"b": 10.0})
+	var sa := g.novo_no("cx.saida")
+	g.ligar(en, "tempo", mu, "a")
+	g.ligar(mu, "resultado", sa, "valor")
+	p.caixinhas["anim_sobe"] = g
+	var f3 := CowAnimacao.faixa(a, "parte", "corpo", "posicao", true)
+	f3["tipo"] = "caixinha"
+	f3["caixinha"] = {"id": "anim_sobe", "eixos": [0.0, 1.0, 0.0]}
+	_ok(CowAnimacao.amostrar(a, 0.5)["partes"]["corpo"]["posicao"] == Vector3.ZERO, "caixinha sem jogo rodando: o canal fica normal")
+	var s := CowSim.new(p, 1)
+	CowAnimacao.contexto = {"sim": s, "e": null}
+	_ok(_perto(CowAnimacao.amostrar(a, 0.5)["partes"]["corpo"]["posicao"], Vector3(0, 5, 0)), "caixinha: tempo × 10 em y, no meio (0,5 s) sobe 5")
+	CowAnimacao.contexto = {}
+	# no jogo, a faixa de propriedade muda a entidade
+	p.animacoes["aceno"] = a
+	f2["formula"] = {"texto": "p.vida * 2"}
+	p.modelos["boneco"] = CowProjeto.novo_modelo_vazio("boneco", "Boneco")
+	p.modelos["boneco"]["propriedades"] = [{"nome": "vida", "tipo": "num", "inicial": 3.0}, {"nome": "brilho", "tipo": "num", "inicial": 0.0}]
+	var b := s.criar("boneco", {"posicao": Vector3.ZERO})
+	CowAnimacao.tocar(b.anim, a, s.tempo)
+	s._animados[b.id] = b
+	s.avancar(0.1)
+	_ok(_perto(float(b.props["brilho"]), 6.0), "no jogo a fórmula da faixa muda a propriedade (vida 3 × 2 = 6)")
 

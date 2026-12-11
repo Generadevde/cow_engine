@@ -37,7 +37,7 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Cow Studio (0.29.0)
+## Cow Studio (0.30.0)
 
 Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio, com os espaços **Peças** (cubinhos),
 **Materiais** (quais letras e como reagem à luz, e as cores), **Efeitos** (fogo, fumaça, magia em camadas de letras), **Animação** (esqueleto das peças e animações com linha do tempo), **Som** (sons por síntese e músicas num sequenciador), **Mundo** (chão, construção, pincéis, carimbos, regiões e geração), **Lógica** (regras com caixinhas e laboratório), **IA** (mentes: o que cada um precisa, sente, percebe e como decide) e **Telas** (HUD, menus, inventários, conversas, cenas e missões). **▶ Testar**
@@ -107,6 +107,9 @@ mostram `{missão}` e `{objetivo}`.
 
 A caixa das conversas pode ser uma tela sua: `{falante}` e `{fala}` (que pode aparecer letra por letra,
 com som), o elemento "Respostas da conversa" e "Quem está falando" para o retrato.
+
+No espaço Animação, uma faixa também pode ser uma fórmula (`sin(t * 6) * 20`) ou uma caixinha sua: o
+movimento é calculado a cada quadro.
 
 Na Lógica, **⚡ Poder** monta um poder (área, cone, linha, projétil, em si mesmo, investida) a partir de um
 formulário: recarga, custo, dano, alcance, empurrão, efeitos, sons e tecla. O resultado são caixinhas

@@ -8,8 +8,15 @@ class_name CowAnimacao
 ##    "modo": "substituir" | "somar", "transicao" (s para misturar com a anterior),
 ##    "faixas": [faixa], "marcas": [{"t", "nome"}]}
 ## Uma faixa:
-##   {"alvo": "parte" | "prop", "nome": parte ou propriedade, "canal", "tipo": "chaves" | "onda",
-##    "chaves": [{"t", "v", "curva"}], "onda": {"base", "amplitude", "ciclos", "fase"}}
+##   {"alvo": "parte" | "prop", "nome": parte ou propriedade, "canal", "tipo": "chaves" | "onda" | "formula" | "caixinha",
+##    "chaves": [{"t", "v", "curva"}], "onda": {"base", "amplitude", "ciclos", "fase"},
+##    "formula": {"texto", "eixos": [x, y, z]}, "caixinha": {"id", "eixos": [x, y, z]}}
+## Faixas que calculam (animação procedural):
+##  - fórmula: uma conta com t (segundos dentro da animação), u (0 a 1) e p (as propriedades de quem
+##    anima: p.velocidade), como "sin(t * 6) * 20". Nos canais de três números, "eixos" diz quanto vai
+##    para x, y e z (o resultado vezes os eixos, somado ao normal do canal).
+##  - caixinha: uma caixinha de cálculo sua com as entradas "tempo", "progresso" e "entidade"; devolve um
+##    número (vezes os eixos) ou um ponto (x, y, z). Precisa do jogo rodando (ou do laboratório).
 ## Canais das partes: giro, posicao e tamanho ([x, y, z]), material (número, 0 = o dela), cor
 ## (número, -1 = a dela) e visivel. Nas propriedades o canal é "valor": números passam suave,
 ## o resto muda de uma vez.
@@ -19,6 +26,11 @@ class_name CowAnimacao
 const CANAIS := ["giro", "posicao", "tamanho", "material", "cor", "visivel"]
 const VETORES := ["giro", "posicao", "tamanho"]
 const CURVAS := ["suave", "linear", "entrada", "saída", "salto", "elástico", "quique"]
+## Quem está sendo animado agora (para as faixas de caixinha e as propriedades das fórmulas):
+## {"sim": CowSim, "e": CowEntidade}. Quem pede a pose põe antes e tira depois.
+static var contexto := {}
+static var _formulas := {}
+const TIPOS_FAIXA := ["chaves", "onda", "formula", "caixinha"]
 const NOME_CANAL := {"giro": "Giro", "posicao": "Posição", "tamanho": "Tamanho", "material": "Material", "cor": "Cor", "visivel": "Visível", "valor": "Valor"}
 
 
@@ -101,6 +113,9 @@ static func discreto(canal: String) -> bool:
 ## O valor de uma faixa no instante t (segundos dentro da animação).
 static func valor_faixa(f: Dictionary, t: float, dur: float, circular := false) -> Variant:
 	var canal := str(f.get("canal", "giro"))
+	var tipo := str(f.get("tipo", "chaves"))
+	if tipo == "formula" or tipo == "caixinha":
+		return _calculada(f, canal, tipo, t, dur)
 	if str(f.get("tipo", "chaves")) == "onda" and not discreto(canal):
 		var o: Dictionary = f.get("onda", {})
 		var fase := TAU * (float(o.get("ciclos", 1.0)) * t / maxf(dur, 0.001) + float(o.get("fase", 0.0)))
@@ -374,3 +389,63 @@ static func achar(animacoes: Dictionary, texto: String) -> Dictionary:
 		if k == alvo or CowProjeto.id_de(str(animacoes[k].get("nome", "")), {}) == alvo:
 			return animacoes[k]
 	return {}
+
+
+# --- faixas que calculam ---------------------------------------------------------------------
+
+static func _calculada(f: Dictionary, canal: String, tipo: String, t: float, dur: float) -> Variant:
+	var d: Dictionary = f.get(tipo, {})
+	var u := clampf(t / maxf(dur, 0.001), 0.0, 1.0)
+	var r: Variant = null
+	if tipo == "formula":
+		r = formula(str(d.get("texto", "0")), t, u, _props_contexto())
+	else:
+		var sim: CowSim = contexto.get("sim")
+		if sim != null and str(d.get("id", "")) != "":
+			r = sim.calcular_caixinha_anim(str(d["id"]), contexto.get("e"), t, u)
+	var base: Variant = padrao(canal)
+	if r == null:
+		return base
+	if base is Vector3:
+		if r is Vector3:
+			return (base as Vector3) + (r as Vector3) if canal != "tamanho" else (r as Vector3)
+		var ex: Array = d.get("eixos", [1.0, 0.0, 0.0])
+		var e3 := Vector3(float(ex[0]), float(ex[1]), float(ex[2]))
+		return (base as Vector3) + e3 * float(r)
+	if canal == "visivel":
+		return bool(r)
+	if canal in ["material", "cor"]:
+		return int(roundf(float(r)))
+	return float(r) if (r is float or r is int) else r
+
+
+static func _props_contexto() -> Dictionary:
+	var e: Variant = contexto.get("e")
+	return (e as CowEntidade).props if e is CowEntidade else {}
+
+
+## O resultado de uma fórmula de faixa (com t, u e p). Uma fórmula errada dá null (o canal fica normal).
+static func formula(texto: String, t: float, u: float, p: Dictionary) -> Variant:
+	var guardada: Variant = _formulas.get(texto)
+	if guardada == null:
+		var nova := Expression.new()
+		if nova.parse(texto, ["t", "u", "p"]) != OK:
+			_formulas[texto] = false
+			return null
+		_formulas[texto] = nova
+		guardada = nova
+	if not (guardada is Expression):
+		return null
+	var ex: Expression = guardada
+	var r: Variant = ex.execute([t, u, p], null, false)
+	return null if ex.has_execute_failed() else r
+
+
+## O que está errado numa fórmula ("" se está certa).
+static func erro_formula(texto: String) -> String:
+	var ex := Expression.new()
+	if ex.parse(texto, ["t", "u", "p"]) != OK:
+		return ex.get_error_text()
+	ex.execute([0.0, 0.0, {}], null, false)
+	return "não conseguiu calcular (falta alguma propriedade em p?)" if ex.has_execute_failed() else ""
+

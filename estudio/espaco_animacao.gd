@@ -842,37 +842,106 @@ func _dir_faixa() -> void:
 	_dir.add_child(HSeparator.new())
 	_dir.add_child(CowTema.titulo("Faixa: %s · %s" % [f["nome"], CowAnimacao.NOME_CANAL.get(f["canal"], f["canal"])]))
 	var canal := str(f["canal"])
+	var ht := HBoxContainer.new()
+	_dir.add_child(ht)
+	ht.add_child(CowTema.rotulo("Tipo", 13))
+	var ot := OptionButton.new()
+	var tipos: Array = ["chaves"]
+	ot.add_item("quadros-chave")
 	if not CowAnimacao.discreto(canal) and str(f["alvo"]) == "parte":
-		var ht := HBoxContainer.new()
-		_dir.add_child(ht)
-		ht.add_child(CowTema.rotulo("Tipo", 13))
-		var ot := OptionButton.new()
-		ot.add_item("quadros-chave")
+		tipos.append("onda")
 		ot.add_item("onda (vai e volta sozinha)")
-		ot.select(1 if str(f.get("tipo", "chaves")) == "onda" else 0)
-		ot.tooltip_text = "Onda: um movimento repetitivo sem quadros-chave (cauda balançando, respiração, hélice)"
-		ot.item_selected.connect(func(i: int) -> void:
-			_guardar()
-			f["tipo"] = "onda" if i == 1 else "chaves"
-			if i == 1 and not f.has("onda"):
-				f["onda"] = {"base": CowAnimacao.gravar_v(CowAnimacao.padrao(canal)), "amplitude": [20.0, 0.0, 0.0] if canal == "giro" else [0.0, 0.1, 0.0], "ciclos": 1.0, "fase": 0.0}
+	tipos.append("formula")
+	ot.add_item("fórmula (uma conta com o tempo)")
+	tipos.append("caixinha")
+	ot.add_item("caixinha sua (de cálculo)")
+	ot.select(maxi(tipos.find(str(f.get("tipo", "chaves"))), 0))
+	ot.tooltip_text = "Onda: um movimento repetitivo sem quadros-chave (cauda balançando, respiração, hélice). Fórmula e caixinha: o movimento é calculado a cada quadro (animação procedural)."
+	ot.item_selected.connect(func(i: int) -> void:
+		_guardar()
+		f["tipo"] = tipos[i]
+		if tipos[i] == "onda" and not f.has("onda"):
+			f["onda"] = {"base": CowAnimacao.gravar_v(CowAnimacao.padrao(canal)), "amplitude": [20.0, 0.0, 0.0] if canal == "giro" else [0.0, 0.1, 0.0], "ciclos": 1.0, "fase": 0.0}
+		if tipos[i] == "formula" and not f.has("formula"):
+			f["formula"] = {"texto": "sin(t * 6) * 20" if canal == "giro" else ("sin(t * 6) * 0.1" if CowAnimacao.VETORES.has(canal) else "sin(t * 6)"), "eixos": [1.0, 0.0, 0.0] if canal != "tamanho" else [1.0, 1.0, 1.0]}
+		if tipos[i] == "caixinha" and not f.has("caixinha"):
+			f["caixinha"] = {"id": "", "eixos": [1.0, 0.0, 0.0] if canal != "tamanho" else [1.0, 1.0, 1.0]}
+		_mexeu()
+		_montar_direita())
+	ht.add_child(ot)
+	if str(f.get("tipo", "chaves")) == "onda":
+		var o: Dictionary = f["onda"]
+		for i in 3:
+			var amp: Array = o.get("amplitude", [0.0, 0.0, 0.0])
+			_linha(_dir, "Amplitude " + ["x", "y", "z"][i], "O quanto vai para cada lado", float(amp[i]), -180.0 if canal == "giro" else -2.0, 180.0 if canal == "giro" else 2.0, 0.5 if canal == "giro" else 0.01, func(v: float) -> void:
+				var a2: Array = (o.get("amplitude", [0.0, 0.0, 0.0]) as Array).duplicate()
+				a2[i] = v
+				o["amplitude"] = a2
+				_mexeu())
+		_linha(_dir, "Vezes por volta", "Quantas idas e voltas cabem na duração da animação (inteiro = laço sem emenda)", float(o.get("ciclos", 1.0)), 0.5, 12.0, 0.5, func(v: float) -> void:
+			o["ciclos"] = v
+			_mexeu())
+		_linha(_dir, "Atraso", "0 a 1: começa mais tarde (partes de uma cauda com atrasos diferentes fazem uma onda)", float(o.get("fase", 0.0)), 0.0, 1.0, 0.05, func(v: float) -> void:
+			o["fase"] = v
+			_mexeu())
+	if str(f.get("tipo", "chaves")) == "formula":
+		var fo: Dictionary = f["formula"]
+		_dir.add_child(CowTema.explica("Uma conta com t (segundos), u (0 a 1 na animação) e p (as propriedades de quem anima: p.velocidade). Ex.: sin(t * 6) * 20, u * 360, min(p.velocidade, 5) * 4."))
+		var le := LineEdit.new()
+		le.text = str(fo.get("texto", ""))
+		var erro := CowTema.rotulo("", 12, CowTema.VERMELHO)
+		erro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		erro.custom_minimum_size.x = 10
+		erro.text = CowAnimacao.erro_formula(le.text)
+		le.text_changed.connect(func(x: String) -> void:
+			fo["texto"] = x
+			erro.text = CowAnimacao.erro_formula(x)
+			_mexeu())
+		_dir.add_child(le)
+		_dir.add_child(erro)
+	if str(f.get("tipo", "chaves")) == "caixinha":
+		var cx: Dictionary = f["caixinha"]
+		var ids: Array = projeto.caixinhas.keys().filter(func(k: String) -> bool: return not (projeto.caixinhas[k] as CowGrafo).fluxo)
+		var oc := OptionButton.new()
+		oc.add_item("(escolha uma caixinha de cálculo)")
+		for k: String in ids:
+			oc.add_item((projeto.caixinhas[k] as CowGrafo).nome)
+		oc.select(ids.find(str(cx.get("id", ""))) + 1)
+		oc.item_selected.connect(func(i: int) -> void:
+			cx["id"] = ids[i - 1] if i > 0 else ""
+			_mexeu())
+		_dir.add_child(oc)
+		_dir.add_child(CowTema.explica("Uma caixinha de cálculo sua (Lógica) com as entradas \"tempo\", \"progresso\" e \"entidade\" (as que ela tiver) e uma saída: um número (vezes os eixos) ou um ponto. Pode ler propriedades, perto de quem está, qualquer coisa."))
+		var bn := CowTema.botao("+ Caixinha de animação nova", "Cria na Lógica uma caixinha com tempo, progresso e entidade, que devolve sin(tempo × 6) × 20, para você mudar")
+		bn.pressed.connect(func() -> void:
+			var nid := CowProjeto.id_de("Anim %s" % f["nome"], projeto.caixinhas)
+			var g := CowGrafo.new()
+			g.id = nid
+			g.tipo = "caixinha"
+			g.nome = "Animação: %s" % f["nome"]
+			g.categoria = "Animação"
+			g.fluxo = false
+			g.fluxo_saidas = []
+			g.entradas = [{"nome": "tempo", "tipo": "num", "padrao": 0.0}, {"nome": "progresso", "tipo": "num", "padrao": 0.0}, {"nome": "entidade", "tipo": "entidade", "padrao": null}]
+			g.saidas = [{"nome": "valor", "tipo": "num"}]
+			var en := g.novo_no("cx.entrada", {}, Vector2(0, 0))
+			var fm := g.novo_no("mat.formula", {"fórmula": "sin(a * 6) * 20"}, Vector2(280, 0))
+			var sa := g.novo_no("cx.saida", {}, Vector2(560, 0))
+			g.ligar(en, "tempo", fm, "a")
+			g.ligar(fm, "resultado", sa, "valor")
+			projeto.caixinhas[nid] = g
+			cx["id"] = nid
 			_mexeu()
 			_montar_direita())
-		ht.add_child(ot)
-		if str(f.get("tipo", "chaves")) == "onda":
-			var o: Dictionary = f["onda"]
-			for i in 3:
-				var amp: Array = o.get("amplitude", [0.0, 0.0, 0.0])
-				_linha(_dir, "Amplitude " + ["x", "y", "z"][i], "O quanto vai para cada lado", float(amp[i]), -180.0 if canal == "giro" else -2.0, 180.0 if canal == "giro" else 2.0, 0.5 if canal == "giro" else 0.01, func(v: float) -> void:
-					var a2: Array = (o.get("amplitude", [0.0, 0.0, 0.0]) as Array).duplicate()
-					a2[i] = v
-					o["amplitude"] = a2
-					_mexeu())
-			_linha(_dir, "Vezes por volta", "Quantas idas e voltas cabem na duração da animação (inteiro = laço sem emenda)", float(o.get("ciclos", 1.0)), 0.5, 12.0, 0.5, func(v: float) -> void:
-				o["ciclos"] = v
-				_mexeu())
-			_linha(_dir, "Atraso", "0 a 1: começa mais tarde (partes de uma cauda com atrasos diferentes fazem uma onda)", float(o.get("fase", 0.0)), 0.0, 1.0, 0.05, func(v: float) -> void:
-				o["fase"] = v
+		_dir.add_child(bn)
+	if str(f.get("tipo", "chaves")) in ["formula", "caixinha"] and CowAnimacao.VETORES.has(canal):
+		var dd: Dictionary = f[str(f["tipo"])]
+		for i in 3:
+			var ex: Array = dd.get("eixos", [1.0, 0.0, 0.0])
+			_linha(_dir, "Quanto vai em " + ["x", "y", "z"][i], "O resultado (um número) vezes isto em cada eixo. Um ponto (x, y, z) ignora os eixos.", float(ex[i]), -4.0, 4.0, 0.1, func(v: float) -> void:
+				var e2: Array = (dd.get("eixos", [1.0, 0.0, 0.0]) as Array).duplicate()
+				e2[i] = v
+				dd["eixos"] = e2
 				_mexeu())
 	if _sel.has("k") and int(_sel["k"]) < (f["chaves"] as Array).size():
 		var k: Dictionary = f["chaves"][int(_sel["k"])]
@@ -1329,7 +1398,20 @@ func _entrada_vista() -> Dictionary:
 	return d
 
 
+## Um jogo de mentira para as faixas de caixinha calcularem na prévia (sem entidade: "entidade" vem vazia).
+var _sim_previa: CowSim
+
+
 func pose_agora() -> Dictionary:
+	if _sim_previa == null or _sim_previa.projeto != projeto:
+		_sim_previa = CowSim.new(projeto, 1)
+	CowAnimacao.contexto = {"sim": _sim_previa, "e": null}
+	var r := _pose_agora()
+	CowAnimacao.contexto = {}
+	return r
+
+
+func _pose_agora() -> Dictionary:
 	var a := _anim()
 	if a.is_empty():
 		return {}
@@ -1658,7 +1740,39 @@ func _desenhar_tl() -> void:
 			rot = "⚙ " + rot
 		var cor_rot: Color = CowTema.TEXTO if da_parte else CowTema.APAGADO
 		_tl.draw_string(fonte, Vector2(8, y + 14), rot, HORIZONTAL_ALIGNMENT_LEFT, ESQ - 12, 12, cor_rot)
-		if str(f.get("tipo", "chaves")) == "onda":
+		if str(f.get("tipo", "chaves")) in ["formula", "caixinha"]:
+			# a curva do que a conta dá ao longo da animação (projetada nos eixos)
+			if _sim_previa == null or _sim_previa.projeto != projeto:
+				_sim_previa = CowSim.new(projeto, 1)
+			CowAnimacao.contexto = {"sim": _sim_previa, "e": null}
+			var vals: Array = []
+			var vmin := INF
+			var vmax := -INF
+			var base0: Variant = CowAnimacao.padrao(str(f["canal"]))
+			for k in 61:
+				var tt := k / 60.0 * dur
+				var v: Variant = CowAnimacao.valor_faixa(f, tt, dur)
+				var num := 0.0
+				if v is Vector3:
+					var dv: Vector3 = (v as Vector3) - (base0 as Vector3 if base0 is Vector3 else Vector3.ZERO)
+					num = dv.length() * (1.0 if dv.dot(Vector3.ONE) >= 0.0 else -1.0)
+				elif v is float or v is int:
+					num = float(v)
+				elif v is bool:
+					num = 1.0 if v else 0.0
+				vals.append(num)
+				vmin = minf(vmin, num)
+				vmax = maxf(vmax, num)
+			CowAnimacao.contexto = {}
+			# do menor (embaixo) ao maior (em cima) da faixa
+			var faixa_v := maxf(vmax - vmin, 0.0001)
+			var pts2 := PackedVector2Array()
+			for k in 61:
+				var nv := (float(vals[k]) - vmin) / faixa_v - 0.5 if vmax - vmin > 0.0001 else 0.0
+				pts2.append(Vector2(_x_de(k / 60.0 * dur), y + LIN * 0.5 - nv * LIN * 0.76))
+			_tl.draw_polyline(pts2, Color(CowTema.AZUL, 0.85), 1.5)
+			_tl.draw_string(fonte, Vector2(_x_de(0.0) + 4, y + LIN - 3), "ƒ " + (str(f["formula"].get("texto", "")) if str(f["tipo"]) == "formula" else "caixinha"), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(CowTema.AZUL, 0.9))
+		elif str(f.get("tipo", "chaves")) == "onda":
 			var pts := PackedVector2Array()
 			for k in 61:
 				var tt := k / 60.0 * dur

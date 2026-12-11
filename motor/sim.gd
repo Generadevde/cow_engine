@@ -1447,6 +1447,24 @@ func _calcular(q: CowQuadro, no_id: String, m: Dictionary) -> Dictionary:
 
 
 ## Uma propriedade calculada: a caixinha (de cálculo) recebe a entidade na entrada "entidade".
+## Uma faixa de animação que calcula por caixinha: entradas "tempo", "progresso" e "entidade".
+func calcular_caixinha_anim(cx_id: String, e: Variant, t: float, u: float) -> Variant:
+	var cx: CowGrafo = projeto.caixinhas.get(cx_id)
+	if cx == null:
+		return null
+	var q := CowQuadro.new(cx, e if e is CowEntidade else mundo)
+	var entrada := _no_de(cx, "cx.entrada")
+	q.saidas[entrada] = {"entidade": e if e is CowEntidade else null, "tempo": t, "progresso": u}
+	var saida := _no_de(cx, "cx.saida")
+	if saida == "":
+		return null
+	var ms := meta(cx, saida)
+	for s: Array in ms["ent"]:
+		if s[0] != "porta":
+			return valor(q, saida, s[0], ms)
+	return null
+
+
 func _calcular_caixinha(cx_id: String, e: CowEntidade) -> Variant:
 	var cx: CowGrafo = projeto.caixinhas.get(cx_id)
 	if cx == null:
@@ -1946,7 +1964,9 @@ func _passo_animacoes(dt: float) -> void:
 					com_props = true
 					break
 		if com_props:
+			CowAnimacao.contexto = {"sim": self, "e": e}
 			var pr: Dictionary = CowAnimacao.pose(projeto.animacoes, e.anim, tempo)["props"]
+			CowAnimacao.contexto = {}
 			for k: String in pr:
 				var v: Variant = pr[k]
 				var antes: Variant = e.props.get(k)
