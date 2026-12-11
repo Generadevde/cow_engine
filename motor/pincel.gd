@@ -51,7 +51,7 @@ static func candidatos(p: Dictionary, centro: Vector3, raio: float) -> Array:
 static func pode(p: Dictionary, t: CowTerreno, pt: Vector2) -> bool:
 	if t == null:
 		return true
-	if absf(pt.x) > t.meio() or absf(pt.y) > t.meio():
+	if not t.dentro(pt.x, pt.y):
 		return false
 	var tipo := t.tipo_em(pt.x, pt.y)
 	if tipo == CowTerreno.AGUA and not bool(p.get("na_agua", false)):

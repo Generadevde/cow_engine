@@ -431,7 +431,26 @@ func salvar(destino := "") -> bool:
 	for k: String in caixinhas:
 		_gravar(pasta.path_join("caixinhas/%s.json" % k), caixinhas[k].para_json())
 	for k: String in mundos:
-		_gravar(pasta.path_join("mundos/%s.json" % k), CowTipos.para_json(mundos[k]))
+		var w: Dictionary = mundos[k]
+		var sem: Dictionary = w.duplicate()
+		sem.erase("guardadas")
+		_gravar(pasta.path_join("mundos/%s.json" % k), CowTipos.para_json(sem))
+		# mundo aberto: cada região feita fora da janela do editor num arquivo (mundos/<id>/r_i_j.json)
+		var g: Dictionary = w.get("guardadas", {})
+		var dir_r := pasta.path_join("mundos").path_join(k)
+		if g.is_empty() and not DirAccess.dir_exists_absolute(dir_r):
+			continue
+		DirAccess.make_dir_recursive_absolute(dir_r)
+		var ficam: Array = []
+		for kk: String in g:
+			var reg := CowMundoAberto.de_chave(kk)
+			var nome_arq := "r_%d_%d" % [reg.x, reg.y]
+			ficam.append(nome_arq)
+			var f := FileAccess.open(dir_r.path_join(nome_arq + ".json"), FileAccess.WRITE)
+			if f:
+				f.store_string(JSON.stringify(CowTipos.para_json(g[kk])))
+				f.close()
+		_limpar(dir_r, ficam, ".json")
 	return true
 
 
@@ -501,7 +520,19 @@ static func abrir(origem: String) -> CowProjeto:
 		p.caixinhas[g.id] = g
 	for d in _ler_pasta(origem.path_join("mundos")):
 		var w: Dictionary = CowTipos.de_json(d)
-		p.mundos[str(w.get("id", ""))] = w
+		var wid := str(w.get("id", ""))
+		p.mundos[wid] = w
+		var dir_r := DirAccess.open(origem.path_join("mundos").path_join(wid))
+		if dir_r != null:
+			var g := {}
+			for arq in dir_r.get_files():
+				if arq.begins_with("r_") and arq.ends_with(".json"):
+					var partes := arq.trim_prefix("r_").trim_suffix(".json").split("_")
+					var rd: Variant = _ler(origem.path_join("mundos").path_join(wid).path_join(arq))
+					if partes.size() == 2 and rd is Dictionary:
+						g["%d,%d" % [int(partes[0]), int(partes[1])]] = CowTipos.de_json(rd)
+			if not g.is_empty():
+				w["guardadas"] = g
 	p.atualizar_pecas()
 	return p
 

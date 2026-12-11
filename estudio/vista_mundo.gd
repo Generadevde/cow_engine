@@ -267,14 +267,20 @@ func usar_terreno(t: CowTerreno) -> void:
 	terreno = t
 	_padroes.clear()
 	var np := ceili(t.n / float(PEDACO))
+	# os pedaços são guardados pelo lugar no mundo: quando a janela de um mundo aberto anda, os que
+	# continuam dentro não são refeitos
+	var base := Vector2i(roundi(t.canto.x / (t.cel * PEDACO)), roundi(t.canto.y / (t.cel * PEDACO)))
+	var usados := {}
 	for cj in np:
 		for ci in np:
 			var i0 := ci * PEDACO
 			var j0 := cj * PEDACO
 			var i1 := mini(i0 + PEDACO, t.n)
 			var j1 := mini(j0 + PEDACO, t.n)
-			var h := t.hash_pedaco(i0, j0, i1, j1)
-			var k := Vector2i(ci, cj)
+			var borda := int(i0 == 0) | int(j0 == 0) << 1 | int(i1 == t.n) << 2 | int(j1 == t.n) << 3
+			var h := t.hash_pedaco(i0, j0, i1, j1) ^ (borda << 50) ^ hash(t.ponto_de(i0, j0))
+			var k := base + Vector2i(ci, cj)
+			usados[k] = true
 			var pd: Array = _pedacos.get(k, [])
 			if not pd.is_empty() and pd[2] == h:
 				continue
@@ -294,6 +300,12 @@ func usar_terreno(t: CowTerreno) -> void:
 			(pd[0] as MeshInstance3D).mesh = m
 			(pd[1] as MeshInstance3D).mesh = m
 			pd[2] = h
+	for k2: Vector2i in _pedacos.keys():
+		if not usados.has(k2):
+			var p: Array = _pedacos[k2]
+			(p[0] as Node).queue_free()
+			(p[1] as Node).queue_free()
+			_pedacos.erase(k2)
 
 
 ## Põe no mundo o que existe: CowEntidade (jogando) ou {"chave", "modelo", "props"} (editando).

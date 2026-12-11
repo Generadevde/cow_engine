@@ -18,6 +18,9 @@ var n := 48  ## casas de cada lado
 var cel := 1.0  ## tamanho da casa, em metros
 var alturas := PackedFloat32Array()  ## (n + 1) x (n + 1) cantos
 var chao := PackedByteArray()  ## n x n casas
+## Onde fica o canto da grade (casa 0, 0) no mundo, em x e z. Num mundo comum o chão fica no meio
+## (canto = -meio); num mundo aberto o chão é uma janela que anda com o jogador.
+var canto := Vector2.ZERO
 
 
 static func novo(casas := 48, tamanho := 1.0) -> CowTerreno:
@@ -28,17 +31,43 @@ static func novo(casas := 48, tamanho := 1.0) -> CowTerreno:
 	t.alturas.fill(0.0)
 	t.chao.resize(casas * casas)
 	t.chao.fill(0)
+	t.canto = Vector2(-t.meio(), -t.meio())
 	return t
 
 
-## Metade do tamanho: o mundo vai de -meio a +meio em x e z.
+## Metade do tamanho (num mundo comum o chão vai de -meio a +meio em x e z).
 func meio() -> float:
 	return n * cel * 0.5
 
 
+## O tamanho do chão em metros.
+func lado() -> float:
+	return n * cel
+
+
+## O meio do chão no mundo.
+func centro() -> Vector2:
+	return canto + Vector2(lado(), lado()) * 0.5
+
+
+## Se o ponto (x, z) está em cima do chão (com "margem" metros a mais).
+func dentro(x: float, z: float, margem := 0.0) -> bool:
+	return x >= canto.x - margem and z >= canto.y - margem and x <= canto.x + lado() + margem and z <= canto.y + lado() + margem
+
+
+## A casa (coluna, linha) de um ponto, sem limitar à grade.
+func casa_de(x: float, z: float) -> Vector2i:
+	return Vector2i(floori((x - canto.x) / cel), floori((z - canto.y) / cel))
+
+
+## O ponto do mundo de um canto da grade (i, j).
+func ponto_de(i: float, j: float) -> Vector2:
+	return Vector2(canto.x + i * cel, canto.y + j * cel)
+
+
 func altura_em(x: float, z: float) -> float:
-	var fx := clampf((x + meio()) / cel, 0.0, n - 0.0001)
-	var fz := clampf((z + meio()) / cel, 0.0, n - 0.0001)
+	var fx := clampf((x - canto.x) / cel, 0.0, n - 0.0001)
+	var fz := clampf((z - canto.y) / cel, 0.0, n - 0.0001)
 	var i := int(fx)
 	var j := int(fz)
 	var u := fx - i
@@ -51,8 +80,8 @@ func altura_em(x: float, z: float) -> float:
 
 
 func tipo_em(x: float, z: float) -> int:
-	var i := clampi(int((x + meio()) / cel), 0, n - 1)
-	var j := clampi(int((z + meio()) / cel), 0, n - 1)
+	var i := clampi(floori((x - canto.x) / cel), 0, n - 1)
+	var j := clampi(floori((z - canto.y) / cel), 0, n - 1)
 	return chao[j * n + i]
 
 
@@ -60,7 +89,7 @@ func tipo_em(x: float, z: float) -> int:
 func pintar(centro: Vector3, raio: float, tipo: int) -> void:
 	for j in n:
 		for i in n:
-			var p := Vector2((i + 0.5) * cel - meio(), (j + 0.5) * cel - meio())
+			var p := Vector2(canto.x + (i + 0.5) * cel, canto.y + (j + 0.5) * cel)
 			if p.distance_to(Vector2(centro.x, centro.z)) <= raio:
 				chao[j * n + i] = tipo
 
@@ -69,7 +98,7 @@ func pintar(centro: Vector3, raio: float, tipo: int) -> void:
 func elevar(centro: Vector3, raio: float, quanto: float) -> void:
 	for j in n + 1:
 		for i in n + 1:
-			var p := Vector2(i * cel - meio(), j * cel - meio())
+			var p := Vector2(canto.x + i * cel, canto.y + j * cel)
 			var d := p.distance_to(Vector2(centro.x, centro.z))
 			if d <= raio:
 				var k := 1.0 - d / raio
@@ -81,7 +110,7 @@ func alisar(centro: Vector3, raio: float) -> void:
 	var nova := alturas.duplicate()
 	for j in range(1, n):
 		for i in range(1, n):
-			var p := Vector2(i * cel - meio(), j * cel - meio())
+			var p := Vector2(canto.x + i * cel, canto.y + j * cel)
 			if p.distance_to(Vector2(centro.x, centro.z)) <= raio:
 				var s := 0.0
 				for dj in [-1, 0, 1]:
@@ -106,13 +135,13 @@ static func peso_pincel(dx: float, dz: float, raio: float, formato := "redondo",
 
 ## Chama f(i, j, peso) para cada canto dentro do pincel.
 func _cantos(centro: Vector3, raio: float, formato: String, suave: float, f: Callable) -> void:
-	var i0 := clampi(int(floor((centro.x - raio + meio()) / cel)), 0, n)
-	var i1 := clampi(int(ceil((centro.x + raio + meio()) / cel)), 0, n)
-	var j0 := clampi(int(floor((centro.z - raio + meio()) / cel)), 0, n)
-	var j1 := clampi(int(ceil((centro.z + raio + meio()) / cel)), 0, n)
+	var i0 := clampi(int(floor((centro.x - raio - canto.x) / cel)), 0, n)
+	var i1 := clampi(int(ceil((centro.x + raio - canto.x) / cel)), 0, n)
+	var j0 := clampi(int(floor((centro.z - raio - canto.y) / cel)), 0, n)
+	var j1 := clampi(int(ceil((centro.z + raio - canto.y) / cel)), 0, n)
 	for j in range(j0, j1 + 1):
 		for i in range(i0, i1 + 1):
-			var w := peso_pincel(i * cel - meio() - centro.x, j * cel - meio() - centro.z, raio, formato, suave)
+			var w := peso_pincel(canto.x + i * cel - centro.x, canto.y + j * cel - centro.z, raio, formato, suave)
 			if w > 0.0:
 				f.call(i, j, w)
 
@@ -143,7 +172,7 @@ func esculpir(modo: String, centro: Vector3, raio: float, forca := 0.12, formato
 			ru.seed = semente
 			ru.frequency = 0.25 / maxf(cel, 0.01)
 			_cantos(centro, raio, formato, suave, func(i: int, j: int, w: float) -> void:
-				alturas[j * (n + 1) + i] += ru.get_noise_2d(i, j) * forca * 2.0 * w)
+				alturas[j * (n + 1) + i] += ru.get_noise_2d(i + roundi(canto.x / cel), j + roundi(canto.y / cel)) * forca * 2.0 * w)
 		"erosao":
 			# a terra desce dos lugares íngremes para os vizinhos mais baixos (deixa morros mais naturais)
 			var talude := cel * 0.6
@@ -172,7 +201,7 @@ func pintar_pincel(centro: Vector3, raio: float, tipo: int, formato := "redondo"
 	rng.seed = semente
 	for j in n:
 		for i in n:
-			var w := peso_pincel((i + 0.5) * cel - meio() - centro.x, (j + 0.5) * cel - meio() - centro.z, raio, formato, suave)
+			var w := peso_pincel(canto.x + (i + 0.5) * cel - centro.x, canto.y + (j + 0.5) * cel - centro.z, raio, formato, suave)
 			if w > 0.0 and (suave <= 0.0 or rng.randf() < w * 1.4):
 				chao[j * n + i] = tipo
 
@@ -187,10 +216,10 @@ func inclinacao_em(x: float, z: float) -> float:
 
 ## Os índices de cantos (i0, j0, i1, j1) de um retângulo do mundo, dentro do chão.
 func _retangulo(a: Vector2, b: Vector2) -> Rect2i:
-	var i0 := clampi(int(round((minf(a.x, b.x) + meio()) / cel)), 0, n)
-	var i1 := clampi(int(round((maxf(a.x, b.x) + meio()) / cel)), 0, n)
-	var j0 := clampi(int(round((minf(a.y, b.y) + meio()) / cel)), 0, n)
-	var j1 := clampi(int(round((maxf(a.y, b.y) + meio()) / cel)), 0, n)
+	var i0 := clampi(int(round((minf(a.x, b.x) - canto.x) / cel)), 0, n)
+	var i1 := clampi(int(round((maxf(a.x, b.x) - canto.x) / cel)), 0, n)
+	var j0 := clampi(int(round((minf(a.y, b.y) - canto.y) / cel)), 0, n)
+	var j1 := clampi(int(round((maxf(a.y, b.y) - canto.y) / cel)), 0, n)
 	return Rect2i(i0, j0, i1 - i0, j1 - j0)
 
 
@@ -212,12 +241,12 @@ func copiar_regiao(a: Vector2, b: Vector2) -> Dictionary:
 
 
 ## Cola uma região copiada com o canto de menor x e z em "canto". Sobe a região para a altura do lugar.
-func colar_regiao(d: Dictionary, canto: Vector2, com_chao := true, com_alturas := true) -> void:
+func colar_regiao(d: Dictionary, canto_c: Vector2, com_chao := true, com_alturas := true) -> void:
 	var w: int = d["w"]
 	var h: int = d["h"]
-	var i0 := int(round((canto.x + meio()) / cel))
-	var j0 := int(round((canto.y + meio()) / cel))
-	var base := altura_em(canto.x, canto.y)
+	var i0 := int(round((canto_c.x - self.canto.x) / cel))
+	var j0 := int(round((canto_c.y - self.canto.y) / cel))
+	var base := altura_em(canto_c.x, canto_c.y)
 	var al := PackedFloat32Array(d["alturas"])
 	var ch := PackedByteArray(d["chao"])
 	for j in h + 1:
@@ -245,8 +274,8 @@ func elevar_regiao(a: Vector2, b: Vector2, quanto: float, borda := 1.0) -> void:
 	var mx := Vector2(maxf(a.x, b.x), maxf(a.y, b.y))
 	for j in n + 1:
 		for i in n + 1:
-			var x := i * cel - meio()
-			var z := j * cel - meio()
+			var x := canto.x + i * cel
+			var z := canto.y + j * cel
 			var fora := maxf(maxf(mn.x - x, x - mx.x), maxf(mn.y - z, z - mx.y))
 			if fora <= 0.0:
 				alturas[j * (n + 1) + i] += quanto
@@ -264,16 +293,16 @@ func nivelar_regiao(a: Vector2, b: Vector2, altura := NAN, borda := 1.5) -> floa
 		var c := 0
 		for j in n + 1:
 			for i in n + 1:
-				var x := i * cel - meio()
-				var z := j * cel - meio()
+				var x := canto.x + i * cel
+				var z := canto.y + j * cel
 				if x >= mn.x and x <= mx.x and z >= mn.y and z <= mx.y:
 					s += alturas[j * (n + 1) + i]
 					c += 1
 		altura = s / c if c > 0 else altura_em((mn.x + mx.x) * 0.5, (mn.y + mx.y) * 0.5)
 	for j in n + 1:
 		for i in n + 1:
-			var x := i * cel - meio()
-			var z := j * cel - meio()
+			var x := canto.x + i * cel
+			var z := canto.y + j * cel
 			var fora := maxf(maxf(mn.x - x, x - mx.x), maxf(mn.y - z, z - mx.y))
 			var k := j * (n + 1) + i
 			if fora <= 0.0:
@@ -291,10 +320,10 @@ func raio_toca(origem: Vector3, dir: Vector3) -> Variant:
 	var antes := origem
 	for k in 4000:
 		var p := origem + dir * t
-		if absf(p.x) > meio() + 50 or absf(p.z) > meio() + 50:
+		if not dentro(p.x, p.z, 50.0):
 			if t > 2000.0:
 				return null
-		if absf(p.x) <= meio() and absf(p.z) <= meio() and p.y <= altura_em(p.x, p.z):
+		if dentro(p.x, p.z) and p.y <= altura_em(p.x, p.z):
 			var a := antes
 			var b := p
 			for r in 8:
@@ -331,7 +360,7 @@ func malha() -> ArrayMesh:
 				var ii: int = ids[k] % (n + 1)
 				@warning_ignore("integer_division")
 				var jj: int = ids[k] / (n + 1)
-				ps.append(Vector3(ii * cel - meio(), alturas[ids[k]], jj * cel - meio()))
+				ps.append(Vector3(canto.x + ii * cel, alturas[ids[k]], canto.y + jj * cel))
 			for k: int in [0, 1, 2, 0, 2, 3]:
 				vs.append(ps[k])
 				ns.append(normal[ids[k]])
@@ -343,13 +372,19 @@ func malha() -> ArrayMesh:
 			vs.append(p)
 			ns.append(nn)
 			uvs.append(Vector2(29, 20))
+	var xa := canto.x
+	var xb := canto.x + lado()
+	var za := canto.y
+	var zb := canto.y + lado()
 	for i in n:
-		var x0 := i * cel - meio()
+		var x0 := canto.x + i * cel
 		var x1 := x0 + cel
-		borda.call(Vector3(x1, alturas[n * (n + 1) + i + 1], meio()), Vector3(x0, alturas[n * (n + 1) + i], meio()), Vector3(0, 0, 1))
-		borda.call(Vector3(x0, alturas[i], -meio()), Vector3(x1, alturas[i + 1], -meio()), Vector3(0, 0, -1))
-		borda.call(Vector3(meio(), alturas[i * (n + 1) + n], x0), Vector3(meio(), alturas[(i + 1) * (n + 1) + n], x1), Vector3(1, 0, 0))
-		borda.call(Vector3(-meio(), alturas[(i + 1) * (n + 1)], x1), Vector3(-meio(), alturas[i * (n + 1)], x0), Vector3(-1, 0, 0))
+		var z0 := canto.y + i * cel
+		var z1 := z0 + cel
+		borda.call(Vector3(x1, alturas[n * (n + 1) + i + 1], zb), Vector3(x0, alturas[n * (n + 1) + i], zb), Vector3(0, 0, 1))
+		borda.call(Vector3(x0, alturas[i], za), Vector3(x1, alturas[i + 1], za), Vector3(0, 0, -1))
+		borda.call(Vector3(xb, alturas[i * (n + 1) + n], z0), Vector3(xb, alturas[(i + 1) * (n + 1) + n], z1), Vector3(1, 0, 0))
+		borda.call(Vector3(xa, alturas[(i + 1) * (n + 1)], z1), Vector3(xa, alturas[i * (n + 1)], z0), Vector3(-1, 0, 0))
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = vs
@@ -375,11 +410,10 @@ func hash_pedaco(i0: int, j0: int, i1: int, j1: int) -> int:
 
 
 ## A malha de um pedaço do chão (casas i0..i1-1, j0..j1-1), com a saia só onde ele toca a borda do mundo.
-func malha_pedaco(i0: int, j0: int, i1: int, j1: int) -> ArrayMesh:
+func malha_pedaco(i0: int, j0: int, i1: int, j1: int, saias := true) -> ArrayMesh:
 	var vs := PackedVector3Array()
 	var ns := PackedVector3Array()
 	var uvs := PackedVector2Array()
-	var m := meio()
 	var w := n + 1
 	var nw := i1 - i0 + 1
 	var normal := PackedVector3Array()
@@ -394,11 +428,11 @@ func malha_pedaco(i0: int, j0: int, i1: int, j1: int) -> ArrayMesh:
 		uv_tipo.append(Vector2(tp["mat"], tp["tinta"]))
 	var ult := TIPOS.size() - 1
 	for j in range(j0, j1):
-		var z0 := j * cel - m
+		var z0 := canto.y + j * cel
 		var z1 := z0 + cel
 		for i in range(i0, i1):
 			var uv: Vector2 = uv_tipo[mini(chao[j * n + i], ult)]
-			var x0 := i * cel - m
+			var x0 := canto.x + i * cel
 			var x1 := x0 + cel
 			var p00 := Vector3(x0, alturas[j * w + i], z0)
 			var p10 := Vector3(x1, alturas[j * w + i + 1], z0)
@@ -431,22 +465,26 @@ func malha_pedaco(i0: int, j0: int, i1: int, j1: int) -> ArrayMesh:
 			vs.append(p)
 			ns.append(nn)
 			uvs.append(saia)
-	if j1 == n:
+	var xa := canto.x
+	var xb := canto.x + lado()
+	var za := canto.y
+	var zb := canto.y + lado()
+	if j1 == n and saias:
 		for i in range(i0, i1):
-			var x0 := i * cel - m
-			borda.call(Vector3(x0 + cel, alturas[n * w + i + 1], m), Vector3(x0, alturas[n * w + i], m), Vector3(0, 0, 1))
-	if j0 == 0:
+			var x0 := canto.x + i * cel
+			borda.call(Vector3(x0 + cel, alturas[n * w + i + 1], zb), Vector3(x0, alturas[n * w + i], zb), Vector3(0, 0, 1))
+	if j0 == 0 and saias:
 		for i in range(i0, i1):
-			var x0 := i * cel - m
-			borda.call(Vector3(x0, alturas[i], -m), Vector3(x0 + cel, alturas[i + 1], -m), Vector3(0, 0, -1))
-	if i1 == n:
+			var x0 := canto.x + i * cel
+			borda.call(Vector3(x0, alturas[i], za), Vector3(x0 + cel, alturas[i + 1], za), Vector3(0, 0, -1))
+	if i1 == n and saias:
 		for j in range(j0, j1):
-			var z0 := j * cel - m
-			borda.call(Vector3(m, alturas[j * w + n], z0), Vector3(m, alturas[(j + 1) * w + n], z0 + cel), Vector3(1, 0, 0))
-	if i0 == 0:
+			var z0 := canto.y + j * cel
+			borda.call(Vector3(xb, alturas[j * w + n], z0), Vector3(xb, alturas[(j + 1) * w + n], z0 + cel), Vector3(1, 0, 0))
+	if i0 == 0 and saias:
 		for j in range(j0, j1):
-			var z0 := j * cel - m
-			borda.call(Vector3(-m, alturas[(j + 1) * w], z0 + cel), Vector3(-m, alturas[j * w], z0), Vector3(-1, 0, 0))
+			var z0 := canto.y + j * cel
+			borda.call(Vector3(xa, alturas[(j + 1) * w], z0 + cel), Vector3(xa, alturas[j * w], z0), Vector3(-1, 0, 0))
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = vs
@@ -459,11 +497,106 @@ func malha_pedaco(i0: int, j0: int, i1: int, j1: int) -> ArrayMesh:
 	return mm
 
 
+# --- janela (mundo aberto) ---------------------------------------------------------------------
+
+## Um pedaço quadrado de "tam" casas a partir da casa (i0, j0): {"alturas": [...], "chao": base64}.
+func fatia(i0: int, j0: int, tam: int) -> Dictionary:
+	var hs := []
+	hs.resize((tam + 1) * (tam + 1))
+	var k := 0
+	for j in range(j0, j0 + tam + 1):
+		for i in range(i0, i0 + tam + 1):
+			hs[k] = snappedf(alturas[clampi(j, 0, n) * (n + 1) + clampi(i, 0, n)], 0.01)
+			k += 1
+	var ch := PackedByteArray()
+	ch.resize(tam * tam)
+	k = 0
+	for j in range(j0, j0 + tam):
+		for i in range(i0, i0 + tam):
+			ch[k] = chao[clampi(j, 0, n - 1) * n + clampi(i, 0, n - 1)]
+			k += 1
+	return {"alturas": hs, "chao": Marshalls.raw_to_base64(ch)}
+
+
+## Põe um pedaço (de fatia()) a partir da casa (i0, j0). Sem alturas, fica plano; sem chão, grama.
+func por_fatia(d: Dictionary, i0: int, j0: int, tam: int) -> void:
+	var hs: Array = d.get("alturas", [])
+	var ch := Marshalls.base64_to_raw(str(d.get("chao", "")))
+	var tem_h := hs.size() == (tam + 1) * (tam + 1)
+	var tem_c := ch.size() == tam * tam
+	for j in tam + 1:
+		var jj := j0 + j
+		if jj < 0 or jj > n:
+			continue
+		for i in tam + 1:
+			var ii := i0 + i
+			if ii < 0 or ii > n:
+				continue
+			alturas[jj * (n + 1) + ii] = float(hs[j * (tam + 1) + i]) if tem_h else 0.0
+	for j in tam:
+		var jj := j0 + j
+		if jj < 0 or jj >= n:
+			continue
+		for i in tam:
+			var ii := i0 + i
+			if ii < 0 or ii >= n:
+				continue
+			chao[jj * n + ii] = ch[j * tam + i] if tem_c else 0
+
+
+## Anda a janela do chão para outro canto (em casas inteiras). O que continua dentro fica; o resto
+## fica plano, esperando quem carregar.
+func deslocar(novo_canto: Vector2) -> void:
+	var di := roundi((novo_canto.x - canto.x) / cel)
+	var dj := roundi((novo_canto.y - canto.y) / cel)
+	if di == 0 and dj == 0:
+		canto = novo_canto
+		return
+	var w := n + 1
+	# linha por linha, com pedaços inteiros (rápido): o que cai fora vira zero
+	var h2 := PackedFloat32Array()
+	var zeros_h := PackedFloat32Array()
+	zeros_h.resize(w)
+	zeros_h.fill(0.0)
+	for j in w:
+		var jv := j + dj
+		if jv < 0 or jv >= w:
+			h2.append_array(zeros_h)
+			continue
+		var a := clampi(di, 0, w)
+		var b := clampi(w + di, 0, w)
+		var esq := clampi(-di, 0, w)
+		h2.append_array(zeros_h.slice(0, esq))
+		h2.append_array(alturas.slice(jv * w + a, jv * w + b))
+		h2.append_array(zeros_h.slice(0, w - esq - (b - a)))
+	var c2 := PackedByteArray()
+	var zeros_c := PackedByteArray()
+	zeros_c.resize(n)
+	zeros_c.fill(0)
+	for j in n:
+		var jv2 := j + dj
+		if jv2 < 0 or jv2 >= n:
+			c2.append_array(zeros_c)
+			continue
+		var a2 := clampi(di, 0, n)
+		var b2 := clampi(n + di, 0, n)
+		var esq2 := clampi(-di, 0, n)
+		c2.append_array(zeros_c.slice(0, esq2))
+		c2.append_array(chao.slice(jv2 * n + a2, jv2 * n + b2))
+		c2.append_array(zeros_c.slice(0, n - esq2 - (b2 - a2)))
+	alturas = h2
+	chao = c2
+	canto = Vector2(canto.x + di * cel, canto.y + dj * cel)
+
+
 func para_json() -> Dictionary:
 	var hs := []
 	for h in alturas:
 		hs.append(snappedf(h, 0.01))
-	return {"casas": n, "cel": cel, "alturas": hs, "chao": Marshalls.raw_to_base64(chao)}
+	var d := {"casas": n, "cel": cel, "alturas": hs, "chao": Marshalls.raw_to_base64(chao)}
+	if not canto.is_equal_approx(Vector2(-meio(), -meio())):
+		d["canto"] = [canto.x, canto.y]
+	return d
 
 
 static func de_json(d: Variant) -> CowTerreno:
@@ -477,4 +610,7 @@ static func de_json(d: Variant) -> CowTerreno:
 	var c := Marshalls.base64_to_raw(str(d.get("chao", "")))
 	if c.size() == t.chao.size():
 		t.chao = c
+	var ca: Variant = d.get("canto")
+	if ca is Array and (ca as Array).size() == 2:
+		t.canto = Vector2(float(ca[0]), float(ca[1]))
 	return t

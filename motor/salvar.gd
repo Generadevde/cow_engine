@@ -27,6 +27,8 @@ static func _arquivo(projeto: CowProjeto, espaco: String) -> String:
 # --- a foto do jogo ------------------------------------------------------------------------------
 
 static func foto(sim: CowSim, descricao := "") -> Dictionary:
+	if sim.aberto != null:
+		sim.aberto.terminar_pendentes()  # o que ainda estava entrando entra agora, para ir junto
 	var ents: Array = []
 	for e: CowEntidade in sim.entidades.values():
 		ents.append(_ent_json(e))
@@ -46,6 +48,7 @@ static func foto(sim: CowSim, descricao := "") -> Dictionary:
 		"terreno": sim.terreno.para_json() if sim.terreno and sim.terreno_versao > 0 else null,
 		"telas": sim.telas_abertas.keys(),
 		"ui_valores": sim.ui_valores.duplicate(true),
+		"aberto": sim.aberto.para_save() if sim.aberto != null else null,
 		"camera": {"seguir": seg.id if seg is CowEntidade else -1, "zoom": sim.camera.get("zoom", 14.0), "giro": sim.camera.get("giro", 45.0)},
 		"musica": CowTipos.para_json(sim.musica),
 		"agenda": agenda,
@@ -91,7 +94,14 @@ static func salvar(sim: CowSim, espaco: String, descricao := "") -> bool:
 	d["espaco"] = espaco
 	f.store_string(JSON.stringify(d))
 	f.close()
+	# mundo aberto: as regiões que estão dormindo vão junto, numa pasta ao lado do save
+	if sim.aberto != null:
+		CowMundoAberto.copiar_pasta(sim.aberto.pasta_viva, _pasta_regioes(sim.projeto, espaco))
 	return true
+
+
+static func _pasta_regioes(projeto: CowProjeto, espaco: String) -> String:
+	return _arquivo(projeto, espaco).trim_suffix(".cowsave.json") + ".regioes"
 
 
 static func ler(projeto: CowProjeto, espaco: String) -> Dictionary:
@@ -114,6 +124,10 @@ static func apagar(projeto: CowProjeto, espaco: String) -> void:
 	var c := _arquivo(projeto, espaco)
 	if FileAccess.file_exists(c):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(c))
+	var pr := _pasta_regioes(projeto, espaco)
+	if DirAccess.dir_exists_absolute(pr):
+		CowMundoAberto.limpar_pasta(pr)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(pr))
 
 
 ## Os espaços que têm save, o mais novo primeiro: [{"espaco", "descricao", "quando", "dia", "hora"}].
@@ -144,6 +158,9 @@ static func carregar(sim: CowSim, espaco: String) -> bool:
 	var d := ler(sim.projeto, espaco)
 	if d.is_empty():
 		return false
+	if d.get("aberto") is Dictionary:
+		var mid := str(d.get("mundo_id", sim.projeto.mundo_inicial))
+		CowMundoAberto.copiar_pasta(_pasta_regioes(sim.projeto, espaco), CowMundoAberto.pasta_viva_de(sim.projeto, mid))
 	aplicar(sim, d)
 	sim._fila.append(["_carregou", {"espaço": espaco}, null, 0])
 	sim._despachar()
@@ -164,6 +181,12 @@ static func aplicar(sim: CowSim, d: Dictionary) -> void:
 	sim.terreno = CowTerreno.de_json(ter) if ter is Dictionary else (CowTerreno.de_json(w["terreno"]) if w.has("terreno") else null)
 	sim.terreno_versao += 1
 	sim.regioes = w.get("regioes", [])
+	if d.get("aberto") is Dictionary and CowMundoAberto.ligado(w):
+		if sim.aberto == null or sim.aberto.mundo_id != sim.mundo_id:
+			sim.aberto = CowMundoAberto.new(sim, sim.mundo_id)
+		sim.aberto.continuar(d["aberto"])
+	else:
+		sim.aberto = null
 	# primeiro todas existem (com o número delas), depois as propriedades (que apontam umas para as outras)
 	var feitas: Array = []
 	for ed: Dictionary in d.get("entidades", []):

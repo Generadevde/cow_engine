@@ -53,12 +53,16 @@ var _aparencias := {}
 ## O chão do mundo (para as caixinhas de Terreno). Quem desenha olha terreno_versao para saber se mudou.
 var terreno: CowTerreno
 var terreno_versao := 0
+## Mundo aberto (maior que a memória): as regiões em volta do jogador; null num mundo comum.
+var aberto: CowMundoAberto = null
 ## As regiões do mundo (veja CowRegiao) e em quais cada entidade está.
 var regioes: Array = []
 var _dentro := {}  ## id -> {nome: true}
 ## Gerando o mundo (editor): as coisas criadas não rodam as regras delas. "progresso" (0 a 1) é
 ## posto pelas caixinhas que passam pelo mundo todo; "cancelar" (posto por quem espera) para tudo.
 var gerando := false
+## A parte do mundo sendo gerada agora (vazio = tudo): "Para cada casa do chão" só passa por ela.
+var area_gerando := Rect2()
 var progresso := 0.0
 var cancelar := false
 ## Interface: telas abertas (id -> true), avisos na tela, balões de fala e a conversa em andamento.
@@ -137,7 +141,13 @@ func iniciar(mundo_id := "") -> void:
 	if w.has("terreno"):
 		terreno = CowTerreno.de_json(w["terreno"])
 	regioes = w.get("regioes", [])
+	var aberto_ligado := CowMundoAberto.ligado(w)
+	if aberto_ligado:
+		aberto = CowMundoAberto.new(self, mundo_id)
+		aberto.iniciar()
 	for d: Dictionary in w.get("entidades", []):
+		if aberto_ligado and d.get("props", {}).get("posicao") is Vector3:
+			continue  # no mundo aberto, o que tem lugar vem com a região dele
 		for i in int(d.get("quantidade", 1)):
 			var mid := projeto.resolver_modelo(str(d.get("modelo", "")))
 			if mid == "" or mid == CowProjeto.MUNDO:
@@ -223,6 +233,64 @@ func copiar(e: CowEntidade) -> CowEntidade:
 		var v: Variant = e.props[k]
 		props[k] = v.duplicate(true) if (v is Array or v is Dictionary) else v
 	return criar(e.modelo, props, e.nome)
+
+
+## Mundo aberto: a entidade vai dormir no disco com a região dela. Sai de tudo sem "Ao ser destruída".
+## Quem apontava para ela continua com um objeto vazio (viva = não) até ela acordar.
+func adormecer(e: CowEntidade) -> void:
+	adormecer_lista([e])
+
+
+## Várias de uma vez (uma região inteira): os ouvintes globais são limpos uma vez só, não um por um.
+func adormecer_lista(lista: Array) -> void:
+	var ids := {}
+	var chaves := {}
+	for e: CowEntidade in lista:
+		if e == null or not e.viva or e == mundo:
+			continue
+		ids[e.id] = true
+		for k in e.ouvintes:
+			chaves[k] = true
+		_adormecer_uma(e)
+	for k in chaves:
+		if _globais.has(k):
+			_globais[k] = _globais[k].filter(func(o: Array) -> bool: return not ids.has((o[0] as CowEntidade).id) or o[0] == mundo)
+
+
+func _adormecer_uma(e: CowEntidade) -> void:
+	e.viva = false
+	entidades.erase(e.id)
+	mudados[e.id] = true
+	_animados.erase(e.id)
+	_auto.erase(e.id)
+	_mentes.erase(e.id)
+	_moveis.erase(e.id)
+	_dentro.erase(e.id)
+	if _solidos.has(e.id):
+		_ver_solido(e)
+	if not e.ia.is_empty():
+		for g: String in (e.ia["grupos"] as Dictionary).keys():
+			CowIA.sair_grupo(self, e, g)
+	if _por_modelo.has(e.modelo):
+		_por_modelo[e.modelo].erase(e.id)
+	_espaco_tirar(e)
+	e.props = {}
+	e.ia = {}
+	e.ouvintes = {}
+	e.anim = {}
+
+
+## Uma entidade pelo número; se ela está dormindo numa região longe, um objeto vazio no lugar dela
+## (que vira a entidade de verdade quando ela acordar).
+func achar_ou_dormindo(id: int) -> CowEntidade:
+	if id == 0:
+		return mundo
+	if entidades.has(id):
+		return entidades[id]
+	var x := CowEntidade.new()
+	x.id = id
+	x.viva = false
+	return x
 
 
 func destruir(e: CowEntidade) -> void:
@@ -347,6 +415,8 @@ func _chave(no: Dictionary) -> String:
 	match no["op"]:
 		"ev.nascer":
 			return "_nascer"
+		"ev.acordar":
+			return "_acordar"
 		"ev.morrer":
 			return "_morrer"
 		"ev.quadro":
@@ -590,9 +660,12 @@ func gerar(semente: int, area := Rect2()) -> void:
 	if terreno == null:
 		terreno = CowTerreno.novo(48, 1.0)
 	var t := terreno.n * terreno.cel
-	_fila.append(["_gerar", {"semente": float(semente), "tamanho": t, "canto_a": Vector3(area.position.x, 0, area.position.y) if area.size != Vector2.ZERO else Vector3(-t * 0.5, 0, -t * 0.5),
-		"canto_b": Vector3(area.end.x, 0, area.end.y) if area.size != Vector2.ZERO else Vector3(t * 0.5, 0, t * 0.5)}, mundo, 0])
+	var c := terreno.canto
+	area_gerando = area
+	_fila.append(["_gerar", {"semente": float(semente), "tamanho": t, "canto_a": Vector3(area.position.x, 0, area.position.y) if area.size != Vector2.ZERO else Vector3(c.x, 0, c.y),
+		"canto_b": Vector3(area.end.x, 0, area.end.y) if area.size != Vector2.ZERO else Vector3(c.x + t, 0, c.y + t)}, mundo, 0])
 	_despachar()
+	area_gerando = Rect2()
 
 
 func _checar_regioes(e: CowEntidade, pos: Vector3) -> void:
@@ -869,7 +942,7 @@ func _ver_evento(chave: String, alvo: Variant) -> void:
 	else:
 		nome = {"_nascer": "nasceu", "_morrer": "foi destruída", "_hora": "nova hora", "_dia": "novo dia", "_estacao": "nova estação",
 			"_interagir": "interagiram", "_acertou": "acertou", "_atingido": "foi atingida", "_bateu": "bateu", "_encostou": "encostou",
-			"_perceber": "percebeu alguém", "_perder": "perdeu de vista", "_saber": "ficou sabendo", "_carregou": "carregou o jogo",
+			"_perceber": "percebeu alguém", "_perder": "perdeu de vista", "_saber": "ficou sabendo", "_carregou": "carregou o jogo", "_acordar": "acordou (a região voltou)",
 			"_fim_cena": "fim da cena", "_fim_anim": "fim da animação", "_quadro": ""}.get(chave, chave)
 	if nome == "":
 		return  # "A cada quadro" encheria a lista
@@ -908,6 +981,8 @@ func avancar(dt: float) -> void:
 		var esp := pedido_carregar
 		pedido_carregar = ""
 		CowSalvar.carregar(self, esp)
+	if aberto != null:
+		aberto.passo(dt)
 	_despachar()  # o que ficou na fila acontece agora, antes de o tempo andar
 	var fim := tempo + maxf(dt, 0.0)
 	var sph := float(projeto.calendario["segundos_por_hora"])

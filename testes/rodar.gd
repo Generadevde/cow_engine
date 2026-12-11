@@ -49,6 +49,7 @@ func _init() -> void:
 	_teste_acompanhar_eventos()
 	_teste_biblioteca_renomear()
 	_teste_componentes()
+	_teste_mundo_aberto()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -2574,4 +2575,163 @@ func _teste_componentes() -> void:
 	p3.componentes["barra_nome"] = outro
 	CowBiblioteca.importar(p3, pac, false, true)
 	_ok(p3.componentes.has("barra_nome_2") and p3.telas["inv"]["elementos"][0]["componente"] == "barra_nome_2" and str(p3.telas["inv"]["elementos"][1]["celula"]) == "Barra com nome (2)", "com outro nome: a tela passa a usar o componente novo (e a grade também)")
+
+
+## Mundo aberto: janela do chão, regiões que dormem no disco e acordam, referências, save, editor e geração.
+func _teste_mundo_aberto() -> void:
+	# o chão como janela
+	var t := CowTerreno.novo(8, 1.0)
+	_ok(t.canto == Vector2(-4, -4) and t.dentro(3.9, -3.9) and not t.dentro(4.5, 0), "o chão comum fica no meio (canto = -metade)")
+	t.alturas[2 * 9 + 5] = 3.0
+	t.chao[2 * 8 + 5] = 2
+	var h_antes := t.altura_em(1.0, -2.0)
+	t.deslocar(Vector2(-2, -4))
+	_ok(_perto(t.altura_em(1.0, -2.0), h_antes) and t.tipo_em(1.5, -1.5) == 2 and t.canto == Vector2(-2, -4), "andar a janela mantém o chão no mesmo lugar do mundo")
+	var f := t.fatia(2, 0, 4)
+	var t2 := CowTerreno.novo(4, 1.0)
+	t2.por_fatia(f, 0, 0, 4)
+	_ok(_perto(t2.alturas[2 * 5 + 1], 3.0) and t2.chao[2 * 4 + 1] == 2, "um pedaço do chão sai e entra igual")
+	# um projeto com árvores e um herói
+	var p := CowProjeto.new()
+	p.modelos["arvore"] = CowProjeto.novo_modelo_vazio("arvore", "Árvore")
+	p.modelos["arvore"]["propriedades"] = [{"nome": "idade", "tipo": "num", "inicial": 0.0}]
+	p.modelos["heroi"] = CowProjeto.novo_modelo_vazio("heroi", "Herói")
+	var acordou := CowGrafo.new()
+	acordou.id = "acordou"
+	acordou.nome = "Acordou"
+	var na := acordou.novo_no("ev.acordar")
+	var nm := acordou.novo_no("dado.mudar", {"propriedade": "dormiu"})
+	acordou.ligar(na, "então", nm, ">")
+	acordou.ligar(na, "dormiu", nm, "valor")
+	p.regras["acordou"] = acordou
+	p.modelos["arvore"]["regras"] = ["acordou"]
+	p.mundos["w"] = {"id": "w", "nome": "Aberto", "entidades": [
+		{"modelo": "heroi", "nome": "Herói", "props": {"posicao": Vector3(0, 0, 0)}},
+		{"modelo": "arvore", "nome": "Perto", "props": {"posicao": Vector3(5, 0, 5)}},
+		{"modelo": "arvore", "nome": "Leste", "props": {"posicao": Vector3(40, 0, 3)}},
+		{"modelo": "arvore", "nome": "Sem lugar", "props": {}}], "terreno": CowTerreno.novo(48, 1.0).para_json()}
+	p.mundo_inicial = "w"
+	CowMundoAberto.ligar(p, "w", 32, 1)
+	var w: Dictionary = p.mundos["w"]
+	var tj := CowTerreno.de_json(w["terreno"])
+	_ok(tj.n == 96 and tj.canto == Vector2(-48, -48) and CowMundoAberto.regiao_de(40, 3, 32, 1.0) == Vector2i(1, 0), "ligar: o chão vira a janela de 3 × 3 regiões de 32 m")
+	# no editor: andar a janela guarda as regiões que saem e traz de volta
+	CowMundoAberto.editor_mover(p, "w", Vector2i(3, 0))
+	var g: Dictionary = w["guardadas"]
+	var ents_g := 0
+	for k: String in g:
+		ents_g += (g[k]["entidades"] as Array).size()
+	_ok(g.has("0,0") and g.has("1,0") and g.has("-1,1") and ents_g == 3 and (w["entidades"] as Array).size() == 1, "editor: as regiões que saem ficam guardadas com as coisas delas (a sem lugar fica)")
+	CowMundoAberto.editor_mover(p, "w", Vector2i(0, 0))
+	_ok((w["entidades"] as Array).size() == 4 and not g.has("0,0") and g.has("3,0"), "editor: voltar traz as regiões guardadas")
+	# jogando
+	var s := CowSim.new(p, 1)
+	s.iniciar("w")
+	var heroi := s.achar_nome("Herói")
+	var leste := s.achar_nome("Leste")
+	s.camera["seguir"] = heroi
+	_ok(s.aberto != null and s.terreno.n == 96 and s.entidades.size() == 4 and leste != null, "o jogo começa com a janela em volta do começo e o que há nela")
+	var id_leste := leste.id
+	s.mudar(leste, "idade", 5.0)
+	heroi.props["arvore_fav"] = leste
+	heroi.props["lista"] = [leste]
+	s.terreno.alturas[s.terreno.casa_de(40, 3).y * 97 + s.terreno.casa_de(40, 3).x] = 2.5
+	var h_mudada := s.terreno.altura_em(40, 3)
+	var fx := 0.0
+	# o herói anda 10 regiões para o leste
+	for i in 10:
+		fx += 32.0
+		heroi.props["posicao"] = Vector3(fx, 0, 0)
+		s.aberto._t_olhar = 0.0
+		s.avancar(0.1)
+	_ok(s.aberto.centro == Vector2i(10, 0) and s.achar(id_leste) == null and (heroi.props["arvore_fav"] as CowEntidade).viva == false, "longe: a região da árvore dormiu (saiu da memória) e o herói ficou com um lugar vazio")
+	_ok(FileAccess.file_exists(CowMundoAberto.arquivo(s.aberto.pasta_viva, Vector2i(1, 0))) and s.entidades.size() <= 3, "a região que dormiu está no disco; na memória só o que está perto")
+	_ok(s.aberto.n_geradas == 21, "as regiões que ninguém fez nasceram (chão plano, sem regras de gerar): %d; as 9 que o editor já tinha feito vieram guardadas" % s.aberto.n_geradas)
+	var t_dormiu := s.tempo
+	for i in 5:
+		s.avancar(1.0)
+	# volta
+	for i in 10:
+		fx -= 32.0
+		heroi.props["posicao"] = Vector3(fx, 0, 0)
+		s.aberto._t_olhar = 0.0
+		s.avancar(0.1)
+	s.aberto.terminar_pendentes()
+	var leste2 := s.achar(id_leste)
+	_ok(leste2 != null and float(leste2.props["idade"]) == 5.0 and leste2.nome == "Leste", "de volta: a árvore acordou com o mesmo número e o que tinha mudado")
+	_ok(heroi.props["arvore_fav"] == leste2 and (heroi.props["lista"] as Array)[0] == leste2, "quem apontava para ela aponta de novo (também dentro de listas)")
+	_ok(_perto(s.terreno.altura_em(40, 3), h_mudada), "o chão mudado voltou mudado")
+	_ok(leste2.props.get("dormiu") is float and float(leste2.props["dormiu"]) >= 5.0, "\"Ao acordar\" diz quanto tempo ela dormiu (%.1f s)" % float(leste2.props.get("dormiu", 0.0)))
+	# save e carregar com regiões dormindo
+	heroi.props["posicao"] = Vector3(320, 0, 0)
+	s.aberto._t_olhar = 0.0
+	s.avancar(0.1)
+	_ok(s.achar(id_leste) == null, "andou de novo: a árvore dorme")
+	CowSalvar.salvar(s, "teste_aberto")
+	heroi.props["posicao"] = Vector3(0, 0, 0)
+	s.aberto._t_olhar = 0.0
+	s.avancar(0.1)
+	s.aberto.terminar_pendentes()
+	s.mudar(s.achar(id_leste), "idade", 99.0)
+	_ok(CowSalvar.carregar(s, "teste_aberto"), "carregou o save")
+	var h2 := s.achar_nome("Herói")
+	_ok(s.aberto != null and s.aberto.centro == Vector2i(10, 0) and h2 != null and s.achar(id_leste) == null, "o save volta com a janela onde estava")
+	s.camera["seguir"] = h2
+	h2.props["posicao"] = Vector3(0, 0, 0)
+	s.aberto._t_olhar = 0.0
+	s.avancar(0.1)
+	s.aberto.terminar_pendentes()
+	_ok(s.achar(id_leste) != null and float(s.achar(id_leste).props["idade"]) == 5.0, "e as regiões que dormiam voltam como estavam no save (idade 5, não 99)")
+	CowSalvar.apagar(p, "teste_aberto")
+	# gerar regiões: as vizinhas se encaixam, e a mesma região sai igual
+	var gg := CowGrafo.new()
+	gg.id = "gerar"
+	gg.nome = "Gerar"
+	var ng := gg.novo_no("ev.gerar")
+	var nc := gg.novo_no("ter.cada_casa", {"passo": 1.0})
+	var nr := gg.novo_no("ter.ruido", {"escala": 15.0})
+	var nmul := gg.novo_no("mat.multiplicar", {"b": 6.0})
+	var nh := gg.novo_no("ter.mudar_altura", {"raio": 0.0})
+	gg.ligar(ng, "então", nc, ">")
+	gg.ligar(nc, "cada casa", nh, ">")
+	gg.ligar(nc, "ponto", nr, "ponto")
+	gg.ligar(nc, "ponto", nh, "ponto")
+	gg.ligar(nr, "valor", nmul, "a")
+	gg.ligar(nmul, "resultado", nh, "altura")
+	var nc2 := gg.novo_no("ter.cada_casa", {"passo": 8.0})
+	var ncr := gg.novo_no("ent.criar", {"modelo": "Árvore"})
+	gg.ligar(nc, "fim", nc2, ">")
+	gg.ligar(nc2, "cada casa", ncr, ">")
+	gg.ligar(nc2, "ponto", ncr, "posição")
+	p.regras["gerar"] = gg
+	p.modelos[CowProjeto.MUNDO]["regras"] = ["gerar"]
+	var a1 := CowMundoAberto.gerar_regiao(p, "w", Vector2i(5, 0))
+	var a2 := CowMundoAberto.gerar_regiao(p, "w", Vector2i(6, 0))
+	var b1 := CowMundoAberto.gerar_regiao(p, "w", Vector2i(5, 0))
+	var ha: Array = a1["terreno"]["alturas"]
+	var hb: Array = a2["terreno"]["alturas"]
+	var pior := 0.0
+	var alto := 0.0
+	for j in 33:
+		pior = maxf(pior, absf(float(ha[j * 33 + 32]) - float(hb[j * 33])))
+		alto = maxf(alto, absf(float(ha[j * 33 + 32])))
+	_ok(pior < 0.011 and alto > 0.1, "regiões vizinhas geradas separadas se encaixam na borda (diferença %.3f m)" % pior)
+	_ok((a1["entidades"] as Array).size() == 16 and JSON.stringify(a1) == JSON.stringify(b1), "a mesma região gera igual (16 árvores, uma a cada 8 m)")
+	# salvar e abrir o projeto com regiões guardadas; "Nunca dorme"
+	p.modelos["heroi"]["nunca_dorme"] = true
+	var pasta := ProjectSettings.globalize_path("user://teste_aberto_proj")
+	p.salvar(pasta)
+	_ok(FileAccess.file_exists(pasta.path_join("mundos/w/r_3_0.json")), "as regiões guardadas viram arquivos (mundos/w/r_3_0.json)")
+	var p2 := CowProjeto.abrir(pasta)
+	var g2: Dictionary = p2.mundos["w"].get("guardadas", {})
+	_ok(g2.size() == (w["guardadas"] as Dictionary).size() and g2.has("3,0") and CowMundoAberto.ligado(p2.mundos["w"]) and bool(p2.modelos["heroi"].get("nunca_dorme", false)), "e voltam ao abrir o projeto")
+	var s3 := CowSim.new(p2, 1)
+	s3.iniciar("w")
+	var outro := s3.criar("heroi", {"posicao": Vector3(10, 0, 10)}, "Outro herói")
+	var seg := s3.criar("arvore", {"posicao": Vector3(0, 0, 0)})
+	s3.camera["seguir"] = seg
+	seg.props["posicao"] = Vector3(500, 0, 0)
+	s3.aberto._t_olhar = 0.0
+	s3.avancar(0.1)
+	_ok(s3.aberto.centro.x > 10 and outro.viva and s3.achar_nome("Perto") == null, "\"Nunca dorme\": o outro herói continua carregado; a árvore perto do começo dorme")
 

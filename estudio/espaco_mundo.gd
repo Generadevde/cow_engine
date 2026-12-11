@@ -245,7 +245,7 @@ func abrir_mundo(mid: String) -> void:
 		w["terreno"] = CowTerreno.novo(48, 1.0).para_json()
 	_terreno = CowTerreno.de_json(w["terreno"])
 	vista.usar_terreno(_terreno)
-	vista.alvo = Vector3.ZERO
+	vista.alvo = Vector3(_terreno.centro().x, 0, _terreno.centro().y)
 	_escolhido = -1
 	_desfazer.clear()
 	_refazer.clear()
@@ -849,6 +849,9 @@ func _mostrar_dir() -> void:
 		linhas.append("%d %s" % [conta[k], k])
 	_dir.add_child(CowTema.explica("Aqui existem: " + (", ".join(linhas) if not linhas.is_empty() else "nada ainda") + "."))
 	_dir.add_child(CowTema.explica("Escolha uma ferramenta à esquerda. Para andar dentro do mundo, aperte ▶ Testar lá em cima.\n\nO que não tem lugar (sem posição) também existe no jogo, só não aparece: edite em Lógica › Quem existe no começo."))
+	_painel_aberto(w)
+	if CowMundoAberto.ligado(w):
+		return
 	_dir.add_child(CowTema.titulo("Tamanho do chão"))
 	var ht := HBoxContainer.new()
 	for n in [32, 48, 64, 96]:
@@ -860,10 +863,10 @@ func _mostrar_dir() -> void:
 				for i in n + 1:
 					var x: float = i - n * 0.5
 					var z: float = j - n * 0.5
-					novo.alturas[j * (n + 1) + i] = _terreno.altura_em(x, z) if absf(x) <= _terreno.meio() and absf(z) <= _terreno.meio() else 0.0
+					novo.alturas[j * (n + 1) + i] = _terreno.altura_em(x, z) if _terreno.dentro(x, z) else 0.0
 			for j in n:
 				for i in n:
-					novo.chao[j * n + i] = _terreno.tipo_em(i - n * 0.5 + 0.5, j - n * 0.5 + 0.5) if absf(i - n * 0.5) < _terreno.meio() and absf(j - n * 0.5) < _terreno.meio() else 0
+					novo.chao[j * n + i] = _terreno.tipo_em(i - n * 0.5 + 0.5, j - n * 0.5 + 0.5) if _terreno.dentro(i - n * 0.5 + 0.5, j - n * 0.5 + 0.5) else 0
 			_terreno = novo
 			_terminar())
 		ht.add_child(b)
@@ -1911,6 +1914,12 @@ func _painel_gerar() -> void:
 	cl.button_pressed = limpar_antes
 	cl.toggled.connect(func(on: bool) -> void: limpar_antes = on)
 	_dir.add_child(cl)
+	var wg: Dictionary = projeto.mundos[mundo_id]
+	if CowMundoAberto.ligado(wg) and not (wg.get("guardadas", {}) as Dictionary).is_empty():
+		_botao_dir("Esquecer as %d regiões guardadas" % (wg["guardadas"] as Dictionary).size(), "Depois de mudar a semente ou as regras: as regiões fora daqui nascem de novo quando você (ou o jogador) chegar nelas. O que você fez à mão nelas some.", func() -> void:
+			wg["guardadas"] = {}
+			mudou.emit()
+			_mostrar_dir())
 	_botao_dir("Gerar o mundo todo", "Ctrl+Z desfaz", func() -> void: _gerar(Rect2()))
 	var ret := _area_rect()
 	if ret.size != Vector2.ZERO:
@@ -1919,6 +1928,98 @@ func _painel_gerar() -> void:
 		_dir.add_child(CowTema.explica("Para gerar só um pedaço: marque uma área com \"Selecionar área\" e volte aqui."))
 	var prot := _regioes().filter(func(r: Dictionary) -> bool: return r.get("protegida", false)).size()
 	_dir.add_child(CowTema.explica("Regiões protegidas: %d (desenhe em Regiões e marque \"Protegida\" para guardar o que você fez à mão)." % prot))
+
+
+## Mundo aberto: ligar, andar a janela do editor, onde o jogo começa.
+var _aberto_tam := 64
+var _aberto_raio := 2
+
+
+func _painel_aberto(w: Dictionary) -> void:
+	_dir.add_child(CowTema.titulo("Mundo aberto"))
+	if not CowMundoAberto.ligado(w):
+		_dir.add_child(CowTema.explica("Para mundos maiores que a memória: o mundo vira regiões quadradas, e só as que estão em volta do jogador ficam carregadas. As outras dormem no disco com o que mudou, e as que ninguém fez nascem das suas regras \"Ao gerar o mundo\" quando o jogador chega."))
+		var h := HBoxContainer.new()
+		h.add_child(CowTema.rotulo("Região", 13, CowTema.APAGADO))
+		var ot := OptionButton.new()
+		for tam: int in CowMundoAberto.TAMANHOS:
+			ot.add_item("%d m" % tam)
+		ot.select(CowMundoAberto.TAMANHOS.find(_aberto_tam))
+		ot.item_selected.connect(func(i: int) -> void: _aberto_tam = CowMundoAberto.TAMANHOS[i])
+		ot.tooltip_text = "O lado de cada região"
+		h.add_child(ot)
+		h.add_child(CowTema.rotulo("Em volta", 13, CowTema.APAGADO))
+		var sr := SpinBox.new()
+		sr.min_value = 1
+		sr.max_value = 4
+		sr.value = _aberto_raio
+		sr.tooltip_text = "Quantas regiões ficam carregadas para cada lado do jogador (2 = 5 × 5 regiões)"
+		sr.value_changed.connect(func(v: float) -> void: _aberto_raio = int(v))
+		h.add_child(sr)
+		_dir.add_child(h)
+		_botao_dir("Fazer este mundo aberto", "O chão de agora fica no meio da região do começo; o resto é gerado ou plano", func() -> void:
+			w["terreno"] = _terreno.para_json()
+			CowMundoAberto.ligar(projeto, mundo_id, _aberto_tam, _aberto_raio)
+			abrir_mundo(mundo_id)
+			mudou.emit()
+			recado.emit("Mundo aberto: regiões de %d m, %d × %d carregadas em volta do jogador." % [_aberto_tam, 2 * _aberto_raio + 1, 2 * _aberto_raio + 1]))
+		return
+	var c := CowMundoAberto.config(w)
+	var tam := int(c["regiao"])
+	var r := int(c["raio"])
+	var ce := CowMundoAberto.v2i(c.get("centro", [0, 0]))
+	var co := CowMundoAberto.v2i(c.get("comeco", [0, 0]))
+	var g: Dictionary = w.get("guardadas", {})
+	_dir.add_child(CowTema.explica("Regiões de %d m. Aqui aparecem %d × %d regiões em volta da região %d, %d (no jogo, em volta do jogador). Feitas e guardadas fora daqui: %d. O jogo começa na região %d, %d." % [tam, 2 * r + 1, 2 * r + 1, ce.x, ce.y, g.size(), co.x, co.y]))
+	var grade := GridContainer.new()
+	grade.columns = 3
+	for par: Array in [["", Vector2i.ZERO], ["▲", Vector2i(0, -1)], ["", Vector2i.ZERO], ["◀", Vector2i(-1, 0)], ["•", Vector2i.ZERO], ["▶", Vector2i(1, 0)], ["", Vector2i.ZERO], ["▼", Vector2i(0, 1)], ["", Vector2i.ZERO]]:
+		if str(par[0]) == "":
+			grade.add_child(Control.new())
+			continue
+		var b := CowTema.botao(str(par[0]), "Andar a parte do mundo que aparece aqui uma região (%d m)" % tam if par[1] != Vector2i.ZERO else "Ir para a região do começo do jogo")
+		b.custom_minimum_size = Vector2(44, 34)
+		var d: Vector2i = par[1]
+		b.pressed.connect(func() -> void: _mover_janela(co if d == Vector2i.ZERO else ce + d))
+		grade.add_child(b)
+	_dir.add_child(grade)
+	var hi := HBoxContainer.new()
+	hi.add_child(CowTema.rotulo("Ir para", 13, CowTema.APAGADO))
+	var si := SpinBox.new()
+	si.min_value = -100000
+	si.max_value = 100000
+	si.value = ce.x
+	si.tooltip_text = "Região (leste-oeste)"
+	hi.add_child(si)
+	var sj := SpinBox.new()
+	sj.min_value = -100000
+	sj.max_value = 100000
+	sj.value = ce.y
+	sj.tooltip_text = "Região (norte-sul)"
+	hi.add_child(sj)
+	var bi := CowTema.botao("Ir", "")
+	bi.pressed.connect(func() -> void: _mover_janela(Vector2i(int(si.value), int(sj.value))))
+	hi.add_child(bi)
+	_dir.add_child(hi)
+	_botao_dir("O jogo começa na região do meio daqui", "O herói e o que há perto dele precisam estar nesta parte do mundo", func() -> void:
+		w["aberto"]["comeco"] = [ce.x, ce.y]
+		mudou.emit()
+		_mostrar_dir())
+	_dir.add_child(CowTema.explica("Andar a janela não tem Ctrl+Z (o que saiu fica guardado). Regiões novas usam a semente %d das regras de gerar. Modelos com \"Nunca dorme\" (no painel do modelo) ficam sempre carregados." % int(c.get("semente", 1))))
+	_botao_dir("Voltar a ser um mundo comum", "O chão fica só a parte que aparece aqui (as regiões guardadas não somem: ligar de novo as traz)", func() -> void:
+		CowMundoAberto.desligar(projeto, mundo_id)
+		mudou.emit()
+		_mostrar_dir())
+
+
+func _mover_janela(para: Vector2i) -> void:
+	var w: Dictionary = projeto.mundos[mundo_id]
+	w["terreno"] = _terreno.para_json()
+	var t0 := Time.get_ticks_msec()
+	var n := CowMundoAberto.editor_mover(projeto, mundo_id, para)
+	abrir_mundo(mundo_id)
+	mudou.emit()
+	recado.emit("Região %d, %d no meio (%d ms%s)." % [para.x, para.y, Time.get_ticks_msec() - t0, "; %d regiões novas geradas" % n if n > 0 else ""])
 
 
 ## Gera noutra linha (o Studio não trava): uma janela mostra o andamento e deixa cancelar.
@@ -1931,6 +2032,8 @@ func _gerar(area: Rect2) -> void:
 	_lembrar()
 	var w: Dictionary = projeto.mundos[mundo_id]
 	w["terreno"] = _terreno.para_json()
+	if CowMundoAberto.ligado(w):
+		w["aberto"]["semente"] = semente_gerar  # as regiões novas nascem com a mesma semente
 	var prot := _regioes().filter(func(r: Dictionary) -> bool: return r.get("protegida", false))
 	var sim := CowGerador.novo_sim(projeto, mundo_id, semente_gerar)
 	var th := Thread.new()

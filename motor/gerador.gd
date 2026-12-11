@@ -32,12 +32,12 @@ static func gerar(projeto: CowProjeto, mundo_id: String, semente: int, area := R
 	if not toda or not protegidas.is_empty():
 		for j in t.n + 1:
 			for i in t.n + 1:
-				var p := Vector2(i * t.cel - t.meio(), j * t.cel - t.meio())
+				var p := t.ponto_de(i, j)
 				if (not toda and not area.has_point(p)) or _protegido(protegidas, p):
 					t.alturas[j * (t.n + 1) + i] = original.alturas[j * (t.n + 1) + i]
 		for j in t.n:
 			for i in t.n:
-				var p2 := Vector2((i + 0.5) * t.cel - t.meio(), (j + 0.5) * t.cel - t.meio())
+				var p2 := t.ponto_de(i + 0.5, j + 0.5)
 				if (not toda and not area.has_point(p2)) or _protegido(protegidas, p2):
 					t.chao[j * t.n + i] = original.chao[j * t.n + i]
 	var novas := []

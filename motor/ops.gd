@@ -122,6 +122,7 @@ func _montar() -> void:
 	_op("dado.save", "Dados", "Save do espaço", "Se existe save neste espaço, a descrição, quando foi salvo e o dia e hora do jogo nele (para montar uma tela de carregar).", [["espaço", "texto", "1", {"dica": "save"}]], [["existe", "sim_nao"], ["descrição", "texto"], ["quando", "texto"], ["dia", "num"], ["hora", "num"]], "", f_save_info)
 	_op("dado.saves", "Dados", "Lista de saves", "Os espaços que têm save, o mais novo primeiro.", [], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: return CowSalvar.lista(p.sim.projeto).map(func(x: Dictionary) -> String: return str(x["espaco"])))
 	_op("dado.apagar_save", "Dados", "Apagar save", "Apaga o save deste espaço.", [["espaço", "texto", "1", {"dica": "save"}]], [], ">então", func(p: CowPasso) -> String: CowSalvar.apagar(p.sim.projeto, p.t("espaço")); return "então")
+	_op("ev.acordar", "Eventos", "Ao acordar", "Mundo aberto: quando a região desta entidade volta a ser carregada (o jogador chegou perto). \"dormiu\": quantos segundos ela ficou dormindo, para pôr em dia o que andaria (crescer, juntar, envelhecer).", [], [["dormiu", "num"]], "*então")
 	_op("ev.carregar", "Eventos", "Ao carregar o jogo", "Logo depois que um save é carregado (no Mundo e em todas as entidades que tiverem esta regra). Bom para abrir as telas certas ou tocar a música do lugar.", [], [["espaço", "texto"]], "*então")
 	_op("dado.configurar", "Dados", "Gravar configuração", "Guarda uma configuração que vale para todos os saves e continua depois de fechar o jogo (volume, dificuldade, idioma, teclas).", [["nome", "texto", "volume"], ["valor", "qualquer", 1.0]], [], ">então", func(p: CowPasso) -> String: CowSalvar.gravar_configuracao(p.sim.projeto, p.t("nome"), p.v("valor")); return "então")
 	_op("dado.configuracao", "Dados", "Configuração", "Uma configuração gravada (ou o padrão, se ainda não tem).", [["nome", "texto", "volume"], ["padrão", "qualquer", 1.0]], [["valor", "qualquer"]], "", func(p: CowPasso) -> Variant: var c := CowSalvar.configuracoes(p.sim.projeto); return CowTipos.de_json(c[p.t("nome")]) if c.has(p.t("nome")) else p.v("padrão"))
@@ -551,21 +552,26 @@ func f_con_abertura(p: CowPasso) -> String:
 
 
 static var _ruidos := {}
+## O mundo aberto gera regiões noutras linhas (threads): as guardas de ruídos e fórmulas são trancadas.
+static var _trava := Mutex.new()
 
 func f_ruido(p: CowPasso) -> Variant:
 	var sem := int(p.n("semente"))
 	var cam := clampi(int(p.n("camadas")), 1, 8)
 	var k := Vector2i(sem, cam)
-	if not _ruidos.has(k):
-		var r := FastNoiseLite.new()
+	_trava.lock()
+	var r: FastNoiseLite = _ruidos.get(k)
+	if r == null:
+		r = FastNoiseLite.new()
 		r.seed = sem
 		r.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 		r.fractal_octaves = cam
 		r.frequency = 1.0
 		_ruidos[k] = r
+	_trava.unlock()
 	var pt := p.p("ponto")
 	var esc := maxf(p.n("escala"), 0.01)
-	return clampf((_ruidos[k] as FastNoiseLite).get_noise_2d(pt.x / esc, pt.z / esc) * 0.5 + 0.5, 0.0, 1.0)
+	return clampf(r.get_noise_2d(pt.x / esc, pt.z / esc) * 0.5 + 0.5, 0.0, 1.0)
 
 
 func f_mudar_altura(p: CowPasso) -> String:
@@ -576,13 +582,13 @@ func f_mudar_altura(p: CowPasso) -> String:
 	var r := maxf(p.n("raio"), t.cel * 0.72)
 	var h := p.n("altura")
 	var modo := p.t("modo")
-	var i0 := clampi(int(floor((pt.x - r + t.meio()) / t.cel)), 0, t.n)
-	var i1 := clampi(int(ceil((pt.x + r + t.meio()) / t.cel)), 0, t.n)
-	var j0 := clampi(int(floor((pt.z - r + t.meio()) / t.cel)), 0, t.n)
-	var j1 := clampi(int(ceil((pt.z + r + t.meio()) / t.cel)), 0, t.n)
+	var i0 := clampi(int(floor((pt.x - r - t.canto.x) / t.cel)), 0, t.n)
+	var i1 := clampi(int(ceil((pt.x + r - t.canto.x) / t.cel)), 0, t.n)
+	var j0 := clampi(int(floor((pt.z - r - t.canto.y) / t.cel)), 0, t.n)
+	var j1 := clampi(int(ceil((pt.z + r - t.canto.y) / t.cel)), 0, t.n)
 	for j in range(j0, j1 + 1):
 		for i in range(i0, i1 + 1):
-			if Vector2(i * t.cel - t.meio() - pt.x, j * t.cel - t.meio() - pt.z).length() > r:
+			if Vector2(t.canto.x + i * t.cel - pt.x, t.canto.y + j * t.cel - pt.z).length() > r:
 				continue
 			var k := j * (t.n + 1) + i
 			match modo:
@@ -608,9 +614,9 @@ func f_pintar_chao(p: CowPasso) -> String:
 			tipo = i
 	var pt := p.p("ponto")
 	if p.n("raio") <= 0.0:
-		var i := clampi(int((pt.x + t.meio()) / t.cel), 0, t.n - 1)
-		var j := clampi(int((pt.z + t.meio()) / t.cel), 0, t.n - 1)
-		t.chao[j * t.n + i] = tipo
+		if t.dentro(pt.x, pt.z):
+			var c := t.casa_de(pt.x, pt.z)
+			t.chao[clampi(c.y, 0, t.n - 1) * t.n + clampi(c.x, 0, t.n - 1)] = tipo
 	else:
 		t.pintar_pincel(pt, p.n("raio"), tipo, "redondo", 0.0)
 	p.sim.terreno_versao += 1
@@ -622,14 +628,25 @@ func f_cada_casa(p: CowPasso) -> String:
 	if t == null:
 		return "fim"
 	var passo := maxf(p.n("passo"), t.cel * 0.25)
-	var n := int(floor(t.n * t.cel / passo))
+	# gerando só uma parte (uma região do mundo aberto, a área marcada): só as casas dela
+	var area := Rect2(t.canto, Vector2(t.lado(), t.lado()))
+	if p.sim.area_gerando.size != Vector2.ZERO:
+		area = area.intersection(p.sim.area_gerando)
+	# a grade dos pontos segue o mundo (não o chão): regiões vizinhas de um mundo aberto se encaixam
+	var ox := floorf(area.position.x / passo) * passo
+	var oz := floorf(area.position.y / passo) * passo
+	var ni := int(ceil((area.end.x - ox) / passo))
+	var n := int(ceil((area.end.y - oz) / passo))
 	for j in n:
 		p.sim.progresso = float(j) / float(n)
 		if p.sim.cancelar:
 			p.sim.abortado = true
 			return "fim"
-		for i in n:
-			p.sai("ponto", Vector3(-t.meio() + (i + 0.5) * passo, 0.0, -t.meio() + (j + 0.5) * passo))
+		for i in ni:
+			var pt := Vector3(ox + (i + 0.5) * passo, 0.0, oz + (j + 0.5) * passo)
+			if pt.x < area.position.x or pt.z < area.position.y or pt.x > area.end.x or pt.z > area.end.y:
+				continue
+			p.sai("ponto", pt)
 			p.seguir("cada casa")
 			if p.q.interromper or p.sim.abortado:
 				p.q.interromper = false
@@ -1350,13 +1367,19 @@ func f_aleatorio(p: CowPasso) -> Variant:
 
 func f_formula(p: CowPasso) -> Variant:
 	var txt: String = str(p.escrito("fórmula", "a + b"))
-	var ex: Expression = _formulas.get(txt)
+	# cada linha (thread) tem a sua: uma Expression não pode calcular em duas ao mesmo tempo
+	var chave := txt if OS.get_thread_caller_id() == OS.get_main_thread_id() else "%d|%s" % [OS.get_thread_caller_id(), txt]
+	_trava.lock()
+	var ex: Expression = _formulas.get(chave)
+	_trava.unlock()
 	if ex == null:
 		ex = Expression.new()
 		if ex.parse(txt, ["a", "b", "c", "d"]) != OK:
 			p.avisar("A fórmula \"%s\" tem um erro: %s" % [txt, ex.get_error_text()])
 			return 0.0
-		_formulas[txt] = ex
+		_trava.lock()
+		_formulas[chave] = ex
+		_trava.unlock()
 	var r: Variant = ex.execute([p.n("a"), p.n("b"), p.n("c"), p.n("d")], null, false)
 	if ex.has_execute_failed():
 		p.avisar("A fórmula \"%s\" não conseguiu calcular." % txt)

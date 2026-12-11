@@ -32,7 +32,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Animação | Esqueleto por peça, linha do tempo, camadas, marcas e movimentos automáticos (0.10.0) |
 | Som e música | Síntese por camadas, sequenciador, trilha dinâmica e som no jogo (0.11.0) |
 | Efeitos visuais | Emissores de letras em camadas (0.5.1) |
-| Mundos | Edição manual, pincéis, carimbos, construção, geração por caixinhas e regiões, mundos grandes (0.5.2–0.12.0) |
+| Mundos | Edição manual, pincéis, carimbos, construção, geração por caixinhas e regiões, mundos grandes (0.5.2–0.12.0); mundo aberto maior que a memória (0.27.0) |
 | Entidades | Modelos com propriedades, herança, estados e regras (0.2.0) |
 | Interfaces | HUD, menus, inventários, telas no mundo e arrastar itens (0.8.0, 0.13.0); componentes reutilizáveis (0.26.0) |
 | Inteligência artificial | Mentes: necessidades, traços, emoções, percepção, decisão por pontuação, memória, relações, grupos, bando, aprendizado (0.16.0) |
@@ -482,8 +482,7 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   Precisa medir no Ryzen 7 7735HS com a Radeon 680M.
 - Corrigido: o gerador de exemplo ("Criar um gerador para começar") punha árvore em metade das casas
   (a chance estava num campo com nome errado); agora são 2%.
-- Falta: mundos maiores que a memória (carregar pedaços do disco aos poucos), e regiões do mundo que
-  dormem inteiras (hoje a distância vale por modelo).
+- Mundos maiores que a memória e regiões que dormem inteiras vieram na 0.27.0 (mundo aberto).
 
 ### Equipamentos, telas no mundo e arrastar itens (0.13.0)
 
@@ -782,6 +781,50 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   componente usado pelas telas.
 - Arrumado junto: o painel da direita de Telas às vezes deixava um campo por baixo do botão seguinte
   (textos que quebram linha); Letras agora seguem o "Alinhar".
+
+### Mundo aberto, maior que a memória (0.27.0)
+
+- No espaço Mundo, "Fazer este mundo aberto": o mundo vira regiões quadradas (32, 64 ou 128 m), e só as que
+  estão em volta do jogador ficam carregadas (1 a 4 para cada lado; 2 = 5 × 5 regiões).
+- Quando o jogador passa para outra região:
+  - as regiões que ficam longe dormem no disco, com o chão e as coisas como estavam;
+  - as que chegam perto acordam do disco, vêm do que você fez no editor, ou nascem das regras "Ao gerar
+    o mundo";
+  - o ruído usa o lugar no mundo, então regiões geradas separadas se encaixam na borda.
+- O jogo não espera a geração: as regiões em volta da janela são geradas antes, noutras linhas
+  (threads, até 4), primeiro as que estão na frente de quem anda.
+- As coisas de uma região que chega entram aos poucos (4 ms por quadro), porque ela fica na beira, longe.
+- Quem apontava para uma coisa que dormiu (o dono de um cachorro, uma lista) aponta de novo quando ela
+  acorda. Enquanto dorme, a referência é uma coisa "não viva".
+- Evento novo "Ao acordar", com "dormiu" (segundos), para pôr em dia o que andaria (crescer, envelhecer).
+- Modelos com "Nunca dorme" (painel do modelo, em "Longe do jogador") ficam sempre carregados. Quem a
+  câmera segue também nunca dorme. Coisas sem lugar (itens num baú, o Mundo) ficam sempre.
+- No editor:
+  - setas andam a parte do mundo que aparece (o que sai fica guardado); "Ir para" uma região;
+  - "O jogo começa na região do meio daqui";
+  - as regiões feitas fora da janela ficam em `mundos/<id>/r_i_j.json`;
+  - "Esquecer as regiões guardadas", para quando a semente ou as regras mudam;
+  - andar a janela não tem Ctrl+Z.
+- Saves: o save leva as regiões que estavam dormindo (`<espaço>.regioes/` ao lado dele), e carregar volta
+  tudo. Num jogo novo, as regiões que dormiram no anterior são esquecidas.
+- Painel de teste (F4): região do meio, quantas carregadas, quantas acordaram, dormiram e nasceram, e o
+  tempo da última troca.
+- Medido nesta máquina (2 núcleos, 1 linha gerando), com o gerador de exemplo, `testes/medir_aberto.gd`:
+  - gerar uma região de 64 m custa cerca de 0,55 s;
+  - andando a 16 m/s, 12 regiões para o leste e de volta: 24 trocas, média de 55 ms;
+  - só a primeira troca esperou uma região ficar pronta (0,56 s): o jogador saiu antes de a linha
+    terminar;
+  - na memória ficaram no máximo 1923 entidades; a memória foi de 46 para 60 MB.
+  - Precisa medir no Ryzen 7 7735HS (lá são 4 linhas gerando).
+- Mudanças junto:
+  - o chão agora tem um canto em qualquer lugar do mundo, e não só no meio;
+  - "Para cada casa do chão" passa só pela parte sendo gerada, numa grade presa ao mundo;
+  - fórmulas e ruídos ficaram seguros para várias linhas;
+  - destruir ou adormecer muitas coisas de uma vez limpa os ouvintes uma vez só.
+- Limites:
+  - uma regra parada num "Esperar" de uma coisa que dormiu não continua;
+  - regras de gerar que usam "tamanho" recebem o tamanho da região;
+  - o que elas fazem perto da borda só enxerga 2 m da região vizinha.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

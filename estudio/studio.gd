@@ -748,6 +748,9 @@ func _rodar_teste() -> void:
 		"componentes":
 			if _quadro == 10:
 				_teste_componentes()
+		"aberto":
+			if _quadro == 10:
+				_teste_aberto()
 		"materiais":
 			match _quadro:
 				10:
@@ -878,11 +881,10 @@ func _teste_agua() -> void:
 	var t := v.terreno
 	var soma := Vector3.ZERO
 	var n := 0
-	var m := t.meio()
 	for i in t.n:
 		for j in t.n:
-			var x := (i + 0.5) * t.cel - m
-			var z := (j + 0.5) * t.cel - m
+			var x := t.canto.x + (i + 0.5) * t.cel
+			var z := t.canto.y + (j + 0.5) * t.cel
 			if t.tipo_em(x, z) == CowTerreno.AGUA:
 				soma += Vector3(x, 0, z)
 				n += 1
@@ -1912,6 +1914,62 @@ func _teste_componentes() -> void:
 	jogar.sim._correr(CowQuadro.new(gp, jogar.sim.mundo), np)
 	await get_tree().create_timer(0.6).timeout
 	_foto("componentes_jogo")
+	get_tree().quit()
+
+
+## Fotos do mundo aberto (COW_ESTUDIO_TESTE=aberto): o painel do Mundo, gerar a janela, andar a janela
+## no editor e o herói andando longe no jogo (as regiões vão dormindo e nascendo). Não salva nada.
+func _teste_aberto() -> void:
+	ir_para("Mundo")
+	for i in 6:
+		await get_tree().process_frame
+	mundo._gerador_exemplo()
+	mundo._mostrar_dir()
+	for i in 6:
+		await get_tree().process_frame
+	_foto("aberto_painel_ligar")
+	var w: Dictionary = projeto.mundos[mundo.mundo_id]
+	w["terreno"] = mundo._terreno.para_json()
+	CowMundoAberto.ligar(projeto, mundo.mundo_id, 64, 2)
+	mundo.abrir_mundo(mundo.mundo_id)
+	mundo.semente_gerar = 7
+	mundo.limpar_antes = false  # o herói e o resto do exemplo ficam
+	mundo._gerar(Rect2())
+	while not mundo._geracao.is_empty():
+		await get_tree().process_frame
+	mundo.vista.zoom = 120.0
+	mundo.vista.zoom_alvo = 120.0
+	for i in 20:
+		await get_tree().process_frame
+	_foto("aberto_editor")
+	var t0 := Time.get_ticks_msec()
+	mundo._mover_janela(Vector2i(1, 0))
+	print("CHECAGEM andar a janela no editor: %d ms; guardadas %d" % [Time.get_ticks_msec() - t0, (w.get("guardadas", {}) as Dictionary).size()])
+	mundo.vista.zoom = 120.0
+	mundo.vista.zoom_alvo = 120.0
+	for i in 20:
+		await get_tree().process_frame
+	_foto("aberto_editor_andou")
+	mundo._mover_janela(Vector2i(0, 0))
+	testar()
+	for i in 10:
+		await get_tree().process_frame
+	var h: CowEntidade = jogar.sim.camera.get("seguir")
+	jogar.painel.visible = true
+	jogar.painel._abas.current_tab = 0
+	var x0: float = h.props["posicao"].x
+	var pior := 0.0
+	for i in 600:  # 10 s a 16 m/s: duas regiões e meia para o leste
+		var antes := Time.get_ticks_usec()
+		h.props["posicao"] = Vector3(x0 + i * 16.0 / 60.0, h.props["posicao"].y, h.props["posicao"].z)
+		jogar.sim.mudados[h.id] = true
+		await get_tree().process_frame
+		pior = maxf(pior, (Time.get_ticks_usec() - antes) / 1000.0)
+	var a := jogar.sim.aberto
+	print("CHECAGEM jogo: região %s, %d carregadas, acordaram %d, dormiram %d, nasceram %d, última troca %.0f ms (pior quadro %.0f ms), %d entidades" % [str(a.centro), a.carregadas.size(), a.n_carregadas, a.n_dormiram, a.n_geradas, a.ms_troca, pior, jogar.sim.entidades.size()])
+	for i in 30:
+		await get_tree().process_frame
+	_foto("aberto_jogo")
 	get_tree().quit()
 
 

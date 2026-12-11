@@ -204,6 +204,17 @@ static func montar(dir: VBoxContainer, lg: CowLogica, id: String) -> void:
 			lg.mudou.emit())
 		hv.add_child(sv)
 		cx.add_child(hv)
+		var nd := CheckBox.new()
+		nd.text = "Nunca dorme (mundo aberto)"
+		nd.tooltip_text = "Num mundo aberto, as coisas de uma região longe do jogador dormem no disco. Marque para este modelo ficar sempre carregado (um mensageiro que viaja, um rei que manda em tudo). Custa memória: use pouco."
+		nd.button_pressed = bool(m.get("nunca_dorme", false))
+		nd.toggled.connect(func(on: bool) -> void:
+			if on:
+				m["nunca_dorme"] = true
+			else:
+				m.erase("nunca_dorme")
+			lg.mudou.emit())
+		cx.add_child(nd)
 		var bdu := CowTema.botao("Duplicar modelo", "Faz uma cópia deste modelo, com as mesmas propriedades e regras")
 		bdu.pressed.connect(func() -> void: lg.duplicar_recurso("modelo", id))
 		dir.add_child(bdu)
