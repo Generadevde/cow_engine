@@ -1086,6 +1086,13 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   entrada de caverna, ponte, porta de muralha). Com "Deformar" e "Irregular" ficam do jeito que quiser;
   no Mundo entram com "Pôr uma coisa" (altura para flutuar) e "Encaixar".
 
+### "O que você quer fazer?" com as caixinhas novas (0.46.1)
+
+- As caixinhas novas entraram nos grupos por intenção: "Itens e inventários", "Biomas, líquidos e clima"
+  e "Mundos" (grupos novos), e as outras nos grupos delas (Combo em Combate, Prévia de construção em
+  Construir, Conversa entre NPCs em Telas e conversas...). Palavras do dia a dia levam a elas (item,
+  mochila, baú, loja, receita, chuva, neblina, lava, rio, masmorra, portal, rolar, fantasma...).
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).
