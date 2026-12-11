@@ -36,7 +36,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Entidades | Modelos com propriedades, herança, estados e regras (0.2.0) |
 | Interfaces | HUD, menus, inventários, telas no mundo e arrastar itens (0.8.0, 0.13.0) |
 | Inteligência artificial | Mentes: necessidades, traços, emoções, percepção, decisão por pontuação, memória, relações, grupos, bando, aprendizado (0.16.0) |
-| Narrativas e cinemáticas | Conversas ramificadas (0.8.0) e cenas com linha do tempo (0.15.0). Missões: não |
+| Narrativas e cinemáticas | Conversas ramificadas (0.8.0), cenas com linha do tempo (0.15.0) e missões que se conferem sozinhas (0.19.0) |
 | Física e controles | Ações com nome em teclas, controle de videogame e mouse; analógicos, mira, vibração; corpos com massa, atrito, quica, pulo, força, corda e encostar (0.17.0) |
 | Dados e salvamento | Saves em espaços com o jogo inteiro, configurações, histórico, contagens e bancos de dados (0.18.0) |
 | Laboratório de testes | Laboratório de regras e mundo-arena de habilidades (0.3.0, 0.7.1) |
@@ -634,6 +634,32 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   - uma regra parada num "Esperar" não continua depois de carregar;
   - animações no meio recomeçam (as que tocam sozinhas voltam sozinhas);
   - os bancos de dados não mudam durante o jogo (o que muda fica nas entidades e no Mundo).
+
+### Missões (0.19.0)
+
+- Em Telas, a aba **Missões**. Uma missão tem nome, texto para o jogador, **objetivos** que o jogo confere
+  sozinho, condições de falha, tempo limite e a próxima missão (correntes de missões).
+- **Objetivos** medem coisas genéricas, sem montar caixinhas:
+  - uma contagem que sobe tanto desde o começo da missão (caixinha Contar);
+  - um evento que acontece N vezes;
+  - uma propriedade (de quem a câmera segue, do Mundo ou de alguém pelo nome);
+  - chegar numa região ou perto de alguém;
+  - terminar uma conversa;
+  - uma caixinha de cálculo dele que diz sim;
+  - "manual" (uma regra cumpre).
+- Pode ser em ordem (um de cada vez) e ter objetivos opcionais. À direita, "Como o jogador vê".
+- **Conversas**: uma resposta pode começar, concluir ou falhar uma missão, e pode só aparecer num estado
+  da missão (não começou, ativa, concluída, falhou).
+- **Telas**: `{missão}`, `{objetivo}` (com "3/5"), `{objetivos}` e `{missões}` nos textos, e
+  `{contagem nome}`.
+- **Avisos** "Nova missão", "Missão concluída" e "Missão falhou" (pode desligar por missão).
+- Caixinhas (grupo Missões): Começar, Concluir, Falhar, Cumprir objetivo, Como está a missão,
+  Objetivos da missão e Missões ativas. Evento: "Quando uma missão..." começa, é concluída, falha ou
+  cumpre um objetivo; é onde vai a recompensa.
+- O save guarda as missões. A biblioteca leva missões; uma conversa leva as missões que as respostas
+  usam, e uma missão leva a próxima.
+- Escolha feita por Claude: numa condição de falha, uma entidade com o nome dado que sumiu conta como
+  falha (quem você escolta morreu).
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

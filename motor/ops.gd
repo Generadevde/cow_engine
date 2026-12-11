@@ -7,7 +7,7 @@ extends RefCounted
 ##   "entra_fluxo", "fsai": [saídas de fluxo], "pura", "evento", "f": Callable(CowPasso)}
 ## extra: {"fixo": true} (só escrito, sem fio), {"dica": "prop"|"evento"|"modelo"|"estado"|"tecla"}, {"opcoes": [...]}
 
-const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Animação", "Som", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Cenas", "IA", "Física", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
+const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Animação", "Som", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Cenas", "Missões", "IA", "Física", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
 const COMPARA := ["=", "≠", ">", "<", "≥", "≤"]
 
 static var _lista := {}
@@ -187,6 +187,17 @@ func _montar() -> void:
 	_op("cena.tocar", "Cenas", "Tocar cena", "Começa uma cena (cinemática) do espaço Telas › Cenas: câmera, personagens andando, falas, sons, legendas e transições numa linha do tempo.", [["cena", "texto", "", CENA]], [], ">então", func(p: CowPasso) -> String: p.sim.tocar_cena(p.t("cena")); return "então")
 	_op("cena.parar", "Cenas", "Parar cena", "Termina a cena agora. \"pular\": quem ia andar chega direto ao lugar final.", [["pular", "sim_nao", true]], [], ">então", func(p: CowPasso) -> String: p.sim.parar_cena(p.b("pular")); return "então")
 	_op("cena.em", "Cenas", "Em cena?", "Se uma cena está tocando agora.", [], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.em_cena())
+
+	# --- Missões ----------------------------------------------------------------------------
+	var MIS := {"dica": "missao"}
+	_op("ev.missao", "Eventos", "Quando uma missão...", "Quando uma missão começa, é concluída, falha ou cumpre um objetivo. Sem nome, vale para qualquer missão. Ponha no Mundo (ou em quem precisar saber).", [["quando", "opcao", "é concluída", {"opcoes": ["começa", "é concluída", "falha", "cumpre um objetivo"], "fixo": true}], ["missão", "texto", "", MIS]], [["missão", "texto"], ["objetivo", "texto"]], "*então")
+	_op("mis.comecar", "Missões", "Começar missão", "Começa uma missão do espaço Telas › Missões. O jogo confere os objetivos sozinho.", [["missão", "texto", "", MIS]], [], ">começou,já estava", func(p: CowPasso) -> String: return "começou" if CowMissao.comecar(p.sim, _missao(p)) else "já estava")
+	_op("mis.concluir", "Missões", "Concluir missão", "Dá a missão como concluída agora (mesmo faltando objetivos).", [["missão", "texto", "", MIS]], [], ">então", func(p: CowPasso) -> String: CowMissao.terminar(p.sim, _missao(p), true); return "então")
+	_op("mis.falhar", "Missões", "Falhar missão", "Dá a missão como falhada agora.", [["missão", "texto", "", MIS]], [], ">então", func(p: CowPasso) -> String: CowMissao.terminar(p.sim, _missao(p), false); return "então")
+	_op("mis.cumprir", "Missões", "Cumprir objetivo", "Marca um objetivo como cumprido: pelo número (1 é o primeiro) ou pelo texto dele. Para os objetivos do tipo \"Uma regra diz que cumpriu\".", [["missão", "texto", "", MIS], ["objetivo", "qualquer", 1.0]], [], ">cumpriu,não", f_cumprir)
+	_op("mis.estado", "Missões", "Como está a missão", "O estado (nenhum, ativa, concluída, falhou), o objetivo de agora (com \"3/5\") e quanto já fez (0 a 1).", [["missão", "texto", "", MIS]], [["estado", "texto"], ["ativa", "sim_nao"], ["concluída", "sim_nao"], ["objetivo", "texto"], ["progresso", "num"]], "", f_missao_estado)
+	_op("mis.objetivos", "Missões", "Objetivos da missão", "Os objetivos como frases (\"✓ Falar com a ferreira\", \"Derrotar lobos (3/5)\"). Em ordem, mostra só até o de agora; com \"todos\", todos.", [["missão", "texto", "", MIS], ["todos", "sim_nao", false]], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: return CowMissao.frases(p.sim, _missao(p), p.b("todos")))
+	_op("mis.ativas", "Missões", "Missões ativas", "Os nomes das missões que estão acontecendo.", [], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: return p.sim.missoes.keys().filter(func(k: String) -> bool: return p.sim.missoes[k]["estado"] == "ativa" and p.sim.projeto.missoes.has(k)).map(func(k: String) -> String: return str(p.sim.projeto.missoes[k].get("nome", k))))
 
 	# --- Física: corpos, forças, pulos, cordas ---------------------------------------------
 	_op("ev.encostar", "Eventos", "Ao encostar", "Quando uma coisa em movimento pela física (empurrada, pulando, com força) encosta em outra, pelo \"raio\" das duas (0,5 m se não tiver). Vale para as duas.", [], [["em", "entidade"]], "*então")
@@ -808,6 +819,34 @@ func f_conversa(p: CowPasso) -> String:
 	var jog: CowEntidade = p.e("jogador") if p.ligada("jogador") else (p.sim.camera.get("seguir") if p.sim.camera.get("seguir") is CowEntidade else null)
 	CowConversa.comecar(p.sim, c, p.e("com"), jog)
 	return "então"
+
+
+func _missao(p: CowPasso) -> Dictionary:
+	var m := CowMissao.achar(p.sim.projeto.missoes, p.t("missão"))
+	if m.is_empty() and p.t("missão") != "":
+		p.sim.avisar("Não existe missão chamada \"%s\" (Telas › Missões)." % p.t("missão"), p.q.grafo.id, p.no_id, p.q.eu)
+	return m
+
+
+func f_cumprir(p: CowPasso) -> String:
+	var q: Variant = p.v("objetivo")
+	if q is float or q is int:
+		q = int(q) - 1
+	return "cumpriu" if CowMissao.cumprir(p.sim, _missao(p), q) else "não"
+
+
+func f_missao_estado(p: CowPasso) -> Variant:
+	var m := _missao(p)
+	var est := CowMissao.estado(p.sim, m)
+	var st: Dictionary = p.sim.missoes.get(str(m.get("id", "")), {})
+	var objs: Array = m.get("objetivos", [])
+	var obrig := objs.filter(func(o: Dictionary) -> bool: return not bool(o.get("opcional", false))).size()
+	var feitos := 0
+	for i in objs.size():
+		if not bool(objs[i].get("opcional", false)) and st.get("feitos", {}).has(str(i)):
+			feitos += 1
+	var prog := 1.0 if est == "concluída" else (float(feitos) / obrig if obrig > 0 else 0.0)
+	return {"estado": est, "ativa": est == "ativa", "concluída": est == "concluída", "objetivo": CowMissao.atual(p.sim, m) if est == "ativa" else "", "progresso": prog}
 
 
 func f_impulso(p: CowPasso) -> String:

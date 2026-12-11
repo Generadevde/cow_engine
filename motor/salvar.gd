@@ -6,7 +6,7 @@ extends RefCounted
 ## Um save guarda o jogo inteiro: o tempo, a sorte (o mesmo sorteio continua igual), todas as
 ## entidades (modelo, nome, propriedades, marcas de "só uma vez", memórias, relações, o que aprenderam,
 ## grupos), o Mundo, o chão se mudou, as telas abertas, a câmera, a música, os eventos com atraso, o
-## histórico e as contagens. Não guarda: uma regra que estava parada num "Esperar" (ela não continua
+## histórico, as contagens e as missões. Não guarda: uma regra que estava parada num "Esperar" (ela não continua
 ## depois de carregar) e animações no meio (as que tocam sozinhas voltam sozinhas).
 ##
 ## Versões: o save diz o formato; um modelo que não existe mais no projeto é pulado (com aviso), uma
@@ -50,6 +50,7 @@ static func foto(sim: CowSim, descricao := "") -> Dictionary:
 		"agenda": agenda,
 		"historico": CowTipos.para_json(sim.historico),
 		"contagens": sim.contagens.duplicate(),
+		"missoes": sim.missoes.duplicate(true), "ordem_missao": sim._ordem_missao, "conversas_feitas": sim.conversas_feitas.duplicate(true),
 	}
 
 
@@ -214,6 +215,9 @@ static func aplicar(sim: CowSim, d: Dictionary) -> void:
 		sim._agendar(float(a["t"]), 2, str(a["chave"]), CowTipos.de_json(a.get("saidas", {}), achar), para, null)
 	sim.historico = CowTipos.de_json(d.get("historico", []), achar)
 	sim.contagens = (d.get("contagens", {}) as Dictionary).duplicate()
+	sim.missoes = (d.get("missoes", {}) as Dictionary).duplicate(true)
+	sim._ordem_missao = int(d.get("ordem_missao", 0))
+	sim.conversas_feitas = (d.get("conversas_feitas", []) as Array).duplicate(true)
 
 
 # --- configurações (valem para todos os saves) -------------------------------------------------

@@ -9,14 +9,14 @@ class_name CowBiblioteca
 ## Tipos: modelo, regra, caixinha, peca, esqueleto, animacao, som, musica, efeito, tela, conversa,
 ##        pincel, carimbo, material, mente, cena.
 
-const TIPOS := ["modelo", "mente", "banco", "peca", "animacao", "som", "musica", "efeito", "tela", "conversa", "cena", "pincel", "carimbo", "caixinha", "regra", "material"]
+const TIPOS := ["modelo", "mente", "banco", "missao", "peca", "animacao", "som", "musica", "efeito", "tela", "conversa", "cena", "pincel", "carimbo", "caixinha", "regra", "material"]
 const NOMES := {"modelo": "Modelos (com regras e tudo)", "peca": "Peças", "animacao": "Animações", "som": "Sons", "musica": "Músicas",
 	"efeito": "Efeitos", "tela": "Telas", "conversa": "Conversas", "pincel": "Pincéis", "carimbo": "Carimbos",
-	"caixinha": "Caixinhas", "regra": "Regras", "material": "Materiais", "esqueleto": "Esqueletos", "mente": "Mentes (IA)", "cena": "Cenas", "banco": "Bancos de dados"}
+	"caixinha": "Caixinhas", "regra": "Regras", "material": "Materiais", "esqueleto": "Esqueletos", "mente": "Mentes (IA)", "cena": "Cenas", "banco": "Bancos de dados", "missao": "Missões"}
 const CONTAGEM := {"modelo": ["modelo", "modelos"], "regra": ["regra", "regras"], "caixinha": ["caixinha", "caixinhas"], "peca": ["peça", "peças"],
 	"esqueleto": ["esqueleto", "esqueletos"], "animacao": ["animação", "animações"], "som": ["som", "sons"], "musica": ["música", "músicas"],
 	"efeito": ["efeito", "efeitos"], "tela": ["tela", "telas"], "conversa": ["conversa", "conversas"], "pincel": ["pincel", "pincéis"],
-	"carimbo": ["carimbo", "carimbos"], "material": ["material", "materiais"], "mente": ["mente", "mentes"], "cena": ["cena", "cenas"], "banco": ["banco de dados", "bancos de dados"]}
+	"carimbo": ["carimbo", "carimbos"], "material": ["material", "materiais"], "mente": ["mente", "mentes"], "cena": ["cena", "cenas"], "banco": ["banco de dados", "bancos de dados"], "missao": ["missão", "missões"]}
 
 
 ## "3 regras, 1 peça..." do que tem num pacote.
@@ -31,7 +31,7 @@ static func resumo(pac: Dictionary) -> String:
 
 ## Entradas de caixinha que apontam para outros recursos (pela dica delas).
 const DICAS := {"modelo": "modelo", "animacao": "animacao", "som": "som", "musica": "musica", "efeito": "efeito",
-	"tela": "tela", "conversa": "conversa", "pincel": "pincel", "carimbo": "carimbo", "peca": "peca", "cena": "cena", "banco": "banco"}
+	"tela": "tela", "conversa": "conversa", "pincel": "pincel", "carimbo": "carimbo", "peca": "peca", "cena": "cena", "banco": "banco", "missao": "missao"}
 
 
 ## O que existe no projeto de um tipo: [[id, nome]], em ordem de nome.
@@ -88,6 +88,8 @@ static func _dic(projeto: CowProjeto, tipo: String) -> Dictionary:
 			return projeto.cenas
 		"banco":
 			return projeto.bancos
+		"missao":
+			return projeto.missoes
 	return {}
 
 
@@ -234,6 +236,22 @@ static func _dependencias(projeto: CowProjeto, tipo: String, id: String) -> Arra
 				for c: Dictionary in b.get("consideracoes", []):
 					if str(c.get("entrada", "")) == "caixinha":
 						r.append(["caixinha", CowIA._caixinha_em(projeto, str(c.get("caixinha", "")))])
+		"missao":
+			var mi: Dictionary = projeto.missoes[id]
+			r.append(["missao", achar(projeto, "missao", str(mi.get("proxima", "")))])
+			for o: Dictionary in mi.get("objetivos", []) + mi.get("falha", []):
+				match str(o.get("tipo", "")):
+					"conversa":
+						r.append(["conversa", achar(projeto, "conversa", str(o.get("nome", "")))])
+					"caixinha":
+						r.append(["caixinha", CowIA._caixinha_em(projeto, str(o.get("nome", "")))])
+		"conversa":
+			for fl: Dictionary in projeto.conversas[id].get("falas", {}).values():
+				for rp: Dictionary in fl.get("respostas", []):
+					for k: String in ["missao", "se_missao"]:
+						var x: Variant = rp.get(k)
+						if x is Dictionary and str(x.get("nome", "")) != "":
+							r.append(["missao", achar(projeto, "missao", str(x["nome"]))])
 		"cena":
 			for a: Dictionary in projeto.cenas[id].get("acoes", []):
 				for par: Array in [["animacao", "animacao"], ["som", "som"], ["musica", "musica"], ["efeito", "efeito"], ["conversa", "conversa"]]:

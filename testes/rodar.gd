@@ -43,6 +43,7 @@ func _init() -> void:
 	_teste_controles_e_fisica()
 	_teste_saves()
 	_teste_bancos()
+	_teste_missoes()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -2181,3 +2182,117 @@ func _teste_bancos() -> void:
 	_ok(float(CowBanco.achar_linha(b, "", "espada").get("valor", 0.0)) == 50.0, "renomear coluna leva os valores junto")
 	var pac := CowBiblioteca.pacote(p, [["banco", "itens"]])
 	_ok((pac["recursos"].get("banco", {}) as Dictionary).has("itens"), "a biblioteca leva bancos de dados")
+
+
+## Missões: em ordem, contagem desde o começo, conversa, perto, opcional, próxima missão, falha por
+## entidade sumida, tempo limite, eventos, textos das telas, conversa que começa missão, save.
+func _teste_missoes() -> void:
+	var p := CowProjeto.new()
+	p.modelos["pessoa"] = CowProjeto.novo_modelo_vazio("pessoa", "Pessoa")
+	p.modelos[CowProjeto.MUNDO]["propriedades"] = [{"nome": "concluidas", "tipo": "num", "inicial": 0.0}, {"nome": "objs", "tipo": "num", "inicial": 0.0}]
+	p.modelos[CowProjeto.MUNDO]["regras"] = ["m"]
+	var g := CowGrafo.new()
+	g.id = "m"
+	g.ligar(g.novo_no("ev.missao", {"quando": "é concluída"}), "então", g.novo_no("dado.somar", {"propriedade": "concluidas", "quanto": 1.0}), ">")
+	g.ligar(g.novo_no("ev.missao", {"quando": "cumpre um objetivo", "missão": "Lobos"}), "então", g.novo_no("dado.somar", {"propriedade": "objs", "quanto": 1.0}), ">")
+	p.regras["m"] = g
+	var cv := CowConversa.nova("ana", "Ana")
+	var r1 := CowConversa.resposta("Aceito ajudar")
+	r1["missao"] = {"acao": "comecar", "nome": "Lobos"}
+	r1["se_missao"] = {"nome": "Lobos", "estado": "nenhum"}
+	cv["falas"]["f1"]["respostas"] = [r1]
+	p.conversas["ana"] = cv
+	var m := CowMissao.nova("lobos", "Lobos")
+	var o1 := CowMissao.objetivo("conversa")
+	o1["texto"] = "Falar com a Ana"
+	o1["nome"] = "Ana"
+	var o2 := CowMissao.objetivo("contagem")
+	o2["texto"] = "Derrotar lobos"
+	o2["nome"] = "lobos"
+	o2["quantos"] = 3.0
+	var o3 := CowMissao.objetivo("perto")
+	o3["texto"] = "Voltar ao poço"
+	o3["nome"] = "Poço"
+	o3["raio"] = 2.0
+	var o4 := CowMissao.objetivo("evento")
+	o4["texto"] = "Colher uma flor"
+	o4["nome"] = "flor"
+	o4["opcional"] = true
+	m["objetivos"] = [o1, o2, o3, o4]
+	m["proxima"] = "Volta"
+	p.missoes["lobos"] = m
+	var mv := CowMissao.nova("volta", "Volta")
+	var ov := CowMissao.objetivo("manual")
+	ov["texto"] = "Contar ao rei"
+	mv["objetivos"] = [ov]
+	p.missoes["volta"] = mv
+	var me := CowMissao.nova("escolta", "Escolta")
+	var oe := CowMissao.objetivo("manual")
+	oe["texto"] = "Chegar"
+	me["objetivos"] = [oe]
+	var fe := CowMissao.objetivo("propriedade")
+	fe["de"] = "Bia"
+	fe["propriedade"] = "vida"
+	fe["comparacao"] = "≤"
+	fe["valor"] = 0.0
+	me["falha"] = [fe]
+	p.missoes["escolta"] = me
+	var mc := CowMissao.nova("corrida", "Corrida")
+	mc["objetivos"] = [oe.duplicate()]
+	mc["tempo_limite"] = 5.0
+	mc["avisar"] = false
+	p.missoes["corrida"] = mc
+	var s := CowSim.new(p, 1)
+	s.iniciar("")
+	var heroi := s.criar("pessoa", {"posicao": Vector3.ZERO}, "Herói")
+	var ana := s.criar("pessoa", {"posicao": Vector3(2, 0, 0)}, "Ana")
+	s.criar("pessoa", {"posicao": Vector3(20, 0, 0)}, "Poço")
+	var bia := s.criar("pessoa", {"posicao": Vector3(5, 0, 5), "vida": 10.0}, "Bia")
+	s.camera["seguir"] = heroi
+	s.avancar(0.0)
+	# a conversa começa a missão (a resposta só aparece com a missão em "nenhum")
+	CowConversa.comecar(s, cv, ana, heroi)
+	_ok(CowConversa.respostas(s).size() == 1, "a resposta com \"se a missão não começou\" aparece")
+	CowConversa.escolher(s, 0)
+	_ok(CowMissao.estado(s, m) == "ativa" and s.avisos_tela.any(func(a: Dictionary) -> bool: return str(a["texto"]) == "Nova missão: Lobos"), "a resposta começa a missão e avisa")
+	s.contagens["lobos"] = 2.0  # contados antes contam? não: só desde o começo
+	for i in 4:
+		s.avancar(0.25)
+	_ok(s.missoes["lobos"]["feitos"].has("0") and not s.missoes["lobos"]["feitos"].has("1"), "a conversa que terminou cumpre o primeiro objetivo")
+	var gc := CowGrafo.new()
+	var nc := gc.novo_no("dado.contar", {"nome": "lobos", "quanto": 3.0})
+	s._correr(CowQuadro.new(gc, s.mundo), nc)
+	for i in 4:
+		s.avancar(0.25)
+	_ok(s.missoes["lobos"]["feitos"].has("1"), "a contagem subiu 3 desde o começo da missão")
+	var fr := CowMissao.frases(s, m)
+	_ok(fr.size() == 3 and fr[0] == "✓ Falar com a Ana" and fr[2] == "Voltar ao poço", "frases em ordem, até o objetivo de agora (%s)" % [fr])
+	_ok(CowTela.preencher("{missão}: {objetivo}", null, s) == "Lobos: Voltar ao poço", "{missão} e {objetivo} nas telas")
+	s.mudar(heroi, "posicao", Vector3(19, 0, 0))
+	for i in 4:
+		s.avancar(0.25)
+	_ok(CowMissao.estado(s, m) == "concluída" and float(s.mundo.props["concluidas"]) == 1.0 and float(s.mundo.props["objs"]) == 3.0, "perto do poço: concluída (o opcional não segura) e os eventos rodam")
+	_ok(CowMissao.estado(s, mv) == "ativa" and CowTela.preencher("{missão}", null, s) == "Volta", "a próxima missão começa sozinha")
+	var gm := CowGrafo.new()
+	var nm := gm.novo_no("mis.cumprir", {"missão": "volta", "objetivo": 1.0})
+	s._correr(CowQuadro.new(gm, s.mundo), nm)
+	_ok(CowMissao.estado(s, mv) == "concluída", "\"Cumprir objetivo\" pelo número")
+	# falha: a Bia morreu
+	CowMissao.comecar(s, me)
+	s.destruir(bia)
+	for i in 4:
+		s.avancar(0.25)
+	_ok(CowMissao.estado(s, me) == "falhou", "falha quando a entidade da condição some")
+	CowMissao.comecar(s, mc)
+	var foto := CowSalvar.foto(s)
+	for i in 28:
+		s.avancar(0.25)
+	_ok(CowMissao.estado(s, mc) == "falhou", "tempo limite: falhou")
+	var s2 := CowSim.new(p, 1)
+	s2.iniciar("")
+	CowSalvar.aplicar(s2, JSON.parse_string(JSON.stringify(foto)))
+	_ok(CowMissao.estado(s2, m) == "concluída" and CowMissao.estado(s2, mc) == "ativa" and CowMissao.estado(s2, me) == "falhou", "o save guarda as missões")
+	CowConversa.comecar(s, cv, ana, heroi)
+	_ok(CowConversa.respostas(s).is_empty(), "com a missão já feita, a resposta some")
+	var pac := CowBiblioteca.pacote(p, [["conversa", "ana"]])
+	_ok((pac["recursos"].get("missao", {}) as Dictionary).has("lobos") and (pac["recursos"]["missao"] as Dictionary).has("volta"), "biblioteca: a conversa leva a missão, e a missão leva a próxima")

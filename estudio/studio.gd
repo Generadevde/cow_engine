@@ -722,6 +722,9 @@ func _rodar_teste() -> void:
 		"dados":
 			if _quadro == 10:
 				_teste_dados()
+		"missoes":
+			if _quadro == 10:
+				_teste_missoes()
 		"materiais":
 			match _quadro:
 				10:
@@ -1681,4 +1684,52 @@ func _teste_dados() -> void:
 		await get_tree().process_frame
 	_foto("dados_saves")
 	CowSalvar.apagar(projeto, "1")
+	get_tree().quit()
+
+
+## Fotos do editor de missões e da resposta de conversa que começa a missão (COW_ESTUDIO_TESTE=missoes).
+## A missão é criada só aqui, no teste.
+func _teste_missoes() -> void:
+	var m := CowMissao.nova("madeira", "Madeira para a vila")
+	m["descricao"] = "A ferreira precisa de lenha para a forja."
+	var o1 := CowMissao.objetivo("conversa")
+	o1["texto"] = "Falar com a ferreira"
+	var o2 := CowMissao.objetivo("propriedade")
+	o2["texto"] = "Juntar madeira"
+	o2["propriedade"] = "madeira"
+	o2["valor"] = 10.0
+	var o3 := CowMissao.objetivo("contagem")
+	o3["texto"] = "Derrotar lobos"
+	o3["nome"] = "lobos"
+	o3["quantos"] = 3.0
+	o3["opcional"] = true
+	var o4 := CowMissao.objetivo("perto")
+	o4["texto"] = "Levar até a fogueira"
+	o4["nome"] = "Fogueira"
+	m["objetivos"] = [o1, o2, o3, o4]
+	projeto.missoes["madeira"] = m
+	ir_para("Telas")
+	telas.modo = "missoes"
+	telas._missoes.missao_id = "madeira"
+	telas._montar()
+	for i in 10:
+		await get_tree().process_frame
+	_foto("missoes_editor")
+	var cv := CowConversa.nova("ferreira", "Ferreira")
+	var r := CowConversa.resposta("Eu trago a lenha")
+	r["missao"] = {"acao": "comecar", "nome": "Madeira para a vila"}
+	r["se_missao"] = {"nome": "Madeira para a vila", "estado": "nenhum"}
+	cv["falas"]["f1"]["respostas"] = [r]
+	projeto.conversas["ferreira"] = cv
+	telas.modo = "conversas"
+	telas.conversa_id = "ferreira"
+	telas._montar()
+	for i in 6:
+		await get_tree().process_frame
+	for no: Node in telas.find_children("*", "Button", true, false):
+		if (no as Button).text.contains("condição e consequência"):
+			(no as Button).button_pressed = true
+	for i in 6:
+		await get_tree().process_frame
+	_foto("missoes_conversa")
 	get_tree().quit()

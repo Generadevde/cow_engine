@@ -13,8 +13,9 @@ const PROPORCOES := [["16:9 (1920×1080)", 16.0 / 9.0], ["16:10", 1.6], ["4:3", 
 var projeto: CowProjeto
 var tela_id := ""
 var conversa_id := ""
-var modo := "telas"  ## "telas", "conversas" ou "cenas"
+var modo := "telas"  ## "telas", "conversas", "cenas" ou "missoes"
 var _cenas: CowEspacoCenas
+var _missoes: CowEspacoMissoes
 var _meio: Control
 var _direita: Control
 var escolhido := -1  ## índice do elemento escolhido
@@ -44,11 +45,11 @@ func _ready() -> void:
 	add_child(esq)
 	var ev := VBoxContainer.new()
 	esq.add_child(ev)
-	var abas := HBoxContainer.new()
+	var abas := HFlowContainer.new()
 	ev.add_child(abas)
 	var grupo := ButtonGroup.new()
-	for par: Array in [["telas", "Telas"], ["conversas", "Conversas"], ["cenas", "Cenas"]]:
-		var b := CowTema.botao(par[1], {"telas": "HUD, menus, inventários e janelas", "conversas": "Diálogos com escolhas e consequências", "cenas": "Cinemáticas: câmera, personagens, falas, sons, legendas"}[par[0]])
+	for par: Array in [["telas", "Telas"], ["conversas", "Conversas"], ["cenas", "Cenas"], ["missoes", "Missões"]]:
+		var b := CowTema.botao(par[1], {"telas": "HUD, menus, inventários e janelas", "conversas": "Diálogos com escolhas e consequências", "cenas": "Cinemáticas: câmera, personagens, falas, sons, legendas", "missoes": "Missões com objetivos que o jogo confere sozinho"}[par[0]])
 		b.toggle_mode = true
 		b.button_group = grupo
 		b.button_pressed = par[0] == modo
@@ -128,6 +129,14 @@ func _ready() -> void:
 	_cenas.mudou.connect(func() -> void: mudou.emit())
 	_cenas.ver_no_jogo.connect(func(id: String) -> void: ver_cena.emit(id))
 	add_child(_cenas)
+	_missoes = CowEspacoMissoes.new()
+	_missoes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_missoes.visible = false
+	_missoes.mudou.connect(func() -> void:
+		mudou.emit()
+		if modo == "missoes":
+			_montar_lista_missoes())
+	add_child(_missoes)
 
 
 func usar_projeto(p: CowProjeto) -> void:
@@ -173,11 +182,17 @@ func _novo_laboratorio() -> void:
 func _montar() -> void:
 	for c in _lista.get_children():
 		c.queue_free()
-	_meio.visible = modo != "cenas"
-	_direita.visible = modo != "cenas"
+	_meio.visible = modo != "cenas" and modo != "missoes"
+	_direita.visible = modo != "cenas" and modo != "missoes"
 	_cenas.visible = modo == "cenas"
+	_missoes.visible = modo == "missoes"
 	if modo == "cenas":
 		_montar_cenas()
+		return
+	if modo == "missoes":
+		_missoes.projeto = projeto
+		_montar_lista_missoes()
+		_missoes.montar()
 		return
 	_centro_telas.visible = modo == "telas"
 	_centro_conversas.visible = modo == "conversas"
@@ -380,6 +395,28 @@ func _desenhar_sobre() -> void:
 			_sobre.draw_line(Vector2(0, dl.y + float(g[1]) * k), Vector2(_sobre.size.x, dl.y + float(g[1]) * k), Color(CowTema.VERDE, 0.7), 1.0)
 	if els.is_empty():
 		_sobre.draw_string(get_theme_default_font(), Vector2(30, 50), "Tela vazia: use os botões \"+\" acima para pôr uma barra, um texto, um botão...", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, CowTema.APAGADO)
+
+
+func _montar_lista_missoes() -> void:
+	for c in _lista.get_children():
+		c.queue_free()
+	for k: String in projeto.missoes:
+		var b := CowTema.botao(str(projeto.missoes[k].get("nome", k)), "")
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.toggle_mode = true
+		b.button_pressed = k == _missoes.missao_id
+		b.pressed.connect(func() -> void:
+			_missoes.missao_id = k
+			_montar_lista_missoes()
+			_missoes.montar())
+		_lista.add_child(b)
+	var bn := CowTema.botao("+ Missão nova", "")
+	bn.pressed.connect(func() -> void:
+		_missoes.projeto = projeto
+		_missoes.nova()
+		_montar_lista_missoes())
+	_lista.add_child(bn)
+	_lista.add_child(CowTema.explica("\nNo jogo: \"Começar missão\" (grupo Missões), uma resposta de conversa, ou \"Próxima missão\" de outra. Nas telas: {missão} e {objetivo}."))
 
 
 func _montar_cenas() -> void:
@@ -806,7 +843,7 @@ func _montar_conversa() -> void:
 				mudou.emit()
 				_montar_conversa())
 			hr.add_child(bxr)
-			var mais := CowTema.dobravel("condição e consequência" + (" ●" if not (r.get("se", {}) as Dictionary).is_empty() or not (r.get("muda", {}) as Dictionary).is_empty() or str(r.get("evento", "")) != "" else ""))
+			var mais := CowTema.dobravel("condição e consequência" + (" ●" if not (r.get("se", {}) as Dictionary).is_empty() or not (r.get("muda", {}) as Dictionary).is_empty() or str(r.get("evento", "")) != "" or not (r.get("missao", {}) as Dictionary).is_empty() or not (r.get("se_missao", {}) as Dictionary).is_empty() else ""))
 			v.add_child(mais[0])
 			var mv: VBoxContainer = mais[1]
 			var se: Dictionary = r.get("se", {})
@@ -858,6 +895,56 @@ func _montar_conversa() -> void:
 				r["evento"] = t
 				mudou.emit())
 			he.add_child(cev)
+			if not projeto.missoes.is_empty():
+				var nomes_m: Array = [""] + projeto.missoes.values().map(func(mi: Dictionary) -> String: return str(mi.get("nome", "")))
+				var hq := HBoxContainer.new()
+				mv.add_child(hq)
+				hq.add_child(CowTema.rotulo("Só se a missão", 12, CowTema.APAGADO))
+				var sm: Dictionary = r.get("se_missao", {})
+				var om := OptionButton.new()
+				om.clip_text = true
+				om.custom_minimum_size.x = 110
+				for nmm: String in nomes_m:
+					om.add_item(nmm if nmm != "" else "(qualquer)")
+				om.select(maxi(nomes_m.find(str(sm.get("nome", ""))), 0))
+				hq.add_child(om)
+				var oes := OptionButton.new()
+				for es: String in CowMissao.ESTADOS:
+					oes.add_item({"nenhum": "não começou", "ativa": "está ativa", "concluída": "foi concluída", "falhou": "falhou"}[es])
+				oes.select(maxi(CowMissao.ESTADOS.find(str(sm.get("estado", "ativa"))), 0))
+				hq.add_child(oes)
+				var guarda_se := func() -> void:
+					if om.selected <= 0:
+						r.erase("se_missao")
+					else:
+						r["se_missao"] = {"nome": nomes_m[om.selected], "estado": CowMissao.ESTADOS[oes.selected]}
+					mudou.emit()
+				om.item_selected.connect(func(_i: int) -> void: guarda_se.call())
+				oes.item_selected.connect(func(_i: int) -> void: guarda_se.call())
+				var hq2 := HBoxContainer.new()
+				mv.add_child(hq2)
+				var mc: Dictionary = r.get("missao", {})
+				var oa := OptionButton.new()
+				var acoes_m := ["", "comecar", "concluir", "falhar"]
+				for ac: String in acoes_m:
+					oa.add_item({"": "(não mexe em missão)", "comecar": "Começa a missão", "concluir": "Conclui a missão", "falhar": "Falha a missão"}[ac])
+				oa.select(maxi(acoes_m.find(str(mc.get("acao", ""))), 0))
+				hq2.add_child(oa)
+				var om2 := OptionButton.new()
+				om2.clip_text = true
+				om2.custom_minimum_size.x = 110
+				for nmm2: String in nomes_m:
+					om2.add_item(nmm2 if nmm2 != "" else "(escolha)")
+				om2.select(maxi(nomes_m.find(str(mc.get("nome", ""))), 0))
+				hq2.add_child(om2)
+				var guarda_mc := func() -> void:
+					if oa.selected <= 0 or om2.selected <= 0:
+						r.erase("missao")
+					else:
+						r["missao"] = {"acao": acoes_m[oa.selected], "nome": nomes_m[om2.selected]}
+					mudou.emit()
+				oa.item_selected.connect(func(_i: int) -> void: guarda_mc.call())
+				om2.item_selected.connect(func(_i: int) -> void: guarda_mc.call())
 		var hb := HBoxContainer.new()
 		v.add_child(hb)
 		var br := CowTema.botao("+ Resposta", "")

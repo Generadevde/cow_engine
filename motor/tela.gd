@@ -175,6 +175,8 @@ static func preencher(texto: String, e: CowEntidade, sim: CowSim) -> String:
 		var v: Variant = sim.ler(e, nome) if (e and sim) else null
 		if v == null and e and nome == "nome":
 			v = e.nome if e.nome != "" else str(sim.projeto.modelos.get(e.modelo, {}).get("nome", e.modelo))
+		if v == null and sim:
+			v = _especial(nome, sim)
 		var s := ""
 		if v is float:
 			s = str(int(round(v))) if is_equal_approx(v, round(v)) else "%.1f" % v
@@ -184,6 +186,29 @@ static func preencher(texto: String, e: CowEntidade, sim: CowSim) -> String:
 			s = CowTipos.texto(v)
 		saida = saida.replace(m.get_string(0), s)
 	return saida
+
+
+## {missão}, {objetivo}, {objetivos}, {missões} e {contagem nome}: o que não é propriedade.
+static func _especial(nome: String, sim: CowSim) -> Variant:
+	var s := Catalogo.simples(nome)
+	if s.begins_with("contagem "):
+		return sim.contagens.get(nome.substr(9).strip_edges(), 0.0)
+	match s:
+		"missao":
+			return str(CowMissao.principal(sim).get("nome", ""))
+		"objetivo":
+			var m := CowMissao.principal(sim)
+			return CowMissao.atual(sim, m) if not m.is_empty() else ""
+		"objetivos":
+			var m2 := CowMissao.principal(sim)
+			return "\n".join(CowMissao.frases(sim, m2)) if not m2.is_empty() else ""
+		"missoes":
+			var r: Array = []
+			for id: String in sim.missoes:
+				if sim.missoes[id]["estado"] == "ativa" and sim.projeto.missoes.has(id):
+					r.append(str(sim.projeto.missoes[id].get("nome", id)))
+			return "\n".join(r)
+	return null
 
 
 ## A fração (0 a 1) de uma barra: propriedade / máximo (o máximo pode ser um número ou outra propriedade).

@@ -40,7 +40,11 @@ var mudados := {}
 var mundo_id := ""  ## o mundo em que o jogo começou (o save guarda)
 var historico: Array = []  ## "Anotar no histórico": {"tempo", "dia", "hora", "texto", "dados"}
 var contagens := {}  ## "Contar": nome -> número
-var pedido_carregar := ""  ## "Carregar jogo" pede; carrega no começo do próximo quadro
+var pedido_carregar := ""
+var missoes := {}  ## estado das missões no jogo: id -> {"estado", "inicio", "base", "feitos", "eventos", "ordem"} (veja CowMissao)
+var _ordem_missao := 0
+var _t_missoes := 0.0
+var conversas_feitas: Array = []  ## [id da conversa, tempo] de cada conversa que terminou  ## "Carregar jogo" pede; carrega no começo do próximo quadro
 ## A cena tocando (veja CowCena), a legenda na tela e a transição (escurecer, clarear).
 var cena := {}
 var legenda := {}  ## {"texto", "ate"}
@@ -383,6 +387,8 @@ func _chave(no: Dictionary) -> String:
 			return "_encostou"
 		"ev.carregar":
 			return "_carregou"
+		"ev.missao":
+			return "missao:%s:%s" % [{"começa": "comeca", "é concluída": "conclui", "falha": "falha", "cumpre um objetivo": "objetivo"}.get(str(v.get("quando", "é concluída")), "conclui"), Catalogo.simples(str(v.get("missão", "")))]
 		"ev.perceber":
 			return "_perceber"
 		"ev.perder":
@@ -426,6 +432,8 @@ func emitir(nome: String, valor: Variant = null, dados := {}, para: Variant = nu
 
 
 func _enfileirar(chave: String, saidas: Dictionary, para: Variant) -> void:
+	if not missoes.is_empty() and chave.begins_with("ev:"):
+		CowMissao.ouviu(self, chave.substr(3))
 	if para is Array:
 		for x in para:
 			if x is CowEntidade:
@@ -895,6 +903,11 @@ func avancar(dt: float) -> void:
 	_passo_animacoes(dt)
 	if not _mentes.is_empty():
 		CowIA.passo(self)
+	if not missoes.is_empty():
+		_t_missoes -= dt
+		if _t_missoes <= 0.0:
+			_t_missoes = 0.25
+			CowMissao.passo(self)
 	_passo_cena()
 	if _globais.has("_quadro"):
 		_fila.append(["_quadro", {"dt": dt}, null, 0])
@@ -1465,6 +1478,8 @@ func limpar_para_carregar() -> void:
 	sons.clear()
 	historico = []
 	contagens = {}
+	missoes = {}
+	conversas_feitas = []
 	mundo = _nova_entidade(CowProjeto.MUNDO, {}, "Mundo")
 
 

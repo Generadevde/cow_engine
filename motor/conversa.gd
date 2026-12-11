@@ -6,7 +6,9 @@ class_name CowConversa
 ## Conversa: {"id", "nome", "inicio", "falas": {id: fala}}
 ## Fala: {"id", "quem": "npc"|"jogador"|"narrador"|um nome, "texto", "respostas": [resposta], "depois", "evento"}
 ## Resposta: {"texto", "vai", "se": {"de": "jogador"|"npc", "propriedade", "comparacao", "valor"},
-##            "evento", "muda": {"de", "propriedade", "soma"}}
+##            "evento", "muda": {"de", "propriedade", "soma"},
+##            "se_missao": {"nome", "estado": nenhum|ativa|concluída|falhou} (só aparece nesse estado),
+##            "missao": {"acao": "comecar"|"concluir"|"falhar", "nome"}}
 
 static func nova(id: String, nome: String) -> Dictionary:
 	return {"id": id, "nome": nome, "inicio": "f1", "falas": {"f1": fala("f1", "npc", "Olá, {nome}!")}}
@@ -55,6 +57,9 @@ static func _ir(sim: CowSim, fala_id: String) -> void:
 
 static func terminar(sim: CowSim) -> void:
 	var npc: Variant = sim.conversa.get("npc")
+	sim.conversas_feitas.append([str(sim.conversa.get("id", "")), sim.tempo])
+	if sim.conversas_feitas.size() > 1000:
+		sim.conversas_feitas.pop_front()
 	sim.conversa = {}
 	sim.conversa_acabou = sim.tempo
 	sim.emitir("fim da conversa", null, {}, null, 0.0, npc if npc is CowEntidade else null)
@@ -88,6 +93,11 @@ static func respostas(sim: CowSim) -> Array:
 			var e: CowEntidade = sim.conversa.get("npc") if str(se.get("de", "jogador")) == "npc" else sim.conversa.get("jogador")
 			if not CowOps.comparar(sim.ler(e, str(se["propriedade"])), str(se.get("comparacao", ">")), se.get("valor", 0.0)):
 				continue
+		var sm: Dictionary = x.get("se_missao", {})
+		if not sm.is_empty() and str(sm.get("nome", "")) != "":
+			var mi := CowMissao.achar(sim.projeto.missoes, str(sm["nome"]))
+			if CowMissao.estado(sim, mi) != str(sm.get("estado", "ativa")):
+				continue
 		r.append(x)
 	return r
 
@@ -109,6 +119,16 @@ static func escolher(sim: CowSim, i: int) -> void:
 		var e: CowEntidade = sim.conversa.get("npc") if str(m.get("de", "jogador")) == "npc" else sim.conversa.get("jogador")
 		var v: Variant = sim.ler(e, str(m["propriedade"]))
 		sim.mudar(e, str(m["propriedade"]), (float(v) if v is float else 0.0) + float(m.get("soma", 0.0)))
+	var mc: Dictionary = x.get("missao", {})
+	if not mc.is_empty() and str(mc.get("nome", "")) != "":
+		var mi := CowMissao.achar(sim.projeto.missoes, str(mc["nome"]))
+		match str(mc.get("acao", "comecar")):
+			"comecar":
+				CowMissao.comecar(sim, mi)
+			"concluir":
+				CowMissao.terminar(sim, mi, true)
+			"falhar":
+				CowMissao.terminar(sim, mi, false)
 	if str(x.get("evento", "")) != "":
 		sim.emitir(str(x["evento"]), null, {}, null, 0.0, sim.conversa.get("npc"))
 	_ir(sim, str(x.get("vai", "")))
