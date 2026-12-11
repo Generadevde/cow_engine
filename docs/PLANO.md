@@ -39,7 +39,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Narrativas e cinemáticas | Conversas ramificadas (0.8.0), cenas com linha do tempo (0.15.0) e missões que se conferem sozinhas (0.19.0) |
 | Física e controles | Ações com nome em teclas, controle de videogame e mouse; analógicos, mira, vibração; corpos com massa, atrito, quica, pulo, força, corda e encostar (0.17.0) |
 | Dados e salvamento | Saves em espaços com o jogo inteiro, configurações, histórico, contagens e bancos de dados (0.18.0) |
-| Laboratório de testes | Laboratório de regras e mundo-arena de habilidades (0.3.0, 0.7.1) |
+| Laboratório de testes | Laboratório de regras, arena de habilidades (0.3.0, 0.7.1) e painel de teste do jogo rodando: tempo, desempenho, inspecionar, estresse, eventos, problemas (0.23.0) |
 | Integração e biblioteca | Projeto com recursos; biblioteca que leva qualquer recurso com as dependências (0.14.0) |
 
 ## 3. Limitações reais da arquitetura atual
@@ -711,6 +711,28 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - Conferido: com o interior forçado a preto, só o de dentro da sala apaga (paredes de fora não). Nesta
   máquina (Vulkan por software) as sombras do sol não aparecem nem nas árvores, então a parte da sombra de
   verdade fica para conferir no notebook dele.
+
+### Painel de teste do jogo (0.23.0)
+
+- No jogo rodando pelo Studio (▶ Testar), **F4** abre o painel de teste. No jogo exportado ele não existe.
+- **Tempo**: pausar (o desenho continua e dá para mexer nas coisas), um passo, velocidade de 0,25× a
+  8×, pular uma hora ou um dia (as regras rodam no caminho).
+- **Desempenho**:
+  - quadros por segundo e milissegundos de cada quadro, com o tempo só da simulação e das regras;
+  - memória, placa de vídeo, coisas desenhadas, entidades (mentes, se movendo), eventos e caixinhas
+    por segundo;
+  - um gráfico dos últimos quadros;
+  - **o que mais gasta**: as 5 regras mais caras, com "abrir".
+  - Uma explicação em português do que fazer: se o gasto é desenho (qualidade, menos coisas), uma regra
+    que roda demais ("A cada quadro" que podia ser "A cada 0,2 s", "Longe do jogador") ou mentes demais.
+- **Inspecionar**: escolher clicando no mundo (ou o jogador) e ver e mudar as propriedades na hora
+  (número, texto, sim ou não, ponto). Também as regras do modelo, o que a mente está fazendo, e os botões
+  seguir com a câmera, copiar e destruir.
+- **Criar**: entidades de teste de qualquer modelo perto do jogador, e o **teste de estresse** (+500
+  espalhadas, e o painel mostra como o jogo aguenta).
+- **Eventos**: acompanhar cada evento com nome em português (nasceu, tecla E, evento "porta aberta",
+  entrou no estado, missão concluída...) e para quem foi; "A cada quadro" fica de fora.
+- **Problemas**: os avisos do jogo, com "Abrir a regra onde aconteceu" (para o jogo e abre na Lógica).
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

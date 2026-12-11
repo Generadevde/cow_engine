@@ -20,6 +20,10 @@ var _marcas: Control  ## desenha as áreas, trajetórias e números (F3)
 var telas: CowTelasJogo  ## as telas do projeto (HUD, menus), avisos, balões e conversas
 var som: CowSomJogo  ## os sons e a música
 var _t_chao := 0.0
+var com_painel_teste := false  ## no Studio: F4 abre o painel de teste (no jogo exportado não)
+var painel: CowPainelTeste
+var pausado := false
+var velocidade := 1.0
 
 
 func _ready() -> void:
@@ -56,6 +60,16 @@ func _ready() -> void:
 	_marcas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_marcas.draw.connect(_desenhar_marcas)
 	add_child(_marcas)
+	if com_painel_teste:
+		painel = CowPainelTeste.new()
+		painel.jogar = self
+		painel.visible = false
+		painel.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+		painel.offset_left = -400
+		painel.offset_top = 8
+		painel.offset_bottom = -8
+		painel.offset_right = -8
+		add_child(painel)
 	_dica = CowTema.rotulo("", 15, CowTema.AMBAR)
 	_dica.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_dica.add_theme_color_override("font_shadow_color", Color.BLACK)
@@ -81,6 +95,10 @@ func comecar(p: CowProjeto, mid: String) -> void:
 	if sim.terreno:
 		vista.usar_terreno(sim.terreno)
 	_versao_chao = sim.terreno_versao
+	pausado = false
+	velocidade = 1.0
+	if painel:
+		painel.ao_comecar()
 	_linhas.clear()
 	_registro.text = ""
 	vista.alvo = Vector3.ZERO
@@ -132,6 +150,9 @@ static func nome_da_tecla(ev: InputEventKey) -> String:
 
 
 func _gui_input(ev: InputEvent) -> void:
+	if painel and painel.visible and ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and painel.clicou(ev.position):
+		accept_event()
+		return
 	if sim and ev is InputEventMouseButton and ev.pressed and bool(projeto.letras.get("rodinha", true)):
 		if ev.button_index == MOUSE_BUTTON_WHEEL_UP or ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			var f := 0.88 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.88
@@ -181,6 +202,10 @@ func _tecla(ev: InputEvent) -> void:
 				sim.parar_cena(true)
 			accept_event()
 			return
+	if ev.keycode == KEY_F4 and ev.pressed and painel:
+		painel.visible = not painel.visible
+		accept_event()
+		return
 	if ev.keycode == KEY_F3 and ev.pressed:
 		sim.depurar = not sim.depurar
 		sim.marcas.clear()
@@ -264,7 +289,11 @@ func _process(delta: float) -> void:
 	else:
 		sim.definir_teclas(_apertadas)
 	_controle_e_mouse(segura)
-	sim.avancar(minf(delta, 0.1))
+	var t0 := Time.get_ticks_usec()
+	if not pausado:
+		sim.avancar(minf(delta, 0.1) * velocidade)
+	if painel:
+		painel.medir(delta, (Time.get_ticks_usec() - t0) / 1000.0)
 	# o chão mudou pelas regras (cavar, construir terreno...): refaz a malha, no máximo 10 vezes por segundo
 	_t_chao -= delta
 	if sim.terreno and sim.terreno_versao != _versao_chao and _t_chao <= 0.0:
@@ -310,7 +339,7 @@ func _process(delta: float) -> void:
 		vista.zoom_alvo = vista.limitar(float(cam_cena["zoom"]))
 		vista.pular_zoom(vista.zoom_alvo)
 		vista.giro = float(cam_cena["giro"])
-	_topo.text = "Dia %d · %02d h · %s        Esc para parar · F3 %s áreas e números" % [sim.dia(), sim.hora(), sim.estacao(), "esconde" if sim.depurar else "mostra"]
+	_topo.text = "Dia %d · %02d h · %s        Esc para parar · F3 %s áreas e números%s%s" % [sim.dia(), sim.hora(), sim.estacao(), "esconde" if sim.depurar else "mostra", " · F4 teste" if painel else "", "  · PAUSADO" if pausado else ""]
 	_topo.visible = not sim.em_cena()
 	var txt := []
 	for l: Array in _linhas:

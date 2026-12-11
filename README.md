@@ -37,11 +37,12 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Cow Studio (0.22.0)
+## Cow Studio (0.23.0)
 
 Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio, com os espaços **Peças** (cubinhos),
 **Materiais** (quais letras e como reagem à luz, e as cores), **Efeitos** (fogo, fumaça, magia em camadas de letras), **Animação** (esqueleto das peças e animações com linha do tempo), **Som** (sons por síntese e músicas num sequenciador), **Mundo** (chão, construção, pincéis, carimbos, regiões e geração), **Lógica** (regras com caixinhas e laboratório), **IA** (mentes: o que cada um precisa, sente, percebe e como decide) e **Telas** (HUD, menus, inventários, conversas, cenas e missões). **▶ Testar**
-joga o mundo aberto em letras, isométrico (W A S D andam, E interage, Esc para). Na primeira vez ele copia o projeto de exemplo para
+joga o mundo aberto em letras, isométrico (W A S D andam, E interage, Esc para; F4 abre o painel de teste:
+pausar, acelerar, desempenho, inspecionar e mudar coisas, estresse, eventos e problemas). Na primeira vez ele copia o projeto de exemplo para
 `Documentos/Cow Studio/projetos/exemplo`. Aperte **? Primeiros passos** para o tutorial.
 
 **Exportar** (na barra de cima) faz uma pasta com o jogo para jogar sem o Studio (`jogar.sh` / `jogar.bat`);

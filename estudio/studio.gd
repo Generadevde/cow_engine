@@ -127,9 +127,17 @@ func _ready() -> void:
 	mundo.recado.connect(avisar)
 	_conteudo.add_child(mundo)
 	jogar = CowJogar.new()
+	jogar.com_painel_teste = true
 	jogar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	jogar.parou.connect(parar_jogo)
 	_conteudo.add_child(jogar)
+	jogar.painel.abrir_regra.connect(func(gid: String, nid: String) -> void:
+		parar_jogo()
+		ir_para("Lógica")
+		if projeto.regras.has(gid):
+			logica.abrir_grafo("regra", gid)
+		elif projeto.caixinhas.has(gid):
+			logica.abrir_grafo("caixinha", gid))
 	_d_abrir = FileDialog.new()
 	_d_abrir.file_mode = FileDialog.FILE_MODE_OPEN_DIR
 	_d_abrir.access = FileDialog.ACCESS_FILESYSTEM
@@ -731,6 +739,9 @@ func _rodar_teste() -> void:
 		"formas":
 			if _quadro == 10:
 				_teste_formas()
+		"painel":
+			if _quadro == 10:
+				_teste_painel()
 		"materiais":
 			match _quadro:
 				10:
@@ -1827,4 +1838,40 @@ func _teste_formas() -> void:
 	for i in 8:
 		await get_tree().process_frame
 	_foto("formas_janela")
+	get_tree().quit()
+
+
+## Fotos do painel de teste no jogo (COW_ESTUDIO_TESTE=painel): desempenho com teste de estresse,
+## inspecionar (escolhida clicando no mundo), eventos. Nada é salvo.
+func _teste_painel() -> void:
+	testar()
+	for i in 10:
+		await get_tree().process_frame
+	var pn := jogar.painel
+	pn.visible = true
+	for i in pn._o_mod.item_count:
+		if pn._o_mod.get_item_metadata(i) == "pinheiro":
+			pn._o_mod.select(i)
+	pn._criar(500, 40.0)
+	jogar.sim.acompanhar = true
+	for i in 90:
+		await get_tree().process_frame
+	_foto("painel_desempenho")
+	# escolhe a fogueira clicando nela
+	var fog: CowEntidade = jogar.sim.todas("fogueira")[0]
+	var y := jogar.vista.terreno.altura_em(fog.props["posicao"].x, fog.props["posicao"].z)
+	var na_tela := jogar.vista.posicao_na_tela((fog.props["posicao"] as Vector3) + Vector3(0, y + 0.3, 0))
+	pn.escolhendo = true
+	print("CHECAGEM clique escolhe: ", pn.clicou(na_tela), " -> ", pn.escolhida.modelo if pn.escolhida else null)
+	jogar.pausado = true
+	for i in 20:
+		await get_tree().process_frame
+	_foto("painel_inspecionar")
+	jogar.pausado = false
+	jogar.sim.tecla("E")
+	jogar.sim.emitir("teste do painel")
+	pn._abas.current_tab = 3
+	for i in 30:
+		await get_tree().process_frame
+	_foto("painel_eventos")
 	get_tree().quit()

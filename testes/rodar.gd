@@ -46,6 +46,7 @@ func _init() -> void:
 	_teste_missoes()
 	_teste_caixa_conversa()
 	_teste_pecas_formas()
+	_teste_acompanhar_eventos()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -2434,3 +2435,18 @@ func _teste_pecas_formas() -> void:
 	vi.radial = 0
 	_ok(vi.simetricas(Vector3i(3, 2, 1)).has(Vector3i(3, 2, -2)), "espelho de frente para trás")
 	vi.free()
+
+
+## O painel de teste acompanha os eventos com nomes que dá para entender (e sem "A cada quadro").
+func _teste_acompanhar_eventos() -> void:
+	var p := CowProjeto.new()
+	p.modelos["pessoa"] = CowProjeto.novo_modelo_vazio("pessoa", "Pessoa")
+	var s := CowSim.new(p, 1)
+	s.acompanhar = true
+	var a := s.criar("pessoa", {}, "Ana")
+	s.emitir("porta aberta", null, {}, a)
+	s.tecla("e")
+	s.avancar(0.1)
+	var nomes: Array = s.eventos_vistos.map(func(x: Array) -> String: return "%s|%s" % [x[1], x[2]])
+	_ok(nomes.has("nasceu|Ana") and nomes.has("evento \"porta aberta\"|Ana") and nomes.has("tecla E|para todos"), "eventos acompanhados com nome em português (%s)" % [nomes])
+	_ok(not nomes.any(func(x: String) -> bool: return x.begins_with("|")), "\"A cada quadro\" não enche a lista")

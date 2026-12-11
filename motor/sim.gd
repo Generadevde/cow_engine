@@ -88,6 +88,8 @@ var _pulos := {}  ## "entidade:grafo:caixinha" -> [vezes puladas, tempo da últi
 
 ## Para o laboratório
 var rastrear := false
+var acompanhar := false  ## o painel de teste quer ver os eventos
+var eventos_vistos: Array = []  ## [tempo, nome, para quem] (os últimos 300)
 var rastro: Array = []  ## [{"grafo", "no", "ent", "lidos", "saidas"}]
 var estat := {"regras": {}}  ## regras: grafo_id -> {"vezes", "us"}
 
@@ -832,6 +834,8 @@ func _despachar() -> void:
 			continue
 		_geracao = ger
 		var alvo: Variant = it[2]
+		if acompanhar:
+			_ver_evento(it[0], alvo)
 		if alvo == null:
 			var quadro: bool = _tem_longe and it[0] == "_quadro"
 			for o: Array in _globais.get(it[0], []).duplicate():
@@ -843,6 +847,34 @@ func _despachar() -> void:
 			for o: Array in alvo.ouvintes.get(it[0], []).duplicate():
 				_disparar(alvo, o[0], o[1], it[1])
 	_geracao = 0
+
+
+## Para o painel de teste: o evento com um nome que dá para entender.
+func _ver_evento(chave: String, alvo: Variant) -> void:
+	var nome := chave
+	if chave.begins_with("ev:"):
+		nome = "evento \"%s\"" % chave.substr(3)
+	elif chave.begins_with("tecla:"):
+		nome = "tecla %s" % chave.substr(6)
+	elif chave.begins_with("mud:"):
+		nome = "mudou %s" % chave.substr(4)
+	elif chave.begins_with("entra:"):
+		nome = "entrou no estado %s" % chave.substr(6)
+	elif chave.begins_with("sai:"):
+		nome = "saiu do estado %s" % chave.substr(4)
+	elif chave.begins_with("missao:"):
+		nome = "missão: " + chave.substr(7).replace(":", " ")
+	else:
+		nome = {"_nascer": "nasceu", "_morrer": "foi destruída", "_hora": "nova hora", "_dia": "novo dia", "_estacao": "nova estação",
+			"_interagir": "interagiram", "_acertou": "acertou", "_atingido": "foi atingida", "_bateu": "bateu", "_encostou": "encostou",
+			"_perceber": "percebeu alguém", "_perder": "perdeu de vista", "_saber": "ficou sabendo", "_carregou": "carregou o jogo",
+			"_fim_cena": "fim da cena", "_fim_anim": "fim da animação", "_quadro": ""}.get(chave, chave)
+	if nome == "":
+		return  # "A cada quadro" encheria a lista
+	var quem := "para todos" if alvo == null else (rotulo(alvo) if alvo is CowEntidade else str(alvo))
+	eventos_vistos.append([tempo, nome, quem])
+	if eventos_vistos.size() > 300:
+		eventos_vistos.pop_front()
 
 
 func _nome_evento(chave: String) -> String:
