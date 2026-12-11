@@ -175,6 +175,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 func _tecla(ev: InputEvent) -> void:
 	if sim == null:
 		return
+	# as telas primeiro: atalhos dos elementos e navegação nos menus que bloqueiam
+	if telas and not (ev is InputEventKey and (ev as InputEventKey).keycode == KEY_ESCAPE) and sim.conversa.is_empty() and telas.tecla(ev):
+		accept_event()
+		return
 	if ev is InputEventJoypadButton or (ev is InputEventMouseButton and ev.button_index in CowControles.MOUSE):
 		_botao(ev)
 		return

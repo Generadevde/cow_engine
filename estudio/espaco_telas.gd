@@ -19,6 +19,7 @@ var _missoes: CowEspacoMissoes
 var _meio: Control
 var _direita: Control
 var escolhido := -1  ## índice do elemento escolhido
+var _interacao := "clique"  ## qual interação o painel do elemento está mostrando
 var comp_id := ""  ## o componente sendo editado ("" = a tela tela_id)
 var _marcados: Array = []  ## índices escolhidos com Shift (para fazer um componente)
 var _ver_junto := false  ## a prévia mostra junto as telas que começam abertas
@@ -747,8 +748,18 @@ func _painel_tela() -> void:
 		cb.button_pressed = bool(t.get("bloqueia", false))
 		cb.toggled.connect(func(on: bool) -> void:
 			t["bloqueia"] = on
-			mudou.emit())
+			mudou.emit()
+			_painel_tela())
 		_dir.add_child(cb)
+		if bool(t.get("bloqueia", false)):
+			var cc := CheckBox.new()
+			cc.text = "Cancelar fecha esta tela"
+			cc.tooltip_text = "Backspace ou o botão B do controle fecham a tela (e avisam o evento \"cancelar\" com o nome dela). Sem isso, só avisam."
+			cc.button_pressed = bool(t.get("fecha_ao_cancelar", true))
+			cc.toggled.connect(func(on: bool) -> void:
+				t["fecha_ao_cancelar"] = on
+				mudou.emit())
+			_dir.add_child(cc)
 		var nomes_cam: Array = projeto.camadas_ui.map(func(c: Dictionary) -> String: return str(c.get("nome", "")))
 		_opcoes("Camada", ["(nenhuma)"] + nomes_cam, [""] + nomes_cam, str(t.get("grupo", "")), func(x: String) -> void:
 			t["grupo"] = x
@@ -877,18 +888,31 @@ func _painel_tela() -> void:
 		else:
 			_opcoes("Comparação", CowOps.COMPARA, CowOps.COMPARA, str(q.get("comparacao", ">")), func(x: String) -> void: q["comparacao"] = x)
 			_campo("Valor", CowTipos.texto(q.get("valor", 0.0)), func(x: String) -> void: q["valor"] = x.to_float() if x.is_valid_float() else x)
-	if tipo in ["botao", "grade", "painel", "texto", "componente"]:
-		_dir.add_child(CowTema.rotulo("Ao clicar", 13, CowTema.AMBAR))
-		var cl: Dictionary = el["clique"]
+	if tipo in ["botao", "grade", "painel", "texto", "componente", "letras", "efeito"]:
+		_dir.add_child(CowTema.rotulo("Interações", 13, CowTema.AMBAR))
+		var nomes_int := {"clique": "Ao clicar", "clique_duplo": "Clique duplo", "clique_direito": "Clique direito", "segurar": "Apertar e segurar", "passar": "Passar o mouse"}
+		var marcas: Array = CowTelasJogo.INTERACOES.map(func(q: String) -> String: return nomes_int[q] + (" ●" if str(el.get(q, {}).get("acao", "")) != "" else ""))
+		_opcoes("Quando", marcas, CowTelasJogo.INTERACOES, _interacao, func(x: String) -> void:
+			_interacao = x
+			_painel_tela())
+		if not el.has(_interacao) or not (el[_interacao] is Dictionary):
+			el[_interacao] = {"acao": "", "alvo": ""}
+		var cl: Dictionary = el[_interacao]
 		_opcoes("Faz", ["Nada", "Avisa um evento", "Abre uma tela", "Fecha uma tela", "Abre ou fecha"], ["", "evento", "abrir", "fechar", "alternar"], str(cl.get("acao", "")), func(x: String) -> void:
 			cl["acao"] = x
+			mudou.emit()
 			_painel_tela())
+		if _interacao == "segurar" and str(cl.get("acao", "")) != "":
+			_campo("Segurar (s)", str(cl.get("segundos", 0.6)), func(x: String) -> void: cl["segundos"] = maxf(x.to_float(), 0.1), "Quanto tempo apertado até acontecer")
 		if str(cl.get("acao", "")) != "":
 			_campo("Qual", str(cl.get("alvo", "")), func(x: String) -> void: cl["alvo"] = x, "O nome do evento (as regras usam \"Ao receber evento\"; numa grade vem o item e a posição) ou da tela")
 		var nomes_sons := [""]
 		for ks: String in projeto.sons:
 			nomes_sons.append(str(projeto.sons[ks].get("nome", ks)))
 		_opcoes("Som", nomes_sons.map(func(x: String) -> String: return x if x != "" else "(nenhum)"), nomes_sons, str(cl.get("som", "")), func(x: String) -> void: cl["som"] = x)
+		_campo("Tecla de atalho", str(el.get("tecla", "")), func(x: String) -> void: el["tecla"] = x.strip_edges(), "Uma tecla que faz o mesmo que clicar, enquanto o elemento aparece (I, M, F1, Tab...)")
+		_campo("Dica", str(el.get("dica", "")), func(x: String) -> void: el["dica"] = x, "O texto que aparece ao parar o mouse em cima (pode ter {propriedade})")
+		_dir.add_child(CowTema.explica("No jogo, com uma tela que bloqueia aberta: setas ou direcional mudam o foco, Enter ou A confirmam, Backspace ou B cancelam (avisa o evento \"cancelar\"). A rodinha do mouse rola o que está recortado por um painel."))
 	_dir.add_child(CowTema.rotulo("Movimento", 13, CowTema.AMBAR))
 	if not el.has("mov"):
 		el["mov"] = {"tipo": "nenhum", "forca": 1.0, "vel": 1.0, "quando": {"modo": "sempre", "propriedade": "", "comparacao": ">", "valor": 0.0, "segundos": 1.0}}

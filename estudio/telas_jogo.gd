@@ -32,6 +32,14 @@ var _prof := 0
 var _g := CowPincelTelas.new()  ## por onde se desenha (direto, ou gravado em folhas quando há recortes)
 var _folhas: Array = []
 var _fx := {}  ## elemento efeito -> CowParticulasTela
+## Interações: o que está sob o mouse (e desde quando), o foco do teclado/controle, segurar e rolar.
+const INTERACOES := ["clique", "clique_duplo", "clique_direito", "segurar", "passar"]
+var _sob := ""
+var _sob_desde := 0.0
+var _foco := ""
+var _foco_visivel := false
+var _segurar := {}
+var _rolaveis: Array = []  ## [caixa do recorte (px), tela, [ids de dentro], k, conteúdo sem deslocar (px)]
 
 
 func _ready() -> void:
@@ -41,6 +49,7 @@ func _ready() -> void:
 
 func _process(_d: float) -> void:
 	if is_visible_in_tree():
+		_passo_interacoes()
 		queue_redraw()
 
 
@@ -89,6 +98,7 @@ static func _corte_de(el: Dictionary, caixas: Dictionary) -> Variant:
 
 func _desenhar_tudo() -> void:
 	_alvos.clear()
+	_rolaveis.clear()
 	if sim == null and not previa:
 		return
 	var k := escala()
@@ -147,6 +157,7 @@ func _desenhar_tudo() -> void:
 	_avisos(fonte, k)
 	_cena(fonte, k)
 	_conversa(fonte, k)
+	_foco_e_dica(fonte, k)
 
 
 ## Uma tela inteira: "base" é o tamanho em que os elementos se arrumam (a tela de 1920 ou a caixa de
@@ -164,11 +175,24 @@ func _desenhar_tela(t: Dictionary, base: Vector2, origem: Vector2, k: float, fon
 	if alfa_cam <= 0.001:
 		return
 	var caixas := {}
+	var dentro_de := {}  ## recorte -> [ids], [conteúdo sem deslocar]
 	for el0: Dictionary in t.get("elementos", []):
 		var c0 := Rect2(origem + CowTela.posicao(el0, base) * k, Vector2(float(el0["tam"][0]), float(el0["tam"][1])) * k)
+		var d0 := str(el0.get("dentro", ""))
+		if d0 != "":
+			if not dentro_de.has(d0):
+				dentro_de[d0] = [[], c0]
+			dentro_de[d0][0].append(str(el0.get("id", "")))
+			dentro_de[d0][1] = (dentro_de[d0][1] as Rect2).merge(c0)
 		if sim and not previa and not sim.ui_desloc.is_empty():
 			c0.position += sim.desloc_ui(str(t.get("id", "")), str(el0.get("id", ""))) * k
 		caixas[str(el0.get("id", ""))] = c0
+	for d1: String in dentro_de:
+		if caixas.has(d1):
+			var base_d: Rect2 = caixas[d1]
+			if sim and not previa:
+				base_d.position -= sim.desloc_ui(str(t.get("id", "")), d1) * k
+			_rolaveis.append([caixas[d1], str(t.get("id", "")), dentro_de[d1][0], k, dentro_de[d1][1], base_d])
 	var corte_aberto: Variant = null
 	for el: Dictionary in t.get("elementos", []):
 		var quer: Variant = _corte_de(el, caixas)
@@ -338,7 +362,7 @@ func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary
 		bruto = bruto.replace("{fala}", _digitar(el))
 	var texto := CowTela.preencher(bruto, CowTela.quem(el, sim), sim)
 	var clique: Dictionary = el.get("clique", {})
-	var clicavel := str(clique.get("acao", "")) != ""
+	var clicavel := str(clique.get("acao", "")) != "" or _interativo(el)
 	var em_cima := r.has_point(_mouse)
 	match str(el.get("tipo", "texto")):
 		"barra":
@@ -629,12 +653,30 @@ func _conversa(fonte: Font, k: float) -> void:
 func _gui_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseMotion:
 		_mouse = ev.position
+		_foco_visivel = false
 		if not _arraste.is_empty():
 			if not bool(_arraste.get("ativo", false)) and ev.position.distance_to(_arraste["de"]) > 6.0:
 				_arraste["ativo"] = true
 			accept_event()
 	if previa or sim == null:
 		return
+	if ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		_segurar = {}
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		if _rolar(ev.position, 1.0 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0):
+			accept_event()
+			return
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+		if _fazer(_alvo_em(ev.position), "clique_direito"):
+			accept_event()
+			return
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		var ap := _alvo_em(ev.position)
+		if ev.double_click and _fazer(ap, "clique_duplo"):
+			accept_event()
+			return
+		if not ap.is_empty() and str((ap[2] as Dictionary).get("segurar", {}).get("acao", "")) != "":
+			_segurar = {"alvo": ap, "desde": _relogio}
 	if ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and not _arraste.is_empty():
 		var a := _arraste
 		_arraste = {}
@@ -681,6 +723,224 @@ func _gui_input(ev: InputEvent) -> void:
 		if bool(tb.get("bloqueia", false)) and CowTela.alfa_camada(sim.projeto, sim, tb) > 0.001:
 			accept_event()
 			return
+
+
+## Tem alguma interação (clique, clique duplo, direito, segurar, passar o mouse, tecla ou dica)?
+static func _interativo(el: Dictionary) -> bool:
+	for q: String in INTERACOES:
+		if str(el.get(q, {}).get("acao", "")) != "":
+			return true
+	return str(el.get("tecla", "")) != "" or str(el.get("dica", "")) != ""
+
+
+static func _chave_alvo(a: Array) -> String:
+	return "%s|%s|%d|%s" % [(a[3] as Dictionary).get("id", ""), (a[2] as Dictionary).get("id", ""), int(a[4]), str(a[6]) if a.size() > 6 else ""]
+
+
+func _alvo_em(p: Vector2) -> Array:
+	for i in range(_alvos.size() - 1, -1, -1):
+		if (_alvos[i][0] as Rect2).has_point(p):
+			return _alvos[i]
+	return []
+
+
+func _alvo_por_chave(ch: String) -> Array:
+	if ch == "":
+		return []
+	for a: Array in _alvos:
+		if _chave_alvo(a) == ch:
+			return a
+	return []
+
+
+## Faz a interação "qual" de um alvo (o clique é o do alvo; as outras vêm do elemento).
+func _fazer(a: Array, qual: String) -> bool:
+	if a.is_empty():
+		return false
+	var d: Dictionary = a[1] if qual == "clique" else (a[2] as Dictionary).get(qual, {})
+	if str(d.get("acao", "")) == "":
+		return false
+	_acao(d, a[2], a[3], a[4], a[5], str(a[6]) if a.size() > 6 else "")
+	return true
+
+
+## A cada quadro: passar o mouse (avisa ao entrar) e segurar (depois de tantos segundos).
+func _passo_interacoes() -> void:
+	if previa or sim == null:
+		return
+	var a := _alvo_em(_mouse)
+	var ch := _chave_alvo(a) if not a.is_empty() else ""
+	if ch != _sob:
+		_sob = ch
+		_sob_desde = _relogio
+		if not a.is_empty():
+			_fazer(a, "passar")
+	if not _segurar.is_empty():
+		var sa: Array = _segurar["alvo"]
+		var agora_sob := _alvo_em(_mouse)
+		if agora_sob.is_empty() or _chave_alvo(agora_sob) != _chave_alvo(sa):
+			_segurar = {}
+		elif _relogio - float(_segurar["desde"]) >= float((sa[2] as Dictionary).get("segurar", {}).get("segundos", 0.6)):
+			_fazer(sa, "segurar")
+			_segurar = {}
+
+
+## O foco do teclado ou do controle (contorno) e a dica de quem está sob o mouse.
+func _foco_e_dica(fonte: Font, k: float) -> void:
+	if _foco_visivel:
+		var af := _alvo_por_chave(_foco)
+		if not af.is_empty():
+			_g.draw_rect((af[0] as Rect2).grow(3.0 * k), CowTema.AMBAR, false, maxf(2.0, 3.0 * k))
+	if _sob == "" or _relogio - _sob_desde < 0.4:
+		return
+	var a := _alvo_por_chave(_sob)
+	if a.is_empty():
+		return
+	var dica := CowTela.preencher(str((a[2] as Dictionary).get("dica", "")), CowTela.quem(a[2], sim), sim)
+	if dica == "":
+		return
+	var fs := maxi(int(18.0 * k), 10)
+	var linhas := dica.split("\n")
+	var larg := 0.0
+	for l: String in linhas:
+		larg = maxf(larg, fonte.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	var caixa := Rect2(_mouse + Vector2(16, 18) * k, Vector2(larg + 20 * k, (fs * 1.25) * linhas.size() + 12 * k))
+	if caixa.end.x > size.x:
+		caixa.position.x = size.x - caixa.size.x - 4
+	if caixa.end.y > size.y:
+		caixa.position.y = _mouse.y - caixa.size.y - 8
+	_g.draw_rect(caixa, Color(0.06, 0.06, 0.08, 0.92))
+	_g.draw_rect(caixa, Color(1, 1, 1, 0.25), false, 1.0)
+	var y := caixa.position.y + 6 * k + fs
+	for l2: String in linhas:
+		_g.draw_string(fonte, Vector2(caixa.position.x + 10 * k, y), l2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.95, 0.93, 0.88))
+		y += fs * 1.25
+
+
+## A rodinha do mouse sobre um painel que recorta: rola o que está dentro (sem passar do conteúdo).
+func _rolar(p: Vector2, passos: float) -> bool:
+	for i in range(_rolaveis.size() - 1, -1, -1):
+		var rv: Array = _rolaveis[i]
+		var caixa: Rect2 = rv[5]
+		if not (rv[0] as Rect2).has_point(p):
+			continue
+		var k: float = rv[3]
+		var conteudo: Rect2 = rv[4]
+		var maximo := maxf(0.0, (caixa.position.y - conteudo.position.y) / k)
+		var minimo := minf(0.0, (caixa.end.y - conteudo.end.y) / k)
+		var tid: String = rv[1]
+		var ids: Array = rv[2]
+		var atual := sim.desloc_ui(tid, str(ids[0]))
+		var novo := clampf(atual.y + passos * 60.0, minimo, maximo)
+		for id: String in ids:
+			var x := sim.desloc_ui(tid, id).x
+			sim.ui_desloc[tid + "/" + id] = [x, novo, x, novo, sim.tempo, 0.0]
+		return true
+	return false
+
+
+## Teclas e botões do controle para as telas: atalhos dos elementos e, com uma tela que bloqueia aberta,
+## setas ou direcional mudam o foco, Enter/Espaço/A confirmam e Backspace/B cancelam. true = usou.
+func tecla(ev: InputEvent) -> bool:
+	if previa or sim == null:
+		return false
+	var apertou: bool = (ev is InputEventKey and ev.pressed and not ev.echo) or (ev is InputEventJoypadButton and ev.pressed)
+	if not apertou:
+		return false
+	if ev is InputEventKey:
+		for a: Array in _alvos:
+			var tc := str((a[2] as Dictionary).get("tecla", ""))
+			if tc != "" and OS.find_keycode_from_string(tc) == (ev as InputEventKey).keycode:
+				_fazer(a, "clique")
+				return true
+	var bloqueia := ""
+	for id: String in sim.telas_abertas:
+		var tb: Dictionary = sim.projeto.telas.get(id, {})
+		if bool(tb.get("bloqueia", false)) and CowTela.alfa_camada(sim.projeto, sim, tb) > 0.001:
+			bloqueia = id
+	if bloqueia == "":
+		return false
+	var dir := Vector2.ZERO
+	var confirmar := false
+	var cancelar := false
+	if ev is InputEventKey:
+		match (ev as InputEventKey).keycode:
+			KEY_UP:
+				dir = Vector2.UP
+			KEY_DOWN:
+				dir = Vector2.DOWN
+			KEY_LEFT:
+				dir = Vector2.LEFT
+			KEY_RIGHT:
+				dir = Vector2.RIGHT
+			KEY_TAB:
+				dir = Vector2(1, 0.001)
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+				confirmar = true
+			KEY_BACKSPACE:
+				cancelar = true
+	else:
+		match (ev as InputEventJoypadButton).button_index:
+			JOY_BUTTON_DPAD_UP:
+				dir = Vector2.UP
+			JOY_BUTTON_DPAD_DOWN:
+				dir = Vector2.DOWN
+			JOY_BUTTON_DPAD_LEFT:
+				dir = Vector2.LEFT
+			JOY_BUTTON_DPAD_RIGHT:
+				dir = Vector2.RIGHT
+			JOY_BUTTON_A:
+				confirmar = true
+			JOY_BUTTON_B:
+				cancelar = true
+	if dir != Vector2.ZERO:
+		_mover_foco(dir)
+		return true
+	if confirmar:
+		var af := _alvo_por_chave(_foco)
+		if af.is_empty():
+			_mover_foco(Vector2.ZERO)
+			return true
+		_fazer(af, "clique")
+		return true
+	if cancelar:
+		var tb2: Dictionary = sim.projeto.telas.get(bloqueia, {})
+		sim.emitir("cancelar", null, {"tela": str(tb2.get("nome", bloqueia))})
+		if bool(tb2.get("fecha_ao_cancelar", true)):
+			sim.telas_abertas.erase(bloqueia)
+		_foco = ""
+		return true
+	return false
+
+
+## Leva o foco para o alvo mais perto naquela direção (sem foco: o primeiro de cima).
+func _mover_foco(dir: Vector2) -> void:
+	_foco_visivel = true
+	var atual := _alvo_por_chave(_foco)
+	if atual.is_empty() or dir == Vector2.ZERO:
+		var melhor: Array = []
+		for a: Array in _alvos:
+			if melhor.is_empty() or (a[0] as Rect2).position.y < (melhor[0] as Rect2).position.y - 1.0 or (absf((a[0] as Rect2).position.y - (melhor[0] as Rect2).position.y) <= 1.0 and (a[0] as Rect2).position.x < (melhor[0] as Rect2).position.x):
+				melhor = a
+		_foco = _chave_alvo(melhor) if not melhor.is_empty() else ""
+		return
+	var c0 := (atual[0] as Rect2).get_center()
+	var melhor2: Array = []
+	var nota := INF
+	for a2: Array in _alvos:
+		if _chave_alvo(a2) == _foco:
+			continue
+		var d := (a2[0] as Rect2).get_center() - c0
+		var ao_longo := d.dot(dir.normalized())
+		if ao_longo <= 1.0:
+			continue
+		var de_lado := absf(d.dot(Vector2(-dir.normalized().y, dir.normalized().x)))
+		var n := ao_longo + de_lado * 2.0
+		if n < nota:
+			nota = n
+			melhor2 = a2
+	if not melhor2.is_empty():
+		_foco = _chave_alvo(melhor2)
 
 
 func _acao(clique: Dictionary, el: Dictionary, tela: Dictionary, slot: int, item: Variant, inst := "") -> void:

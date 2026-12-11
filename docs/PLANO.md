@@ -34,7 +34,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Efeitos visuais | Emissores de letras em camadas (0.5.1) |
 | Mundos | Edição manual, pincéis, carimbos, construção, geração por caixinhas e regiões, mundos grandes (0.5.2–0.12.0); mundo aberto maior que a memória (0.27.0); viajar entre mundos (0.31.0); biomas (0.33.0); vistas do editor (0.34.0); luz e ar por bioma (0.35.0); climas (0.37.0) |
 | Entidades | Modelos com propriedades, herança, estados e regras (0.2.0) |
-| Interfaces | HUD, menus, inventários, telas no mundo e arrastar itens (0.8.0, 0.13.0); componentes reutilizáveis (0.26.0); camadas e problemas da tela (0.32.0); recortes, efeitos e deslocar (0.36.0) |
+| Interfaces | HUD, menus, inventários, telas no mundo e arrastar itens (0.8.0, 0.13.0); componentes reutilizáveis (0.26.0); camadas e problemas da tela (0.32.0); recortes, efeitos e deslocar (0.36.0); interações, atalhos, dicas, foco e rolagem (0.40.0) |
 | Inteligência artificial | Mentes: necessidades, traços, emoções, percepção, decisão por pontuação, memória, relações, grupos, bando, aprendizado (0.16.0) |
 | Narrativas e cinemáticas | Conversas ramificadas (0.8.0), cenas com linha do tempo (0.15.0) e missões que se conferem sozinhas (0.19.0) |
 | Física e controles | Ações com nome em teclas, controle de videogame e mouse; analógicos, mira, vibração; corpos com massa, atrito, quica, pulo, força, corda e encostar (0.17.0) |
@@ -1004,6 +1004,19 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   "Tem os ingredientes?" (receita em texto, "Madeira x2, Pedra", ou linhas de banco de dados; diz o que
   falta) e "Gastar ingredientes" (sai por "gastou" ou "falta").
 - Equipamentos continuam sendo propriedades suas (seis braços = seis propriedades) e "Equipar" no esqueleto.
+
+### Interações das telas (0.40.0)
+
+- Cada elemento tem "Interações" (Telas › elemento): ao clicar, clique duplo, clique direito, apertar e
+  segurar (tantos segundos) e passar o mouse; cada uma faz o mesmo que o clique já fazia (avisar um evento,
+  abrir, fechar, abrir ou fechar uma tela) com o som dela. Uma bolinha mostra quais estão ligadas.
+- "Tecla de atalho": uma tecla faz o mesmo que clicar, enquanto o elemento aparece.
+- "Dica": o texto que aparece perto do mouse quando ele para em cima (pode ter {propriedade}).
+- Menus pelo teclado e pelo controle: com uma tela que bloqueia aberta, setas ou direcional mudam o foco
+  (contorno âmbar), Enter, Espaço ou A confirmam, Backspace ou B cancelam: avisa o evento "cancelar" (com
+  o nome da tela) e fecha a tela, se ela estiver marcada "Cancelar fecha esta tela".
+- A rodinha do mouse sobre um painel que recorta rola o que está dentro, sem passar do começo nem do fim.
+- Arrastar e soltar já existia (0.13.0): "item arrastado" e "item solto fora".
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

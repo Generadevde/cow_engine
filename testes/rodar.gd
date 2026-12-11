@@ -59,6 +59,7 @@ func _init() -> void:
 	_teste_recortes_e_efeitos_ui()
 	_teste_climas()
 	_teste_itens()
+	_teste_interacoes_ui()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -3354,3 +3355,124 @@ func _teste_itens() -> void:
 	var ng2 := g.novo_no("it.gastar", {"receita": "Madeira x4"})
 	s._correr(CowQuadro.new(g, h), ng2)
 	_ok(_perto(CowItens.quantos(s, s.ler(h, "inventario"), "Madeira"), 3.0), "sem ingredientes, não tira nada")
+
+
+## Interações das telas: atalho, clique direito, duplo, segurar, passar o mouse (e a dica), foco pelo
+## teclado (setas, Enter), cancelar (fecha a tela e avisa) e a rodinha rolando o que está recortado.
+func _teste_interacoes_ui() -> void:
+	var p := CowExemplos.projeto()
+	var vistos: Array = []
+	for nome: String in ["um", "dois", "duplo", "seg", "passou", "cancelar"]:
+		var g := CowGrafo.new()
+		g.id = "ui_" + nome
+		var ne := g.novo_no("ev.receber", {"evento": nome})
+		var nm := g.novo_no("dado.somar", {"propriedade": "n_" + nome, "quanto": 1.0})
+		g.ligar(ne, "então", nm, ">")
+		p.regras[g.id] = g
+		(p.modelos[CowProjeto.MUNDO]["regras"] as Array).append(g.id)
+	var t := CowTela.nova("menu_ui", "Menu")
+	t["bloqueia"] = true
+	var b1 := CowTela.elemento("botao", "b1")
+	b1["pos"] = [100.0, 100.0]
+	b1["clique"] = {"acao": "evento", "alvo": "um"}
+	b1["tecla"] = "M"
+	b1["dica"] = "Abre o mapa"
+	var b2 := CowTela.elemento("botao", "b2")
+	b2["pos"] = [100.0, 300.0]
+	b2["clique_direito"] = {"acao": "evento", "alvo": "dois"}
+	b2["clique_duplo"] = {"acao": "evento", "alvo": "duplo"}
+	b2["segurar"] = {"acao": "evento", "alvo": "seg", "segundos": 0.5}
+	b2["passar"] = {"acao": "evento", "alvo": "passou"}
+	var jan := CowTela.elemento("painel", "janela")
+	jan["pos"] = [600.0, 100.0]
+	jan["tam"] = [300.0, 200.0]
+	var lista := CowTela.elemento("texto", "lista")
+	lista["pos"] = [600.0, 100.0]
+	lista["tam"] = [300.0, 800.0]
+	lista["dentro"] = "janela"
+	t["elementos"] = [b1, b2, jan, lista]
+	p.telas["menu_ui"] = t
+	var s := CowSim.new(p, 1)
+	s.telas_abertas["menu_ui"] = true
+	var tj := CowTelasJogo.new()
+	tj.sim = s
+	tj.size = Vector2(1920, 1080)
+	var desenhar := func() -> void:
+		tj._g.alvo = tj
+		tj._g.comecar(true)
+		tj._relogio = Time.get_ticks_msec() / 1000.0
+		tj._desenhar_tudo()
+	desenhar.call()
+	_ok(tj._alvos.size() == 2, "só os elementos com interação viram alvos (%d)" % tj._alvos.size())
+	var k := InputEventKey.new()
+	k.keycode = KEY_M
+	k.pressed = true
+	_ok(tj.tecla(k), "a tecla de atalho é usada pela tela")
+	var dir := InputEventMouseButton.new()
+	dir.button_index = MOUSE_BUTTON_RIGHT
+	dir.pressed = true
+	dir.position = Vector2(150, 320)
+	tj._gui_input(dir)
+	var duplo := InputEventMouseButton.new()
+	duplo.button_index = MOUSE_BUTTON_LEFT
+	duplo.pressed = true
+	duplo.double_click = true
+	duplo.position = Vector2(150, 320)
+	tj._gui_input(duplo)
+	s.avancar(0.0)
+	var m := s.mundo
+	_ok(_perto(m.props.get("n_um", 0.0), 1.0) and _perto(m.props.get("n_dois", 0.0), 1.0) and _perto(m.props.get("n_duplo", 0.0), 1.0), "atalho, clique direito e clique duplo avisam os eventos deles")
+	# passar o mouse e segurar
+	tj._mouse = Vector2(150, 320)
+	tj._passo_interacoes()
+	tj._segurar = {"alvo": tj._alvo_em(tj._mouse), "desde": tj._relogio - 1.0}
+	tj._passo_interacoes()
+	s.avancar(0.0)
+	_ok(_perto(m.props.get("n_passou", 0.0), 1.0) and _perto(m.props.get("n_seg", 0.0), 1.0), "passar o mouse avisa uma vez; segurar avisa depois do tempo")
+	tj._mouse = Vector2(150, 120)
+	tj._passo_interacoes()
+	tj._sob_desde -= 1.0
+	desenhar.call()
+	var achou_dica := false
+	for parte: Dictionary in tj._g.partes:
+		for c: Array in parte["cmds"]:
+			if c[0] == &"draw_string" and str(c[1][2]) == "Abre o mapa":
+				achou_dica = true
+	_ok(achou_dica, "a dica aparece depois de parar o mouse em cima")
+	# foco pelo teclado
+	var baixo := InputEventKey.new()
+	baixo.keycode = KEY_DOWN
+	baixo.pressed = true
+	tj._foco = ""
+	tj.tecla(baixo)
+	var primeiro := tj._foco
+	tj.tecla(baixo)
+	_ok(primeiro.contains("b1") and tj._foco.contains("b2"), "as setas levam o foco de um botão para o de baixo")
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_UP
+	enter.pressed = true
+	tj.tecla(enter)
+	enter.keycode = KEY_ENTER
+	tj.tecla(enter)
+	s.avancar(0.0)
+	_ok(_perto(m.props.get("n_um", 0.0), 2.0), "Enter confirma o botão com foco")
+	# rolar o recortado
+	var roda := InputEventMouseButton.new()
+	roda.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	roda.pressed = true
+	roda.position = Vector2(700, 200)
+	for i in 20:
+		tj._gui_input(roda)
+	_ok(_perto(s.desloc_ui("menu_ui", "lista").y, -600.0), "a rodinha rola a lista até o fim dela (-600), não além")
+	roda.button_index = MOUSE_BUTTON_WHEEL_UP
+	for i in 20:
+		tj._gui_input(roda)
+	_ok(_perto(s.desloc_ui("menu_ui", "lista").y, 0.0), "e volta até o começo, não além")
+	# cancelar
+	var bk := InputEventKey.new()
+	bk.keycode = KEY_BACKSPACE
+	bk.pressed = true
+	tj.tecla(bk)
+	s.avancar(0.0)
+	_ok(not s.telas_abertas.has("menu_ui") and _perto(m.props.get("n_cancelar", 0.0), 1.0), "cancelar fecha a tela que bloqueia e avisa \"cancelar\"")
+	tj.free()
