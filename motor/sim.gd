@@ -487,11 +487,12 @@ func achar_ou_dormindo(id: int) -> CowEntidade:
 	return x
 
 
-func destruir(e: CowEntidade) -> void:
+func destruir(e: CowEntidade, quieto := false) -> void:
 	if e == null or not e.viva or e == mundo:
 		return
-	for o: Array in e.ouvintes.get("_morrer", []):
-		_disparar(e, o[0], o[1], {})
+	if not quieto:
+		for o: Array in e.ouvintes.get("_morrer", []):
+			_disparar(e, o[0], o[1], {})
 	var era_volume := _volumes.has(e.id)
 	e.viva = false
 	entidades.erase(e.id)
@@ -521,6 +522,11 @@ func _desc(modelo: String) -> Array:
 		var id := projeto.resolver_modelo(modelo)
 		_desc_cache[modelo] = projeto.descendentes(id) if id != "" else []
 	return _desc_cache[modelo]
+
+
+## Se a entidade é deste modelo (pelo nome ou id), ou de um que herda dele.
+func do_modelo(e: CowEntidade, modelo: String) -> bool:
+	return e != null and _desc(modelo).has(e.modelo)
 
 
 func todas(modelo: String) -> Array:
@@ -1032,6 +1038,27 @@ func bloqueio(quem: CowEntidade, pos: Vector3, raio := 0.3, y := NAN) -> CowEnti
 				return o2
 			i += 1
 	return null
+
+
+## Testar só uma região: tira (sem "Ao ser destruído") o que tem lugar e está fora dela, menos quem a
+## câmera segue; quem a câmera segue vai para o meio dela se estiver fora. Devolve quantas coisas ficaram.
+func so_regiao(r: Dictionary) -> int:
+	var seg: Variant = camera.get("seguir")
+	var fora := []
+	for e: CowEntidade in entidades.values():
+		if e == seg or not (e.props.get("posicao") is Vector3):
+			continue
+		var p: Vector3 = e.props["posicao"]
+		if not CowRegiao.contem(r, Vector2(p.x, p.z)):
+			fora.append(e)
+	for e2: CowEntidade in fora:
+		destruir(e2, true)
+	if seg is CowEntidade and (seg as CowEntidade).viva:
+		var ps: Vector3 = (seg as CowEntidade).props.get("posicao", Vector3.ZERO)
+		if not CowRegiao.contem(r, Vector2(ps.x, ps.z)):
+			var c := CowRegiao.centro(r)
+			mudar(seg, "posicao", Vector3(c.x, maxf(ps.y, float(r.get("baixo", 0.0))), c.y))
+	return entidades.size()
 
 
 ## Os volumes que podem estar neste ponto (os da grade perto e os grandes que alcançam).

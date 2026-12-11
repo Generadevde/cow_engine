@@ -441,6 +441,11 @@ func _montar() -> void:
 			p.sim.camera["voltando"] = {"t0": p.sim.tempo, "dur": maxf(p.n("volta"), 0.0), "de": p.sim.camera.get("olhando", Vector3.ZERO)}
 		p.sim.camera.erase("foco")
 		return "então")
+	_op("jog.prender_mouse", "Câmera", "Prender ou soltar o mouse", "Prende o mouse no jogo (ele olha em volta sem botão, na câmera que deixa), solta (para clicar num menu) ou alterna.", [["como", "opcao", "soltar", {"opcoes": ["prender", "soltar", "alternar"]}]], [], ">então", func(p: CowPasso) -> String:
+		p.sim.camera["mouse_pedido"] = p.t("como")
+		return "então")
+	_op("jog.mouse_preso", "Câmera", "O mouse está preso?", "Se o mouse está preso no jogo agora.", [], [["preso", "sim_nao"]], "", func(p: CowPasso) -> Variant:
+		return p.sim.camera.get("mouse_preso", false) == true)
 	_op("jog.limites_camera", "Câmera", "Limites da câmera", "A câmera não passa deste retângulo do mundo (de um canto ao outro): a sala, a arena, a borda do mapa. \"sem limite\" tira.", [["de", "ponto", Vector3(-20, 0, -20)], ["até", "ponto", Vector3(20, 0, 20)], ["sem limite", "sim_nao", false]], [], ">então", func(p: CowPasso) -> String:
 		if p.v("sem limite") == true:
 			CowCamera.mudar(p.sim, "limites", [], 0.0)

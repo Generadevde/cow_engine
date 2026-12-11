@@ -1397,6 +1397,61 @@ func _teste_representacao() -> void:
 	_teste_estilos()
 	_teste_pendencias_visuais()
 	_teste_cameras_interiores()
+	_teste_o_que_faltava()
+
+
+## O que faltava da revisão (2.3.0): região sozinha, fontes, caminhos, ligações, turnos, criação de
+## personagem e árvore de comportamento.
+func _teste_o_que_faltava() -> void:
+	# testar só uma região: o que está fora sai sem "Ao ser destruído"; quem a câmera segue vai para dentro
+	var p := CowProjeto.new()
+	var m := CowProjeto.novo_modelo_vazio("coisa", "Coisa")
+	m["regras"] = ["morre"]
+	p.modelos["coisa"] = m
+	var g := CowGrafo.new()
+	g.id = "morre"
+	var ev := g.novo_no("ev.morrer", {})
+	var so := g.novo_no("dado.somar", {"propriedade": "mortes", "quanto": 1.0})
+	var mu := g.novo_no("ent.mundo", {})
+	g.ligar(ev, "então", so, ">")
+	g.ligar(mu, "mundo", so, "entidade")
+	p.regras["morre"] = g
+	var reg := CowRegiao.nova("r", "Vila", "retangulo", [[0, 0], [10, 10]])
+	p.mundos["m"] = {"id": "m", "nome": "M", "regioes": [reg], "entidades": [
+		{"modelo": "coisa", "props": {"posicao": Vector3(2, 0, 2)}}, {"modelo": "coisa", "props": {"posicao": Vector3(5, 0, 8)}},
+		{"modelo": "coisa", "props": {"posicao": Vector3(30, 0, 2)}}, {"modelo": "coisa", "props": {"posicao": Vector3(-20, 0, -5)}}]}
+	p.mundo_inicial = "m"
+	var s := CowSim.new(p, 1)
+	s.iniciar("m")
+	var heroi := s.criar("coisa", {"posicao": Vector3(50, 0, 50)})
+	s.camera["seguir"] = heroi
+	var n := s.so_regiao(reg)
+	_ok(n == 3 and s.mundo.props.get("mortes", 0.0) == 0.0, "testar só a região: ficaram %d (2 dentro + quem a câmera segue), sem \"Ao ser destruído\"" % n)
+	_ok((heroi.props["posicao"] as Vector3).distance_to(Vector3(5, 0, 5)) < 0.01, "quem a câmera segue começa no meio da região")
+	# fontes: trazer, estilos, usos, salvar em outra pasta leva junto
+	var pf := CowProjeto.new()
+	pf.nome = "Fontes"
+	var pasta_f := OS.get_temp_dir().path_join("cow_teste_fontes_u")
+	pf.salvar(pasta_f)
+	var serif := "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+	if FileAccess.file_exists(serif):
+		_ok(CowFontes.trazer(pf, serif) == "DejaVuSerif-Bold.ttf" and CowFontes.lista(pf) == ["DejaVuSerif-Bold.ttf"], "trazer fonte para o projeto")
+		_ok(CowFontes.trazer(pf, "/etc/hostname") == "", "arquivo que não é fonte: não traz")
+		pf.estilos_letra["t"] = CowFontes.novo_estilo("Títulos")
+		pf.estilos_letra["t"].merge({"arquivo": "DejaVuSerif-Bold", "contorno": 2.0, "espaco": 3.0}, true)
+		pf.fontes_uso["titulos"] = "t"
+		var est := CowFontes.do_uso(pf, "titulos", ThemeDB.fallback_font)
+		_ok(est.get("fonte") is FontVariation and ((est["fonte"] as FontVariation).base_font is FontFile) and (est["fonte"] as FontVariation).spacing_glyph == 3 and float(est["contorno"]) == 2.0, "estilo com a fonte do projeto, espaço e contorno")
+		_ok(CowFontes.do_uso(pf, "hud", ThemeDB.fallback_font).is_empty(), "uso sem estilo: a fonte do Studio")
+		pf.fontes_uso["interface"] = "t"
+		_ok(not CowFontes.do_uso(pf, "hud", ThemeDB.fallback_font).is_empty(), "uso sem estilo cai no de interfaces")
+		_ok(CowFontes.uso_de({"tipo": "respostas"}, {}) == "dialogos" and CowFontes.uso_de({"tipo": "grade"}, {}) == "inventarios" and CowFontes.uso_de({"tipo": "texto"}, {"uso": "hud"}) == "hud" and CowFontes.uso_de({"tipo": "texto"}, {"no_mundo": {"ligado": true}}) == "mundo", "que uso vale para cada elemento")
+		pf.salvar()
+		var pasta_f2 := OS.get_temp_dir().path_join("cow_teste_fontes_u2")
+		pf.salvar(pasta_f2)
+		var pf2 := CowProjeto.abrir(pasta_f2)
+		_ok(pf2 != null and FileAccess.file_exists(pasta_f2.path_join("fontes/DejaVuSerif-Bold.ttf")) and str(pf2.fontes_uso.get("titulos")) == "t" and float(pf2.estilos_letra["t"]["contorno"]) == 2.0, "salvar em outra pasta leva as fontes e os estilos")
+		_ok(CowFontes.aviso_licenca(pf2).contains("DejaVuSerif-Bold.ttf"), "aviso de licença das fontes para o exportado")
 
 
 ## A câmera universal (CowCamera), as caixinhas de câmera, mostrar e esconder, as regiões com altura,

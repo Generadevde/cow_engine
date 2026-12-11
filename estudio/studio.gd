@@ -180,6 +180,7 @@ func _ready() -> void:
 	mundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mundo.mudou.connect(func() -> void: _sujo = true)
 	mundo.recado.connect(avisar)
+	mundo.testar_regiao.connect(func(r: Dictionary) -> void: testar(r))
 	_conteudo.add_child(mundo)
 	jogar = CowJogar.new()
 	jogar.com_painel_teste = true
@@ -546,6 +547,13 @@ func exportar() -> void:
 	var destino := pasta_base().path_join("exportados").path_join(id)
 	DirAccess.make_dir_recursive_absolute(destino)
 	_copiar_pasta(projeto.pasta, destino.path_join("jogo"))
+	# as fontes vão junto (pasta jogo/fontes), com o lembrete das licenças
+	var aviso_f := CowFontes.aviso_licenca(projeto)
+	if aviso_f != "":
+		var fa := FileAccess.open(destino.path_join("LEIA-ME_FONTES.txt"), FileAccess.WRITE)
+		if fa:
+			fa.store_string(aviso_f)
+			fa.close()
 	var exe := OS.get_executable_path()
 	var fonte := ProjectSettings.globalize_path("res://")
 	var editor := OS.has_feature("editor") or not OS.has_feature("template")
@@ -561,7 +569,7 @@ func exportar() -> void:
 		var saida := destino.path_join(id + (".exe" if OS.get_name() == "Windows" else ".x86_64"))
 		var r := OS.execute(exe, ["--headless", "--path", fonte, "--export-release", preset, saida])
 		feito = " e o programa %s" % saida.get_file() if r == 0 else " (o programa não saiu: veja se o Godot tem os modelos de exportação)"
-	avisar("Exportado em %s: a pasta do jogo e os atalhos jogar.sh / jogar.bat%s." % [destino, feito])
+	avisar("Exportado em %s: a pasta do jogo e os atalhos jogar.sh / jogar.bat%s.%s" % [destino, feito, " Confira as licenças das fontes (LEIA-ME_FONTES.txt)." if aviso_f != "" else ""])
 	OS.shell_open(destino)
 
 
@@ -603,7 +611,8 @@ static func exportar_portatil(destino: String, exe: String, fonte: String, edito
 		bat.close()
 
 
-func testar() -> void:
+## "so_regiao": jogar só com o que está dentro desta região (Mundo › Regiões).
+func testar(so_regiao := {}) -> void:
 	if projeto == null:
 		return
 	logica._guardar_posicoes()
@@ -611,10 +620,13 @@ func testar() -> void:
 	if _espaco != "Jogar":
 		_antes_de_jogar = _espaco
 	ir_para("Jogar")
-	jogar.comecar(projeto, mundo.mundo_id)
+	jogar.comecar(projeto, mundo.mundo_id, so_regiao)
 	_b_testar.text = "Parar"
 	_b_testar.icon = CowTema.icone("parar")
-	avisar("Jogando \"%s\". W A S D andam, E interage, Esc para." % projeto.mundos[jogar.mundo_id].get("nome", jogar.mundo_id))
+	if so_regiao.is_empty():
+		avisar("Jogando \"%s\". W A S D andam, E interage, Esc para." % projeto.mundos[jogar.mundo_id].get("nome", jogar.mundo_id))
+	else:
+		avisar("Testando só a região \"%s\" (%d coisas). W A S D andam, Esc para." % [so_regiao.get("nome", ""), jogar.sim.entidades.size()])
 
 
 func parar_jogo() -> void:
@@ -1520,6 +1532,9 @@ func _rodar_teste() -> void:
 		"demo_cameras":
 			if _quadro == 10:
 				_teste_demo_cameras()
+		"fontes":
+			if _quadro == 10:
+				_teste_fontes()
 		"laboratorio_visual":
 			if _quadro == 10:
 				_teste_laboratorio_visual()
@@ -3305,6 +3320,23 @@ func _teste_cameras() -> void:
 		await espera.call(16)
 		_foto("cam_parede_" + modo)
 		CowCamera.voltar(s, 0.0)
+	# a mesma, desviando da parede (a câmera entra na casa, atrás do herói)
+	tp["obstaculos"] = "nada"
+	tp["colisao"] = "aproximar"
+	CowCamera.usar(s, tp, 0.0)
+	s.camera["giro"] = 180.0
+	await espera.call(30)
+	print("CHECAGEM câmera desviando da parede: distância %.2f (pedida 6)" % jogar.vista.distancia_cam)
+	_foto("cam_parede_aproximar")
+	CowCamera.voltar(s, 0.0)
+	for modo_c: String in ["subir", "desviar"]:
+		tp["colisao"] = modo_c
+		CowCamera.usar(s, tp, 0.0)
+		s.camera["giro"] = 180.0
+		await espera.call(60)
+		print("CHECAGEM colisão %s: inclinação %.1f, giro %.1f, distância %.2f" % [modo_c, jogar.vista.inclinacao, jogar.vista.giro, jogar.vista.distancia_cam])
+		_foto("cam_parede_" + modo_c)
+		CowCamera.voltar(s, 0.0)
 	# uma árvore transparente e outra só contorno, de longe
 	s.mudar(h, "posicao", Vector3(1.2, 0.0, 3.6))
 	var arvs := []
@@ -3355,6 +3387,59 @@ func _teste_cameras() -> void:
 
 ## A demonstração "Câmeras e interiores" (COW_ESTUDIO_TESTE=demo_cameras): faz numa pasta temporária, abre,
 ## joga e tira fotos das teclas, das regiões e da câmera da porta. Não mexe no seu projeto.
+## Uma cópia do exemplo numa pasta temporária, aberta no Studio sem mudar qual projeto ele abre depois.
+func _projeto_temporario(nome: String) -> String:
+	var tmp := OS.get_temp_dir().path_join(nome)
+	_apagar_pasta(tmp)
+	_copiar_pasta(ProjectSettings.globalize_path("res://projetos/exemplo"), tmp)
+	var antes := _ler_ultimo()
+	abrir(tmp)
+	_gravar_ultimo(antes)
+	return tmp
+
+
+## Fontes (COW_ESTUDIO_TESTE=fontes): traz duas fontes do sistema, um estilo com contorno e sombra no HUD,
+## outro nos títulos, e as letras do mundo com a fonte serifada. Numa cópia temporária do exemplo.
+func _teste_fontes() -> void:
+	_projeto_temporario("cow_teste_fontes")
+	var serif := "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+	var mono := "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+	print("CHECAGEM trazer: ", CowFontes.trazer(projeto, serif), " ", CowFontes.trazer(projeto, mono))
+	projeto.estilos_letra["hud"] = CowFontes.novo_estilo("HUD")
+	projeto.estilos_letra["hud"].merge({"arquivo": "DejaVuSansMono.ttf", "contorno": 2.0, "sombra": 3.0, "espaco": 2.0}, true)
+	projeto.estilos_letra["tit"] = CowFontes.novo_estilo("Títulos")
+	projeto.estilos_letra["tit"].merge({"arquivo": "DejaVuSerif-Bold.ttf", "contorno": 3.0, "cor_contorno": "#3a1a00ff", "sombra": 4.0}, true)
+	projeto.fontes_uso["hud"] = "hud"
+	projeto.fontes_uso["titulos"] = "tit"
+	var t := CowTela.nova("fontes_teste", "Fontes")
+	t["uso"] = "hud"
+	var a := CowTela.elemento("texto", "titulo")
+	a["pos"] = [60.0, 60.0]
+	a["tam"] = [900.0, 80.0]
+	a["fonte"] = 54.0
+	a["letra"] = "titulo"
+	a["texto"] = "A Lenda do Vale — Capítulo I"
+	var b := CowTela.elemento("texto", "hud")
+	b["pos"] = [60.0, 150.0]
+	b["tam"] = [700.0, 40.0]
+	b["fonte"] = 26.0
+	b["texto"] = "Vida 87/100   Ouro 320   ✦ 3"
+	t["elementos"] = [a, b]
+	projeto.telas["fontes_teste"] = t
+	testar()
+	for i in 20:
+		await get_tree().process_frame
+	_foto("fontes_hud")
+	var t0 := Time.get_ticks_msec()
+	var r: String = await CowGlifosFonte.usar_no_projeto(self, projeto, "DejaVuSerif-Bold.ttf", get_theme_default_font())
+	print("CHECAGEM letras: %s (%d ms)" % [r, Time.get_ticks_msec() - t0])
+	for i in 20:
+		await get_tree().process_frame
+	_foto("fontes_letras_mundo")
+	Catalogo.usar_folha(null)
+	get_tree().quit()
+
+
 func _teste_demo_cameras() -> void:
 	var tmp := OS.get_temp_dir().path_join("cow_demo_cameras")
 	var pasta := CowDemos.instalar("cameras", tmp, true)

@@ -55,6 +55,8 @@ var biomas := {}
 var climas := {}  ## CowClima: chuva, neve, neblina...
 var cameras := {}  ## CowCamera: as câmeras do projeto (id -> configuração)
 var camera_inicial := ""  ## a câmera com que o jogo começa ("" = a isométrica de sempre)
+var estilos_letra := {}  ## CowFontes: id -> {"nome", "arquivo", "espaco", "contorno", "cor_contorno", "sombra", "cor_sombra", "alternativas"}
+var fontes_uso := {}  ## uso ("interface", "hud", "inventarios", "dialogos", "titulos", "mundo") -> id do estilo de letra
 var liquidos := {}  ## CowLiquido: rio, pântano, lava...
 var favoritos: Array = []  ## modelos marcados com estrela no Mundo (aparecem primeiro)
 ## Como você organizou o explorador do projeto: {"pastas": {"categoria/id": "Pasta/Sub"}, "pastas_vazias":
@@ -439,10 +441,12 @@ func quem_usa(cx_id: String) -> Array:
 func salvar(destino := "") -> bool:
 	if destino != "":
 		# sons gravados vão junto para a pasta nova
-		if pasta != "" and destino != pasta and DirAccess.dir_exists_absolute(pasta.path_join("sons")):
-			DirAccess.make_dir_recursive_absolute(destino.path_join("sons"))
-			for f in DirAccess.get_files_at(pasta.path_join("sons")):
-				DirAccess.copy_absolute(pasta.path_join("sons").path_join(f), destino.path_join("sons").path_join(f))
+		# sons gravados e fontes vão junto para a pasta nova
+		for sub_d: String in ["sons", "fontes"]:
+			if pasta != "" and destino != pasta and DirAccess.dir_exists_absolute(pasta.path_join(sub_d)):
+				DirAccess.make_dir_recursive_absolute(destino.path_join(sub_d))
+				for f in DirAccess.get_files_at(pasta.path_join(sub_d)):
+					DirAccess.copy_absolute(pasta.path_join(sub_d).path_join(f), destino.path_join(sub_d).path_join(f))
 		pasta = destino
 		CowSom.pasta = pasta
 	if pasta == "":
@@ -451,7 +455,7 @@ func salvar(destino := "") -> bool:
 		DirAccess.make_dir_recursive_absolute(pasta.path_join(sub))
 	var cab := {"formato": FORMATO, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial, "letras": letras,
 		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas, "componentes": componentes, "som_opcoes": som_opcoes, "poderes": poderes, "camadas_ui": camadas_ui, "biomas": biomas, "climas": climas, "liquidos": liquidos, "favoritos": favoritos, "organizacao": organizacao,
-		"cameras": CowTipos.para_json(cameras), "camera_inicial": camera_inicial,
+		"cameras": CowTipos.para_json(cameras), "camera_inicial": camera_inicial, "estilos_letra": estilos_letra, "fontes_uso": fontes_uso,
 		"animacoes": animacoes, "esqueletos": esqueletos, "sons": sons, "musicas": musicas, "cenas": cenas, "mentes": mentes, "controles": controles, "fisica": fisica, "bancos": bancos, "missoes": missoes, "conversa_tela": conversa_tela,
 		"mundo": CowTipos.para_json(modelos[MUNDO])}
 	for k: String in _extras:
@@ -526,6 +530,10 @@ static func abrir(origem: String) -> CowProjeto:
 		p.climas[k] = cab["climas"][k]
 	for k: String in cab.get("liquidos", {}):
 		p.liquidos[k] = cab["liquidos"][k]
+	for k: String in cab.get("estilos_letra", {}):
+		p.estilos_letra[k] = cab["estilos_letra"][k]
+	for k: String in cab.get("fontes_uso", {}):
+		p.fontes_uso[k] = str(cab["fontes_uso"][k])
 	for k: String in cab.get("cameras", {}):
 		p.cameras[k] = CowTipos.de_json(cab["cameras"][k])
 	p.camera_inicial = str(cab.get("camera_inicial", ""))
@@ -596,6 +604,8 @@ static func abrir(origem: String) -> CowProjeto:
 			if not g.is_empty():
 				w["guardadas"] = g
 	p.atualizar_pecas()
+	Catalogo.folha_do_projeto(p)
+	CowFontes.esquecer()
 	return p
 
 
@@ -652,7 +662,7 @@ static func _gravar(caminho: String, dados: Variant) -> bool:
 
 ## As chaves do cabeçalho que este Studio conhece (as outras são guardadas e voltam ao salvar).
 const CONHECIDAS := ["formato", "nome", "calendario", "mundo_inicial", "letras", "materiais", "cores", "efeitos", "pinceis",
-	"carimbos", "telas", "conversas", "componentes", "som_opcoes", "poderes", "camadas_ui", "biomas", "climas", "liquidos",
+	"carimbos", "telas", "conversas", "componentes", "som_opcoes", "poderes", "camadas_ui", "biomas", "climas", "liquidos", "estilos_letra", "fontes_uso",
 	"favoritos", "organizacao", "animacoes", "esqueletos", "sons", "musicas", "cenas", "mentes", "controles", "fisica", "bancos", "missoes",
 	"conversa_tela", "mundo", "cameras", "camera_inicial"]
 

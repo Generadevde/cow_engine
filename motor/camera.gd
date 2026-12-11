@@ -31,8 +31,22 @@ const PADRAO := {
 	"roda_zoom": true,  # a roda do mouse aproxima e afasta
 	"giro_segue": false,  # o giro vai sozinho para trás de quem é seguido (atrás dele)
 	"primeira_pessoa": false,  # a câmera fica na cabeça de quem é seguido (ele não é desenhado)
-	"colisao": "nada",  # "nada" ou "aproximar" (a câmera chega mais perto quando o chão fica no meio)
-	"obstaculos": "nada",  # "nada", "transparente" ou "contorno": o que fica entre a câmera e o alvo
+	"prender_mouse": false,  # clicar no jogo prende o mouse e ele olha em volta sem botão (Esc solta)
+	"sens_h": 1.0,  # sensibilidade do mouse para os lados e para cima e baixo (vezes "sensibilidade")
+	"sens_v": 1.0,
+	"inverter_x": false,
+	"inverter_y": false,
+	"incl_min": 0.0,  # limites da inclinação pelo mouse (0 e 0 = os de sempre: -85 a 85 na primeira pessoa, 1 a 89,9)
+	"incl_max": 0.0,
+	"suavizar_mouse": 0.0,  # 0 = na hora; até 1 = o giro vem atrás do mouse, macio
+	"tecla_mouse": "",  # tecla que prende e solta o mouse (além do clique e do Esc)
+	"soltar_com_telas": true,  # menu, inventário ou conversa abertos soltam o mouse; fechou, prende de novo
+	# o que fazer quando algo fica entre a câmera e quem ela segue: "nada", "aproximar" (chega mais perto),
+	# "subir" (olha mais de cima), "desviar" (gira para o lado livre) ou "subir_aproximar" (tenta subir, senão aproxima)
+	"colisao": "nada",
+	"obstaculos": "nada",  # "nada", "transparente", "contorno" ou "esconder": o que fica entre a câmera e o alvo
+	"obstaculos_modelos": "",  # só estes modelos (nomes separados por vírgula) somem; vazio = tudo
+	"colisao_volta": 1.0,  # quão depressa a câmera volta ao lugar quando o caminho fica livre (vezes)
 	"fixa": false,  # não segue ninguém: olha para "ponto"
 	"ponto": [0.0, 0.0, 0.0],
 	"livre": false,  # não segue ninguém: as setas e o mouse andam com ela
@@ -49,7 +63,7 @@ const PRONTAS := [
 	["Isométrica", "A de sempre: de cima e de lado, sem perspectiva, seguindo o jogador", {}],
 	["Vista superior", "De cima, como um mapa", {"inclinacao": 89.0, "giro": 0.0, "zoom": 20.0}],
 	["Terceira pessoa", "Atrás e acima do personagem, com perspectiva; o mouse (botão direito) gira", {"projecao": "perspectiva", "inclinacao": 16.0, "distancia": 5.0, "altura": 1.6, "fov": 60.0, "deslocamento_x": 0.5, "suavidade": 0.4, "mouse_girar": true, "colisao": "aproximar", "obstaculos": "transparente", "zoom_min": 2.0, "zoom_max": 12.0}],
-	["Primeira pessoa", "Nos olhos do personagem; o mouse olha em volta", {"projecao": "perspectiva", "inclinacao": 2.0, "distancia": 0.0, "altura": 1.65, "fov": 75.0, "primeira_pessoa": true, "suavidade": 0.0, "mouse_girar": true, "roda_zoom": false}],
+	["Primeira pessoa", "Nos olhos do personagem; o mouse olha em volta", {"projecao": "perspectiva", "inclinacao": 2.0, "distancia": 0.0, "altura": 1.65, "fov": 75.0, "primeira_pessoa": true, "suavidade": 0.0, "mouse_girar": true, "prender_mouse": true, "roda_zoom": false}],
 	["Lateral", "De lado, como num jogo de plataforma", {"inclinacao": 6.0, "giro": 0.0, "zoom": 14.0}],
 	["Estratégica", "Bem alta e afastada, com perspectiva leve; a roda aproxima e afasta muito", {"projecao": "perspectiva", "inclinacao": 55.0, "fov": 38.0, "zoom": 50.0, "zoom_min": 15.0, "zoom_max": 160.0, "suavidade": 0.8, "mouse_girar": true}],
 	["Cinematográfica", "Baixa, lenta e com lente fechada (cenas, chegadas, diálogos)", {"projecao": "perspectiva", "inclinacao": 12.0, "fov": 32.0, "distancia": 9.0, "altura": 1.3, "giro": 30.0, "suavidade": 0.9}],
@@ -229,8 +243,11 @@ const NOMES_CAMPOS := {
 	"altura": "Altura do olhar (acima de quem segue)", "deslocamento_x": "Deslocamento para o lado", "deslocamento_z": "Deslocamento para a frente",
 	"suavidade": "Suavidade (0 a 1)", "vel_giro": "Velocidade do giro", "zoom_min": "Zoom mínimo", "zoom_max": "Zoom máximo",
 	"limites": "Limites [x0, z0, x1, z1]", "mouse_girar": "Girar com o mouse", "sensibilidade": "Sensibilidade do mouse",
-	"roda_zoom": "Roda do mouse dá zoom", "giro_segue": "Fica atrás de quem segue", "primeira_pessoa": "Primeira pessoa",
-	"colisao": "Colisão (nada ou aproximar)", "obstaculos": "O que tapa a vista (nada, transparente, contorno)",
+	"roda_zoom": "Roda do mouse dá zoom", "giro_segue": "Fica atrás de quem segue", "primeira_pessoa": "Primeira pessoa", "prender_mouse": "Prende o mouse", "sens_h": "Sensibilidade para os lados", "sens_v": "Sensibilidade para cima e baixo",
+	"inverter_x": "Inverter para os lados", "inverter_y": "Inverter para cima e baixo", "incl_min": "Inclinação mínima", "incl_max": "Inclinação máxima",
+	"suavizar_mouse": "Suavizar o mouse", "tecla_mouse": "Tecla de prender o mouse", "soltar_com_telas": "Telas soltam o mouse", "obstaculos_modelos": "Só estes modelos somem",
+	"colisao_volta": "Volta depois de desviar",
+	"colisao": "Colisão (nada, aproximar, subir, desviar, subir_aproximar)", "obstaculos": "O que tapa a vista (nada, transparente, contorno, esconder)",
 	"fixa": "Fixa num ponto", "ponto": "Ponto da câmera fixa", "livre": "Livre (anda com as setas)",
 }
 

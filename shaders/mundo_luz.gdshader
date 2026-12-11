@@ -91,6 +91,7 @@ void fragment() {
 				float kk = 1.0 - smoothstep(ver_por.w * 0.55, ver_por.w, dist);
 				if (ver_modo == 1 && h(floor(FRAGCOORD.xy) + 0.71) < kk * 0.85) discard;
 				if (ver_modo == 2 && kk > 0.5 && abs(dot(nw0, normalize(ver_cam - pm))) > 0.32) discard;
+				if (ver_modo == 3 && kk > 0.35) discard;
 			}
 		}
 	}

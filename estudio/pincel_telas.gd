@@ -61,12 +61,44 @@ func draw_rect(...a: Array) -> void:
 	_cmd(&"draw_rect", a)
 
 
+## O estilo de letra do elemento sendo desenhado: contorno e sombra (CowFontes.estilo); vazio = nada.
+var estilo := {}
+
+
 func draw_string(...a: Array) -> void:
+	if not estilo.is_empty() and a.size() >= 3:
+		_com_estilo(a, false)
 	_cmd(&"draw_string", a)
 
 
 func draw_multiline_string(...a: Array) -> void:
+	if not estilo.is_empty() and a.size() >= 3:
+		_com_estilo(a, true)
 	_cmd(&"draw_multiline_string", a)
+
+
+## A sombra e o contorno embaixo do texto: [fonte, ponto, texto, alinhar, largura, tamanho, (linhas,) cor].
+func _com_estilo(a: Array, multi: bool) -> void:
+	var b := a.duplicate()
+	var faltam: Array = [HORIZONTAL_ALIGNMENT_LEFT, -1.0, 16, -1, Color.WHITE] if multi else [HORIZONTAL_ALIGNMENT_LEFT, -1.0, 16, Color.WHITE]
+	while b.size() < (8 if multi else 7):
+		b.append(faltam[b.size() - 3])
+	var i_cor := 7 if multi else 6
+	var cor: Color = b[i_cor] if b[i_cor] is Color else Color.WHITE
+	var sombra := float(estilo.get("sombra", 0.0))
+	if sombra > 0.0:
+		var bs := b.duplicate()
+		bs[1] = (b[1] as Vector2) + Vector2(sombra, sombra)
+		var cs: Color = estilo["cor_sombra"]
+		bs[i_cor] = Color(cs.r, cs.g, cs.b, cs.a * cor.a)
+		_cmd(&"draw_multiline_string" if multi else &"draw_string", bs)
+	var contorno := float(estilo.get("contorno", 0.0))
+	if contorno > 0.0:
+		var bc := b.slice(0, i_cor)
+		var cc: Color = estilo["cor_contorno"]
+		bc.append(int(contorno * 2.0))
+		bc.append(Color(cc.r, cc.g, cc.b, cc.a * cor.a))
+		_cmd(&"draw_multiline_string_outline" if multi else &"draw_string_outline", bc)
 
 
 func draw_line(...a: Array) -> void:

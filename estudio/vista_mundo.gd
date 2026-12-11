@@ -40,6 +40,9 @@ var linha_visao := {}
 var _animando_visao := {}
 var _fade_teto := {}
 var quadros := 0.0  ## quantas vezes por segundo a vista se refaz (0 = sempre): as "Visões de câmera" das telas
+var pausada := false  ## não se refaz (a última imagem fica): visão de câmera parada ou escondida
+var _medindo := false
+var luz_visao := ""  ## nas visões de câmera: "" (a luz do jogo), "leve" (luz pela metade, sem efeitos caros) ou "simples"
 var _t_quadro := 0.0  ## chave -> quanto o telhado (ou andar de cima) já sumiu (0 a 1)  ## quem está sumindo ou aparecendo aos poucos (redesenha a cada quadro)
 var _escala_din := 1.0  ## resolução dinâmica: o passo de luz encolhe quando o quadro demora (1 = inteiro)
 var _t_quadros := 0.0
@@ -292,6 +295,26 @@ static func niveis(ppm: float, cfg: Dictionary) -> Dictionary:
 		b = a * 2.0
 		w = 1.0 - smoothstep(menor, fim, a)
 	return {"a": a, "b": b, "w": w, "nivel": n}
+
+
+## Quanto esta vista gastou no último quadro que desenhou (ms, processador e placa de vídeo, dos dois
+## passos). Liga a medida na primeira vez.
+func custo_ms() -> float:
+	if not _medindo:
+		_medindo = true
+		for vp: SubViewport in [_tela, _luz]:
+			RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+		return 0.0
+	var t := 0.0
+	for vp2: SubViewport in [_tela, _luz]:
+		var rid := vp2.get_viewport_rid()
+		t += RenderingServer.viewport_get_measured_render_time_cpu(rid) + RenderingServer.viewport_get_measured_render_time_gpu(rid)
+	return t
+
+
+## Onde a câmera está no mundo agora.
+func posicao_camera() -> Vector3:
+	return _camera.global_position if _camera else alvo
 
 
 ## Quantos metros a tela mostra no alvo, para o tamanho das letras: o zoom, ou (perspectiva com distância)
@@ -661,7 +684,7 @@ func _dentro_shaders(mats_dado: Array) -> void:
 	var vmodo := 0
 	var vpor := Vector4.ZERO
 	if not linha_visao.is_empty() and linha_visao.get("alvo") is Vector3:
-		vmodo = 2 if str(linha_visao.get("modo", "")) == "contorno" else 1
+		vmodo = {"contorno": 2, "esconder": 3}.get(str(linha_visao.get("modo", "")), 1)
 		var va: Vector3 = linha_visao["alvo"]
 		vpor = Vector4(va.x, va.y, va.z, float(linha_visao.get("raio", 1.2)))
 	var vcam := _camera.global_position if _camera else Vector3.ZERO
@@ -1267,11 +1290,22 @@ func _passo_distorcoes(delta: float) -> void:
 	_m_letras.set_shader_parameter("n_dist", a.size())
 
 
+var _versao_folha := 0
+
+
 func _process(delta: float) -> void:
+	if _versao_folha != Catalogo.versao_folha:
+		_versao_folha = Catalogo.versao_folha
+		_m_letras.set_shader_parameter("glifos", glifos())
+		_m_letras.set_shader_parameter("tinta_glifo", Catalogo.tinta_glifos())
 	if _camera == null:
 		return
 	# escondida (outro espaço aberto): não desenha nada, para não gastar a placa de vídeo
 	if not is_visible_in_tree():
+		_tela.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_luz.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	if pausada:
 		_tela.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		_luz.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
@@ -1607,8 +1641,9 @@ func _usar_ar(_dia: float) -> void:
 func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
 	qualidade = str(config.get("qualidade", "alta"))
 	# sem Vulkan (modo de compatibilidade) a luz de verdade não fica boa: usa a luz simples
-	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility" or luz_visao == "simples":
 		qualidade = "simples"
+	var leve := luz_visao == "leve"
 	var com := qualidade != "simples"
 	_m_letras.set_shader_parameter("com_luz", com)
 	_luz.render_target_update_mode = SubViewport.UPDATE_ALWAYS if com else SubViewport.UPDATE_DISABLED
@@ -1620,13 +1655,18 @@ func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
 	_cam_luz.fov = _camera.fov
 	_cam_luz.far = _camera.far
 	_cam_luz.near = _camera.near
-	var alta := qualidade == "alta"
-	var perso := qualidade == "personalizada"
+	var alta := qualidade == "alta" and not leve
+	var perso := qualidade == "personalizada" and not leve
 	var q := func(chave: String, padrao: bool) -> bool: return bool(config.get(chave, true)) if perso else padrao
+	if leve:
+		# a visão de câmera leve: sombra do sol, sem brilho, oclusão e reflexos, luz pela metade
+		q = func(chave: String, padrao: bool) -> bool: return chave == "q_sombras"
 	_sol.shadow_enabled = q.call("q_sombras", true)
 	_env_luz.glow_enabled = q.call("q_brilho", true)
 	_env_luz.glow_intensity = clampf(float(config.get("brilho", 0.9)), 0.0, 3.0)
 	var escala_luz := clampf(float(config.get("q_resolucao", 1.0)), 0.35, 1.0) if perso else (0.75 if qualidade == "media" else 1.0)
+	if leve:
+		escala_luz = 0.5
 	# resolução dinâmica: quando o quadro passa de ~18 ms, o passo de luz encolhe (até a metade); as letras
 	# continuam do tamanho certo. Volta a crescer quando sobra tempo
 	if bool(config.get("resolucao_dinamica", true)):

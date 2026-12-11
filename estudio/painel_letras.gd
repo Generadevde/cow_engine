@@ -15,6 +15,7 @@ var _qualidade: OptionButton
 var _personalizada: VBoxContainer
 var _cor_sombra: ColorPickerButton
 var _fe: HFlowContainer
+var _fonte_letras: VBoxContainer
 const QUALIDADES := ["simples", "media", "alta", "personalizada"]
 
 
@@ -147,6 +148,9 @@ func _ready() -> void:
 	_caixa(cc, "camera_perspectiva", "Perspectiva", "Ligada: o que está perto fica maior. Desligada: a projeção do isométrico (tudo do mesmo tamanho)")
 	_slider(cc, "camera_fov", "Campo de visão", 20.0, 90.0, 1.0, "%d°", "Só com perspectiva: quanto a câmera abre (pouco = teleobjetiva, muito = grande-angular)")
 	_caixa(cc, "ceu", "Céu atrás do mundo", "Com a câmera baixa (terceira e primeira pessoa, lateral), o fundo vira céu com a cor da hora e da névoa. Desligado: fundo preto")
+	var df := CowTema.dobravel("Fonte das letras do mundo")
+	v.add_child(df[0])
+	_fonte_letras = df[1]
 	_caixa(mais, "resolucao_dinamica", "Resolução dinâmica", "Quando o jogo fica pesado, a luz é calculada numa tela menor (até a metade) e volta sozinha quando sobra tempo; as letras continuam nítidas")
 	var pad := CowTema.botao("Voltar ao padrão", "Põe todos os valores como vieram")
 	pad.pressed.connect(func() -> void:
@@ -358,6 +362,7 @@ func _acertar(mexido: String) -> void:
 func atualizar() -> void:
 	if vista == null:
 		return
+	_montar_fonte_letras()
 	_mexendo = true
 	for k: String in _sliders:
 		var s: HSlider = _sliders[k][0]
@@ -374,3 +379,34 @@ func atualizar() -> void:
 func _process(_d: float) -> void:
 	if visible and vista:
 		_agora.text = "Agora: letras de %.1f px · a tela mostra %.0f m" % [vista.celula_px, vista.zoom]
+
+
+## As letras do mundo (ASCII) com uma fonte do projeto (Telas › Letras e fontes › Trazer fonte): a folha
+## é gerada uma vez e fica na pasta "fontes".
+func _montar_fonte_letras() -> void:
+	if _fonte_letras == null or vista == null or vista.projeto == null:
+		return
+	for c in _fonte_letras.get_children():
+		c.queue_free()
+	var pj := vista.projeto
+	_fonte_letras.add_child(CowTema.explica("As letras que desenham o mundo podem vir de uma fonte sua (traga em Telas › Letras e fontes). Ela é desenhada uma vez numa folha de 128 letras; o que ela não tem vem da fonte do Studio."))
+	var fontes := CowFontes.lista(pj)
+	var ob := OptionButton.new()
+	ob.add_item("As do Studio")
+	for f: String in fontes:
+		ob.add_item(f)
+		if f == str(pj.letras.get("fonte_letras", "")):
+			ob.select(ob.item_count - 1)
+	_fonte_letras.add_child(ob)
+	var b := CowTema.botao("Usar esta fonte nas letras", "Gera a folha de letras com a fonte escolhida (leva alguns segundos) e passa a usar")
+	b.pressed.connect(func() -> void:
+		var arq := "" if ob.selected <= 0 else ob.get_item_text(ob.selected)
+		b.disabled = true
+		recado.emit("Desenhando as letras…" if arq != "" else "")
+		var r: String = await CowGlifosFonte.usar_no_projeto(self, pj, arq, get_theme_default_font())
+		b.disabled = false
+		recado.emit(r)
+		mudou.emit())
+	_fonte_letras.add_child(b)
+	if fontes.is_empty():
+		b.disabled = true

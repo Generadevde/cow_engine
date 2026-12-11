@@ -16,6 +16,14 @@ var _linhas: Array = []
 var _apertadas := {}
 var _versao_chao := 0
 var _alvo_base := Vector3.ZERO
+var _dist_col := 0.0  ## a distância da câmera depois de desviar do que está no meio
+var _giro_desvio := 0.0  ## graus que a câmera girou para desviar
+var _incl_desvio := 0.0  ## graus que a câmera subiu para desviar
+var _mouse_falta := Vector2.ZERO  ## o giro do mouse que ainda vai acontecer (suavizado)
+var _mouse_soltou_por_tela := false
+var _mouse_por_regra := false  ## uma caixinha prendeu o mouse (fica preso mesmo com câmera que não prende)  ## o mouse estava preso e uma tela o soltou (volta a prender ao fechar)
+var _ocultos_cam := {}  ## id -> true: as coisas destes modelos que estão no caminho da câmera (somem)
+var _t_ocultos := 0.0
 var _marcas: Control  ## desenha as áreas, trajetórias e números (F3)
 var telas: CowTelasJogo  ## as telas do projeto (HUD, menus), avisos, balões e conversas
 var som: CowSomJogo  ## os sons e a música
@@ -78,7 +86,8 @@ func _ready() -> void:
 	add_child(_dica)
 
 
-func comecar(p: CowProjeto, mid: String) -> void:
+## "so_regiao": testar só esta região (o resto do mundo fica de fora).
+func comecar(p: CowProjeto, mid: String, so_regiao := {}) -> void:
 	projeto = p
 	mundo_id = mid if p.mundos.has(mid) else p.mundo_inicial
 	vista.projeto = p
@@ -101,6 +110,8 @@ func comecar(p: CowProjeto, mid: String) -> void:
 	sim.camera["cfg"] = c0
 	sim.registrou.connect(_novo_registro)
 	sim.iniciar(mundo_id)
+	if not so_regiao.is_empty():
+		sim.so_regiao(so_regiao)
 	telas.sim = sim
 	som.parar_tudo()
 	som.sim = sim
@@ -125,6 +136,11 @@ func comecar(p: CowProjeto, mid: String) -> void:
 
 func parar() -> void:
 	sim = null
+	_mouse_soltou_por_tela = false
+	_mouse_falta = Vector2.ZERO
+	_ocultos_cam.clear()
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if vista and projeto:
 		vista.config = projeto.letras
 		vista.ocultar_chave = null
@@ -191,17 +207,88 @@ func _gui_input(ev: InputEvent) -> void:
 				sim.camera["zoom"] = _limitar_zoom(float(sim.camera.get("zoom", 16.0)) * f)
 			accept_event()
 			return
+	# a câmera que prende o mouse: o primeiro clique prende (Esc solta)
+	if sim and bool(cam.get("prender_mouse", false)) and ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		accept_event()
+		return
 	# o botão direito arrastando gira a câmera (e inclina) quando a câmera deixa
 	if sim and ev is InputEventMouseMotion and bool(cam.get("mouse_girar", false)) and ((ev as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_RIGHT) != 0:
-		var rel: Vector2 = (ev as InputEventMouseMotion).relative
-		var sens := float(cam.get("sensibilidade", 1.0))
-		sim.camera["giro"] = fposmod(float(sim.camera.get("giro", 45.0)) - rel.x * 0.3 * sens, 360.0)
-		var pp1 := bool(cam.get("primeira_pessoa", false))
-		var inc := clampf(float(cam.get("inclinacao", 35.0)) + rel.y * 0.2 * sens * (-1.0 if pp1 else 1.0), -85.0 if pp1 else 1.0, 85.0 if pp1 else 89.9)
-		cam["inclinacao"] = inc
+		_girar_mouse((ev as InputEventMouseMotion).relative, cam)
 		accept_event()
 		return
 	_tecla(ev)
+
+
+## Com o mouse preso, ele olha em volta sem botão; Esc solta (o segundo Esc para o jogo). A tecla da câmera
+## ("Tecla de prender o mouse") prende e solta.
+func _input(ev: InputEvent) -> void:
+	if sim == null:
+		return
+	if ev is InputEventKey and (ev as InputEventKey).pressed and not (ev as InputEventKey).echo:
+		var tecla := str(CowCamera.alvo(sim).get("tecla_mouse", ""))
+		if tecla != "" and OS.get_keycode_string((ev as InputEventKey).keycode).to_lower() == tecla.to_lower():
+			prender_mouse(Input.mouse_mode != Input.MOUSE_MODE_CAPTURED)
+			get_viewport().set_input_as_handled()
+			return
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	if ev is InputEventMouseMotion:
+		_girar_mouse((ev as InputEventMouseMotion).relative, CowCamera.alvo(sim))
+		get_viewport().set_input_as_handled()
+	elif ev is InputEventKey and (ev as InputEventKey).pressed and (ev as InputEventKey).keycode == KEY_ESCAPE:
+		prender_mouse(false)
+		get_viewport().set_input_as_handled()
+
+
+func _girar_mouse(rel: Vector2, cam: Dictionary) -> void:
+	var sens := float(cam.get("sensibilidade", 1.0))
+	var r := Vector2(rel.x * sens * float(cam.get("sens_h", 1.0)) * (-1.0 if bool(cam.get("inverter_x", false)) else 1.0),
+		rel.y * sens * float(cam.get("sens_v", 1.0)) * (-1.0 if bool(cam.get("inverter_y", false)) else 1.0))
+	if float(cam.get("suavizar_mouse", 0.0)) > 0.001:
+		_mouse_falta += r  # o giro vem aos poucos (_passo_mouse)
+	else:
+		_aplicar_mouse(r, cam)
+
+
+func _aplicar_mouse(r: Vector2, cam: Dictionary) -> void:
+	sim.camera["giro"] = fposmod(float(sim.camera.get("giro", 45.0)) - r.x * 0.3, 360.0)
+	var pp1 := bool(cam.get("primeira_pessoa", false))
+	var a := float(cam.get("incl_min", 0.0))
+	var b := float(cam.get("incl_max", 0.0))
+	if a == 0.0 and b == 0.0:
+		a = -85.0 if pp1 else 1.0
+		b = 85.0 if pp1 else 89.9
+	cam["inclinacao"] = clampf(float(cam.get("inclinacao", 35.0)) + r.y * 0.2 * (-1.0 if pp1 else 1.0), a, b)
+
+
+## O mouse suavizado: a cada quadro vai uma parte do que falta girar.
+func _passo_mouse(delta: float, cam: Dictionary) -> void:
+	if _mouse_falta.length() < 0.01:
+		_mouse_falta = Vector2.ZERO
+		return
+	var s := clampf(float(cam.get("suavizar_mouse", 0.0)), 0.0, 1.0)
+	var parte := _mouse_falta * clampf(delta * lerpf(40.0, 5.0, s), 0.0, 1.0)
+	_mouse_falta -= parte
+	_aplicar_mouse(parte, cam)
+
+
+## Prende ou solta o mouse (Esc, a tecla da câmera, as caixinhas, as telas que abrem).
+func prender_mouse(prender: bool) -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if prender else Input.MOUSE_MODE_VISIBLE
+	_mouse_soltou_por_tela = false
+	if not prender:
+		_mouse_por_regra = false
+
+
+## Uma tela que segura os cliques (menu, inventário) ou uma conversa estão abertos.
+func _interface_aberta() -> bool:
+	if not sim.conversa.is_empty():
+		return true
+	for k: String in sim.telas_abertas:
+		if bool((projeto.telas.get(k, {}) as Dictionary).get("bloqueia", false)):
+			return true
+	return false
 
 
 func _unhandled_key_input(ev: InputEvent) -> void:
@@ -412,7 +499,7 @@ func _process(delta: float) -> void:
 		vista.pular_zoom(_limitar_zoom(float(cz["zoom"])))
 	else:
 		vista.zoom_alvo = sim.camera["zoom"]
-	vista.giro = float(cz["giro"])
+	vista.giro = float(cz["giro"]) + _giro_desvio
 	if not cam_cena.is_empty():
 		vista.zoom_alvo = vista.limitar(float(cam_cena["zoom"]))
 		vista.pular_zoom(vista.zoom_alvo)
@@ -519,16 +606,61 @@ func _aplicar_camera(delta: float, seg: Variant) -> void:
 	vista.inclinacao = clampf(float(c.get("inclinacao", 35.264)), -85.0 if pp1 else 1.0, 89.9 if not pp1 else 85.0)
 	vista.primeira_pessoa = pp1
 	var dist := float(c.get("distancia", 0.0)) if persp and not pp1 else 0.0
-	# a câmera chega mais perto quando o chão fica entre ela e o alvo
-	if dist > 0.0 and str(c.get("colisao", "nada")) == "aproximar" and vista.terreno:
-		var inc := deg_to_rad(vista.inclinacao)
-		var dir := Vector3(sin(g) * cos(inc), sin(inc), cos(g) * cos(inc))
-		for i in range(1, 13):
-			var q := novo + dir * dist * float(i) / 12.0
-			if vista.terreno.altura_em(q.x, q.z) + 0.35 > q.y:
-				dist = maxf(dist * float(i - 1) / 12.0, 0.6)
-				break
+	# quando o chão, uma parede ou um sólido fica entre a câmera e o alvo: chegar mais perto, subir, girar
+	# para o lado livre, ou subir e, se não der, chegar perto. Tudo aos poucos, e volta quando o caminho
+	# fica livre
+	var modo_col := str(c.get("colisao", "nada"))
+	var volta := maxf(float(c.get("colisao_volta", 1.0)), 0.05)
+	var quem_col: Variant = seg if vivo else null
+	var quer_giro := 0.0
+	var quer_incl := 0.0
+	var quer_dist := dist
+	if dist > 0.0 and modo_col != "nada":
+		var inc0 := deg_to_rad(vista.inclinacao)
+		if _distancia_livre(novo, g, inc0, dist, quem_col) < dist - 0.05:
+			if modo_col == "subir" or modo_col == "subir_aproximar":
+				for extra: float in [8.0, 16.0, 26.0, 38.0, 52.0]:
+					if vista.inclinacao + extra < 89.0 and _distancia_livre(novo, g, deg_to_rad(vista.inclinacao + extra), dist, quem_col) >= dist - 0.05:
+						quer_incl = extra
+						break
+			elif modo_col == "desviar":
+				for ang: float in [12.0, -12.0, 25.0, -25.0, 40.0, -40.0, 60.0, -60.0]:
+					if _distancia_livre(novo, g + deg_to_rad(ang), inc0, dist, quem_col) >= dist - 0.05:
+						quer_giro = ang
+						break
+			if quer_incl == 0.0 and quer_giro == 0.0 and modo_col != "subir" and modo_col != "desviar":
+				quer_dist = _distancia_livre(novo, g, inc0, dist, quem_col)
+			elif quer_incl == 0.0 and quer_giro == 0.0:
+				quer_dist = _distancia_livre(novo, g, inc0, dist, quem_col)  # sem lugar livre: chega perto
+	# perto na hora (não atravessa), longe devagar
+	_giro_desvio = move_toward(_giro_desvio, quer_giro, delta * 90.0 * (volta if absf(quer_giro) < absf(_giro_desvio) else 2.0))
+	_incl_desvio = move_toward(_incl_desvio, quer_incl, delta * 70.0 * (volta if quer_incl < _incl_desvio else 2.0))
+	if dist > 0.0 and modo_col != "nada":
+		_dist_col = quer_dist if (quer_dist < _dist_col or _dist_col <= 0.0) else move_toward(_dist_col, quer_dist, delta * maxf(dist, 2.0) * 1.5 * volta)
+		dist = minf(dist, _dist_col)
+	else:
+		_dist_col = 0.0
+	if _incl_desvio > 0.01:
+		vista.inclinacao = clampf(vista.inclinacao + _incl_desvio, 1.0, 89.0)
 	vista.distancia_cam = dist
+	# o mouse: solto quando a câmera não prende; uma tela que segura os cliques ou a conversa soltam, e
+	# fechou, prende de novo; as caixinhas pedem
+	_passo_mouse(delta, c)
+	var pedido: Variant = sim.camera.get("mouse_pedido")
+	if pedido != null:
+		sim.camera.erase("mouse_pedido")
+		prender_mouse(pedido == "prender" or (pedido == "alternar" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED))
+		_mouse_por_regra = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	sim.camera["mouse_preso"] = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not bool(c.get("prender_mouse", false)) and not _mouse_por_regra:
+		prender_mouse(false)
+	elif bool(c.get("prender_mouse", false)) and bool(c.get("soltar_com_telas", true)):
+		var aberta := _interface_aberta()
+		if aberta and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			_mouse_soltou_por_tela = true
+		elif not aberta and _mouse_soltou_por_tela:
+			prender_mouse(true)
 	# quem a câmera segue não aparece na primeira pessoa (ela está na cabeça dele)
 	var oc: Variant = (seg as CowEntidade).id if pp1 and vivo else null
 	if oc != vista.ocultar_chave:
@@ -538,7 +670,71 @@ func _aplicar_camera(delta: float, seg: Variant) -> void:
 			sim.mudados[oc] = true
 		vista.ocultar_chave = oc
 	var obs := str(c.get("obstaculos", "nada"))
-	vista.linha_visao = {"modo": obs, "alvo": novo + Vector3(0, 0.9 - float(c.get("altura", 0.0)) * 0.4, 0), "raio": 1.3} if (obs == "transparente" or obs == "contorno") and not pp1 and vivo else {}
+	var so_modelos := str(c.get("obstaculos_modelos", "")).strip_edges()
+	var olho := novo + Vector3(0, 0.9 - float(c.get("altura", 0.0)) * 0.4, 0)
+	var usa := obs in ["transparente", "contorno", "esconder"] and not pp1 and vivo
+	vista.linha_visao = {"modo": obs, "alvo": olho, "raio": 1.3} if usa and so_modelos == "" else {}
+	# só alguns modelos somem (as árvores, os telhados): as coisas deles que estão no caminho, uma a uma
+	_t_ocultos -= delta
+	if _t_ocultos <= 0.0:
+		_t_ocultos = 0.12
+		_ocultar_no_caminho(olho, vista.posicao_camera(), so_modelos if usa else "", obs)
+
+
+## As coisas dos modelos "modelos" (vírgulas) entre a câmera e o olho ficam com "modo" (transparente,
+## contorno ou escondido) enquanto estão no caminho; saindo, voltam.
+func _ocultar_no_caminho(olho: Vector3, cam: Vector3, modelos: String, modo: String) -> void:
+	var agora := {}
+	if modelos != "":
+		var nomes := []
+		for n: String in modelos.split(","):
+			if n.strip_edges() != "":
+				nomes.append(n.strip_edges())
+		var meio := (olho + cam) * 0.5
+		var raio := olho.distance_to(cam) * 0.5 + 2.0
+		for e: CowEntidade in sim.perto(meio, raio):
+			if not nomes.any(func(nm: String) -> bool: return sim.do_modelo(e, nm)):
+				continue
+			var p: Vector3 = e.props.get("posicao", Vector3.ZERO)
+			var pm := Vector3(p.x, (vista.terreno.altura_em(p.x, p.z) if vista.terreno else 0.0) + p.y + 1.0, p.z)
+			var d := cam - olho
+			var t := clampf((pm - olho).dot(d) / maxf(d.length_squared(), 0.001), 0.0, 1.0)
+			if t > 0.05 and pm.distance_to(olho + d * t) < 1.6:
+				agora[e.id] = true
+	var m := str({"transparente": "transparente", "contorno": "contorno", "esconder": "escondido"}.get(modo, "transparente"))
+	for id: Variant in _ocultos_cam:
+		if not agora.has(id):
+			var e1: CowEntidade = sim.entidades.get(id)
+			if e1:
+				sim.mudar(e1, "visao", {"modo": "normal", "forca": 0.0, "t0": sim.tempo, "dur": 0.3, "de": CowCamera.transparencia(e1.props.get("visao"), sim.tempo)})
+	for id2: Variant in agora:
+		if not _ocultos_cam.has(id2):
+			var e2: CowEntidade = sim.entidades.get(id2)
+			sim.mudar(e2, "visao", {"modo": m, "forca": 0.7, "t0": sim.tempo, "dur": 0.25, "de": 0.0})
+	_ocultos_cam = agora
+
+
+## Até onde a câmera pode ficar, saindo do alvo para trás dela, sem entrar no chão, numa parede, numa
+## coisa sólida ou num volume (andando de 25 em 25 cm).
+func _distancia_livre(alvo: Vector3, g: float, inc: float, dist: float, quem: Variant) -> float:
+	# a cabeça e o peito: os dois precisam aparecer
+	return minf(_distancia_livre_de(alvo, g, inc, dist, quem), _distancia_livre_de(alvo - Vector3(0, 0.7, 0), g, inc, dist, quem))
+
+
+func _distancia_livre_de(alvo: Vector3, g: float, inc: float, dist: float, quem: Variant) -> float:
+	var dir := Vector3(sin(g) * cos(inc), sin(inc), cos(g) * cos(inc))
+	var passos := clampi(int(dist / 0.25), 4, 48)
+	var ter := vista.terreno
+	for i in range(1, passos + 1):
+		var q := alvo + dir * dist * float(i) / float(passos)
+		var chao := ter.altura_em(q.x, q.z) if ter else 0.0
+		var bateu := chao + 0.35 > q.y
+		if not bateu:
+			var rel := q.y - chao
+			bateu = sim.bloqueio(quem as CowEntidade if quem is CowEntidade else null, Vector3(q.x, rel, q.z), 0.2, rel) != null
+		if bateu:
+			return maxf(dist * float(i - 1) / float(passos) - 0.1, 0.5)
+	return dist
 
 
 ## O zoom dentro dos limites da câmera em uso (ou dos de Letras e zoom).

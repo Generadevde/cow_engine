@@ -16,14 +16,43 @@ const GRUPOS_LETRAS := [
 
 static var _folha: Texture2DArray
 static var _tinta_glifos := PackedFloat32Array()
+static var _folha_propria: Image = null  ## as letras feitas com uma fonte do projeto (null = as do Studio)
+static var versao_folha := 0  ## muda quando a folha muda (as vistas põem a nova nos shaders)
+
+
+## Usa outra folha de letras (do mesmo jeito da do Studio: 16 x 8 letras em campo de distância), ou a do
+## Studio de novo com null.
+static func usar_folha(img: Image) -> void:
+	if img == null and _folha_propria == null:
+		return
+	_folha_propria = img
+	_folha = null
+	_tinta_glifos = PackedFloat32Array()
+	versao_folha += 1
+
+
+## A folha das letras do projeto: a gerada com a fonte escolhida em Letras e zoom (fontes/letras_*.png).
+static func folha_do_projeto(p: CowProjeto) -> void:
+	var arq := str(p.letras.get("fonte_letras_folha", "")) if p else ""
+	if arq != "" and p.pasta != "" and FileAccess.file_exists(p.pasta.path_join("fontes").path_join(arq)):
+		var img := Image.load_from_file(p.pasta.path_join("fontes").path_join(arq))
+		if img and img.get_width() == 1024 and img.get_height() == 1024:
+			usar_folha(img)
+			return
+	usar_folha(null)
+
+
+static func _imagem_folha() -> Image:
+	var img: Image = _folha_propria.duplicate() if _folha_propria else Image.load_from_file(ProjectSettings.globalize_path("res://arte/glifos_sdf.png"))
+	img.convert(Image.FORMAT_L8)
+	return img
 
 
 ## Quanto de cada letra é tinta (0 a 1): "." quase nada, "@" um terço, "█" tudo. Os shaders usam para
 ## uma letra cheia (bloco) não estourar de claro.
 static func tinta_glifos() -> PackedFloat32Array:
 	if _tinta_glifos.is_empty():
-		var img := Image.load_from_file(ProjectSettings.globalize_path("res://arte/glifos_sdf.png"))
-		img.convert(Image.FORMAT_L8)
+		var img := _imagem_folha()
 		var l := img.get_width() / 16
 		var a := img.get_height() / 8
 		_tinta_glifos.resize(128)
@@ -42,8 +71,7 @@ static func tinta_glifos() -> PackedFloat32Array:
 ## A folha das letras (128, em campo de distância), pronta para os shaders.
 static func folha_letras() -> Texture2DArray:
 	if _folha == null:
-		var img := Image.load_from_file(ProjectSettings.globalize_path("res://arte/glifos_sdf.png"))
-		img.convert(Image.FORMAT_L8)
+		var img := _imagem_folha()
 		var l := img.get_width() / 16
 		var a := img.get_height() / 8
 		var camadas: Array[Image] = []

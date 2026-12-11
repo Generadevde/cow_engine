@@ -146,6 +146,7 @@ static func elemento(tipo: String, id: String) -> Dictionary:
 			e["quadros"] = 6.0
 			e["raio"] = 30.0
 			e["resolucao"] = 1.0
+			e["luz"] = "leve"
 	return e
 
 

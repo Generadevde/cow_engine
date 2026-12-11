@@ -398,6 +398,11 @@ func medir(delta: float, sim_ms: float) -> void:
 		Engine.get_frames_per_second(), media, media_sim,
 		OS.get_static_memory_usage() / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)), sim.entidades.size(), sim._mentes.size(), sim._moveis.size(), _ev_s, _cx_s]
+	if jogar.telas:
+		var cv: Array = jogar.telas.custo_visoes()
+		if not cv.is_empty():
+			var partes := cv.map(func(x: Array) -> String: return "%s %.1f ms%s" % [x[0], x[1], " (parada)" if x[2] else ""])
+			_desemp.text += "\nVisões de câmera: " + " · ".join(partes) + "  (acima de 4 ms pesa: menos quadros, raio ou resolução, ou luz simples)"
 	if sim.aberto != null:
 		var a := sim.aberto
 		_desemp.text += "\nMundo aberto: região %d, %d no meio · %d carregadas · acordaram %d, dormiram %d, nasceram %d · última troca %.0f ms" % [a.centro.x, a.centro.y, a.carregadas.size(), a.n_carregadas, a.n_dormiram, a.n_geradas, a.ms_troca]

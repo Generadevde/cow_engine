@@ -5,6 +5,7 @@ extends HBoxContainer
 
 signal mudou
 signal recado(texto: String)
+signal testar_regiao(regiao: Dictionary)
 
 enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO, CONSTRUIR, REGIAO, GERAR, BIOMA, CAMERA }
 const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos", "Construir", "Regiões", "Gerar", "Biomas", "Câmeras"]
@@ -2660,6 +2661,7 @@ func _painel_regiao() -> void:
 			r["nome"] = t.strip_edges()
 			_sobre.queue_redraw()
 			mudou.emit(), 200, "Nome da região (as regras usam este nome)"))
+	_botao_dir("▶ Testar só esta região", "Joga o mundo só com o que está dentro dela (o resto fica de fora); quem a câmera segue começa no meio dela", func() -> void: testar_regiao.emit(r))
 	_deslizante(_dir, "Prioridade", "Quando regiões se sobrepõem, a de prioridade maior vem primeiro", float(r.get("prioridade", 0.0)), -10.0, 10.0, 1.0, func(v: float) -> void:
 		r["prioridade"] = v
 		mudou.emit())
@@ -3396,6 +3398,30 @@ func _painel_camera() -> void:
 	_dir.add_child(CowTema.secao("Controles"))
 	_caixa_cam(c, "mouse_girar", "Botão direito gira", muda, false)
 	_caixa_cam(c, "roda_zoom", "Roda dá zoom", muda, false)
+	_caixa_cam(c, "prender_mouse", "Prende o mouse", muda, true)
+	if bool(c.get("prender_mouse", false)) or bool(c.get("mouse_girar", false)):
+		_desl_cam("Para os lados", "Sensibilidade do mouse para os lados", float(c.get("sens_h", 1.0)), 0.1, 4.0, 0.1, func(v: float) -> void:
+			c["sens_h"] = v
+			mudou.emit())
+		_desl_cam("Cima e baixo", "Sensibilidade do mouse para cima e para baixo", float(c.get("sens_v", 1.0)), 0.1, 4.0, 0.1, func(v: float) -> void:
+			c["sens_v"] = v
+			mudou.emit())
+		_caixa_cam(c, "inverter_x", "Inverter para os lados", muda, false)
+		_caixa_cam(c, "inverter_y", "Inverter para cima e baixo", muda, false)
+		_desl_cam("Suavizar", "0 = o giro acompanha o mouse na hora; mais = vem atrás, macio", float(c.get("suavizar_mouse", 0.0)), 0.0, 1.0, 0.05, func(v: float) -> void:
+			c["suavizar_mouse"] = v
+			mudou.emit())
+		_desl_cam("Inclinação mín.", "O mais para baixo (ou para cima, na primeira pessoa) que o mouse leva; mín. e máx. em 0 = os de sempre", float(c.get("incl_min", 0.0)), -85.0, 89.0, 1.0, func(v: float) -> void:
+			c["incl_min"] = v
+			mudou.emit())
+		_desl_cam("Inclinação máx.", "O mais para cima que o mouse leva", float(c.get("incl_max", 0.0)), -85.0, 89.9, 1.0, func(v: float) -> void:
+			c["incl_max"] = v
+			mudou.emit())
+	if bool(c.get("prender_mouse", false)):
+		_caixa_cam(c, "soltar_com_telas", "Telas soltam o mouse", muda, false)
+		_dir.add_child(CowPainelModelo._campo_texto(str(c.get("tecla_mouse", "")), func(t: String) -> void:
+			c["tecla_mouse"] = t.strip_edges()
+			mudou.emit(), 120, "Tecla que prende e solta o mouse (ex.: Tab, M); vazio = só o clique e o Esc"))
 	_desl_cam("Sensibilidade", "O quanto o mouse gira", float(c.get("sensibilidade", 1.0)), 0.1, 4.0, 0.1, func(v: float) -> void:
 		c["sensibilidade"] = v
 		mudou.emit())
@@ -3406,8 +3432,14 @@ func _painel_camera() -> void:
 		c["zoom_max"] = v
 		mudou.emit())
 	_dir.add_child(CowTema.secao("O que fica no meio"))
-	_opcoes_cam(c, "obstaculos", "O que tapa a vista", [["nada", "Fica como está"], ["transparente", "Fica transparente"], ["contorno", "Vira só contorno"]], muda)
-	_opcoes_cam(c, "colisao", "Chão no meio", [["nada", "A câmera atravessa"], ["aproximar", "A câmera chega mais perto"]], muda)
+	_opcoes_cam(c, "obstaculos", "O que tapa a vista", [["nada", "Fica como está"], ["transparente", "Fica transparente"], ["contorno", "Vira só contorno"], ["esconder", "Some"]], muda)
+	_dir.add_child(CowPainelModelo._campo_texto(str(c.get("obstaculos_modelos", "")), func(t: String) -> void:
+		c["obstaculos_modelos"] = t
+		mudou.emit(), 120, "Só estes modelos (separados por vírgula: Árvore, Telhado) ficam transparentes ou somem; vazio = tudo o que estiver no meio"))
+	_opcoes_cam(c, "colisao", "Chão ou parede no meio", [["nada", "A câmera atravessa"], ["aproximar", "Chega mais perto"], ["subir", "Sobe (olha mais de cima)"], ["desviar", "Gira para o lado livre"], ["subir_aproximar", "Sobe; se não der, chega perto"]], muda)
+	_desl_cam("Volta", "Quão depressa a câmera volta ao lugar quando o caminho fica livre", float(c.get("colisao_volta", 1.0)), 0.1, 4.0, 0.1, func(v: float) -> void:
+		c["colisao_volta"] = v
+		mudou.emit())
 	_dir.add_child(CowTema.explica("Só a aparência muda: o que some continua lá (colide, faz sombra, ouve as regras). O telhado e os andares de cima somem sozinhos quando quem a câmera segue entra numa construção."))
 	_dir.add_child(CowTema.secao("Limites"))
 	var lim: Array = c.get("limites", [])
@@ -3450,6 +3482,10 @@ const DICAS_CAM := {
 	"livre": "Não segue ninguém: as setas do teclado andam com ela",
 	"mouse_girar": "Arrastar com o botão direito do mouse gira (e inclina) a câmera",
 	"roda_zoom": "A roda do mouse aproxima e afasta (na terceira pessoa, muda a distância)",
+	"prender_mouse": "No jogo, o primeiro clique prende o mouse e ele olha em volta sem botão; Esc solta (o segundo Esc para)",
+	"inverter_x": "O mouse para a direita gira para a esquerda",
+	"inverter_y": "O mouse para cima olha para baixo (como num avião)",
+	"soltar_com_telas": "Menu, inventário (telas que seguram os cliques) e conversas soltam o mouse; fechou, ele volta a ficar preso",
 }
 
 

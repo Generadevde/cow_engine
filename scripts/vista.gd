@@ -199,7 +199,14 @@ func foto_opacidade(a: float) -> void:
 
 # --- cada quadro -----------------------------------------------------------------------
 
+var _versao_folha := 0
+
+
 func _process(delta: float) -> void:
+	if _versao_folha != Catalogo.versao_folha and _m_letras:
+		_versao_folha = Catalogo.versao_folha
+		_m_letras.set_shader_parameter("glifos", Catalogo.folha_letras())
+		_m_letras.set_shader_parameter("tinta_glifo", Catalogo.tinta_glifos())
 	_t += delta
 	if _suja:
 		_suja = false

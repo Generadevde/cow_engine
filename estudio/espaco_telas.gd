@@ -24,6 +24,7 @@ var _interacao := "clique"  ## qual interação o painel do elemento está mostr
 var comp_id := ""  ## o componente sendo editado ("" = a tela tela_id)
 var _marcados: Array = []  ## índices escolhidos com Shift (para fazer um componente)
 var _ver_junto := false  ## a prévia mostra junto as telas que começam abertas
+var _ver_fontes := false  ## o inspetor mostra Letras e fontes
 var _sim: CowSim
 var _jogador: CowEntidade
 var _modelo_teste := ""
@@ -841,6 +842,14 @@ func _cor(rotulo: String, el: Dictionary, chave: String) -> void:
 	_dir.add_child(h)
 
 
+func _botao_fontes() -> void:
+	var b := CowTema.botao("Letras e fontes…", "Trazer fontes (.ttf, .otf), estilos de letra com contorno e sombra, e qual vale em cada uso")
+	b.pressed.connect(func() -> void:
+		_ver_fontes = true
+		_painel_tela())
+	_dir.add_child(b)
+
+
 func _painel_tela() -> void:
 	_painel_tela_conteudo()
 	if modo == "telas" and comp_id == "":
@@ -851,10 +860,23 @@ func _painel_tela() -> void:
 
 func _painel_tela_conteudo() -> void:
 	_limpar()
+	if _ver_fontes:
+		var pf := CowPainelFontes.new()
+		_dir.add_child(pf)
+		pf.montar(projeto)
+		pf.mudou.connect(func() -> void:
+			mudou.emit()
+			CowFontes.esquecer()
+			_previa.queue_redraw())
+		pf.voltar.connect(func() -> void:
+			_ver_fontes = false
+			_painel_tela())
+		return
 	var t := _tela()
 	if t.is_empty():
 		_dir.add_child(CowTema.titulo("Telas"))
 		_dir.add_child(CowTema.explica("Uma tela é tudo o que aparece por cima do jogo: o HUD, um menu, o inventário, uma janela de comércio. Crie uma à esquerda e ponha elementos nela."))
+		_botao_fontes()
 		return
 	var els: Array = t["elementos"]
 	if escolhido < 0 and not _escolhidos().is_empty():
@@ -866,6 +888,10 @@ func _painel_tela_conteudo() -> void:
 	if escolhido < 0 or escolhido >= els.size():
 		_dir.add_child(CowTema.titulo("Tela"))
 		_campo("Nome", str(t.get("nome", "")), func(x: String) -> void: t["nome"] = x, "As caixinhas abrem e fecham a tela por este nome")
+		_opcoes("Uso", ["Interface e menu", "HUD", "Inventário", "Diálogo"], ["", "hud", "inventarios", "dialogos"], str(t.get("uso", "")), func(x: String) -> void:
+			t["uso"] = x
+			_previa.queue_redraw())
+		_botao_fontes()
 		var ca := CheckBox.new()
 		ca.text = "Começa aberta (HUD)"
 		ca.button_pressed = bool(t.get("comeca_aberta", true))
@@ -1041,7 +1067,17 @@ func _painel_tela_conteudo() -> void:
 		_campo("Quadros", str(el.get("quadros", 6.0)), func(x: String) -> void: el["quadros"] = x.to_float(), "Quantas vezes por segundo ela se refaz (de 1 a 60). Poucas = mais leve: 4 a 8 servem para câmera de segurança e espelho")
 		_campo("Raio (m)", str(el.get("raio", 30.0)), func(x: String) -> void: el["raio"] = x.to_float(), "Só as coisas até esta distância do que ela olha aparecem nela (mais leve)")
 		_campo("Resolução", str(el.get("resolucao", 1.0)), func(x: String) -> void: el["resolucao"] = x.to_float(), "De 0,25 a 1: menos = letras maiores e mais leve")
-		_dir.add_child(CowTema.explica("Outra câmera do mesmo mundo dentro da tela: câmera de segurança, espelho, retrato do personagem, o que acontece longe, um minimapa em 3D. Ela segue \"De quem\" (abaixo) com a câmera escolhida (as suas de Mundo › Câmeras ou as prontas). Cada uma custa como uma vista a mais: use poucas e com poucos quadros."))
+		_campo("Só estes modelos", str(el.get("so_modelos", "")), func(x: String) -> void: el["so_modelos"] = x, "Só as coisas destes modelos aparecem nela (separados por vírgula: Herói, Inimigo); vazio = tudo. Bom para radar e retrato")
+		var cq := CheckBox.new()
+		cq.text = "Só se refaz quando algo muda"
+		cq.tooltip_text = "Parada enquanto nada se mexe na frente dela (fogo e vento também param): bom para câmera de segurança e retrato"
+		cq.button_pressed = bool(el.get("so_quando_muda", false))
+		cq.toggled.connect(func(on: bool) -> void:
+			el["so_quando_muda"] = on
+			mudou.emit())
+		_dir.add_child(cq)
+		_opcoes("Luz", ["Leve (sombra, sem efeitos caros)", "Simples (a mais leve)", "A mesma do jogo"], ["leve", "simples", "a do jogo"], str(el.get("luz", "leve")), func(x: String) -> void: el["luz"] = x)
+		_dir.add_child(CowTema.explica("Outra câmera do mesmo mundo dentro da tela: câmera de segurança, espelho, retrato do personagem, o que acontece longe, um minimapa em 3D. Ela segue \"De quem\" (abaixo) com a câmera escolhida (as suas de Mundo › Câmeras ou as prontas). Para pesar pouco ela se refaz poucas vezes por segundo, só com o que está perto e com a luz leve; até 4 aparecem ao mesmo tempo; quando a tela fecha, ela para e sai. O painel de teste (F4 › Desempenho) mostra quanto cada uma gasta. Para um minimapa simples, o elemento Mapa desenha com os dados do mundo, sem outra vista."))
 	if tipo in ["barra", "grade"]:
 		_opcoes("Propriedade", props.map(func(x: String) -> String: return x if x != "" else "(nenhuma)"), props, str(l.get("propriedade", "")), func(x: String) -> void: l["propriedade"] = x)
 	if tipo == "barra":
@@ -1169,6 +1205,9 @@ func _painel_tela_conteudo() -> void:
 	_cor("Fundo", el, "fundo")
 	_cor("Borda", el, "borda")
 	_campo("Letra (px)", str(el.get("fonte", 22.0)), func(x: String) -> void: el["fonte"] = x.to_float())
+	var ids_l: Array = ["", "titulo"] + projeto.estilos_letra.keys()
+	var nomes_l: Array = ["Automática (o uso da tela)", "A dos títulos"] + projeto.estilos_letra.keys().map(func(kl: String) -> String: return str(projeto.estilos_letra[kl].get("nome", kl)))
+	_opcoes("Letra", nomes_l, ids_l, str(el.get("letra", "")), func(x: String) -> void: el["letra"] = x)
 	_opcoes("Alinhar", ["Esquerda", "Meio", "Direita"], ["esquerda", "meio", "direita"], str(el.get("alinhar", "esquerda")), func(x: String) -> void: el["alinhar"] = x)
 	_campo("Nome", str(el.get("id", "")), func(x: String) -> void: el["id"] = x, "Para as regras acharem este elemento")
 	_dir = antes

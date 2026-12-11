@@ -37,7 +37,7 @@ uniform bool contorno_obj = false;
 // linha de visão: o que fica entre a câmera e o alvo some (pontilhado) ou vira contorno
 uniform vec4 ver_por = vec4(0.0);  // xyz = o alvo (o peito de quem a câmera segue), w = raio (0 = desligado)
 uniform vec3 ver_cam = vec3(0.0);
-uniform int ver_modo = 0;  // 1 = transparente, 2 = contorno
+uniform int ver_modo = 0;  // 1 = transparente, 2 = contorno, 3 = esconder
 
 // 1 debaixo de um teto escondido (dentro de uma construção), 0 fora.
 float interior(vec3 p) {
@@ -81,6 +81,7 @@ void fragment() {
 			float kk = 1.0 - smoothstep(ver_por.w * 0.55, ver_por.w, dist);
 			if (ver_modo == 1 && h(floor(FRAGCOORD.xy) + 0.71) < kk * 0.85) discard;
 			if (ver_modo == 2 && kk > 0.5 && abs(dot(normalize(nm), normalize(ver_cam - pm))) > 0.32) discard;
+			if (ver_modo == 3 && kk > 0.35) discard;
 		}
 	}
 	float m = floor(UV.x + 0.5);

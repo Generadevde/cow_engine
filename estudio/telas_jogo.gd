@@ -46,6 +46,7 @@ var _tabelas: Array = []  ## [caixa, chave da tabela, linhas, cabem]: a roda rol
 var _tab := {}  ## chave da tabela -> {"ordem": campo, "desc": sim/não, "inicio": linha}
 var _mapas := {}  ## chave do mapa -> {"chave", "tex", "quando"}
 var _vistas_cam := {}  ## chave do elemento "Visão de câmera" -> {"no": CowVistaMundo, "visto", "sync", "ter"}
+const MAX_VISOES := 4
 
 
 func _ready() -> void:
@@ -166,11 +167,18 @@ func _desenhar_tudo() -> void:
 		return
 	if sim.depurar and not sim._mentes.is_empty():
 		_depurar_mentes(fonte)
-	_baloes(fonte)
-	_numeros(fonte, k)
+	# os balões e números no mundo com a letra de "Textos no mundo"; a conversa com a de "Diálogos"
+	var em := CowFontes.do_uso(sim.projeto, "mundo", fonte)
+	_g.estilo = em
+	_baloes(em.get("fonte", fonte))
+	_numeros(em.get("fonte", fonte), k)
+	_g.estilo = {}
 	_avisos(fonte, k)
 	_cena(fonte, k)
-	_conversa(fonte, k)
+	var ed := CowFontes.do_uso(sim.projeto, "dialogos", fonte)
+	_g.estilo = ed
+	_conversa(ed.get("fonte", fonte), k)
+	_g.estilo = {}
 	_foco_e_dica(fonte, k)
 
 
@@ -370,6 +378,28 @@ func _telas_no_mundo(t: Dictionary, caixa: Vector2, k: float, fonte: Font, agora
 
 
 func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary) -> void:
+	# a letra do elemento: a que ele escolheu, ou a do uso da tela (Telas › Letras)
+	var est := _estilo_letra(el, tela, fonte)
+	var antes := _g.estilo
+	_g.estilo = est
+	_desenhar_el(el, r, k, est.get("fonte", fonte), tela)
+	_g.estilo = antes
+
+
+func _estilo_letra(el: Dictionary, tela: Dictionary, padrao: Font) -> Dictionary:
+	if sim == null:
+		return {}
+	var id := str(el.get("letra", ""))
+	if id == "titulo":
+		return CowFontes.do_uso(sim.projeto, "titulos", padrao)
+	if id != "":
+		return CowFontes.estilo(sim.projeto, id, padrao)
+	if str(tela.get("id", "")) != "" and str(tela.get("id", "")) == _conv_tid:
+		return CowFontes.do_uso(sim.projeto, "dialogos", padrao)
+	return CowFontes.do_uso(sim.projeto, CowFontes.uso_de(el, tela), padrao)
+
+
+func _desenhar_el(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary) -> void:
 	var fundo := _cor(el.get("fundo"), Color(0, 0, 0, 0))
 	var borda := _cor(el.get("borda"), Color(0, 0, 0, 0))
 	var cor := _cor(el.get("cor"), Color.WHITE)
@@ -1306,6 +1336,10 @@ func _visao_camera(el: Dictionary, r: Rect2, k: float, fonte: Font, borda: Color
 	var ch := "%s/%s/%s" % [str(tela.get("id", "")), _ctx_inst, str(el.get("id", ""))]
 	var info: Dictionary = _vistas_cam.get(ch, {})
 	var v: CowVistaMundo = info.get("no")
+	if v == null and _vistas_cam.size() >= MAX_VISOES:
+		# já tem visões demais na tela: esta fica só com o nome (cada uma pesa como uma vista)
+		_g.draw_string(fonte, r.get_center() + Vector2(-r.size.x * 0.5, 0), "visões de câmera demais (até %d)" % MAX_VISOES, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(13 * k), Color(1.0, 0.6, 0.4, _alfa))
+		return
 	if v == null:
 		v = CowVistaMundo.new()
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1321,6 +1355,7 @@ func _visao_camera(el: Dictionary, r: Rect2, k: float, fonte: Font, borda: Color
 	v.size = dentro.size * res
 	v.scale = Vector2(1.0 / res, 1.0 / res)
 	v.quadros = clampf(float(el.get("quadros", 6.0)), 1.0, 60.0)
+	v.luz_visao = {"leve": "leve", "simples": "simples", "a do jogo": ""}.get(str(el.get("luz", "leve")), "leve")
 	v.config = vista.config
 	v.hora = vista.hora
 	v.ar = vista.ar
@@ -1352,9 +1387,35 @@ func _visao_camera(el: Dictionary, r: Rect2, k: float, fonte: Font, borda: Color
 	v.giro = float(c.get("giro", 45.0)) if not bool(c.get("giro_segue", false)) or e == null else float(e.props.get("giro", 0.0)) + 180.0
 	v.ocultar_chave = e.id if (pp1 and e) else null
 	v.pular_zoom(float(el.get("zoom", c.get("zoom", 16.0))) if float(el.get("zoom", 0.0)) > 0.0 else float(c.get("zoom", 16.0)))
-	# as coisas perto do que ela olha, poucas vezes por segundo
+	# as coisas perto do que ela olha (só de alguns modelos, se escolheu), poucas vezes por segundo; com
+	# "só quando muda", não se refaz enquanto nada se mexe na frente dela
 	if agora - float(info["sync"]) >= 1.0 / v.quadros:
 		info["sync"] = agora
-		v.sincronizar(sim.perto(alvo, clampf(float(el.get("raio", 30.0)), 4.0, 200.0)))
+		var lista := sim.perto(alvo, clampf(float(el.get("raio", 30.0)), 4.0, 200.0))
+		var so := str(el.get("so_modelos", "")).strip_edges()
+		if so != "":
+			var nomes := Array(so.split(",")).map(func(x: String) -> String: return x.strip_edges()).filter(func(x: String) -> bool: return x != "")
+			lista = lista.filter(func(e2: CowEntidade) -> bool: return nomes.any(func(nm: String) -> bool: return sim.do_modelo(e2, nm)))
+		var marca := [snapped(alvo, Vector3.ONE * 0.05), v.giro, v.inclinacao, v.zoom_alvo, snappedf(vista.hora, 0.25)]
+		for e3: CowEntidade in lista:
+			marca.append([e3.id, e3.props.get("posicao"), e3.props.get("giro"), e3.props.get("anim", "")])
+		var h := str(marca).hash()
+		v.pausada = bool(el.get("so_quando_muda", false)) and h == int(info.get("marca", 0)) and int(info.get("parada", 0)) > 2
+		info["parada"] = (int(info.get("parada", 0)) + 1) if h == int(info.get("marca", 0)) else 0
+		info["marca"] = h
+		if not v.pausada:
+			v.sincronizar(lista)
+	info["ms"] = v.custo_ms()
 	if borda.a > 0.0:
 		_g.draw_rect(r, borda, false, maxf(1.0, k))
+	if sim.depurar:
+		_g.draw_string(fonte, r.position + Vector2(4, 14 * k), "%.1f ms%s" % [float(info.get("ms", 0.0)), " · parada" if v.pausada else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, int(12 * k), Color(1.0, 0.85, 0.4, _alfa))
+
+
+## O que cada visão de câmera gastou (para o painel de teste): [[nome, ms, parada], ...].
+func custo_visoes() -> Array:
+	var r := []
+	for ch: String in _vistas_cam:
+		var info: Dictionary = _vistas_cam[ch]
+		r.append([ch.get_slice("/", 2), float(info.get("ms", 0.0)), bool((info["no"] as CowVistaMundo).pausada)])
+	return r
