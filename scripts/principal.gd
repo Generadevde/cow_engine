@@ -29,6 +29,7 @@ var _b_letras: Button
 var _b_formas: Button
 var _b_palco: Button
 var _b_espelho: CheckBox
+var _janela_peca: JanelaPeca
 var _b_bola: CheckBox
 var _s_pincel: HSlider
 var _l_pincel: Label
@@ -245,6 +246,15 @@ func _painel_esquerdo() -> Control:
 		v.add_child(b)
 		_b_ferr.append(b)
 
+	var bfm := _botao("Formas e mudanças…", "Formas prontas (bola, cilindro, cone...), girar, espelhar, dobrar, torcer, afinar, curvar, cortar, juntar outra peça e variações")
+	bfm.pressed.connect(func() -> void:
+		if _janela_peca == null:
+			_janela_peca = JanelaPeca.new()
+			_janela_peca.editor = self
+			add_child(_janela_peca)
+		_janela_peca.abrir())
+	v.add_child(bfm)
+
 	v.add_child(_titulo("PINCEL"))
 	_l_pincel = Label.new()
 	v.add_child(_l_pincel)
@@ -269,6 +279,27 @@ func _painel_esquerdo() -> Control:
 	_b_espelho.focus_mode = Control.FOCUS_NONE
 	_b_espelho.toggled.connect(func(x: bool) -> void: vista.espelho = x)
 	v.add_child(_b_espelho)
+	var bez := CheckBox.new()
+	bez.text = "Espelho frente e trás"
+	bez.tooltip_text = "O que você faz na frente aparece atrás"
+	bez.focus_mode = Control.FOCUS_NONE
+	bez.toggled.connect(func(x: bool) -> void: vista.espelho_z = x)
+	v.add_child(bez)
+	var hr := HBoxContainer.new()
+	var lr := Label.new()
+	lr.text = "Em volta (cópias)"
+	lr.tooltip_text = "Simetria em volta do eixo de pé: 0 desliga; 3 a 8 cópias (flor, estrela, aranha)"
+	lr.mouse_filter = Control.MOUSE_FILTER_PASS
+	lr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hr.add_child(lr)
+	var sr := SpinBox.new()
+	sr.min_value = 0
+	sr.max_value = 12
+	sr.tooltip_text = lr.tooltip_text
+	sr.value_changed.connect(func(x: float) -> void: vista.radial = int(x) if x >= 2 else 0)
+	sr.get_line_edit().focus_mode = Control.FOCUS_CLICK
+	hr.add_child(sr)
+	v.add_child(hr)
 
 	v.add_child(_titulo("ALTURA DO CHÃO DE TRABALHO"))
 	_s_camada = SpinBox.new()

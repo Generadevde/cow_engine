@@ -28,7 +28,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Estúdio | Hoje |
 |---|---|
 | Lógica (caixinhas) | Caixinhas, regras como frases, caixinhas personalizadas e laboratório (0.2.0–0.4.0) |
-| Arte | Cubinhos; materiais e tintas no espaço Materiais; partes, hierarquia e encaixes pelo esqueleto (0.10.0, 0.13.0). Cortar, deformar e variações de peça: não |
+| Arte | Cubinhos; materiais e tintas; partes, hierarquia e encaixes (0.10.0, 0.13.0); formas, simetria em volta, transformar, deformar, cortar, juntar e variações (0.21.0) |
 | Animação | Esqueleto por peça, linha do tempo, camadas, marcas e movimentos automáticos (0.10.0) |
 | Som e música | Síntese por camadas, sequenciador, trilha dinâmica e som no jogo (0.11.0) |
 | Efeitos visuais | Emissores de letras em camadas (0.5.1) |
@@ -677,6 +677,25 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - "De quem" ganhou **Quem está falando**: retrato em letras, barras e textos ligados a quem fala.
 - No editor de telas, a prévia mostra uma conversa de exemplo no lugar de {falante}, {fala} e das
   respostas.
+
+### Arte: formas e mudanças das peças (0.21.0)
+
+- No editor de cubinhos (Peças), a janela **Formas e mudanças…**:
+  - **Formas**: caixa, bola, cilindro, cone, pirâmide e anel, de qualquer tamanho, cheias ou ocas,
+    com a base no chão de trabalho.
+  - **Transformar**: mover, girar em pé, deitar de lado ou para a frente (a base volta para o chão),
+    espelhar, de cabeça para baixo, dobrar e metade do tamanho.
+  - **Deformar**: torcer (parafuso, chifre), afinar ou alargar para cima (cone, taça), curvar (árvore
+    torta, rabo) e deixar irregular (pedra, tronco).
+  - **Cortar** acima ou abaixo do chão de trabalho, ou separar como peça nova.
+  - **Juntar** outra peça (com cubinho de outro tamanho, ela entra no tamanho desta).
+  - **Variações**: cores, forma e superfície diferentes, salvas como nome_v1, nome_v2...
+- "Mexe em": a peça toda, ou só os cubinhos da tinta escolhida. Pinta-se uma parte de uma cor e
+  mexe-se só nela (o braço, a copa).
+- **Simetria**: além do espelho de lado, espelho de frente e trás e "em volta" (3 a 12 cópias em volta
+  do eixo de pé: flor, estrela, aranha, criatura de seis braços). Vale para pôr, tirar, pintar e balde.
+- Tudo desfaz com Ctrl + Z (uma mudança de cada vez). Deformar pergunta "de onde eu vim?" para cada
+  casa nova, assim não sobram buracos.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

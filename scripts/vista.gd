@@ -20,6 +20,8 @@ var ferramenta: int = F.POR
 var pincel := 1
 var bola := false
 var espelho := true
+var espelho_z := false  ## espelho da frente para trás
+var radial := 0  ## simetria em volta do eixo de pé: 0 = não; 3 a 8 = tantas cópias (flor, estrela, criatura)
 var camada := 0  ## altura do chão de trabalho, em cubinhos
 var mat := 1  ## material escolhido (1 = o primeiro do catálogo)
 var tinta := 5
@@ -364,20 +366,37 @@ func _casas(centro: Vector3i) -> Array[Vector3i]:
 				if bola and pincel > 2 and Vector3(dx - meio, dy - meio, dz - meio).length() > raio:
 					continue
 				var c := centro + Vector3i(dx, dy, dz)
-				r.append(c)
-				if espelho:
-					var e := Vector3i(-c.x - 1, c.y, c.z)
-					if e != c:
-						r.append(e)
+				r.append_array(simetricas(c))
+	return r
+
+
+## A casa e as cópias dela pela simetria ligada (espelho de lado, espelho de frente, em volta).
+func simetricas(c: Vector3i) -> Array[Vector3i]:
+	var r: Array[Vector3i] = [c]
+	if espelho:
+		for x: Vector3i in r.duplicate():
+			var e := Vector3i(-x.x - 1, x.y, x.z)
+			if not r.has(e):
+				r.append(e)
+	if espelho_z:
+		for x: Vector3i in r.duplicate():
+			var e2 := Vector3i(x.x, x.y, -x.z - 1)
+			if not r.has(e2):
+				r.append(e2)
+	if radial > 1:
+		for x: Vector3i in r.duplicate():
+			for k in range(1, radial):
+				var q := Vector2(x.x + 0.5, x.z + 0.5).rotated(TAU * k / radial)
+				var n := Vector3i(floori(q.x), x.y, floori(q.y))
+				if not r.has(n):
+					r.append(n)
 	return r
 
 
 ## Troca material e tinta de todos os cubinhos iguais e encostados no clicado.
 func _balde(inicio: Vector3i) -> void:
 	var novo := Modelo.valor(mat, tinta)
-	var pontos: Array[Vector3i] = [inicio]
-	if espelho:
-		pontos.append(Vector3i(-inicio.x - 1, inicio.y, inicio.z))
+	var pontos: Array[Vector3i] = simetricas(inicio)
 	for p0 in pontos:
 		if not modelo.cubos.has(p0):
 			continue

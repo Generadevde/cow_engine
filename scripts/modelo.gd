@@ -101,6 +101,322 @@ func _aplicar(c: Vector3i, v: int) -> void:
 		cubos[c] = v
 
 
+# --- formas, transformar, deformar, cortar, juntar e variar ----------------------
+## Tudo dentro de um traço (desfaz de uma vez). "so_tinta" >= 0: mexe só nos cubinhos dessa tinta
+## (assim dá para pintar uma parte de uma cor e mexer só nela).
+
+const FORMAS := ["caixa", "bola", "cilindro", "cone", "piramide", "anel"]
+
+
+## Põe uma forma com a base em "base" (x e z no meio), do tamanho "tam" em cubinhos. Devolve quantos pôs.
+func forma(tipo: String, base: Vector3i, tam: Vector3i, v: int, oca := false) -> int:
+	tam = tam.max(Vector3i.ONE)
+	@warning_ignore("integer_division")
+	var ini := Vector3i(base.x - tam.x / 2, base.y, base.z - tam.z / 2)
+	var dentro := {}
+	for x in tam.x:
+		for y in tam.y:
+			for z in tam.z:
+				if _na_forma(tipo, Vector3(x + 0.5, y + 0.5, z + 0.5), Vector3(tam)):
+					dentro[Vector3i(x, y, z)] = true
+	comecar_traco()
+	var n := 0
+	for c: Vector3i in dentro:
+		if oca:
+			var casca := false
+			for l: Vector3i in LADOS:
+				if not dentro.has(c + l):
+					casca = true
+					break
+			if not casca:
+				continue
+		por(ini + c, v)
+		n += 1
+	fechar_traco()
+	return n
+
+
+static func _na_forma(tipo: String, p: Vector3, t: Vector3) -> bool:
+	var u := (p.x / t.x) * 2.0 - 1.0
+	var w := (p.z / t.z) * 2.0 - 1.0
+	var h := p.y / t.y
+	match tipo:
+		"bola":
+			var y := h * 2.0 - 1.0
+			return u * u + y * y + w * w <= 1.0
+		"cilindro":
+			return u * u + w * w <= 1.0
+		"cone":
+			return sqrt(u * u + w * w) <= 1.0 - h + 0.5 / t.y
+		"piramide":
+			return maxf(absf(u), absf(w)) <= 1.0 - h + 0.5 / t.y
+		"anel":
+			var r_xz := sqrt(u * u + w * w)
+			var y2 := h * 2.0 - 1.0
+			return (r_xz - 0.65) * (r_xz - 0.65) / (0.35 * 0.35) + y2 * y2 <= 1.0
+	return true  # caixa
+
+
+## As casas que a mudança mexe (tudo, ou só a tinta).
+func _escolhidas(so_tinta: int) -> Array:
+	if so_tinta < 0:
+		return cubos.keys()
+	return cubos.keys().filter(func(c: Vector3i) -> bool: return int(cubos[c]) % 64 == so_tinta)
+
+
+static func _caixa_de(casas: Array) -> Array:
+	var a: Vector3i = casas[0]
+	var b: Vector3i = casas[0]
+	for c: Vector3i in casas:
+		a = a.min(c)
+		b = b.max(c)
+	return [a, b]
+
+
+## Tira as casas e põe de novo onde "f" mandar (f: Vector3i -> Vector3i).
+func _mudar_casas(casas: Array, f: Callable) -> void:
+	var valores := {}
+	for c: Vector3i in casas:
+		valores[c] = cubos[c]
+	comecar_traco()
+	for c: Vector3i in casas:
+		tirar(c)
+	for c: Vector3i in valores:
+		por(f.call(c), valores[c])
+	fechar_traco()
+
+
+func mover(d: Vector3i, so_tinta := -1) -> void:
+	var cs := _escolhidas(so_tinta)
+	if not cs.is_empty():
+		_mudar_casas(cs, func(c: Vector3i) -> Vector3i: return c + d)
+
+
+## Gira 90° (vezes 1 a 3) em volta do meio do que foi escolhido. Em "y" a base fica no chão.
+func girar(eixo: String, vezes := 1, so_tinta := -1) -> void:
+	var cs := _escolhidas(so_tinta)
+	if cs.is_empty():
+		return
+	var cx: Array = _caixa_de(cs)
+	var m := (Vector3(cx[0]) + Vector3(cx[1]) + Vector3.ONE) * 0.5
+	var chao: int = cx[0].y
+	_mudar_casas(cs, func(c: Vector3i) -> Vector3i:
+		var p := Vector3(c) + Vector3(0.5, 0.5, 0.5) - m
+		for i in posmod(vezes, 4):
+			match eixo:
+				"y":
+					p = Vector3(-p.z, p.y, p.x)
+				"x":
+					p = Vector3(p.x, -p.z, p.y)
+				_:
+					p = Vector3(-p.y, p.x, p.z)
+		var r := Vector3i((p + m - Vector3(0.5, 0.5, 0.5)).round())
+		return r)
+	if eixo != "y":  # deitou: a base volta para o chão que era
+		var cs2 := _escolhidas(so_tinta)
+		if not cs2.is_empty():
+			var baixo: int = _caixa_de(cs2)[0].y
+			if baixo != chao:
+				_juntar_traco_anterior(func() -> void: mover(Vector3i(0, chao - baixo, 0), so_tinta))
+
+
+## Junta a próxima mudança ao último traço (para desfazer as duas de uma vez).
+func _juntar_traco_anterior(f: Callable) -> void:
+	var antes: Array = _desfazer.pop_back() if not _desfazer.is_empty() else []
+	f.call()
+	if not antes.is_empty():
+		var agora: Array = _desfazer.pop_back() if not _desfazer.is_empty() else []
+		_desfazer.append(antes + agora)
+
+
+func espelhar(eixo: String, so_tinta := -1) -> void:
+	var cs := _escolhidas(so_tinta)
+	if cs.is_empty():
+		return
+	var cx: Array = _caixa_de(cs)
+	var a: Vector3i = cx[0]
+	var b: Vector3i = cx[1]
+	_mudar_casas(cs, func(c: Vector3i) -> Vector3i:
+		match eixo:
+			"x":
+				return Vector3i(a.x + b.x - c.x, c.y, c.z)
+			"y":
+				return Vector3i(c.x, a.y + b.y - c.y, c.z)
+		return Vector3i(c.x, c.y, a.z + b.z - c.z))
+
+
+## Dobra (x2) ou corta pela metade (x0,5) o tamanho, com a base no mesmo chão e o meio no mesmo lugar.
+func escalar(dobro: bool, so_tinta := -1) -> void:
+	var cs := _escolhidas(so_tinta)
+	if cs.is_empty():
+		return
+	var cx: Array = _caixa_de(cs)
+	var a: Vector3i = cx[0]
+	var b: Vector3i = cx[1]
+	var mx := (a.x + b.x + 1) * 0.5
+	var mz := (a.z + b.z + 1) * 0.5
+	var valores := {}
+	for c: Vector3i in cs:
+		valores[c] = cubos[c]
+	comecar_traco()
+	for c: Vector3i in cs:
+		tirar(c)
+	for c: Vector3i in valores:
+		if dobro:
+			var base := Vector3i(floori(mx + (c.x - mx) * 2.0), a.y + (c.y - a.y) * 2, floori(mz + (c.z - mz) * 2.0))
+			for dx in 2:
+				for dy in 2:
+					for dz in 2:
+						por(base + Vector3i(dx, dy, dz), valores[c])
+		else:
+			var n := Vector3i(floori(mx + (c.x + 0.5 - mx) * 0.5), a.y + floori((c.y - a.y) * 0.5), floori(mz + (c.z + 0.5 - mz) * 0.5))
+			if not cubos.has(n):
+				por(n, valores[c])
+	fechar_traco()
+
+
+## Deforma pelo caminho de volta: cada casa nova pergunta "de onde eu vim?" (sem buracos).
+## "volta": (ponto novo, altura de 0 a 1) -> ponto de origem.
+func _deformar(so_tinta: int, folga: int, volta: Callable) -> void:
+	var cs := _escolhidas(so_tinta)
+	if cs.is_empty():
+		return
+	var cx: Array = _caixa_de(cs)
+	var a: Vector3i = cx[0] - Vector3i(folga, 0, folga)
+	var b: Vector3i = cx[1] + Vector3i(folga, 0, folga)
+	var alt := maxf(float(cx[1].y - cx[0].y), 1.0)
+	var m := Vector3((cx[0].x + cx[1].x + 1) * 0.5, 0.0, (cx[0].z + cx[1].z + 1) * 0.5)
+	var origem := {}
+	for c: Vector3i in cs:
+		origem[c] = cubos[c]
+	comecar_traco()
+	for c: Vector3i in cs:
+		tirar(c)
+	for x in range(a.x, b.x + 1):
+		for y in range(a.y, b.y + 1):
+			for z in range(a.z, b.z + 1):
+				var p := Vector3(x + 0.5 - m.x, y, z + 0.5 - m.z)
+				var de: Vector3 = volta.call(p, (y - cx[0].y) / alt)
+				var c0 := Vector3i(floori(de.x + m.x), y, floori(de.z + m.z))
+				if origem.has(c0):
+					por(Vector3i(x, y, z), origem[c0])
+	fechar_traco()
+
+
+## Torce em volta do eixo de pé: em cima gira "graus" a mais que embaixo.
+func torcer(graus: float, so_tinta := -1) -> void:
+	var cs := _escolhidas(so_tinta)
+	var folga := 0
+	if not cs.is_empty():
+		var cx: Array = _caixa_de(cs)
+		folga = int(maxf(cx[1].x - cx[0].x, cx[1].z - cx[0].z) * 0.3) + 1
+	_deformar(so_tinta, folga, func(p: Vector3, h: float) -> Vector3:
+		return p.rotated(Vector3.UP, -deg_to_rad(graus) * h))
+
+
+## Afina (fator < 1) ou alarga (> 1) para cima: em cima fica "fator" vezes a largura de baixo.
+func afinar(fator: float, so_tinta := -1) -> void:
+	var cs := _escolhidas(so_tinta)
+	var folga := 0
+	if not cs.is_empty() and fator > 1.0:
+		var cx: Array = _caixa_de(cs)
+		folga = int(maxf(cx[1].x - cx[0].x, cx[1].z - cx[0].z) * (fator - 1.0) * 0.5) + 1
+	_deformar(so_tinta, folga, func(p: Vector3, h: float) -> Vector3:
+		var e := maxf(lerpf(1.0, fator, h), 0.05)
+		return Vector3(p.x / e, p.y, p.z / e))
+
+
+## Curva para o lado (x): em cima anda "cubinhos" para o lado, embaixo nada (como uma árvore torta).
+func curvar(cubinhos: float, so_tinta := -1) -> void:
+	_deformar(so_tinta, int(absf(cubinhos)) + 1, func(p: Vector3, h: float) -> Vector3:
+		return Vector3(p.x - cubinhos * h * h, p.y, p.z))
+
+
+## Deixa a superfície irregular (pedra, tronco, terra): tira e põe cubinhos na casca, ao acaso.
+func irregular(forca: float, semente := 1, so_tinta := -1) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = semente
+	var cs := _escolhidas(so_tinta)
+	var casca: Array = cs.filter(func(c: Vector3i) -> bool:
+		for l: Vector3i in LADOS:
+			if not cubos.has(c + l):
+				return true
+		return false)
+	forca = clampf(forca, 0.0, 1.0)
+	comecar_traco()
+	for c: Vector3i in casca:
+		var r := rng.randf()
+		if r < forca * 0.5:
+			tirar(c)
+		elif r < forca:
+			var l: Vector3i = LADOS[rng.randi_range(0, 5)]
+			if l.y >= 0 and not cubos.has(c + l):
+				por(c + l, cubos[c])
+	fechar_traco()
+
+
+## Tira o que está de um lado de um plano ("acima" ou "abaixo" de "valor" no eixo). Devolve o que tirou.
+func cortar(eixo: String, valor: int, lado: String) -> Dictionary:
+	var tirados := {}
+	comecar_traco()
+	for c: Vector3i in cubos.keys():
+		var k: int = c.y if eixo == "y" else (c.x if eixo == "x" else c.z)
+		if (lado == "acima" and k >= valor) or (lado == "abaixo" and k < valor):
+			tirados[c] = cubos[c]
+			tirar(c)
+	fechar_traco()
+	return tirados
+
+
+## Põe os cubinhos de outra peça nesta, deslocados (a outra pode ter outro tamanho de cubinho:
+## ela entra no tamanho desta).
+func juntar(outro: Modelo, desloc := Vector3i.ZERO) -> void:
+	var f := outro.vox / vox
+	comecar_traco()
+	for c: Vector3i in outro.cubos:
+		if is_equal_approx(f, 1.0):
+			por(c + desloc, outro.cubos[c])
+		else:
+			var a := Vector3i((Vector3(c) * f).floor())
+			var b := Vector3i((Vector3(c + Vector3i.ONE) * f).ceil()) - Vector3i.ONE
+			for x in range(a.x, maxi(b.x, a.x) + 1):
+				for y in range(a.y, maxi(b.y, a.y) + 1):
+					for z in range(a.z, maxi(b.z, a.z) + 1):
+						por(Vector3i(x, y, z) + desloc, outro.cubos[c])
+	fechar_traco()
+
+
+## Uma variação desta peça (nova, esta não muda): tintas vizinhas trocadas ao acaso ("cores", 0 a 1),
+## um pouco de torção e curva ("forma", 0 a 1) e superfície irregular ("irregular", 0 a 1).
+func variacao(semente: int, cores: float, forma_: float, irregular_: float) -> Modelo:
+	var m := Modelo.new()
+	m.vox = vox
+	m.nome = nome
+	m.cubos = cubos.duplicate()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = semente
+	if cores > 0.0:
+		var troca := {}
+		for v: int in m.cubos.values():
+			if not troca.has(v) and rng.randf() < cores:
+				@warning_ignore("integer_division")
+				var mat := v / 64
+				troca[v] = valor(mat, clampi(v % 64 + rng.randi_range(-1, 1) * (1 + rng.randi_range(0, 1)), 0, 63))
+		for c: Vector3i in m.cubos:
+			if troca.has(m.cubos[c]):
+				m.cubos[c] = troca[m.cubos[c]]
+	if forma_ > 0.0 and not m.cubos.is_empty():
+		var cx: Array = _caixa_de(m.cubos.keys())
+		var alt := float(cx[1].y - cx[0].y + 1)
+		m.torcer(rng.randf_range(-25.0, 25.0) * forma_)
+		m.curvar(rng.randf_range(-0.15, 0.15) * alt * forma_)
+	if irregular_ > 0.0:
+		m.irregular(irregular_ * 0.5, semente)
+	m._desfazer.clear()
+	m.mudou = true
+	return m
+
+
 # --- malha -------------------------------------------------------------------------
 
 ## A malha do modelo inteiro: só as faces de fora. O material e a tinta de

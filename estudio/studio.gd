@@ -728,6 +728,9 @@ func _rodar_teste() -> void:
 		"caixa":
 			if _quadro == 10:
 				_teste_caixa_conversa()
+		"formas":
+			if _quadro == 10:
+				_teste_formas()
 		"materiais":
 			match _quadro:
 				10:
@@ -1794,3 +1797,34 @@ func _el_teste(tipo: String, ancora: String, pos: Array, tam: Array) -> Dictiona
 	e["pos"] = [float(pos[0]), float(pos[1])]
 	e["tam"] = [float(tam[0]), float(tam[1])]
 	return e
+
+
+## Fotos do editor de cubinhos com formas e deformações (COW_ESTUDIO_TESTE=formas): uma árvore feita
+## só com formas (tronco curvado e irregular, copa de bolas) e a janela de formas. Não salva nada.
+func _teste_formas() -> void:
+	ir_para("Peças")
+	for i in 6:
+		await get_tree().process_frame
+	pecas._novo(0.05)
+	var m: Modelo = pecas.vista.modelo
+	var tronco := Modelo.valor(5, 19)  # madeira, marrom
+	m.forma("cilindro", Vector3i(0, 0, 0), Vector3i(6, 22, 6), tronco)
+	m.curvar(5.0)
+	m.irregular(0.3, 4)
+	for par: Array in [[Vector3i(5, 18, 0), 16], [Vector3i(-2, 22, 3), 13], [Vector3i(1, 25, -3), 12]]:
+		m.forma("bola", par[0], Vector3i(par[1], par[1] - 2, par[1]), Modelo.valor(11, 22))  # folha, verde
+	m.irregular(0.4, 9, 22)
+	pecas.vista._suja = true
+	pecas._atualizar()
+	pecas.vista.enquadrar()
+	for i in 10:
+		await get_tree().process_frame
+	_foto("formas_arvore")
+	pecas._janela_peca = JanelaPeca.new()
+	pecas._janela_peca.editor = pecas
+	pecas.add_child(pecas._janela_peca)
+	pecas._janela_peca.abrir()
+	for i in 8:
+		await get_tree().process_frame
+	_foto("formas_janela")
+	get_tree().quit()
