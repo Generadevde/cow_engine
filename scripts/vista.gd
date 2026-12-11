@@ -61,6 +61,8 @@ func _ready() -> void:
 	focus_mode = Control.FOCUS_CLICK
 	_tela = SubViewport.new()
 	_tela.own_world_3d = true
+	# a tela de dados guarda números (material, tinta, luz): 16 bits e sem conversão de cor, para chegarem exatos
+	_tela.use_hdr_2d = true
 	_tela.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_tela)
 	var amb := WorldEnvironment.new()

@@ -175,13 +175,13 @@ func _novo_material() -> void:
 
 
 func _nova_cor() -> void:
-	for i in range(Catalogo.PRIMEIRA_COR_LIVRE, 31):
+	for i in range(Catalogo.PRIMEIRA_COR_LIVRE, Catalogo.MAX_TINTAS):
 		if not projeto.cores.has(i):
 			projeto.cores[i] = {"nome": "Cor %d" % i, "cor": Color(0.85, 0.35, 0.2)}
 			_refletir()
 			escolher_cor(i)
 			return
-	recado.emit("Já existem todas as cores que cabem (31). Mude uma das cores que você criou.")
+	recado.emit("Já existem todas as cores que cabem (%d). Mude uma das cores que você criou." % Catalogo.MAX_TINTAS)
 
 
 # --- painel da direita ----------------------------------------------------------------

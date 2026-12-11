@@ -1,7 +1,8 @@
 shader_type spatial;
 render_mode unshaded;
 // Passo de dados do mundo: cada ponto escreve o que é (material, tinta) e quanta luz recebe.
-//   R = 64 + material * 6 + 3, G = luz, B = 64 + tinta * 6 + 1 + parte da luz que é de fogo (0 a 3)
+//   R = 64 + material * 3 + 1 (0 a 63), G = luz, B = tinta * 4 + parte da luz que é de fogo (0 a 3)
+//   A tela de dados é de 16 bits (use_hdr_2d), sem conversão de cor: os números chegam exatos.
 uniform vec3 sol = vec3(-0.45, 0.75, 0.5);  // de onde vem a luz do céu (sol ou lua)
 uniform float sol_f = 0.8;
 uniform float amb = 0.25;
@@ -10,10 +11,10 @@ uniform int n_luzes = 0;
 uniform vec4 sombras[64];  // xy = onde (x, z), z = raio, w = força
 uniform int n_sombras = 0;
 uniform vec3 centro = vec3(0.0);
-uniform float liq_ondas[32];  // líquidos (pela tinta): força das ondas, rapidez, correnteza e brilho próprio
-uniform float liq_rapidez[32];
-uniform vec2 liq_corrente[32];
-uniform float liq_brilho[32];
+uniform float liq_ondas[64];  // líquidos (pela tinta): força das ondas, rapidez, correnteza e brilho próprio
+uniform float liq_rapidez[64];
+uniform vec2 liq_corrente[64];
+uniform float liq_brilho[64];
 uniform bool com_liquidos = false;
 uniform vec4 ondulacoes[16];  // quem anda na água: xy = onde (x, z), z = quando começou, w = força
 uniform int n_ondulacoes = 0;
@@ -22,9 +23,9 @@ uniform float nevoa_ini = 40.0;
 uniform float nevoa_fim = 90.0;
 uniform float realce = 0.0;
 uniform bool altura_no_g = false;
-uniform float transparencia[32];  // material que deixa ver através (com luz de verdade)
+uniform float transparencia[64];  // material que deixa ver através (com luz de verdade)
 uniform int tinta_troca = -1;  // >= 0: a parte inteira com esta tinta (animação, esqueleto no editor)
-uniform int troca[32];  // materiais trocados nesta entidade (0 = não troca)  // com luz de verdade, o verde guarda a altura (de -8 a 24 m)  // > 0 deixa este objeto mais claro (escolhido no editor)
+uniform int troca[64];  // materiais trocados nesta entidade (0 = não troca)  // com luz de verdade, o verde guarda a altura (de -8 a 24 m)  // > 0 deixa este objeto mais claro (escolhido no editor)
 uniform vec4 dentro_a[8];  // tetos escondidos (o jogador entrou): xy = meio (x, z), zw = meia largura e meio fundo
 uniform vec4 dentro_b[8];  // xy = direção do giro, z = altura do teto
 uniform int n_dentro = 0;
@@ -50,12 +51,7 @@ float ruido(vec2 p) {
 	return mix(mix(h(i), h(i + vec2(1, 0)), u.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), u.x), u.y);
 }
 vec3 sai(float m, float t, float g, float f) {
-	vec3 v = vec3((64.0 + m * 6.0 + 3.0) / 255.0, clamp(g, 0.0, 1.0), (64.0 + t * 6.0 + 1.0 + floor(clamp(f, 0.0, 0.999) * 4.0)) / 255.0);
-#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
-	// Forward+ converte a saída para sRGB: desconverter antes, para os números chegarem exatos
-	v = mix(pow((v + 0.055) / 1.055, vec3(2.4)), v / 12.92, vec3(lessThan(v, vec3(0.04045))));
-#endif
-	return v;
+	return vec3((64.0 + m * 3.0 + 1.0) / 255.0, clamp(g, 0.0, 1.0), (t * 4.0 + floor(clamp(f, 0.0, 0.999) * 4.0)) / 255.0);
 }
 void vertex() {
 	pm = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -63,7 +59,7 @@ void vertex() {
 }
 void fragment() {
 	float m = floor(UV.x + 0.5);
-	int mi = clamp(int(m), 0, 31);
+	int mi = clamp(int(m), 0, 63);
 	if (troca[mi] > 0) {
 		m = float(troca[mi]);
 		mi = troca[mi];
@@ -78,7 +74,7 @@ void fragment() {
 	vec3 n = normalize(nm);
 	vec3 L = normalize(sol);
 	float ao = 1.0;
-	if (m > 28.5 || m == 14.0 || m == 10.0) {
+	if (m == 61.0 || m == 62.0 || m == 14.0 || m == 10.0) {
 		for (int i = 0; i < n_sombras; i++) {
 			vec2 c = sombras[i].xy - L.xz * sombras[i].z * 0.8;
 			ao *= 1.0 - sombras[i].w * smoothstep(sombras[i].z * 1.2, sombras[i].z * 0.25, length(pm.xz - c));
@@ -93,7 +89,7 @@ void fragment() {
 	}
 	float tot;
 	if (m == 14.0) {
-		int ti = clamp(int(t), 0, 31);
+		int ti = clamp(int(t), 0, 63);
 		float forca_o = com_liquidos ? liq_ondas[ti] : 1.0;
 		float rap = com_liquidos ? liq_rapidez[ti] : 1.0;
 		vec2 corr = com_liquidos ? liq_corrente[ti] : vec2(0.0);

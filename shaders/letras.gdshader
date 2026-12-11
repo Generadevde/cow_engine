@@ -8,8 +8,8 @@ uniform vec2 tam = vec2(1600.0, 900.0);
 uniform int modo = 1;
 uniform bool palco = false;
 uniform vec2 grade = vec2(6.0, 12.0);
-uniform vec3 paleta[32];
-uniform int rampas[224];  // 32 materiais x 7 letras
+uniform vec3 paleta[64];
+uniform int rampas[448];  // 64 materiais x 7 letras
 uniform vec3 fundo = vec3(0.047, 0.043, 0.039);
 
 const float N_GLIFOS = 64.0;
@@ -20,16 +20,16 @@ float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 // material no ponto (0 = nada)
 int mat(vec2 uv) {
 	int r = int(texture(dados, uv).r * 255.0 + 0.5);
-	return r < 60 ? 0 : (r - 64) / 6;
+	return r < 60 ? 0 : (r - 64) / 3;
 }
 
 void ler(vec2 uv, out int m, out int t, out float luz, out float fogo) {
 	vec3 d = texture(dados, uv).rgb;
 	int r = int(d.r * 255.0 + 0.5);
-	m = r < 60 ? 0 : (r - 64) / 6;
-	int tb = max(int(d.b * 255.0 + 0.5) - 64, 0);
-	t = tb / 6;
-	fogo = float(clamp(tb - t * 6 - 1, 0, 3)) / 3.0;
+	m = r < 60 ? 0 : (r - 64) / 3;
+	int tb = clamp(int(d.b * 255.0 + 0.5), 0, 255);
+	t = tb / 4;
+	fogo = float(tb - t * 4) / 3.0;
 	luz = d.g;
 }
 
@@ -50,9 +50,9 @@ void fragment() {
 	if (modo == 0) {
 		ler(UV, m, t, luz, fogo);
 		vec3 cor = preto;
-		if (m == 31) cor = vec3(1.0, 0.85, 0.3);
-		else if (m == 30) cor = palco ? pintar(t, luz, fogo) * 1.35 : (luz > 0.9 ? vec3(0.95, 0.70, 0.29) * 0.8 : vec3(0.60, 0.61, 0.66) * luz);
-		else if (m == 29) cor = vec3(0.25, 0.55, 0.68);
+		if (m == 63) cor = vec3(1.0, 0.85, 0.3);
+		else if (m == 62) cor = palco ? pintar(t, luz, fogo) * 1.35 : (luz > 0.9 ? vec3(0.95, 0.70, 0.29) * 0.8 : vec3(0.60, 0.61, 0.66) * luz);
+		else if (m == 61) cor = vec3(0.25, 0.55, 0.68);
 		else if (m > 0) cor = pintar(t, luz, fogo) * 1.35;
 		COLOR = vec4(cor, 1.0);
 	} else {
@@ -62,13 +62,13 @@ void fragment() {
 		vec2 dentro = fract(pix / grade);
 		float rnd = h1(cel);
 		// o cursor e o plano de trabalho são finos: procura em mais pontos da casa
-		bool cursor = m == 31;
-		bool plano = m == 29;
+		bool cursor = m == 63;
+		bool plano = m == 61;
 		for (int k = 0; k < 4; k++) {
 			vec2 o = vec2(k < 2 ? 0.2 : 0.8, (k == 0 || k == 2) ? 0.2 : 0.8);
 			int mk = mat((cel + o) * grade / tam);
-			if (mk == 31) cursor = true;
-			if (mk == 29) plano = true;
+			if (mk == 63) cursor = true;
+			if (mk == 61) plano = true;
 		}
 		int g = 0;
 		vec3 cor = vec3(0.0);
@@ -76,7 +76,7 @@ void fragment() {
 		if (cursor) {
 			g = 16;
 			cor = vec3(1.0, 0.85, 0.3);
-		} else if (m == 30) {
+		} else if (m == 62) {
 			if (palco) {
 				float vento = sin(TIME * 1.4 + cel.x * 0.2 + cel.y * 0.3);
 				g = CAPIM[int(mod(rnd * 6.0 + floor(vento * 1.2 + rnd * 2.0), 6.0))];
@@ -102,10 +102,10 @@ void fragment() {
 			int me = mat((cel + vec2(-0.5, 0.5)) * grade / tam);
 			int mb = mat((cel + vec2(0.5, 1.5)) * grade / tam);
 			int mc = mat((cel + vec2(0.5, -0.5)) * grade / tam);
-			bool d_ = md == 0 || md >= 29;
-			bool e_ = me == 0 || me >= 29;
-			bool b_ = mb == 0 || mb >= 29;
-			bool c_ = mc == 0 || mc >= 29;
+			bool d_ = md == 0 || md >= 61;
+			bool e_ = me == 0 || me >= 61;
+			bool b_ = mb == 0 || mb >= 61;
+			bool c_ = mc == 0 || mc >= 61;
 			bool lado = d_ || e_;
 			bool vert = b_ || c_;
 			if (lado || vert) {

@@ -4,13 +4,13 @@ extends RefCounted
 ## Fica guardado dentro do arquivo do mundo (mundos/<id>.json, campo "terreno").
 
 const TIPOS := [
-	{"nome": "Grama", "mat": 30, "tinta": 22, "cor": Color("3f7f4e")},
-	{"nome": "Terra", "mat": 29, "tinta": 19, "cor": Color("6b4a2b")},
-	{"nome": "Areia", "mat": 29, "tinta": 8, "cor": Color("d9c58c")},
+	{"nome": "Grama", "mat": 62, "tinta": 22, "cor": Color("3f7f4e")},
+	{"nome": "Terra", "mat": 61, "tinta": 19, "cor": Color("6b4a2b")},
+	{"nome": "Areia", "mat": 61, "tinta": 8, "cor": Color("d9c58c")},
 	{"nome": "Pedra", "mat": 10, "tinta": 2, "cor": Color("7a8089")},
 	{"nome": "Água", "mat": 14, "tinta": 25, "cor": Color("2456a6")},
-	{"nome": "Grama escura", "mat": 30, "tinta": 23, "cor": Color("244f2d")},
-	{"nome": "Neve", "mat": 29, "tinta": 0, "cor": Color("e6ecf0")},
+	{"nome": "Grama escura", "mat": 62, "tinta": 23, "cor": Color("244f2d")},
+	{"nome": "Neve", "mat": 61, "tinta": 0, "cor": Color("e6ecf0")},
 ]
 const AGUA := 4
 
@@ -455,7 +455,7 @@ func malha() -> ArrayMesh:
 		for p: Vector3 in [a, Vector3(b.x, b.y, b.z), Vector3(b.x, fundo, b.z), a, Vector3(b.x, fundo, b.z), Vector3(a.x, fundo, a.z)]:
 			vs.append(p)
 			ns.append(nn)
-			uvs.append(Vector2(29, 20))
+			uvs.append(Vector2(61, 20))
 	var xa := canto.x
 	var xb := canto.x + lado()
 	var za := canto.y
@@ -550,7 +550,7 @@ func malha_pedaco(i0: int, j0: int, i1: int, j1: int, saias := true) -> ArrayMes
 				uvs.append(uv)
 	# a saia: paredes nas bordas do mundo, para ele não parecer uma folha de papel
 	var fundo := -3.0
-	var saia := Vector2(29, 20)
+	var saia := Vector2(61, 20)
 	var borda := func(a: Vector3, b2: Vector3, nn: Vector3) -> void:
 		for p: Vector3 in [a, b2, Vector3(b2.x, fundo, b2.z), a, Vector3(b2.x, fundo, b2.z), Vector3(a.x, fundo, a.z)]:
 			vs.append(p)

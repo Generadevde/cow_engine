@@ -68,6 +68,7 @@ func _init() -> void:
 	_teste_toda_caixinha_tem_grupo()
 	_teste_numeros()
 	_teste_desafio_cesta()
+	_teste_64_materiais()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -3715,3 +3716,19 @@ func _teste_desafio_cesta() -> void:
 		s.avancar(1.0)
 	var c: Variant = e.props.get("cesta")
 	_ok(c is Array and (c as Array).size() == 3 and (c as Array).all(func(x: Dictionary) -> bool: return _perto(x["quantidade"], 2.0)), "a cesta enche até 3 pilhas de 2 ovos e para (%s)" % str(c))
+
+
+## Até 59 materiais seus e 64 cores: o catálogo e as listas dos shaders vão até 64; os lugares especiais
+## (partícula, terra, grama) ficaram em 60, 61 e 62.
+func _teste_64_materiais() -> void:
+	Catalogo.do_projeto = {45: {"nome": "Teste 45", "rampa": "..::@@#"}, 59: {"nome": "Último"}}
+	Catalogo.cores_do_projeto = {50: {"nome": "Magenta", "cor": Color(1, 0.1, 0.9)}, 63: {"nome": "Última", "cor": Color.WHITE}}
+	_ok(Catalogo.ids().has(45) and Catalogo.ids().has(59) and not Catalogo.ids().has(60), "materiais seus vão até o 59 (60 em diante são especiais)")
+	_ok(Catalogo.indices_tintas().has(50) and Catalogo.indices_tintas().has(63), "cores vão até a 63")
+	var rp := Catalogo.rampas()
+	_ok(rp.size() == 64 * 7 and rp[45 * 7 + 6] == Catalogo.GLIFOS.find("#"), "as letras do material 45 chegam aos shaders")
+	_ok(Catalogo.paleta().size() == 64 and (Catalogo.paleta()[50] as Vector3).is_equal_approx(Vector3(1, 0.1, 0.9)), "a cor 50 chega aos shaders")
+	_ok(Catalogo.campo("emissao", 0.0).size() == 64, "as listas por material têm 64 lugares")
+	_ok(CowTerreno.TIPOS.all(func(t: Dictionary) -> bool: return int(t["mat"]) == 14 or int(t["mat"]) == 10 or int(t["mat"]) >= 61), "o chão usa os lugares especiais novos (terra 61, grama 62)")
+	Catalogo.do_projeto = {}
+	Catalogo.cores_do_projeto = {}

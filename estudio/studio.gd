@@ -793,6 +793,9 @@ func _rodar_teste() -> void:
 		"ilha":
 			if _quadro == 10:
 				_teste_ilha()
+		"materiais64":
+			if _quadro == 10:
+				_teste_materiais64()
 		"materiais":
 			match _quadro:
 				10:
@@ -2335,6 +2338,42 @@ func _teste_conexoes() -> void:
 	for i in 20:
 		await get_tree().process_frame
 	_foto("conexoes")
+	get_tree().quit()
+
+
+## Materiais e cores além dos antigos limites (COW_ESTUDIO_TESTE=materiais64): o material 45 (letras
+## @@@@###) e a cor 50 (magenta) numa peça e numa parede do mundo. Só na memória; não salva nada.
+func _teste_materiais64() -> void:
+	projeto.materiais[45] = {"nome": "Teste 45", "rampa": "..::@@#", "rugosidade": 0.5, "metal": 0.0, "emissao": 0.0, "transparencia": 0.0, "brilho": 1.4}
+	projeto.cores[50] = {"nome": "Magenta de teste", "cor": Color(1.0, 0.1, 0.9)}
+	projeto.aplicar_catalogo()
+	ir_para("Peças")
+	for i in 6:
+		await get_tree().process_frame
+	pecas._novo(0.1)
+	var m: Modelo = pecas.vista.modelo
+	m.forma("caixa", Vector3i(0, 0, 0), Vector3i(12, 12, 12), Modelo.valor(45, 50))
+	pecas.vista._suja = true
+	pecas.vista.atualizar_letras()
+	pecas._atualizar()
+	pecas.vista.enquadrar()
+	for i in 12:
+		await get_tree().process_frame
+	_foto("mat64_peca")
+	ir_para("Mundo")
+	for i in 4:
+		await get_tree().process_frame
+	CowConstrucao.preparar(projeto)
+	var w: Dictionary = projeto.mundos[mundo.mundo_id]
+	(w["entidades"] as Array).append({"modelo": "parede", "nome": "", "props": {"posicao": Vector3(0, 0, 3), "comprimento": 6.0, "altura": 3.0, "material": 45.0, "tinta": 50.0}})
+	mundo.vista.atualizar_materiais()
+	mundo._sincronizar()
+	mundo.vista.alvo = Vector3(0, 0, 3)
+	mundo.vista.zoom = 14.0
+	mundo.vista.zoom_alvo = 14.0
+	for i in 14:
+		await get_tree().process_frame
+	_foto("mat64_mundo")
 	get_tree().quit()
 
 

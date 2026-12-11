@@ -45,7 +45,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 ## 3. Limitações reais da arquitetura atual
 
 1. **Materiais e tintas estão escritos no código** (`catalogo.gd`). Precisam virar recursos do projeto, criados pelo usuário.
-2. **Teto de 28 materiais e 31 tintas**, porque cada um ocupa um canal de 8 bits no passo de dados. Dá para subir usando mais canais ou uma tabela por objeto; decidir na etapa de Arte.
+2. **Teto de 28 materiais e 31 tintas**, porque cada um ocupa um canal de 8 bits no passo de dados. Resolvido na 0.49.0: 59 materiais seus e 64 cores (passo de dados de 16 bits).
 3. **O modelo é uma peça só**, sem partes nem hierarquia. Animação de esqueleto exige partes.
 4. **Não existe "projeto"**: cada modelo é um arquivo solto. Sem projeto não há biblioteca, nem referência entre estúdios.
 5. **A malha do modelo é refeita inteira a cada traço.** Serve para peças (até dezenas de milhares de cubinhos); um mundo vai precisar de pedaços (chunks).
@@ -231,6 +231,7 @@ Feito depois (0.4.3):
 
 Estúdio de Materiais (0.5.0):
 - Espaço novo "Materiais": criar materiais (até 27 por projeto) e cores (até 31), ou mudar os prontos.
+  (Desde a 0.49.0: até 59 materiais e 64 cores.)
   Cada material tem nome, 7 letras da sombra para a luz (com conjuntos prontos para começar), liso ↔ áspero,
   metálico, brilha sozinho, transparente e força das letras. Prévia na hora (bola, cubo e coluna em letras).
 - Tudo vale nas peças (os botões de material e tinta do espaço Peças leem o catálogo do projeto), no mundo e no jogo.
@@ -1115,6 +1116,19 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 
 - Primeiros passos ganhou um desafio de itens: a galinha guarda ovos numa cesta (propriedade), com
   "Guardar item" (pilha 2, casas 3), roda no laboratório e mostra a cesta numa grade de uma tela.
+
+### Mais materiais e mais cores (0.49.0)
+
+- Antes cabiam só 27 materiais (17 prontos + 10 seus) e 31 cores (28 prontas + 3 suas). Agora: até 59
+  materiais (42 novos além dos prontos) e 64 cores (36 novas). "+ Material" e "+ Cor" no espaço Materiais.
+- Como: a tela de dados (o passo que escreve material, tinta e luz de cada ponto) passou a ser de 16 bits
+  e sem conversão de cor, então os números chegam exatos e cabem mais deles: R = 64 + material × 3 + 1,
+  B = tinta × 4 + fogo. As listas dos shaders foram de 32 para 64. Os lugares especiais mudaram de 28, 29
+  e 30 para 60 (partícula de efeito), 61 (terra) e 62 (grama); nas Peças, 61 (plano), 62 (chão) e
+  63 (cursor). Nada salvo usava esses números, então os projetos antigos abrem iguais.
+- Conferido aqui nos dois modos: compatibilidade (OpenGL) e Forward+ (Vulkan por software, com a luz de
+  verdade): o material 45 e a cor 50 aparecem certos numa peça e numa parede do mundo, e a clareira fica
+  igual à de antes da mudança.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

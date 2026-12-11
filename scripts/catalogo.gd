@@ -5,9 +5,9 @@ class_name Catalogo
 ## A ordem é a da folha arte/glifos.png (ferramentas/glifos.py).
 const GLIFOS := " .,'\";:-~=+*^ox%#&@|/\\_Wv0HTi!M$()[]<>{}?zsnuwmcVAXYKZNEB8░▒▓█◆●"
 
-## Limites do passo de dados (shaders/dado.gdshader): até 28 materiais e 31 tintas.
-const MAX_MATERIAIS := 28
-const MAX_TINTAS := 31
+## Limites do passo de dados (shaders/dado.gdshader): 64 lugares de material (59 para os seus) e 64 tintas.
+const MAX_MATERIAIS := 60
+const MAX_TINTAS := 64
 
 const MATERIAIS := [
 	{"nome": "Aço", "rampa": ".-=+#HM"},
@@ -65,9 +65,9 @@ const TINTAS := [
 const LUZ := {1: [0.28, 0.9, 0.0], 2: [0.9, 0.0, 0.0], 3: [0.6, 0.0, 0.0], 4: [0.7, 0.0, 0.0], 5: [0.8, 0.0, 0.0],
 	6: [0.9, 0.0, 0.0], 7: [0.85, 0.0, 0.0], 8: [0.5, 0.0, 0.0], 9: [0.4, 0.2, 0.0], 10: [0.9, 0.0, 0.0], 11: [0.75, 0.0, 0.0],
 	12: [0.6, 0.0, 0.0], 13: [0.9, 0.0, 3.2], 14: [0.04, 0.0, 0.0], 15: [0.7, 0.0, 0.0], 16: [0.9, 0.0, 0.0], 17: [0.5, 0.0, 4.0],
-	29: [0.95, 0.0, 0.0], 30: [0.9, 0.0, 0.0]}
-const ULTIMO_MATERIAL := 27  ## ids 1 a 27; 28 = partícula de efeito, 29 = terra, 30 = grama
-const PRIMEIRA_COR_LIVRE := 28  ## tintas 28 a 30 ficam para cores do projeto
+	61: [0.95, 0.0, 0.0], 62: [0.9, 0.0, 0.0]}
+const ULTIMO_MATERIAL := 59  ## ids 1 a 59; 60 = partícula de efeito, 61 = terra, 62 = grama (63 = cursor nas Peças)
+const PRIMEIRA_COR_LIVRE := 28  ## tintas 28 a 63 ficam para cores do projeto
 
 ## Materiais e cores do projeto aberto (o Studio põe aqui ao abrir um projeto).
 ## materiais: id -> {"nome", "rampa", "rugosidade", "metal", "emissao", "transparencia", "brilho"}
@@ -127,31 +127,31 @@ static func tinta(i: int) -> Dictionary:
 ## Os índices de tinta que existem agora.
 static func indices_tintas() -> Array:
 	var r := []
-	for i in 31:
+	for i in MAX_TINTAS:
 		if i < TINTAS.size() or cores_do_projeto.has(i):
 			r.append(i)
 	return r
 
 
-## Uma lista por id (32) de um campo dos materiais, para os shaders.
+## Uma lista por id (64) de um campo dos materiais, para os shaders.
 static func campo(nome: String, padrao: float) -> PackedFloat32Array:
 	var r := PackedFloat32Array()
-	r.resize(32)
+	r.resize(64)
 	r.fill(padrao)
 	for id in ids():
 		r[id] = float(material(id).get(nome, padrao))
 	var k := ["rugosidade", "metal", "emissao"].find(nome)
 	if k >= 0:
-		for id in [29, 30]:
+		for id in [61, 62]:
 			r[id] = LUZ[id][k]
 	return r
 
 
 ## As rampas de todos os materiais numa lista só, para o shader das letras:
-## 32 linhas de 7 números (o lugar de cada letra na folha). Linha 0 = vazio.
+## 64 linhas de 7 números (o lugar de cada letra na folha). Linha 0 = vazio.
 static func rampas() -> PackedInt32Array:
 	var r := PackedInt32Array()
-	r.resize(32 * 7)
+	r.resize(64 * 7)
 	r.fill(0)
 	for id in ids():
 		var letras: String = str(material(id)["rampa"]).rpad(7, " ").substr(0, 7)
@@ -162,7 +162,7 @@ static func rampas() -> PackedInt32Array:
 
 static func paleta() -> Array:
 	var p := []
-	for i in 32:
+	for i in 64:
 		var tt := tinta(i)
 		var c: Color = tt["cor"] if not tt.is_empty() else Color.BLACK
 		p.append(Vector3(c.r, c.g, c.b))

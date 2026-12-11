@@ -44,11 +44,11 @@ static func achar(projeto: CowProjeto, texto: String) -> String:
 static func publicar(projeto: CowProjeto) -> void:
 	var t := {}
 	for k: String in projeto.liquidos:
-		t[k] = clampi(int(projeto.liquidos[k].get("tinta", TINTA_AGUA)), 0, 30)
+		t[k] = clampi(int(projeto.liquidos[k].get("tinta", TINTA_AGUA)), 0, 63)
 	CowTerreno.tintas_liquidos = t
 
 
-## Os parâmetros por tinta, para os shaders (32 de cada). A água comum fica com os de sempre.
+## Os parâmetros por tinta, para os shaders (64 de cada). A água comum fica com os de sempre.
 static func parametros(projeto: CowProjeto) -> Dictionary:
 	var ondas := PackedFloat32Array()
 	var rapidez := PackedFloat32Array()
@@ -56,7 +56,7 @@ static func parametros(projeto: CowProjeto) -> Dictionary:
 	var brilho := PackedFloat32Array()
 	var espuma := PackedFloat32Array()
 	var corr := PackedVector2Array()
-	for i in 32:
+	for i in 64:
 		ondas.append(1.0)
 		rapidez.append(1.0)
 		reflexo.append(1.0)
@@ -64,7 +64,7 @@ static func parametros(projeto: CowProjeto) -> Dictionary:
 		espuma.append(1.0)
 		corr.append(Vector2.ZERO)
 	for l: Dictionary in projeto.liquidos.values():
-		var i2 := clampi(int(l.get("tinta", TINTA_AGUA)), 0, 31)
+		var i2 := clampi(int(l.get("tinta", TINTA_AGUA)), 0, 63)
 		ondas[i2] = float(l.get("ondas", 1.0))
 		rapidez[i2] = float(l.get("rapidez", 1.0))
 		reflexo[i2] = clampf(float(l.get("reflexo", 1.0)), 0.0, 1.0)

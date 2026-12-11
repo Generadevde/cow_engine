@@ -92,6 +92,8 @@ func _ready() -> void:
 	_mundo3d = World3D.new()
 	_tela = SubViewport.new()
 	_tela.world_3d = _mundo3d
+	# a tela de dados guarda números (material, tinta, luz): 16 bits e sem conversão de cor, para chegarem exatos
+	_tela.use_hdr_2d = true
 	_tela.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_tela)
 	var env_dado := Environment.new()
@@ -817,11 +819,11 @@ func _malhas_em(no: Node3D, malha: ArrayMesh, o: Dictionary, parte: String) -> v
 
 func _troca_de(troca: Variant) -> PackedInt32Array:
 	var arr := PackedInt32Array()
-	arr.resize(32)
+	arr.resize(64)
 	if troca is Dictionary:
 		for k: Variant in troca:
 			var de := int(str(k))
-			if de > 0 and de < 32:
+			if de > 0 and de < 64:
 				arr[de] = int(troca[k])
 	return arr
 
@@ -866,7 +868,7 @@ func _posar(o: Dictionary, pose: Dictionary, pintar: Dictionary, realce_parte: S
 		var arr: PackedInt32Array = o["troca_arr"]
 		if mat_p > 0:
 			arr = PackedInt32Array()
-			arr.resize(32)
+			arr.resize(64)
 			arr.fill(mat_p)
 		for m: ShaderMaterial in par:
 			m.set_shader_parameter("troca", arr)

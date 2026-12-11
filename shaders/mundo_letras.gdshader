@@ -15,18 +15,18 @@ uniform float mistura = 0.0;
 uniform vec2 ancora = vec2(0.0);
 uniform bool filtro = true;
 uniform float altura_glifo = 24.0;
-uniform vec3 paleta[32];
-uniform int rampas[224];
-uniform float brilho_mat[32];  // força das letras de cada material (Estúdio de Materiais)
+uniform vec3 paleta[64];
+uniform int rampas[448];
+uniform float brilho_mat[64];  // força das letras de cada material (Estúdio de Materiais)
 uniform float dia = 1.0;  // 1 = dia claro, 0 = noite
 uniform vec3 ar_cor = vec3(1.0);  // a cor da luz do lugar (bioma ou regras)
 uniform float ar_forca = 0.0;
 uniform vec3 nevoa_cor = vec3(0.72, 0.77, 0.8);
 uniform float nevoa = 0.0;
-uniform float liq_reflexo[32];  // líquidos (pela tinta): quanto refletem, espuma, rapidez das ondas e correnteza
-uniform float liq_espuma[32];
-uniform float liq_rapidez[32];
-uniform vec2 liq_corrente[32];
+uniform float liq_reflexo[64];  // líquidos (pela tinta): quanto refletem, espuma, rapidez das ondas e correnteza
+uniform float liq_espuma[64];
+uniform float liq_rapidez[64];
+uniform vec2 liq_corrente[64];
 uniform bool com_liquidos = false;
 uniform int modo = 1;
 uniform float px_por_metro = 50.0;  // quantos pixels da tela tem um metro (para o reflexo na água)
@@ -45,17 +45,18 @@ float h1(vec2 p) {
 	n ^= n >> 13u;
 	return float(n) * (1.0 / 4294967296.0);
 }
+// a tela de dados: R = 64 + material * 3 + 1, B = tinta * 4 + fogo (veja mundo_dado.gdshader)
 int mat(vec2 uv) {
 	int r = int(texture(dados, uv).r * 255.0 + 0.5);
-	return r < 60 ? 0 : (r - 64) / 6;
+	return r < 60 ? 0 : (r - 64) / 3;
 }
 void ler(vec2 uv, out int m, out int t, out float luz, out float fogo) {
 	vec3 d = texture(dados, uv).rgb;
 	int r = int(d.r * 255.0 + 0.5);
-	m = r < 60 ? 0 : (r - 64) / 6;
-	int tb = max(int(d.b * 255.0 + 0.5) - 64, 0);
-	t = tb / 6;
-	fogo = float(clamp(tb - t * 6 - 1, 0, 3)) / 3.0;
+	m = r < 60 ? 0 : (r - 64) / 3;
+	int tb = clamp(int(d.b * 255.0 + 0.5), 0, 255);
+	t = tb / 4;
+	fogo = float(tb - t * 4) / 3.0;
 	luz = d.g;
 }
 // com luz de verdade, o verde do passo de dados guarda a altura do ponto (de -8 a 24 m)
@@ -96,17 +97,17 @@ vec3 celula(vec2 pix, vec2 grade) {
 	int g = 0;
 	vec3 cor = vec3(0.0);
 	float cheio = 0.0;
-	if (m == 28) {
+	if (m == 60) {
 		// partícula de efeito: a letra vem pronta; o brilho vem nos 2 bits do fogo
 		g = int(texture(dados, uvc).g * 63.0 + 0.5);
 		cor = paleta[t] * mix(0.35, 1.45, fogo);
 		cheio = 0.02 + 0.07 * fogo;
-	} else if (m == 30) {
+	} else if (m == 62) {
 		g = CAPIM[int(mod(rnd * 6.0 + floor(h1(cel + 7.0) * 2.0 + sin(TIME * 1.3 + cel.x * 0.2 + cel.y * 0.3) * 0.8), 6.0))];
 		if (rnd < 0.40) g = 0;
 		cor = tom(t, luz, fogo, col) * (0.5 + 0.45 * rnd);
 		cheio = 0.07;
-	} else if (m == 29) {
+	} else if (m == 61) {
 		g = TERRA[int(rnd * 5.99)];
 		if (h1(cel + 5.0) < 0.45) g = 0;
 		cor = tom(t, luz, fogo, col) * (0.55 + 0.4 * rnd) * (com_luz ? 1.5 : 1.0);
@@ -116,7 +117,7 @@ vec3 celula(vec2 pix, vec2 grade) {
 		// uma coisa a "a" metros de altura aparece 2a abaixo do pé dela), com ondas e espuma
 		float hw = altura(uvc);
 		float k = px_por_metro * 0.8165 / tam.y;
-		int ti = clamp(t, 0, 31);
+		int ti = clamp(t, 0, 63);
 		float rap = com_liquidos ? liq_rapidez[ti] : 1.0;
 		vec2 corr = com_liquidos ? liq_corrente[ti] * px_por_metro / grade : vec2(0.0);
 		vec2 celc = cel - vec2(corr.x, corr.y * 0.5) * TIME;
@@ -130,8 +131,8 @@ vec3 celula(vec2 pix, vec2 grade) {
 			if (p.y < 0.0) break;
 			int mp = mat(p);
 			// o chão só tapa o reflexo se for mais alto que o raio; coisas em pé têm um pouco de folga
-			float folga = mp >= 29 ? 0.0 : 0.3;
-			if (mp != 0 && mp != 14 && mp != 28 && altura(p) - hw >= a - folga) {
+			float folga = mp >= 61 ? 0.0 : 0.3;
+			if (mp != 0 && mp != 14 && mp != 60 && altura(p) - hw >= a - folga) {
 				refl = texture(cor_luz, p).rgb;
 				mr = mp;
 				break;
@@ -149,7 +150,7 @@ vec3 celula(vec2 pix, vec2 grade) {
 			// o reflexo usa as letras do próprio material refletido, mais escuras e azuladas
 			float lr = clamp(pow(dot(refl, vec3(0.3, 0.55, 0.15)), 0.6) * 1.1, 0.0, 0.999);
 			// coisas refletidas usam as letras delas; o chão refletido usa as letras da água
-			g = rampas[(mr >= 29 ? 14 : mr) * 7 + int(lr * 7.0)];
+			g = rampas[(mr >= 61 ? 14 : mr) * 7 + int(lr * 7.0)];
 			if (onda > 0.88) g = 8;
 			cor = mix(refl * 0.75, col, 0.25) * vec3(0.75, 0.88, 1.1) + paleta[t] * 0.05;
 			cheio = 0.06;
@@ -174,10 +175,10 @@ vec3 celula(vec2 pix, vec2 grade) {
 			int me = mat(uvc - vec2(passo.x, 0.0));
 			int mb = mat(uvc + vec2(0.0, passo.y));
 			int mc = mat(uvc - vec2(0.0, passo.y));
-			bool d_ = md == 0 || md >= 29 || md == 14;
-			bool e_ = me == 0 || me >= 29 || me == 14;
-			bool b_ = mb == 0 || mb >= 29 || mb == 14;
-			bool c_ = mc == 0 || mc >= 29 || mc == 14;
+			bool d_ = md == 0 || md >= 61 || md == 14;
+			bool e_ = me == 0 || me >= 61 || me == 14;
+			bool b_ = mb == 0 || mb >= 61 || mb == 14;
+			bool c_ = mc == 0 || mc >= 61 || mc == 14;
 			bool lado = d_ || e_;
 			bool vert = b_ || c_;
 			if ((lado || vert) && m != 13 && m != 17 && m != 11) {
@@ -208,7 +209,7 @@ vec3 celula(vec2 pix, vec2 grade) {
 	cheio = mix(cheio, 0.55, longe);
 	float lod = filtro ? max(log2(altura_glifo / grade.y), 0.0) : 0.0;
 	float a = textureLod(glifos, vec3(dentro, float(g)), lod).r;
-	if (m < 28) {
+	if (m < 60) {
 		cor *= brilho_mat[m];
 	}
 	return cor * a * 1.75 + cor * cheio;

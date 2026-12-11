@@ -2,12 +2,12 @@ shader_type spatial;
 // Passo de luz: o mundo com iluminação de verdade (sol e lua com sombras, luzes das coisas,
 // oclusão, reflexos, brilho). O passo das letras lê a cor daqui; o material e as bordas vêm
 // do passo de dados. Cada ponto traz no UV o material (x) e a tinta (y), como no passo de dados.
-uniform vec3 paleta[32];
-uniform float rugosidade[32];
-uniform float metal[32];
-uniform float emissao[32];
-uniform float transparencia[32];
-uniform int troca[32];  // materiais trocados nesta entidade (0 = não troca)
+uniform vec3 paleta[64];
+uniform float rugosidade[64];
+uniform float metal[64];
+uniform float emissao[64];
+uniform float transparencia[64];
+uniform int troca[64];  // materiais trocados nesta entidade (0 = não troca)
 uniform int tinta_troca = -1;  // >= 0: a parte inteira com esta tinta (animação, esqueleto no editor)
 uniform float realce = 0.0;
 uniform vec3 centro = vec3(0.0);
@@ -46,13 +46,13 @@ void vertex() {
 }
 
 void fragment() {
-	int m = clamp(int(floor(UV.x + 0.5)), 0, 31);
+	int m = clamp(int(floor(UV.x + 0.5)), 0, 63);
 	if (troca[m] > 0) {
-		m = clamp(troca[m], 0, 31);
+		m = clamp(troca[m], 0, 63);
 	}
-	int t = clamp(int(floor(UV.y + 0.5)), 0, 31);
+	int t = clamp(int(floor(UV.y + 0.5)), 0, 63);
 	if (tinta_troca >= 0) {
-		t = clamp(tinta_troca, 0, 31);
+		t = clamp(tinta_troca, 0, 63);
 	}
 	vec3 cor = pow(paleta[t], vec3(2.2));
 	float nv = 1.0 - 0.8 * smoothstep(nevoa_ini, nevoa_fim, length(pm.xz - centro.xz));

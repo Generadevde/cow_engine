@@ -1,12 +1,11 @@
 shader_type spatial;
 // Passo de dados. Nada aqui é cor de verdade: cada ponto do mundo escreve o
 // que ele é, e o shader das letras (letras.gdshader) transforma isso em glifos.
-//   R = 64 + material * 6 + 3        (material 0 a 31)
+//   R = 64 + material * 3 + 1        (material 0 a 63)
 //   G = luz (0 a 1)
-//   B = 64 + tinta * 6 + 1 + fogo    (tinta 0 a 30; fogo 0 a 3 = quanto da luz é de fogo)
-// Os códigos andam de 6 em 6 e começam em 64 porque os valores baixos saem
-// tortos da tela de dados; a folga deixa ler certo mesmo com erro de 1 ou 2.
-// Materiais reservados: 29 = plano de trabalho, 30 = chão, 31 = cursor.
+//   B = tinta * 4 + fogo             (tinta 0 a 63; fogo 0 a 3 = quanto da luz é de fogo)
+// A tela de dados é de 16 bits (use_hdr_2d), sem conversão de cor: os números chegam exatos.
+// Materiais reservados: 61 = plano de trabalho, 62 = chão, 63 = cursor.
 render_mode unshaded;
 
 uniform int tipo = 0;  // 0 modelo, 1 chão, 2 plano de trabalho, 3 cursor
@@ -32,7 +31,7 @@ float ruido(vec2 p) {
 }
 
 vec3 sai(float m, float t, float g, float f) {
-	return vec3((64.0 + m * 6.0 + 3.0) / 255.0, clamp(g, 0.0, 1.0), (64.0 + t * 6.0 + 1.0 + floor(clamp(f, 0.0, 0.999) * 4.0)) / 255.0);
+	return vec3((64.0 + m * 3.0 + 1.0) / 255.0, clamp(g, 0.0, 1.0), (t * 4.0 + floor(clamp(f, 0.0, 0.999) * 4.0)) / 255.0);
 }
 
 // Luz do palco: lua de um lado, fogo do outro. Devolve (luz total, parte do fogo).
@@ -58,7 +57,7 @@ void fragment() {
 		if (palco) {
 			float ao = 1.0 - 0.75 * smoothstep(centro.z, centro.z * 0.25, length(pm.xz - centro.xy));
 			vec2 l = luz_do_palco(vec3(0.0, 1.0, 0.0), ao);
-			ALBEDO = sai(30.0, ruido(pm.xz * 1.3) > 0.52 ? 21.0 : 22.0, l.x, l.y);
+			ALBEDO = sai(62.0, ruido(pm.xz * 1.3) > 0.52 ? 21.0 : 22.0, l.x, l.y);
 		} else {
 			vec2 q = pm.xz / vox;
 			float g = 0.20 + 0.10 * mod(floor(q.x / 8.0) + floor(q.y / 8.0), 2.0);
@@ -70,7 +69,7 @@ void fragment() {
 			}
 			if (max(abs(q.x), abs(q.y)) > limite) g = 0.07;
 			else if (espelho && abs(q.x) < 0.5) g = 0.95;
-			ALBEDO = sai(30.0, 2.0, g, 0.0);
+			ALBEDO = sai(62.0, 2.0, g, 0.0);
 		}
 	} else if (tipo == 2) {
 		// plano de trabalho: pontilhado, para dar para ver o que está embaixo
@@ -78,14 +77,14 @@ void fragment() {
 		vec2 fr = fract(q);
 		if (mod(floor(q.x), 2.0) > 0.5 || mod(floor(q.y), 2.0) > 0.5 || fr.x < 0.34 || fr.x > 0.66 || fr.y < 0.34 || fr.y > 0.66) discard;
 		if (max(abs(q.x), abs(q.y)) > limite) discard;
-		ALBEDO = sai(29.0, 24.0, 0.8, 0.0);
+		ALBEDO = sai(61.0, 24.0, 0.8, 0.0);
 	} else if (tipo == 3) {
 		// cursor: só as arestas da caixa
 		vec3 falta = meia - abs(pl);
 		float fio = max(vox * 0.22, 0.004);
 		int perto = int(falta.x < fio) + int(falta.y < fio) + int(falta.z < fio);
 		if (perto < 2) discard;
-		ALBEDO = sai(31.0, 7.0, 1.0, 0.0);
+		ALBEDO = sai(63.0, 7.0, 1.0, 0.0);
 	} else {
 		float m = floor(UV.x + 0.5);
 		float t = floor(UV.y + 0.5);
