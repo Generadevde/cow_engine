@@ -164,7 +164,13 @@ static func _livre_entre(sim: CowSim, solidos: Array, alvo: CowEntidade, a: Vect
 	for k in range(1, n):
 		var pt := a.lerp(b, float(k) / n)
 		for o: CowEntidade in solidos:
-			if o != alvo and CowConstrucao.bate(o.props, sim.aparencia_de(o), Vector2(pt.x, pt.z), 0.05, pt.y + olhos):
+			if o == alvo:
+				continue
+			if sim._volumes.has(o.id):  # parede de caverna, ponte, ilha: pelos cubinhos
+				var ch := sim.terreno.altura_em(pt.x, pt.z) if sim.terreno else 0.0
+				if CowVolume.bate_entre([sim._faixas_de(o, pt.x, pt.z)], ch + pt.y + olhos, 0.05, 0.0):
+					return false
+			elif CowConstrucao.bate(o.props, sim.aparencia_de(o), Vector2(pt.x, pt.z), 0.05, pt.y + olhos):
 				return false
 	return true
 

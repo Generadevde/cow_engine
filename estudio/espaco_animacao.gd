@@ -242,6 +242,7 @@ func escolher_peca(id: String) -> void:
 	if CowEsqueleto.parte(_esq(), parte).is_empty():
 		parte = CowEsqueleto.RAIZ
 	CowMalhas.esquecer()
+	CowVolume.esquecer()
 	mudar_modo(modo)
 
 

@@ -28,6 +28,7 @@ func _init() -> void:
 	_teste_terreno()
 	_teste_pincel_e_carimbo()
 	_teste_construcao()
+	_teste_volumes()
 	_teste_geracao_e_regioes()
 	_teste_combate()
 	_teste_telas_e_conversas()
@@ -778,6 +779,179 @@ func _teste_construcao() -> void:
 	_ok(s2.todas("piso").size() == 1 and s2.todas("parede").size() == 1 and s2.todas("janela").size() == 1 and s2.todas("telhado").size() == 1, "as caixinhas de construção constroem uma casinha")
 	_ok((s2.todas("parede")[0].props.get("aberturas") as Array).size() == 1, "a janela abriu o buraco na parede")
 	_ok(s2.avisos.is_empty(), "sem avisos: %s" % str(s2.avisos))
+
+
+## Andar em cima e dentro das coisas: escada e piso do andar de cima, ponte de cubinhos (passa por baixo,
+## anda em cima, cai da ponta), caverna (parede, teto, bate a cabeça) e ilha no alto (cai em cima dela).
+func _teste_volumes() -> void:
+	var p := CowProjeto.new()
+	CowConstrucao.preparar(p)
+	var m := CowProjeto.novo_modelo_vazio("bicho", "Bicho")
+	m["regras"] = ["anda"]
+	p.modelos["bicho"] = m
+	p.modelos["pedra"] = CowProjeto.novo_modelo_vazio("pedra", "Pedra")
+	var g := CowGrafo.new()
+	g.id = "anda"
+	var cada := g.novo_no("ev.cada", {"segundos": 0.1})
+	var mv := g.novo_no("esp.mover", {"direção": Vector3(0, 0, 1), "distância": 0.2})
+	g.ligar(cada, "então", mv, ">")
+	p.regras["anda"] = g
+	var s := CowSim.new(p, 1)
+	s.terreno = CowTerreno.novo(48, 1.0)
+	# a escada sobe de z = -6 (chão) até z = -2 (3 m); o piso do andar de cima vai de z = -2 a 2
+	s.criar("escada", {"posicao": Vector3(10, 0, -4) + Vector3(0, 0, 20), "giro": 0.0, "largura": 1.2, "comprimento": 4.0, "altura": 3.0})
+	s.criar("piso", {"posicao": Vector3(10, 3, 20), "giro": 0.0, "largura": 4.0, "fundo": 4.0, "espessura": 0.15})
+	_ok(s._volumes.size() == 2, "piso e escada são volumes (dá para subir)")
+	var b := s.criar("bicho", {"posicao": Vector3(10, 0, 13), "gravidade": 9.8})
+	var embaixo := s.criar("bicho", {"posicao": Vector3(11.5, 0, 17)})
+	var alturas: Array = []
+	for i in 40:
+		s.avancar(0.1)
+		alturas.append(snappedf(b.props["posicao"].y, 0.01))
+	_ok(float(alturas[20]) > 1.0 and float(alturas[20]) < 3.0, "sobe a escada: y = %.2f no meio" % alturas[20])
+	_ok(absf(float(b.props["posicao"].y) - 3.0) < 0.01 and b.props["posicao"].z > 18.5, "anda no piso do andar de cima: y = %.2f z = %.2f" % [b.props["posicao"].y, b.props["posicao"].z])
+	_ok(embaixo.props["posicao"].z > 20.5 and absf(float(embaixo.props["posicao"].y)) < 0.01, "quem está no térreo passa por baixo do piso: z = %.2f" % embaixo.props["posicao"].z)
+	s.avancar(4.0)
+	_ok(b.props["posicao"].z > 22.5 and absf(float(b.props["posicao"].y)) < 0.01, "passa da beirada e cai no chão (tem gravidade): y = %.2f" % b.props["posicao"].y)
+	# achar caminho de um andar para o outro: do chão até o meio do piso de cima, contornando pela escada
+	var gc := CowGrafo.new()
+	gc.id = "sobe"
+	var cada_c := gc.novo_no("ev.cada", {"segundos": 0.05})
+	gc.ligar(cada_c, "então", gc.novo_no("esp.caminhar", {"destino": Vector3(10, 3, 21), "passo": 0.2}), ">")
+	p.regras["sobe"] = gc
+	var mc0 := CowProjeto.novo_modelo_vazio("visita", "Visita")
+	mc0["regras"] = ["sobe"]
+	p.modelos["visita"] = mc0
+	var v := s.criar("visita", {"posicao": Vector3(14, 0, 12)})
+	var cam_v := s.caminho(v, v.props["posicao"], Vector3(10, 3, 21))
+	_ok(cam_v.size() >= 2 and absf(float((cam_v[-1] as Vector3).y) - 3.0) < 0.01, "o caminho até o andar de cima passa pela escada (%d pontos)" % cam_v.size())
+	s.avancar(8.0)
+	_ok(Vector2(v.props["posicao"].x - 10, v.props["posicao"].z - 21).length() < 0.3 and absf(float(v.props["posicao"].y) - 3.0) < 0.01, "e chega lá em cima andando: %s" % str(v.props["posicao"]))
+	var cam_b := s.caminho(v, v.props["posicao"], Vector3(13, 0, 21))
+	_ok(not cam_b.is_empty() and absf(float((cam_b[-1] as Vector3).y)) < 0.01, "e acha o caminho de volta para o chão")
+	# a ponte: uma peça de cubinhos com "forma sólida"
+	var ponte := Modelo.new()
+	ponte.vox = 0.1
+	for x in 40:
+		for y in 3:
+			for z in 15:
+				ponte.cubos[Vector3i(x, y, z)] = 70
+	var cam := OS.get_user_data_dir().path_join("teste_volumes/ponte.cubos")
+	DirAccess.make_dir_recursive_absolute(cam.get_base_dir())
+	ponte.salvar(cam)
+	p.pecas["ponte"] = cam
+	var mp := CowProjeto.novo_modelo_vazio("ponte", "Ponte")
+	mp["aparencia"] = "ponte"
+	p.modelos["ponte"] = mp
+	var d := CowVolume.da_peca(p, "ponte")
+	_ok(d.get("nx") == 40 and d.get("nz") == 15 and (d["col"][0] as PackedFloat32Array) == PackedFloat32Array([0.0, 0.3]), "a peça vira colunas cheias (%s)" % str(d.get("col", [[]])[0]))
+	var gx := CowGrafo.new()
+	gx.id = "anda_x"
+	var cada_x := gx.novo_no("ev.cada", {"segundos": 0.1})
+	gx.ligar(cada_x, "então", gx.novo_no("esp.mover", {"direção": Vector3(1, 0, 0), "distância": 0.2}), ">")
+	p.regras["anda_x"] = gx
+	var mx := CowProjeto.novo_modelo_vazio("bicho_x", "Bicho X")
+	mx["regras"] = ["anda_x"]
+	p.modelos["bicho_x"] = mx
+	var s2 := CowSim.new(p, 1)
+	s2.terreno = CowTerreno.novo(48, 1.0)
+	var pt := s2.criar("ponte", {"posicao": Vector3(10, 2, 10), "giro": 0.0})
+	_ok(not s2._volumes.has(pt.id), "sem \"forma sólida\" é só enfeite")
+	s2.mudar(pt, "forma_solida", true)
+	_ok(s2._volumes.has(pt.id), "com \"forma sólida\" vira volume")
+	_ok(absf(s2.apoio(10, 10, 2.3) - 2.3) < 0.001 and absf(s2.apoio(10, 10, 0.0)) < 0.001, "em cima da ponte fica em 2,3 m; embaixo, no chão")
+	_ok(s2.livre(null, Vector3(10, 0, 10)) and not s2.livre(null, Vector3(10, 1.2, 10)), "passa por baixo da ponte, mas não atravessa ela na altura do corpo")
+	var em_cima := s2.criar("bicho_x", {"posicao": Vector3(8.4, 2.3, 10), "gravidade": 9.8})
+	var por_baixo := s2.criar("bicho_x", {"posicao": Vector3(6, 0, 10.2)})
+	s2.avancar(1.5)
+	_ok(absf(float(em_cima.props["posicao"].y) - 2.3) < 0.01 and em_cima.props["posicao"].x > 10.5, "anda em cima da ponte: y = %.2f" % em_cima.props["posicao"].y)
+	s2.avancar(2.0)
+	_ok(em_cima.props["posicao"].x > 12.5 and absf(float(em_cima.props["posicao"].y)) < 0.01, "cai da ponta da ponte: y = %.2f" % em_cima.props["posicao"].y)
+	_ok(por_baixo.props["posicao"].x > 12.5 and absf(float(por_baixo.props["posicao"].y)) < 0.01, "o outro passou por baixo: x = %.2f" % por_baixo.props["posicao"].x)
+	var pedra := s2.criar("pedra", {"posicao": Vector3(10.5, 6, 10.5), "gravidade": 9.8, "velocidade": Vector3(0, -0.1, 0)})
+	s2.avancar(2.0)
+	_ok(absf(float(pedra.props["posicao"].y) - 2.3) < 0.02, "o que cai do alto para em cima da ponte: y = %.2f" % pedra.props["posicao"].y)
+	# subsolo: um buraco de 3 m cavado no chão, coberto por um piso no nível do chão
+	var s4 := CowSim.new(p, 1)
+	s4.terreno = CowTerreno.novo(48, 1.0)
+	var t4 := s4.terreno
+	for j4 in range(14, 22):
+		for i4 in range(14, 22):
+			t4.alturas[j4 * (t4.n + 1) + i4] = -3.0
+	var meio4 := Vector3(t4.canto.x + 18.0, 0, t4.canto.y + 18.0)
+	_ok(absf(t4.altura_em(meio4.x, meio4.z) + 3.0) < 0.01, "o buraco tem 3 m")
+	s4.criar("piso", {"posicao": meio4 + Vector3(0, 3, 0), "largura": 10.0, "fundo": 10.0, "espessura": 0.2})
+	var por_cima := s4.criar("bicho_x", {"posicao": meio4 + Vector3(-6.5, 0, 0.5)})
+	var no_porao := s4.criar("bicho_x", {"posicao": meio4 + Vector3(-3, 0, -1)})
+	var alturas_m: Array = []
+	for k4 in 40:
+		s4.avancar(0.1)
+		var pc: Vector3 = por_cima.props["posicao"]
+		alturas_m.append(snappedf(t4.altura_em(pc.x, pc.z) + pc.y, 0.01))
+	var pc2: Vector3 = por_cima.props["posicao"]
+	var pp: Vector3 = no_porao.props["posicao"]
+	_ok(alturas_m.max() < 0.3 and alturas_m.min() > -0.3 and pc2.x > meio4.x + 1.0, "anda por cima do piso que cobre o buraco sem cair (alturas do mundo %.2f a %.2f)" % [alturas_m.min(), alturas_m.max()])
+	_ok(t4.altura_em(pp.x, pp.z) + pp.y <= -1.9 and pp.x > meio4.x + 1.0, "e o do porão anda lá embaixo e para quando a cabeça chega no piso (pés a %.2f m)" % (t4.altura_em(pp.x, pp.z) + pp.y))
+	# escada de cubinhos a 45 graus (degraus de 25 cm): dá para subir
+	var deg := Modelo.new()
+	deg.vox = 0.25
+	for x3 in 12:
+		for y3 in x3 + 1:
+			for z3 in 4:
+				deg.cubos[Vector3i(x3, y3, z3)] = 70
+	var cam3 := OS.get_user_data_dir().path_join("teste_volumes/degraus.cubos")
+	deg.salvar(cam3)
+	p.pecas["degraus"] = cam3
+	var mdg := CowProjeto.novo_modelo_vazio("degraus", "Degraus")
+	mdg["aparencia"] = "degraus"
+	p.modelos["degraus"] = mdg
+	s2.criar("degraus", {"posicao": Vector3(30, 0, 30), "forma_solida": true})
+	var sobe := s2.criar("bicho_x", {"posicao": Vector3(27.8, 0, 30)})
+	var subiu := 0.0
+	for i3 in 25:
+		s2.avancar(0.1)
+		subiu = maxf(subiu, float(sobe.props["posicao"].y))
+	_ok(subiu > 2.5, "sobe a escada de cubinhos de 45 graus: até y = %.2f" % subiu)
+	# a caverna: caixa oca de 4 x 3 x 4 m com uma boca
+	var cav := Modelo.new()
+	cav.vox = 0.25
+	for x in 16:
+		for y in 12:
+			for z in 16:
+				var borda := x == 0 or x == 15 or y == 0 or y == 11 or z == 0 or z == 15
+				var boca := z == 0 and x >= 6 and x <= 9 and y >= 1 and y <= 9
+				if borda and not boca:
+					cav.cubos[Vector3i(x, y, z)] = 70
+	var cam2 := OS.get_user_data_dir().path_join("teste_volumes/caverna.cubos")
+	cav.salvar(cam2)
+	p.pecas["caverna"] = cam2
+	var mc := CowProjeto.novo_modelo_vazio("caverna", "Caverna")
+	mc["aparencia"] = "caverna"
+	p.modelos["caverna"] = mc
+	var s3 := CowSim.new(p, 1)
+	s3.terreno = CowTerreno.novo(48, 1.0)
+	s3.criar("caverna", {"posicao": Vector3(20, 0, 20), "giro": 0.0, "forma_solida": true})
+	_ok(absf(s3.apoio(20, 20, 0.0) - 0.25) < 0.001 and absf(s3.teto(20, 20, 0.25) - 2.75) < 0.001, "dentro da caverna: chão a 0,25 m, teto a 2,75 m (%.2f, %.2f)" % [s3.apoio(20, 20, 0.0), s3.teto(20, 20, 0.25)])
+	_ok(not s3.livre(null, Vector3(21.9, 0.25, 20)) and s3.livre(null, Vector3(20, 0.25, 18.1)), "a parede da caverna segura; a boca deixa passar")
+	var pula := s3.criar("pedra", {"posicao": Vector3(20, 0.25, 20), "gravidade": 9.8, "velocidade": Vector3(0, 8, 0)})
+	var mais_alto := 0.0
+	for i2 in 20:
+		s3.avancar(0.05)
+		mais_alto = maxf(mais_alto, float(pula.props["posicao"].y))
+	_ok(mais_alto + 1.7 <= 2.76, "pulando lá dentro bate a cabeça no teto (pés até %.2f m)" % mais_alto)
+	_ok(absf(float(pula.props["posicao"].y) - 0.25) < 0.02, "e volta para o chão da caverna")
+	var gq := CowGrafo.new()
+	var nq := gq.novo_no("con.coberto", {"ponto": Vector3(20, 0.25, 20)})
+	var rq: Dictionary = s3._calcular(CowQuadro.new(gq, s3.mundo), nq, s3.meta(gq, nq))
+	var np2 := gq.novo_no("con.onde_pisa", {"ponto": Vector3(20, 0.0, 20)})
+	var rp: Dictionary = s3._calcular(CowQuadro.new(gq, s3.mundo), np2, s3.meta(gq, np2))
+	_ok(rq.get("coberto") == true and absf(float(rq.get("altura do teto")) - 2.75) < 0.01 and rp.get("em cima") == true and absf(float(rp.get("altura")) - 0.25) < 0.01, "caixinhas \"Tem teto em cima?\" e \"Onde pisa\" (%s, %s)" % [str(rq), str(rp)])
+	var dentro := s3.criar("pedra", {"posicao": Vector3(20, 0.25, 20)})
+	var fora := s3.criar("pedra", {"posicao": Vector3(26, 0, 20)})
+	var na_boca := s3.criar("pedra", {"posicao": Vector3(20, 0, 14)})
+	_ok(not CowIA.linha_livre(s3, fora, dentro, fora.props["posicao"], dentro.props["posicao"]), "a parede da caverna tapa a vista")
+	_ok(CowIA.linha_livre(s3, na_boca, dentro, na_boca.props["posicao"], dentro.props["posicao"]), "pela boca da caverna dá para ver dentro")
+	_ok(s3.avisos.is_empty() and s2.avisos.is_empty() and s.avisos.is_empty(), "sem avisos")
 
 
 func _teste_geracao_e_regioes() -> void:

@@ -271,6 +271,7 @@ func usar_projeto(p: CowProjeto, mid := "") -> void:
 	vista.config = p.letras
 	painel_letras.atualizar()
 	CowMalhas.esquecer()
+	CowVolume.esquecer()
 	if mid == "" or not p.mundos.has(mid):
 		mid = p.mundo_inicial
 	if mid == "" or not p.mundos.has(mid):
@@ -336,6 +337,7 @@ func _sincronizar() -> void:
 		lista.append({"chave": i, "modelo": projeto.resolver_modelo(str(e.get("modelo", ""))), "props": e.get("props", {})})
 	vista.escolhido = _escolhido
 	vista.cortar_acima = andar * altura_andar + 0.05 if (ferramenta == F.CONSTRUIR and ver_um_andar) else INF
+	vista.cortar_pecas = (andar + 1) * altura_andar - 0.05 if (ferramenta == F.CONSTRUIR and ver_um_andar) else INF
 	vista.sincronizar(lista)
 
 
@@ -655,13 +657,15 @@ func _comecar(pos: Vector2) -> void:
 				_sincronizar()
 				mudou.emit()
 		F.CARIMBAR:
-			var p: Variant = vista.chao_em(pos)
-			if p == null:
+			var toque: Variant = vista.pisavel_em(pos, _entidades())
+			if toque == null:
 				return
+			var p: Vector3 = toque[0]
 			if modelo_carimbo == "" or not projeto.modelos.has(modelo_carimbo):
 				recado.emit("Escolha no painel da direita o que carimbar.")
 				return
-			var props := {"posicao": Vector3(snappedf(p.x, 0.1), 0, snappedf(p.z, 0.1))}
+			# em cima de uma ponte, um piso, uma ilha ou dentro de uma caverna: fica lá em cima
+			var props := {"posicao": Vector3(snappedf(p.x, 0.1), snappedf(float(toque[1]), 0.01), snappedf(p.z, 0.1))}
 			if encaixar_pecas:
 				props["posicao"] = _posicao_encaixada(modelo_carimbo, Vector3(p.x, altura_pecas, p.z))
 				props["giro"] = giro_pecas

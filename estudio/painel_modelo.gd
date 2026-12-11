@@ -19,6 +19,21 @@ static func _campo_texto(valor: String, ao_mudar: Callable, largura := 120, dica
 	return le
 
 
+## Liga ou desliga uma propriedade sim/não do modelo (se o pai já tem, o filho guarda o próprio valor).
+static func _por_sim_nao(p: CowProjeto, m: Dictionary, nome: String, valor: bool) -> void:
+	if not (m.get("propriedades") is Array):
+		m["propriedades"] = []
+	for d: Dictionary in m["propriedades"]:
+		if d["nome"] == nome:
+			if valor or p.propriedade(str(m.get("herda", "")), nome).get("inicial", false) == true:
+				d["inicial"] = valor
+			else:
+				m["propriedades"].erase(d)
+			return
+	if valor or p.propriedade(str(m.get("herda", "")), nome).get("inicial", false) == true:
+		m["propriedades"].append({"nome": nome, "tipo": "sim_nao", "inicial": valor})
+
+
 static func montar(dir: VBoxContainer, lg: CowLogica, id: String) -> void:
 	var p := lg.projeto
 	var m: Dictionary = p.modelos[id]
@@ -138,6 +153,32 @@ static func montar(dir: VBoxContainer, lg: CowLogica, id: String) -> void:
 						m["propriedades"].append({"nome": n, "tipo": "num", "inicial": valores[n]})
 				lg.atualizar_tudo())
 			dir.add_child(bcf)
+	var ap_modelo := ""
+	for mc: Dictionary in p.cadeia(id):
+		if str(mc.get("aparencia", "")) != "":
+			ap_modelo = str(mc["aparencia"])
+	if not mundo and not ap_modelo.begins_with("@"):
+		dir.add_child(CowTema.titulo("Colisão"))
+		var oc := OptionButton.new()
+		oc.add_item("Nenhuma: atravessa (enfeite, grama)")
+		oc.add_item("Simples: um cilindro (árvore, poste, pedra)")
+		oc.add_item("Pela forma: sobe em cima, passa por baixo, entra")
+		oc.tooltip_text = "\"Pela forma\" usa os cubinhos da peça: pontes, plataformas, ilhas no alto, cavernas, túneis, andaimes, torres por dentro."
+		var tem_f: Variant = p.propriedade(id, "forma_solida").get("inicial", false)
+		var tem_s: Variant = p.propriedade(id, "solido").get("inicial", false)
+		oc.select(2 if tem_f == true else (1 if tem_s == true else 0))
+		oc.item_selected.connect(func(i: int) -> void:
+			_por_sim_nao(p, m, "solido", i == 1)
+			_por_sim_nao(p, m, "forma_solida", i == 2)
+			lg.atualizar_tudo())
+		var hc := _linha()
+		oc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hc.add_child(oc)
+		dir.add_child(hc)
+		if tem_f == true:
+			dir.add_child(CowTema.explica("Quem anda sobe em cima (até um degrau de 45 cm por vez), passa por baixo dos vãos, entra nos buracos e bate nas paredes da peça. \"Ir até (contornando)\" acha o caminho por rampas e escadas. Uma peça oca com teto faz caverna; uma laje no alto faz ponte ou ilha."))
+		elif tem_s == true:
+			dir.add_child(CowTema.explica("Um cilindro de \"raio_solido\" metros (0,5 se não tiver) segura quem anda."))
 	if not mundo:
 		dir.add_child(CowTema.titulo("Mente (IA)"))
 		var hmn := _linha()

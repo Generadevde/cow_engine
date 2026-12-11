@@ -796,6 +796,9 @@ func _rodar_teste() -> void:
 		"materiais64":
 			if _quadro == 10:
 				_teste_materiais64()
+		"volumes":
+			if _quadro == 10:
+				_teste_volumes()
 		"qualidade":
 			if _quadro == 10:
 				_teste_qualidade()
@@ -2400,6 +2403,133 @@ func _teste_materiais64() -> void:
 	for i in 14:
 		await get_tree().process_frame
 	_foto("mat64_mundo")
+	get_tree().quit()
+
+
+## Andar em cima e dentro (COW_ESTUDIO_TESTE=volumes; COW_LUZ_ALTA=1 com Forward+): uma ponte com
+## rampas, uma caverna oca, uma ilha no alto e uma plataforma com escada, todas com "forma sólida". O
+## herói anda em cima da ponte e entra na caverna (teto cortado em volta dele). Peças de teste na pasta
+## da cópia do exemplo (a de usuário, apagada a cada rodada); nada vai para projetos/exemplo.
+func _teste_volumes() -> void:
+	ir_para("Mundo")
+	for i in 4:
+		await get_tree().process_frame
+	if OS.get_environment("COW_LUZ_ALTA") != "":
+		mundo.vista.config["qualidade"] = "alta"
+	CowConstrucao.preparar(projeto)
+	var pasta := projeto.pasta.path_join("pecas")
+	DirAccess.make_dir_recursive_absolute(pasta)
+	# ponte: rampa de 4 m, 3 m reta a 2,5 m de altura, rampa de 4 m; laje de 0,5 m; guarda-corpo
+	var ponte := Modelo.new()
+	ponte.vox = 0.25
+	for x in 44:
+		var topo := mini(mini(x + 1, 44 - x), 10)
+		for z in 8:
+			for y in range(maxi(topo - 2, 0), topo):
+				ponte.cubos[Vector3i(x, y, z)] = Modelo.valor(9, 3)
+			if (z == 0 or z == 7) and topo >= 4:
+				ponte.cubos[Vector3i(x, topo, z)] = Modelo.valor(5, 19)
+				if x % 3 == 0:
+					ponte.cubos[Vector3i(x, topo + 1, z)] = Modelo.valor(5, 19)
+	# caverna: casca de rocha 7 x 3,5 x 7 m com uma boca
+	var cav := Modelo.new()
+	cav.vox = 0.25
+	cav.forma("bola", Vector3i(0, 0, 0), Vector3i(28, 16, 28), Modelo.valor(9, 2), true)
+	for c: Vector3i in cav.cubos.keys():
+		if c.z <= -9 and absi(c.x) <= 3 and c.y >= 1 and c.y <= 9:
+			cav.cubos.erase(c)
+	for x2 in range(-12, 12):
+		for z2 in range(-12, 12):
+			if Vector2(x2 + 0.5, z2 + 0.5).length() < 12.5:
+				cav.cubos[Vector3i(x2, 0, z2)] = Modelo.valor(9, 3)
+	# ilha no alto
+	var ilha := Modelo.new()
+	ilha.vox = 0.25
+	ilha.forma("ilha", Vector3i(0, 0, 0), Vector3i(32, 18, 32), Modelo.valor(9, 2))
+	var topo_i := {}
+	for c2: Vector3i in ilha.cubos:
+		var k := Vector2i(c2.x, c2.z)
+		topo_i[k] = maxi(int(topo_i.get(k, c2.y)), c2.y)
+	for k2: Vector2i in topo_i:
+		ilha.cubos[Vector3i(k2.x, topo_i[k2], k2.y)] = Modelo.valor(10, 22)
+	for par: Array in [["ponte_teste", "Ponte (teste)", ponte], ["caverna_teste", "Caverna (teste)", cav], ["ilha_teste", "Ilha (teste)", ilha]]:
+		var cam := pasta.path_join("%s.cow.json" % par[0])
+		(par[2] as Modelo).salvar(cam)
+		projeto.pecas[par[0]] = cam
+		var md := CowProjeto.novo_modelo_vazio(par[0], par[1])
+		md["aparencia"] = par[0]
+		md["propriedades"] = [{"nome": "forma_solida", "tipo": "sim_nao", "inicial": true}]
+		projeto.modelos[par[0]] = md
+	var w: Dictionary = projeto.mundos[mundo.mundo_id]
+	var ents: Array = w["entidades"]
+	var heroi_ent: Dictionary = {}
+	for e: Dictionary in ents:
+		if str(e.get("modelo", "")) == "heroi":
+			heroi_ent = e
+	var base: Vector3 = heroi_ent.get("props", {}).get("posicao", Vector3.ZERO)
+	base.y = 0.0
+	# tira (só na memória) o que estiver onde as peças de teste vão ficar
+	for e2: Dictionary in ents.duplicate():
+		var pe: Variant = e2.get("props", {}).get("posicao")
+		if pe is Vector3 and e2 != heroi_ent:
+			for onde_t: Vector3 in [base + Vector3(-6, 0, 7), base + Vector3(6, 0, 0), base + Vector3(-7, 0, -7), base + Vector3(4, 0, -4)]:
+				if Vector2(pe.x - onde_t.x, pe.z - onde_t.z).length() < 6.0:
+					ents.erase(e2)
+					break
+	ents.append({"modelo": "ponte_teste", "nome": "", "props": {"posicao": base + Vector3(6, 0, 0), "giro": 0.0}})
+	ents.append({"modelo": "caverna_teste", "nome": "", "props": {"posicao": base + Vector3(-6, 0, 7), "giro": 0.0}})
+	ents.append({"modelo": "ilha_teste", "nome": "", "props": {"posicao": base + Vector3(-7, 6.0, -7), "giro": 0.0}})
+	ents.append({"modelo": "escada", "nome": "", "props": {"posicao": base + Vector3(4, 0, -6), "giro": 0.0, "largura": 1.2, "comprimento": 4.0, "altura": 3.0}})
+	ents.append({"modelo": "piso", "nome": "", "props": {"posicao": base + Vector3(4, 3, -2.5), "giro": 0.0, "largura": 3.0, "fundo": 3.0}})
+	mundo.vista.esquecer_modelos()
+	mundo._sincronizar()
+	mundo.vista.alvo = base
+	mundo.vista.zoom = 26.0
+	mundo.vista.zoom_alvo = 26.0
+	mundo.vista.hora = 15.0
+	for i in 14:
+		await get_tree().process_frame
+	# carimbar com o mouse em cima da ponte: a coisa fica lá em cima
+	var meio_ponte := mundo.vista.posicao_na_tela(base + Vector3(6, 2.5, 0))
+	var toque: Variant = mundo.vista.pisavel_em(meio_ponte, ents)
+	print("CHECAGEM toque na ponte: ", toque)
+	_foto("volumes_editor")
+	# a caverna cortada a 2 m (como "ver um andar por vez"): o chão de dentro fica escuro
+	mundo.vista.cortar_pecas = 2.0
+	mundo.vista.alvo = base + Vector3(-6, 0, 7)
+	mundo.vista.zoom = 11.0
+	mundo.vista.zoom_alvo = 11.0
+	mundo.vista.hora = 12.0
+	for i in 12:
+		await get_tree().process_frame
+	_foto("volumes_caverna_por_dentro")
+	mundo.vista.cortar_pecas = INF
+	testar()
+	for i in 10:
+		await get_tree().process_frame
+	var s: CowSim = jogar.sim
+	var heroi: CowEntidade = s.todas("heroi")[0]
+	print("CHECAGEM volumes no jogo: ", s._volumes.size())
+	jogar.vista.hora = 15.0
+	# andando em cima da ponte
+	s.mudar(heroi, "posicao", base + Vector3(0.0, 0, 0.2))
+	for i in 60:
+		s.mudar(heroi, "posicao", s.mover_sem_atravessar(heroi, heroi.props["posicao"], heroi.props["posicao"] + Vector3(0.1, 0, 0)))
+	print("CHECAGEM herói na ponte: ", heroi.props["posicao"] - base)
+	for i in 12:
+		await get_tree().process_frame
+	_foto("volumes_ponte")
+	# dentro da caverna: o teto some em volta dele
+	s.mudar(heroi, "posicao", base + Vector3(-6, 0.25, 7))
+	for i in 12:
+		await get_tree().process_frame
+	print("CHECAGEM teto na caverna: ", s.teto(base.x - 6, base.z + 7, 0.25), " corte: ", jogar.vista.corte_agora())
+	_foto("volumes_caverna")
+	# em cima da plataforma
+	s.mudar(heroi, "posicao", base + Vector3(4, 3, -2.5))
+	for i in 10:
+		await get_tree().process_frame
+	_foto("volumes_plataforma")
 	get_tree().quit()
 
 

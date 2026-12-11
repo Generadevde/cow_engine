@@ -84,6 +84,7 @@ func comecar(p: CowProjeto, mid: String) -> void:
 	vista.projeto = p
 	vista.config = p.letras
 	CowMalhas.esquecer()
+	CowVolume.esquecer()
 	var w: Dictionary = p.mundos.get(mundo_id, {})
 	vista.usar_terreno(CowTerreno.de_json(w.get("terreno")))
 	sim = CowSim.new(p, randi())
@@ -275,6 +276,10 @@ func _controle_e_mouse(segura: bool) -> void:
 	var mm: Variant = vista.chao_em(mp) if Rect2(Vector2.ZERO, vista.size).has_point(mp) else null
 	if mm is Vector3:
 		mm.y = 0.0  # como as posições das entidades: altura acima do chão
+		if not sim._volumes.is_empty():  # o mouse em cima de uma ponte, um piso, uma ilha: aquele ponto
+			var toque: Variant = vista.pisavel_em(mp, sim._volumes.values())
+			if toque is Array:
+				mm = Vector3(toque[0].x, toque[1], toque[0].z)
 	sim.mouse["mundo"] = mm
 	sim.mouse["esquerdo"] = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	sim.mouse["direito"] = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)

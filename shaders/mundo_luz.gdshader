@@ -25,6 +25,7 @@ varying vec3 pm;
 uniform vec4 dentro_a[8];  // tetos escondidos (o jogador entrou): xy = meio (x, z), zw = meia largura e meio fundo
 uniform vec4 dentro_b[8];  // xy = direção do giro, z = altura do teto
 uniform int n_dentro = 0;
+uniform vec4 corte = vec4(0.0);  // ver por dentro: xy = onde (x, z), z = raio (0 = sem corte), w = altura do mundo acima da qual some
 
 // 1 debaixo de um teto escondido (dentro de uma construção), 0 fora.
 float interior(vec3 p) {
@@ -66,6 +67,11 @@ void vertex() {
 }
 
 void fragment() {
+	// o que está cortado some da vista, mas continua fazendo sombra (a caverna fica escura por dentro)
+	if (!IN_SHADOW_PASS && corte.z > 0.0 && pm.y > corte.w) {
+		float dc = length(pm.xz - corte.xy);
+		if (dc < corte.z && h(floor(FRAGCOORD.xy)) > smoothstep(corte.z * 0.7, corte.z, dc)) discard;
+	}
 	int m = clamp(int(floor(UV.x + 0.5)), 0, 63);
 	if (troca[m] > 0) {
 		m = clamp(troca[m], 0, 63);
@@ -79,6 +85,8 @@ void fragment() {
 	// dentro de uma construção (teto escondido): menos luz do céu (o teto faz sombra de verdade também)
 	nv *= n_dentro > 0 ? 1.0 - 0.5 * interior(pm) : 1.0;
 	ALBEDO = cor * nv;
+	AO = 0.15 + 0.85 * COLOR.r;  // onde o céu não chega (caverna, debaixo da ponte): menos luz ambiente
+	AO_LIGHT_AFFECT = 0.0;
 	ROUGHNESS = rugosidade[m];
 	METALLIC = metal[m];
 	SPECULAR = 0.5;

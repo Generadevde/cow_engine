@@ -213,8 +213,8 @@ static func _caixa(st: SurfaceTool, c: Vector3, t: Vector3, mat: int, tinta: int
 
 ## Se um círculo (x, z) de raio "r" bate em alguma parte sólida desta entidade.
 static func bate(e_props: Dictionary, forma: String, ponto: Vector2, r: float, y: float) -> bool:
-	if not bool(e_props.get("solido", false)):
-		return false
+	if not bool(e_props.get("solido", false)) or forma == "@piso" or forma == "@escada" or forma == "@telhado":
+		return false  # pisos e escadas são para andar em cima (CowVolume); o telhado fica no alto
 	var pos: Vector3 = e_props.get("posicao", Vector3.ZERO)
 	if y < pos.y - 0.5 or y > pos.y + _n(e_props, "altura", 3.0) - 0.2:
 		return false

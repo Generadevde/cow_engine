@@ -167,6 +167,15 @@ static func de_cubos(cubos: Dictionary, vox: float, suave := 0.75, desloc: Varia
 	var centro_xz := Vector3((mn.x + mx.x + 1) * 0.5, mn.y, (mn.z + mx.z + 1) * 0.5) * vox
 	if desloc is Vector3:
 		centro_xz = desloc
+	# céu: peças grandes (cavernas, casas, pontes, árvores) ficam escuras onde o céu não chega
+	var com_ceu := (mx.y - mn.y + 1) * vox >= 1.5 and maxi(mx.x - mn.x, mx.z - mn.z) * vox >= 2.5
+	var topo := {}
+	if com_ceu:
+		for c0: Vector3i in cubos:
+			var k0 := Vector2i(c0.x, c0.z)
+			topo[k0] = maxi(int(topo.get(k0, c0.y)), c0.y)
+	var passos := clampi(int(4.0 / vox), 8, 64)
+	var cs := PackedColorArray()
 	for c: Vector3i in cubos:
 		var livres: Array[Vector3i] = []
 		for l: Vector3i in Modelo.LADOS:
@@ -185,6 +194,25 @@ static func de_cubos(cubos: Dictionary, vox: float, suave := 0.75, desloc: Varia
 		var uv := Vector2(v / 64, v % 64)
 		var centro := (Vector3(c) + meio) * vox - centro_xz
 		for l: Vector3i in livres:
+			var cor := Color.WHITE
+			if com_ceu:
+				var fr := c + l
+				var tapado := 1 if int(topo.get(Vector2i(fr.x, fr.z), -1048576)) > fr.y else 0
+				for d: Vector3i in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+					# subindo na diagonal, um passo de lado e um para cima (não passa entre os cubinhos)
+					var q0 := fr
+					for _i in passos:
+						q0 += d
+						if cubos.has(q0):
+							tapado += 1
+							break
+						q0.y += 1
+						if q0.y > mx.y:
+							break
+						if cubos.has(q0):
+							tapado += 1
+							break
+				cor.r = 1.0 - tapado / 5.0
 			var nn := Vector3(l)
 			var nsuave := (nn * 0.5 + g * suave).normalized()
 			var u := Vector3(nn.y, nn.z, nn.x)
@@ -195,6 +223,7 @@ static func de_cubos(cubos: Dictionary, vox: float, suave := 0.75, desloc: Varia
 				vs.append(q[k])
 				ns.append(nsuave)
 				uvs.append(uv)
+				cs.append(cor)
 	var m := ArrayMesh.new()
 	if vs.is_empty():
 		return m
@@ -203,5 +232,7 @@ static func de_cubos(cubos: Dictionary, vox: float, suave := 0.75, desloc: Varia
 	arr[Mesh.ARRAY_VERTEX] = vs
 	arr[Mesh.ARRAY_NORMAL] = ns
 	arr[Mesh.ARRAY_TEX_UV] = uvs
+	if com_ceu:
+		arr[Mesh.ARRAY_COLOR] = cs
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return m

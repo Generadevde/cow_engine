@@ -21,6 +21,8 @@ var celula_px := 14.0
 var esconder_por: Variant = null
 ## No editor: esconde as partes de construção acima desta altura (ver um andar por vez). INF = nada.
 var cortar_acima := INF
+## No editor, com um andar por vez: as peças de cubinhos somem acima desta altura (o teto do andar).
+var cortar_pecas := INF
 var _padroes := {}  ## modelo -> valores iniciais das propriedades (para as formas de construção)  ## altura das letras agora, em pixels (para mostrar na interface)
 var giro := 45.0  ## de que lado a câmera olha, em graus
 ## O quanto a câmera olha de cima, em graus (35,26 = isométrico; 90 = de cima).
@@ -465,7 +467,9 @@ func _aplicar(x: Variant) -> void:
 	var esq := malha_direta == null and projeto != null and projeto.esqueletos.has(peca)
 	# esqueleto só com a raiz (só pontos de conexão ou encaixes) e nada preso: vai no lote, como peça parada
 	var so_raiz := esq and ((projeto.esqueletos[peca] as Dictionary).get("partes", []) as Array).size() <= 1 and not props.has("equipar")
-	if (not esq or so_raiz) and not animado and not com_troca and chave != escolhido:
+	# o que dá para subir e entrar (ponte, caverna) fica fora dos lotes: ela é cortada quando o jogador entra
+	var volume := malha_direta == null and CowVolume.e_volume(peca, _com_padroes(modelo, props))
+	if (not esq or so_raiz) and not animado and not com_troca and chave != escolhido and not volume:
 		_tirar_obj(chave)
 		var tr := Transform3D(Basis(Vector3.UP, g).scaled(Vector3.ONE * esc), onde)
 		var lk := _por_no_lote(chave, peca, malha_direta, tr)
@@ -486,6 +490,7 @@ func _aplicar(x: Variant) -> void:
 			_estado[chave] = {"onde": onde, "raio": 0.0, "lote": ""}
 			return
 		_objs[chave] = o
+	o["volume"] = volume
 	var raiz: Node3D = o["no"]
 	if raiz.position != onde:
 		raiz.position = onde
@@ -546,12 +551,36 @@ func _dentro_shaders(mats_dado: Array) -> void:
 	var bb := _completar(b, 8)
 	var todos: Array = mats_dado.duplicate()
 	todos.append_array([_m_luz, _m_lote_luz])
+	var cortados := {}  ## materiais das coisas com forma sólida (o corte vale para elas)
 	for x: Dictionary in _objs.values():
 		todos.append_array(x["mats_luz"])
+		if x.get("volume", false):
+			for mc: ShaderMaterial in x["mats"] + x["mats_luz"]:
+				cortados[mc] = true
+	var c := corte_agora()
+	var c_chao := c if c.z < 1000.0 else Vector4.ZERO  # no editor o chão não é cortado; no jogo, sim
 	for m: ShaderMaterial in todos:
 		m.set_shader_parameter("dentro_a", aa)
 		m.set_shader_parameter("dentro_b", bb)
 		m.set_shader_parameter("n_dentro", n)
+		m.set_shader_parameter("corte", c if cortados.has(m) else (c_chao if (m == _m_dado or m == _m_luz) else Vector4.ZERO))
+
+
+## Ver por dentro: quem o jogador controla está debaixo de um teto de peça (caverna, túnel, debaixo da
+## ponte ou do andar de cima de cubinhos)? Então o que está acima da cabeça dele some num círculo em volta.
+## No editor, "cortar acima" (ver um andar por vez) corta as peças também.
+func corte_agora() -> Vector4:
+	if esconder_por is Vector3 and _sim_visto and not _sim_visto._volumes.is_empty():
+		var ep: Vector3 = esconder_por
+		var t := _sim_visto.teto(ep.x, ep.z, ep.y)
+		if t < INF:
+			var ch := terreno.altura_em(ep.x, ep.z) if terreno else 0.0
+			# corta na altura da cintura: a câmera vê por cima das paredes até ele
+			return Vector4(ep.x, ep.z, 7.0, ch + ep.y + clampf(t - ep.y - 0.1, 0.8, 1.6))
+	if cortar_pecas < INF:
+		var ch2 := terreno.altura_em(alvo.x, alvo.z) if terreno else 0.0
+		return Vector4(alvo.x, alvo.z, 1000.5, ch2 + cortar_pecas)
+	return Vector4.ZERO
 
 
 ## Uma parte escondida que só faz sombra (no passo de luz, sem aparecer).
@@ -1307,6 +1336,58 @@ func chao_em(p: Vector2) -> Variant:
 	if terreno == null:
 		return null
 	return terreno.raio_toca(_camera.project_ray_origin(p), _camera.project_ray_normal(p))
+
+
+## Onde o mouse toca primeiro: o chão ou o alto de um volume (piso, escada, ponte, ilha, chão de caverna:
+## coisas que dá para subir; veja CowVolume). Devolve [ponto do mundo, altura acima do chão do terreno]
+## ou null. "coisas" são {"modelo", "props"} (as do editor).
+func pisavel_em(p: Vector2, coisas: Array) -> Variant:
+	var no_chao: Variant = chao_em(p)
+	var o := _camera.project_ray_origin(p)
+	var d := _camera.project_ray_normal(p)
+	var t_max := o.distance_to(no_chao) if no_chao is Vector3 else 400.0
+	var melhor_t := t_max
+	var melhor: Variant = null
+	for x: Variant in coisas:
+		var modelo: String = x.modelo if x is CowEntidade else str(x.get("modelo", ""))
+		var pr := _com_padroes(modelo, x.props if x is CowEntidade else x.get("props", {}))
+		var ap := str(pr.get("aparencia", ""))
+		if ap == "":
+			ap = _aparencia_modelo(modelo)
+		if not (pr.get("posicao") is Vector3) or not CowVolume.e_volume(ap, pr):
+			continue
+		var pos: Vector3 = pr["posicao"]
+		var r := CowVolume.raio_de(projeto, ap, pr) + 0.2
+		# o pedaço do raio que passa dentro do cilindro da coisa
+		var oc := Vector2(o.x - pos.x, o.z - pos.z)
+		var dd := Vector2(d.x, d.z)
+		var a := dd.dot(dd)
+		if a < 0.000001:
+			continue
+		var b := 2.0 * oc.dot(dd)
+		var c := oc.dot(oc) - r * r
+		var disc := b * b - 4.0 * a * c
+		if disc < 0.0:
+			continue
+		var t0 := maxf((-b - sqrt(disc)) / (2.0 * a), 0.0)
+		var t1 := minf((-b + sqrt(disc)) / (2.0 * a), melhor_t)
+		var base := (terreno.altura_em(pos.x, pos.z) if terreno else 0.0) + pos.y
+		var t := t0
+		while t <= t1:
+			var q := o + d * t
+			var f := CowVolume.faixas(projeto, ap, pr, base, q.x, q.z)
+			for j in range(0, f.size(), 2):
+				if q.y >= f[j] - 0.02 and q.y <= f[j + 1] + 0.02:
+					melhor_t = t
+					var ch := terreno.altura_em(q.x, q.z) if terreno else 0.0
+					melhor = [Vector3(q.x, f[j + 1], q.z), f[j + 1] - ch]
+					break
+			if melhor_t == t:
+				break
+			t += 0.05
+	if melhor == null and no_chao is Vector3:
+		return [no_chao, 0.0]
+	return melhor
 
 
 ## A chave da entidade desenhada mais perto do mouse, ou null.

@@ -286,7 +286,15 @@ func _montar() -> void:
 			viz.append([e.modelo, e.props])
 		var r: Variant = CowConstrucao.por_conexao(p.sim.projeto, p.sim.projeto.resolver_modelo(p.t("modelo")), pt, p.n("giro"), viz, func(x: float, z: float) -> float: return p.sim.terreno.altura_em(x, z) if p.sim.terreno else 0.0, p.n("raio"))
 		return {"ponto": r if r != null else pt, "achou": r != null})
-	_op("con.livre", "Construção", "Cabe aqui?", "Se uma coisa de tal raio cabe neste ponto sem bater em paredes, portas fechadas ou coisas sólidas.", [["ponto", "ponto", null], ["raio", "num", 0.3]], [["cabe", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.livre(null, p.p("ponto"), p.n("raio")))
+	_op("con.livre", "Construção", "Cabe aqui?", "Se uma coisa de tal raio cabe neste ponto sem bater em paredes, portas fechadas, coisas sólidas ou peças com forma sólida (na altura do ponto: em cima da ponte, no andar de cima).", [["ponto", "ponto", null], ["raio", "num", 0.3]], [["cabe", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.livre(null, p.p("ponto"), p.n("raio")))
+	_op("con.onde_pisa", "Construção", "Onde pisa", "A altura em que se fica de pé neste ponto partindo da altura do ponto: o chão, ou o alto de um piso, escada, ponte, ilha ou chão de caverna que dá para alcançar subindo um degrau. \"em cima\" diz se não é o chão do terreno.", [["ponto", "ponto", null]], [["altura", "num"], ["em cima", "sim_nao"]], "", func(p: CowPasso) -> Variant:
+		var pt := p.p("ponto")
+		var h := p.sim.apoio(pt.x, pt.z, pt.y)
+		return {"altura": h, "em cima": h > 0.001})
+	_op("con.coberto", "Construção", "Tem teto em cima?", "Se tem um teto em cima de quem está neste ponto (caverna, túnel, debaixo da ponte, andar de cima de cubinhos). Use para chuva que não molha, eco, escuro de caverna. \"altura do teto\": quantos metros acima do chão do terreno (0 se é céu aberto).", [["ponto", "ponto", null]], [["coberto", "sim_nao"], ["altura do teto", "num"]], "", func(p: CowPasso) -> Variant:
+		var pt := p.p("ponto")
+		var t := p.sim.teto(pt.x, pt.z, pt.y)
+		return {"coberto": t < INF, "altura do teto": t if t < INF else 0.0})
 	var CHAOS := {"opcoes": CowTerreno.TIPOS.map(func(t: Dictionary) -> String: return t["nome"])}
 	var REG := {"dica": "regiao"}
 	_op("ev.gerar", "Eventos", "Ao gerar o mundo", "Quando o mundo é gerado (botão Gerar no espaço Mundo). Ponha esta regra no Mundo. \"canto_a\" e \"canto_b\": a área sendo gerada.", [], [["semente", "num"], ["tamanho", "num"], ["canto_a", "ponto"], ["canto_b", "ponto"]], "*então")
@@ -1421,15 +1429,16 @@ func f_caminhar(p: CowPasso) -> String:
 		return "sem caminho"
 	var alvo := p.p("destino")
 	var pos: Vector3 = e.props.get("posicao", Vector3.ZERO)
+	var quer := alvo  # com a altura: em cima do piso ou embaixo dele são lugares diferentes
 	alvo.y = pos.y
-	if pos.distance_to(alvo) <= p.n("passo"):
+	if pos.distance_to(alvo) <= p.n("passo") and (p.sim._volumes.is_empty() or absf(pos.y - p.sim.apoio(quer.x, quer.z, quer.y, e)) <= 0.6):
 		p.sim.mudar(e, "posicao", alvo)
 		if e.has_meta("_caminho"):
 			e.remove_meta("_caminho")
 		return "chegou"
 	var m: Dictionary = e.get_meta("_caminho", {})
-	if m.is_empty() or (m["alvo"] as Vector3).distance_to(alvo) > 1.0:
-		m = {"alvo": alvo, "pts": p.sim.caminho(e, pos, alvo), "i": 0}
+	if m.is_empty() or (m["alvo"] as Vector3).distance_to(quer) > 1.0:
+		m = {"alvo": quer, "pts": p.sim.caminho(e, pos, quer if not p.sim._volumes.is_empty() else alvo), "i": 0}
 		e.set_meta("_caminho", m)
 	var pts: Array = m["pts"]
 	if pts.is_empty():

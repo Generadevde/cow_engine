@@ -142,6 +142,8 @@ var _passos := 0
 var _espaco := {}  ## Vector3i -> {id: ent}
 var _solidos := {}  ## id -> [entidade, casa]: paredes, portas, coisas "solido" (veja _ver_solido)
 var _esp_solidos := {}  ## Vector3i -> {id: ent}: o índice de espaço só dos sólidos (bater e ver ficam rápidos)
+var _volumes := {}  ## id -> ent: pisos, escadas e peças com "forma sólida" (dá para subir e entrar; CowVolume)
+var _volumes_grandes := {}  ## os volumes maiores que a grade de sólidos (ilhas, cavernas grandes)
 var _desc_cache := {}
 var _pool: Array[CowPasso] = []
 const _NADA := {}
@@ -559,7 +561,7 @@ func mudar(e: CowEntidade, nome: String, valor: Variant) -> void:
 			_moveis.erase(e.id)
 	if depurar and (valor is float) and (antes is float) and nome != "posicao" and e.props.get("posicao") is Vector3:
 		marcas.append({"tipo": "numero", "onde": e.props["posicao"], "texto": "%s %+.0f" % [nome, valor - antes] if absf(valor - antes) >= 1.0 else "%s %+.2f" % [nome, valor - antes], "ate": tempo + 1.2, "ent": e.id})
-	if nome == "solido" or nome == "aparencia":
+	if nome == "solido" or nome == "aparencia" or nome == "forma_solida":
 		_ver_solido(e)
 	if nome == "posicao" and valor is Vector3:
 		_espaco_por(e)
@@ -749,15 +751,27 @@ func _fisica(dt: float) -> void:
 					e.set_meta("_na_parede", true)
 				elif e.has_meta("_na_parede"):
 					e.remove_meta("_na_parede")
-				novo.y = maxf(novo.y, 0.0)
-				if novo.y <= 0.0 and v.y < 0.0:  # chegou no chão
+				var chao := 0.0
+				if not _volumes.is_empty():
+					var pes_novo := pos.y
+					if terreno:
+						pes_novo += terreno.altura_em(pos.x, pos.z) - terreno.altura_em(novo.x, novo.z)
+					chao = apoio(novo.x, novo.z, maxf(pes_novo, 0.0), e)
+					if v.y > 0.0:  # pulando debaixo de um teto (caverna, andar de cima): bate a cabeça
+						var corpo := _np(e, "altura_corpo", CowVolume.CORPO)
+						var t := teto(novo.x, novo.z, pos.y, corpo)
+						if novo.y + corpo > t:
+							novo.y = maxf(t - corpo, pos.y)
+							v.y = -0.01  # começa a cair (zero tiraria da lista de quem se move)
+				novo.y = maxf(novo.y, chao)
+				if novo.y <= chao and v.y < 0.0:  # chegou no chão (ou no piso, na ponte...)
 					var caiu := -v.y
 					v.y = caiu * quica if quica > 0.0 and caiu > 1.0 else 0.0
 					if caiu > 3.0 and e.ouvintes.has("_bateu"):
 						_fila.append(["_bateu", {"onde": novo, "em": null}, e, _geracao + 1])
 				# no chão (ou sem gravidade) o atrito freia; no ar, só o "arrasto" (0 se não tiver)
 				var sem_gravidade := _np(e, "gravidade", 0.0) <= 0.0
-				var no_chao := novo.y <= 0.001 or sem_gravidade
+				var no_chao := novo.y <= chao + 0.001 or sem_gravidade
 				var freio := _np(e, "atrito", 4.0) if no_chao else _np(e, "arrasto", 0.0)
 				if sem_gravidade:
 					v = v * maxf(1.0 - freio * h, 0.0)
@@ -765,7 +779,7 @@ func _fisica(dt: float) -> void:
 					var hz := Vector2(v.x, v.z) * maxf(1.0 - freio * h, 0.0)
 					v.x = hz.x
 					v.z = hz.y
-				var parado := no_chao and v.length() <= 0.05 and not com_forca and (novo.y <= 0.001 or sem_gravidade)
+				var parado := no_chao and v.length() <= 0.05 and not com_forca and (novo.y <= chao + 0.001 or sem_gravidade)
 				if parado and e.has_meta("_contatos"):
 					e.remove_meta("_contatos")
 				mudar(e, "velocidade", Vector3.ZERO if parado else v)
@@ -907,17 +921,89 @@ func livre(quem: CowEntidade, pos: Vector3, raio := 0.3) -> bool:
 	return bloqueio(quem, pos, raio) == null
 
 
-## O sólido em que uma coisa de raio "raio" bateria neste ponto (parede, porta fechada, coisa "solido"), ou null.
+## O sólido em que uma coisa de raio "raio" bateria neste ponto (parede, porta fechada, coisa "solido",
+## um volume na altura do corpo), ou null. Sem "y", a altura é a dos pés ("posicao".y) e o corpo sobe um
+## degrau; com "y" (projéteis), vale o ponto nessa altura.
 func bloqueio(quem: CowEntidade, pos: Vector3, raio := 0.3, y := NAN) -> CowEntidade:
 	var pt := Vector2(pos.x, pos.z)
 	for o: CowEntidade in perto_solidos(pos, 12.0, quem):
+		if _volumes.has(o.id):
+			continue
 		if CowConstrucao.bate(o.props, aparencia_de(o), pt, raio, (pos.y + 0.5) if is_nan(y) else y):
 			return o
+	if _volumes.is_empty():
+		return null
+	var pes := pos.y if is_nan(y) else y
+	var corpo := (_np(quem, "altura_corpo", CowVolume.CORPO) if quem else CowVolume.CORPO) if is_nan(y) else 0.2
+	var degrau := CowVolume.DEGRAU if is_nan(y) else 0.0
+	var pes_mundo := (terreno.altura_em(pos.x, pos.z) if terreno else 0.0) + pes  # o corpo todo nesta altura
+	for o2: CowEntidade in _volumes_perto(pos, raio, quem):
+		var i := 0
+		for am: Vector2 in [pt, pt + Vector2(raio, 0), pt - Vector2(raio, 0), pt + Vector2(0, raio), pt - Vector2(0, raio)]:
+			# na beirada do corpo, uma escada de cubinhos pode estar um degrau mais alta: aceita a subida
+			# de até 45 graus ali (o meio do corpo é que decide se o degrau é alto demais)
+			var folga := degrau + (raio if i > 0 and degrau > 0.0 else 0.0)
+			if CowVolume.bate_entre([_faixas_de(o2, am.x, am.y)], pes_mundo, corpo, folga):
+				return o2
+			i += 1
 	return null
 
 
+## Os volumes que podem estar neste ponto (os da grade perto e os grandes que alcançam).
+func _volumes_perto(pos: Vector3, folga: float, menos: CowEntidade = null) -> Array:
+	var r: Array = []
+	for o: CowEntidade in perto_solidos(pos, 12.0, menos):
+		if _volumes.has(o.id) and not _volumes_grandes.has(o.id):
+			r.append(o)
+	for o2: CowEntidade in _volumes_grandes.values():
+		if o2 == menos or not o2.viva:
+			continue
+		var p: Vector3 = o2.props["posicao"]
+		if Vector2(p.x - pos.x, p.z - pos.z).length() <= CowVolume.raio_de(projeto, aparencia_de(o2), o2.props) + folga + 0.5:
+			r.append(o2)
+	return r
+
+
+## As faixas cheias de um volume no ponto (x, z) do mundo (alturas do mundo).
+func _faixas_de(o: CowEntidade, x: float, z: float) -> PackedFloat32Array:
+	var p: Vector3 = o.props["posicao"]
+	var base := (terreno.altura_em(p.x, p.z) if terreno else 0.0) + p.y
+	return CowVolume.faixas(projeto, aparencia_de(o), o.props, base, x, z)
+
+
+## Todas as faixas dos volumes no ponto (x, z).
+func faixas_em(x: float, z: float, menos: CowEntidade = null) -> Array:
+	var r: Array = []
+	if _volumes.is_empty():
+		return r
+	for o: CowEntidade in _volumes_perto(Vector3(x, 0, z), 0.0, menos):
+		var f := _faixas_de(o, x, z)
+		if not f.is_empty():
+			r.append(f)
+	return r
+
+
+## Onde se fica de pé no ponto (x, z), partindo dos pés em "pes" (altura acima do chão do terreno, como
+## "posicao".y): o chão do terreno (0) ou o alto de um piso, escada, ponte, ilha ou chão de caverna que dá
+## para alcançar subindo no máximo um degrau. Devolve a altura acima do chão do terreno.
+func apoio(x: float, z: float, pes: float, menos: CowEntidade = null) -> float:
+	if _volumes.is_empty():
+		return 0.0
+	var chao := terreno.altura_em(x, z) if terreno else 0.0
+	return CowVolume.apoio_entre(faixas_em(x, z, menos), chao, chao + pes) - chao
+
+
+## Se tem teto em cima de quem está neste ponto (caverna, túnel, debaixo da ponte ou do andar de cima):
+## a altura do teto acima do chão do terreno, ou INF.
+func teto(x: float, z: float, pes: float, corpo := CowVolume.CORPO) -> float:
+	if _volumes.is_empty():
+		return INF
+	var chao := terreno.altura_em(x, z) if terreno else 0.0
+	return CowVolume.teto_entre(faixas_em(x, z), chao + pes, corpo) - chao
+
+
 func _solido(o: CowEntidade) -> bool:
-	return aparencia_de(o).begins_with("@") or bool(o.props.get("solido", false))
+	return aparencia_de(o).begins_with("@") or bool(o.props.get("solido", false)) or bool(o.props.get("forma_solida", false))
 
 
 ## Põe ou tira a entidade do índice dos sólidos (quando nasce, morre, muda de casa ou de "solido").
@@ -935,6 +1021,12 @@ func _ver_solido(e: CowEntidade) -> void:
 			_esp_solidos[c2] = {}
 		_esp_solidos[c2][e.id] = e
 		_solidos[e.id] = [e, c2]
+	_volumes.erase(e.id)
+	_volumes_grandes.erase(e.id)
+	if e.viva and e.id != 0 and e.props.get("posicao") is Vector3 and CowVolume.e_volume(aparencia_de(e), e.props):
+		_volumes[e.id] = e
+		if CowVolume.raio_de(projeto, aparencia_de(e), e.props) > CowVolume.GRANDE:
+			_volumes_grandes[e.id] = e
 
 
 ## Os sólidos a até "raio" metros (como perto(), mas só olhando os sólidos).
@@ -973,9 +1065,11 @@ func caminho(quem: CowEntidade, de: Vector3, para: Vector3, raio := 0.3) -> Arra
 	var h := int(ceil((mx.y - mn.y) / cel))
 	if w * h > 25000:
 		return [para]
-	var centro := func(c: Vector2i) -> Vector3: return Vector3(mn.x + (c.x + 0.5) * cel, de.y, mn.y + (c.y + 0.5) * cel)
 	var ini := Vector2i(int((de.x - mn.x) / cel), int((de.z - mn.y) / cel))
 	var fim := Vector2i(int((para.x - mn.x) / cel), int((para.z - mn.y) / cel))
+	if _tem_volume_em(mn, mx):
+		return _caminho_andares(quem, de, para, raio, mn, Vector2i(w, h), ini, fim)
+	var centro := func(c: Vector2i) -> Vector3: return Vector3(mn.x + (c.x + 0.5) * cel, de.y, mn.y + (c.y + 0.5) * cel)
 	var bloq := {}
 	var livre_em := func(c: Vector2i) -> bool:
 		if c.x < 0 or c.y < 0 or c.x >= w or c.y >= h:
@@ -1022,14 +1116,99 @@ func caminho(quem: CowEntidade, de: Vector3, para: Vector3, raio := 0.3) -> Arra
 	return []
 
 
+func _tem_volume_em(mn: Vector2, mx: Vector2) -> bool:
+	for o: CowEntidade in _volumes.values():
+		if not o.viva:
+			continue
+		var p: Vector3 = o.props["posicao"]
+		var r := CowVolume.raio_de(projeto, aparencia_de(o), o.props)
+		if p.x + r >= mn.x and p.x - r <= mx.x and p.z + r >= mn.y and p.z - r <= mx.y:
+			return true
+	return false
+
+
+## O caminho quando tem pisos, escadas, pontes ou cavernas por perto: cada casa da grade pode ter mais de
+## um andar (o chão e o piso de cima), e se anda de um para o outro subindo um degrau por vez (escada,
+## rampa) ou descendo (até 3 m de queda). As alturas dos pontos são as de onde se pisa.
+func _caminho_andares(quem: CowEntidade, de: Vector3, para: Vector3, raio: float, mn: Vector2, tam: Vector2i, ini_c: Vector2i, fim_c: Vector2i) -> Array:
+	var cel := 0.5
+	var chao := func(x: float, z: float) -> float: return terreno.altura_em(x, z) if terreno else 0.0
+	var ponto := func(c: Vector2i) -> Vector2: return Vector2(mn.x + (c.x + 0.5) * cel, mn.y + (c.y + 0.5) * cel)
+	var nivel := func(c: Vector2i, hw: float) -> Vector3i: return Vector3i(c.x, c.y, roundi(hw * 4.0))
+	var h0 := apoio(de.x, de.z, de.y, quem)
+	var hw0: float = chao.call(de.x, de.z) + h0
+	var ini: Vector3i = nivel.call(ini_c, hw0)
+	var alvo_w: float = chao.call(para.x, para.z) + apoio(para.x, para.z, para.y, quem)
+	var alto := {ini: hw0}  ## nó -> altura do mundo onde pisa
+	var bloq := {}
+	var bate := func(c: Vector2i, hw: float) -> bool:
+		if c.x < 0 or c.y < 0 or c.x >= tam.x or c.y >= tam.y:
+			return true
+		var k: Vector3i = nivel.call(c, hw)
+		if not bloq.has(k):
+			var pt: Vector2 = ponto.call(c)
+			bloq[k] = bloqueio(quem, Vector3(pt.x, hw - chao.call(pt.x, pt.y), pt.y), raio) != null
+		return bloq[k]
+	var aberto := [ini]
+	var veio := {}
+	var g := {ini: 0.0}
+	var f := {ini: Vector2(ini_c - fim_c).length()}
+	var visitas := 0
+	while not aberto.is_empty():
+		visitas += 1
+		if visitas > 20000:
+			break
+		var melhor := 0
+		for i in aberto.size():
+			if f[aberto[i]] < f[aberto[melhor]]:
+				melhor = i
+		var k: Vector3i = aberto[melhor]
+		aberto.remove_at(melhor)
+		var c := Vector2i(k.x, k.y)
+		var hw: float = alto[k]
+		if c == fim_c and absf(hw - alvo_w) <= 0.6:
+			var pts := [Vector3(para.x, hw - chao.call(para.x, para.z), para.z)]
+			var kk: Vector3i = k
+			while veio.has(kk):
+				kk = veio[kk]
+				if kk != ini:
+					var pt: Vector2 = ponto.call(Vector2i(kk.x, kk.y))
+					pts.push_front(Vector3(pt.x, float(alto[kk]) - chao.call(pt.x, pt.y), pt.y))
+			return _simplificar(quem, de, pts, raio, true)
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+			var n := c + d
+			if n.x < 0 or n.y < 0 or n.x >= tam.x or n.y >= tam.y:
+				continue
+			var pt2: Vector2 = ponto.call(n)
+			var ch: float = chao.call(pt2.x, pt2.y)
+			var nw: float = ch + apoio(pt2.x, pt2.y, hw - ch, quem)
+			if nw < hw - 3.0:
+				continue  # queda alta demais
+			var corpo_em := maxf(hw, nw)  # subindo degrau ou rampa, o corpo já está mais alto
+			if bate.call(n, corpo_em):
+				continue
+			if d.x != 0 and d.y != 0 and (bate.call(c + Vector2i(d.x, 0), corpo_em) or bate.call(c + Vector2i(0, d.y), corpo_em)):
+				continue
+			var nk: Vector3i = nivel.call(n, nw)
+			var ng: float = g[k] + (1.414 if d.x != 0 and d.y != 0 else 1.0) + absf(nw - hw) * 2.0
+			if ng < float(g.get(nk, INF)):
+				g[nk] = ng
+				f[nk] = ng + Vector2(n - fim_c).length() + absf(nw - alvo_w) * 2.0
+				veio[nk] = k
+				alto[nk] = nw
+				if not aberto.has(nk):
+					aberto.append(nk)
+	return []
+
+
 ## Tira pontos do caminho quando dá para ir reto de um ponto a outro mais adiante.
-func _simplificar(quem: CowEntidade, de: Vector3, pts: Array, raio: float) -> Array:
+func _simplificar(quem: CowEntidade, de: Vector3, pts: Array, raio: float, andares := false) -> Array:
 	var r := []
 	var atual := de
 	var i := 0
 	while i < pts.size():
 		var j := pts.size() - 1
-		while j > i and not _reto(quem, atual, pts[j], raio):
+		while j > i and not (_reto_andares(quem, atual, pts[j], raio) if andares else _reto(quem, atual, pts[j], raio)):
 			j -= 1
 		r.append(pts[j])
 		atual = pts[j]
@@ -1045,17 +1224,74 @@ func _reto(quem: CowEntidade, a: Vector3, b: Vector3, raio: float) -> bool:
 	return true
 
 
+## Reto de a até b andando de verdade: sem bater, sem cair de beirada no meio e chegando na altura de b.
+func _reto_andares(quem: CowEntidade, a: Vector3, b: Vector3, raio: float) -> bool:
+	var n := int(ceil(Vector2(b.x - a.x, b.z - a.z).length() / 0.25))
+	var h := apoio(a.x, a.z, a.y, quem)
+	for k in range(1, n + 1):
+		var q := a.lerp(b, float(k) / n)
+		var s := apoio(q.x, q.z, h, quem)
+		if s < h - CowVolume.DEGRAU or bloqueio(quem, Vector3(q.x, maxf(h, s), q.z), raio) != null:
+			return false
+		h = s
+	return absf(h - b.y) < 0.3
+
+
 ## Anda de "de" até "para" sem atravessar sólidos: se bater, tenta escorregar ao longo da parede.
 func mover_sem_atravessar(quem: CowEntidade, de: Vector3, para: Vector3) -> Vector3:
-	if livre(quem, para):
-		return para
-	var so_x := Vector3(para.x, para.y, de.z)
-	if livre(quem, so_x):
-		return so_x
-	var so_z := Vector3(de.x, para.y, para.z)
-	if livre(quem, so_z):
-		return so_z
-	return de
+	# bater de lado vale na altura de onde está (subir e cair são da física: chão, teto)
+	var y := de.y
+	var y_x := de.y
+	var y_z := de.y
+	if not _volumes.is_empty():
+		# a mesma altura do mundo nos pontos novos (o chão pode ser mais baixo lá: a beirada de um buraco
+		# coberto por um piso), subindo o degrau ou a rampa que tiver
+		y = _pes_em(quem, de, para.x, para.z, para.y)
+		y_x = _pes_em(quem, de, para.x, de.z, para.y)
+		y_z = _pes_em(quem, de, de.x, para.z, para.y)
+	var r := Vector3(de.x, para.y, de.z)
+	if livre(quem, Vector3(para.x, y, para.z)):
+		r = para
+	elif livre(quem, Vector3(para.x, y_x, de.z)):
+		r = Vector3(para.x, para.y, de.z)
+	elif livre(quem, Vector3(de.x, y_z, para.z)):
+		r = Vector3(de.x, para.y, para.z)
+	if _volumes.is_empty() or r.is_equal_approx(de):
+		return r
+	return _apoiar(quem, de, r)
+
+
+## A altura dos pés (acima do chão do terreno em x, z) de quem sai de "de" e chega em (x, z) andando:
+## a mesma altura do mundo, subindo o degrau ou a rampa que tiver ali.
+func _pes_em(quem: CowEntidade, de: Vector3, x: float, z: float, quer_y: float) -> float:
+	var base := de.y
+	if terreno:
+		base += terreno.altura_em(de.x, de.z) - terreno.altura_em(x, z)
+	base = maxf(base, 0.0)
+	if not is_equal_approx(quer_y, de.y):
+		return base
+	return maxf(base, apoio(x, z, base, quem))
+
+
+## Quem anda em cima de algo continua em cima: sobe degraus e rampas, desce até o que está embaixo.
+## Quem cai de uma beirada e tem "gravidade" cai pela física. Quem voa ou pula (os pés não estavam em
+## nada, ou o movimento já mudava a altura) fica com a altura que pediu.
+func _apoiar(quem: CowEntidade, de: Vector3, r: Vector3) -> Vector3:
+	if not is_equal_approx(r.y, de.y):
+		return r
+	var antes := apoio(de.x, de.z, de.y, quem)
+	if absf(de.y - antes) > 0.06:
+		return r
+	var pes := de.y
+	if terreno:
+		pes += terreno.altura_em(de.x, de.z) - terreno.altura_em(r.x, r.z)
+	pes = maxf(pes, 0.0)
+	var s := apoio(r.x, r.z, pes, quem)
+	if s < pes - CowVolume.DEGRAU and quem and _np(quem, "gravidade", 0.0) > 0.0:
+		if not _moveis.has(quem.id):
+			mudar(quem, "velocidade", Vector3(0, -0.01, 0))
+		return Vector3(r.x, pes, r.z)
+	return Vector3(r.x, s, r.z)
 
 
 func interagir(quem: CowEntidade, alvo: CowEntidade) -> void:

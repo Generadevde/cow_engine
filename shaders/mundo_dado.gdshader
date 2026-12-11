@@ -29,6 +29,7 @@ uniform int troca[64];  // materiais trocados nesta entidade (0 = não troca)  /
 uniform vec4 dentro_a[8];  // tetos escondidos (o jogador entrou): xy = meio (x, z), zw = meia largura e meio fundo
 uniform vec4 dentro_b[8];  // xy = direção do giro, z = altura do teto
 uniform int n_dentro = 0;
+uniform vec4 corte = vec4(0.0);  // ver por dentro: xy = onde (x, z), z = raio (0 = sem corte), w = altura do mundo acima da qual some
 
 // 1 debaixo de um teto escondido (dentro de uma construção), 0 fora.
 float interior(vec3 p) {
@@ -58,6 +59,10 @@ void vertex() {
 	nm = normalize(mat3(MODEL_MATRIX) * NORMAL);
 }
 void fragment() {
+	if (corte.z > 0.0 && pm.y > corte.w) {
+		float dc = length(pm.xz - corte.xy);
+		if (dc < corte.z && h(floor(FRAGCOORD.xy)) > smoothstep(corte.z * 0.7, corte.z, dc)) discard;
+	}
 	float m = floor(UV.x + 0.5);
 	int mi = clamp(int(m), 0, 63);
 	if (troca[mi] > 0) {
@@ -119,7 +124,9 @@ void fragment() {
 		float frente = max(dot(n, L), 0.0);
 		float ceu = 0.5 + 0.5 * n.y;
 		float di = n_dentro > 0 ? interior(pm) : 0.0;
-		tot = amb * (0.55 + 0.45 * ceu) * (0.55 + 0.45 * ao) * (1.0 - 0.45 * di) + frente * sol_f * ao * (1.0 - 0.88 * di) + f;
+		// COLOR.r: quanto do céu este ponto da peça vê (1 se a peça não diz; 0 no fundo de uma caverna)
+		float aberto = COLOR.r;
+		tot = amb * (0.55 + 0.45 * ceu) * (0.55 + 0.45 * ao) * (1.0 - 0.45 * di) * (0.15 + 0.85 * aberto) + frente * sol_f * ao * (1.0 - 0.88 * di) * aberto + f;
 	}
 	tot += realce;
 	float nv = smoothstep(nevoa_ini, nevoa_fim, length(pm.xz - centro.xz));

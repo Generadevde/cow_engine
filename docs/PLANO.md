@@ -1135,6 +1135,41 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   verdade): o material 45 e a cor 50 aparecem certos numa peça e numa parede do mundo, e a clareira fica
   igual à de antes da mudança.
 
+### Andar em cima e dentro: pontes, cavernas, ilhas, andares, porões (0.50.0)
+
+Pedido do documento "Cow Studio 1.0": cavernas, túneis, ilhas flutuantes, pontes, vários andares,
+subsolos, interiores, peças de formato livre, com colisão, luz, caminho e tudo ligado.
+
+- **Colisão pela forma.** No modelo, "Colisão" tem três escolhas: nenhuma, simples (um cilindro) ou
+  **pela forma** (propriedade `forma_solida`). Pela forma, os cubinhos da peça viram colunas cheias:
+  quem anda sobe em cima (um degrau de até 45 cm por vez, rampas e escadas de cubinhos de até 45 graus),
+  passa por baixo dos vãos, entra nos buracos e bate nas paredes. Pisos e escadas da construção também
+  são para andar em cima (antes o piso não segurava ninguém e a escada não subia).
+- **Física.** Quem tem gravidade cai da beirada da ponte e para em cima do que estiver embaixo; pulando
+  dentro da caverna bate a cabeça no teto. A altura do mundo é mantida quando o chão do terreno muda
+  embaixo: dá para cavar um buraco (Esculpir) e cobrir com um piso no nível do chão (porão).
+- **Caminho.** "Ir até (contornando)" acha caminho de um andar para outro: cada casa da grade pode ter
+  mais de uma altura (o chão e o piso de cima), e se anda subindo um degrau por vez ou descendo até 3 m.
+- **Visão.** A parede da caverna tapa a vista das mentes (IA); pela boca dá para ver dentro.
+- **Luz.** Peças grandes (mais de 1,5 m de altura e 2,5 m de largura) guardam em cada face quanto do céu
+  ela vê (caverna por dentro, debaixo da ponte, tronco debaixo da copa): no modo simples tira o sol e boa
+  parte do céu; com luz de verdade, tira a luz ambiente (as sombras já são de verdade).
+- **Ver por dentro.** Quando quem o jogador controla está debaixo de um teto de peça, o que está acima
+  da cintura dele some num círculo de 7 m (as peças com forma sólida e o chão; árvores e o resto, não).
+  Com luz de verdade, o que some continua fazendo sombra, então a caverna fica escura por dentro.
+  No editor, "ver um andar por vez" corta também as peças com forma sólida no teto do andar.
+- **Editor e mouse.** "Pôr uma coisa" (carimbar) põe em cima da ponte, do piso, da ilha ou no chão da
+  caverna onde o mouse toca. No jogo, o ponto do mouse também é o alto da coisa em que ele toca.
+- **Caixinhas novas.** "Onde pisa" (a altura em que se fica de pé num ponto, e se é em cima de algo) e
+  "Tem teto em cima?" (para chuva que não molha, escuro de caverna, eco).
+- Limite que fica: o chão do terreno continua um mapa de alturas, então não dá para cavar um túnel por
+  dentro de um morro do terreno. Caverna e túnel são peças (ocas) postas no chão, ou um buraco cavado e
+  coberto; masmorras grandes ficam melhor num mundo à parte (viagem entre mundos).
+- Conferido nos dois modos (compatibilidade e Forward+): ponte, caverna cortada com o herói dentro e
+  escura em volta, ilha no alto e plataforma com escada. Testes: escada e piso do andar de cima, ponte
+  (em cima, embaixo, cair da ponta, cair do alto em cima dela), caverna (parede, teto, pulo, boca, visão),
+  escada de cubinhos de 45 graus, porão coberto, caminho de um andar ao outro, as duas caixinhas.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).
