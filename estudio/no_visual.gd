@@ -16,6 +16,25 @@ var tipos_dir: Array[String] = []
 var m: Dictionary
 var _editores := {}  ## porta -> Control (o campo de escrever)
 var _sugestoes: Callable  ## dica -> Array de [texto mostrado, valor]
+var papel := "FAZER"  ## QUANDO, SE, FAZER, REPETIR ou DADOS: a cor do cartão
+var cor_papel := Color.WHITE
+
+const ICONES_PAPEL := {"QUANDO": "▶", "SE": "◇", "FAZER": "●", "REPETIR": "↻", "DADOS": "▤"}
+
+
+## O papel da caixinha na regra (as cinco cores da lógica).
+static func papel_de(m: Dictionary, op: String) -> String:
+	if bool(m.get("evento", false)) or op.begins_with("ev."):
+		return "QUANDO"
+	if op in ["ctl.repetir", "ctl.para_cada", "ctl.enquanto", "ctl.interromper"]:
+		return "REPETIR"
+	if op in ["ctl.se", "ctl.escolher", "ctl.chance", "ctl.uma_vez"] or (m.get("fsai", []) as Array).has("sim"):
+		return "SE"
+	if op == "cx.entrada":
+		return "QUANDO"
+	if not bool(m.get("entra_fluxo", false)) and (m.get("fsai", []) as Array).is_empty():
+		return "DADOS"
+	return "FAZER"
 
 
 func montar(projeto: CowProjeto, g: CowGrafo, id: String, sugestoes: Callable) -> void:
@@ -27,15 +46,30 @@ func montar(projeto: CowProjeto, g: CowGrafo, id: String, sugestoes: Callable) -
 	title = m["nome"]
 	tooltip_text = m["desc"]
 	position_offset = Vector2(no["pos"][0], no["pos"][1])
-	var cor: Color = CowTema.CORES_CATEGORIA.get(m["cat"], Color("8cbf9e"))
+	papel = papel_de(m, str(no["op"]))
+	var cor: Color = CowTema.PAPEIS[papel]
 	if no["op"].begins_with("cx:") and projeto.caixinhas.has(no["op"].substr(3)):
-		cor = projeto.caixinhas[no["op"].substr(3)].cor
 		var ic: String = projeto.caixinhas[no["op"].substr(3)].icone
 		title = (ic if ic != "" else "▣") + " " + title
 	if m["erro"] != "":
 		cor = CowTema.VERMELHO
 		title = "?? " + no["op"]
+	cor_papel = cor
+	tooltip_text = "%s — %s\n%s" % [papel, CowTema.NOMES_PAPEIS[papel], m["desc"]]
 	pintar_titulo(cor)
+	# o papel em cima do nome: QUANDO, SE, FAZER, REPETIR, DADOS
+	var tb := get_titlebar_hbox()
+	var chip := Label.new()
+	chip.text = ICONES_PAPEL[papel] + " " + papel
+	chip.add_theme_font_override("font", CowTema.fonte_forte())
+	chip.add_theme_font_size_override("font_size", 12)
+	chip.add_theme_color_override("font_color", cor.lightened(0.35))
+	tb.add_child(chip)
+	tb.move_child(chip, 0)
+	var t0: Control = tb.get_child(1)
+	if t0 is Label:
+		(t0 as Label).add_theme_color_override("font_color", Color.WHITE)
+	estilo(false)
 	var linhas := 0
 	# linhas de fluxo
 	var nf := maxi(1 if m["entra_fluxo"] else 0, m["fsai"].size())
@@ -117,15 +151,27 @@ func montar(projeto: CowProjeto, g: CowGrafo, id: String, sugestoes: Callable) -
 
 
 func pintar_titulo(cor: Color) -> void:
-	var s := CowTema.caixa(cor, Color.TRANSPARENT, 10, 6)
+	var s := CowTema.caixa(cor.darkened(0.62), cor, 10, 7, 2)
+	s.border_width_bottom = 0
 	s.corner_radius_bottom_left = 0
 	s.corner_radius_bottom_right = 0
 	add_theme_stylebox_override("titlebar", s)
 	var s2 := s.duplicate()
-	s2.border_color = CowTema.AMBAR
-	s2.set_border_width_all(2)
-	s2.border_width_bottom = 0
+	s2.border_color = Color.WHITE
 	add_theme_stylebox_override("titlebar_selected", s2)
+
+
+## O corpo do cartão: o fundo puxado para a cor do papel, a moldura na cor (vermelha se tem problema).
+func estilo(problema: bool) -> void:
+	var c := CowTema.VERMELHO if problema else cor_papel
+	var s := CowTema.caixa(cor_papel.darkened(0.84), c, 10, 8, 2)
+	s.border_width_top = 0
+	s.corner_radius_top_left = 0
+	s.corner_radius_top_right = 0
+	add_theme_stylebox_override("panel", s)
+	var s2 := s.duplicate()
+	s2.border_color = Color.WHITE
+	add_theme_stylebox_override("panel_selected", s2)
 
 
 ## Mostra ou esconde os campos conforme a entrada tem fio ou não.

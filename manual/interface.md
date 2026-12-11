@@ -45,4 +45,4 @@ Barra sem propriedade, propriedade que nenhum modelo tem, botão que abre uma te
 ## Avançado
 - **Recortado pela caixa de**: uma lista que rola dentro de uma janela, um mapa, um retrato. A roda do mouse rola. {caixinha:ui.deslocar} anda o conteúdo.
 - {caixinha:ui.aviso}, {caixinha:ui.numero}, {caixinha:ui.balao}, {caixinha:ui.parametro}.
-- Laboratório da tela: um jogador de teste com os valores em controles deslizantes, e **▶ Testar** faz os cliques funcionarem ali.
+- Laboratório da tela: um jogador de teste com os valores em controles deslizantes, e **▶ Testar** (em cima da tela) faz os cliques funcionarem ali.

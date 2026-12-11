@@ -16,6 +16,7 @@ const TOPO := 22.0  ## altura da régua
 const LIN := 19.0  ## altura de cada faixa
 const QUANDO := ["sempre", "andando", "parado", "no ar", "no chão", "propriedade"]
 
+var area: CowArea  ## as regiões (explorador, trabalho, inspetor, painel de baixo)
 var projeto: CowProjeto
 var vista: CowVistaMundo
 var peca := ""
@@ -69,7 +70,6 @@ func _ready() -> void:
 	esq.add_child(ev)
 	ev.add_child(CowTema.titulo("Animação"))
 	ev.add_child(CowTema.explica("Escolha a peça, separe as partes que se mexem (Esqueleto) e crie os movimentos (Movimento)."))
-	ev.add_child(CowTema.rotulo("Peça", 13, CowTema.APAGADO))
 	_o_pecas = OptionButton.new()
 	_o_pecas.tooltip_text = "A peça de cubinhos que você vai animar (as animações valem para qualquer peça com partes do mesmo nome)"
 	_o_pecas.item_selected.connect(func(i: int) -> void: escolher_peca(_o_pecas.get_item_text(i)))
@@ -102,8 +102,14 @@ func _ready() -> void:
 	var meio := VBoxContainer.new()
 	meio.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(meio)
-	var topo := HBoxContainer.new()
+	var topo := HFlowContainer.new()
 	meio.add_child(topo)
+	var lp := CowTema.rotulo("Peça", 13, CowTema.APAGADO)
+	_o_pecas.get_parent().remove_child(_o_pecas)
+	topo.add_child(lp)
+	topo.add_child(_o_pecas)
+	var vs := VSeparator.new()
+	topo.add_child(vs)
 	for m: String in ["esqueleto", "movimento"]:
 		var b := Button.new()
 		b.text = "Esqueleto" if m == "esqueleto" else "Movimento"
@@ -182,6 +188,7 @@ func _ready() -> void:
 	_dir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pd.add_child(_dir)
 	add_child(sd)
+	area = CowArea.montar(self, "Animação", esq, meio, sd)
 
 
 func usar_projeto(p: CowProjeto) -> void:
@@ -311,6 +318,26 @@ func _montar_lista() -> void:
 	if not projeto.animacoes.has(junto) or junto == anim_id:
 		junto = ""
 		_o_junto.select(0)
+
+
+func escolher_animacao(id: String) -> void:
+	if not projeto.animacoes.has(id):
+		return
+	anim_id = id
+	_sel = {}
+	ir_para(0.0)
+	if modo != "movimento":
+		mudar_modo("movimento")
+	else:
+		_montar_lista()
+		_montar_direita()
+
+
+func elemento_atual() -> String:
+	var t := peca
+	if modo == "movimento" and projeto and projeto.animacoes.has(anim_id):
+		return "%s  ›  %s" % [t, projeto.animacoes[anim_id].get("nome", anim_id)] if t != "" else str(projeto.animacoes[anim_id].get("nome", anim_id))
+	return t
 
 
 func nova_animacao(base: String) -> void:

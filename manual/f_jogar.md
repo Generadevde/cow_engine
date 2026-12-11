@@ -1,11 +1,11 @@
 # Testar o jogo e o painel de teste
-> ▶ Testar, F3 (ver por dentro) e F4: tempo, desempenho, inspecionar, criar, eventos e problemas.
+> Testar, F3 (ver por dentro) e F4: tempo, desempenho, inspecionar, criar, eventos e problemas.
 @grupo Ferramentas
 @ordem 10
 @espaco Jogar
 @palavras testar, jogar, play, depurar, debug, painel de teste, desempenho, fps, lento, travando, inspecionar
 
-**▶ Testar** joga o mundo aberto no Studio. Esc para (ou **■ Parar**).
+**Testar** (o botão verde, em cima; ou F5) joga o mundo aberto no Studio. Esc para (ou **Parar**).
 
 ## F3: ver por dentro
 Áreas de golpe, trajetórias dos projéteis, números que mudam (vida −25) e o que cada mente está fazendo.

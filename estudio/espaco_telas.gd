@@ -10,6 +10,7 @@ signal recado(texto: String)
 
 const PROPORCOES := [["16:9 (1920×1080)", 16.0 / 9.0], ["16:10", 1.6], ["4:3", 4.0 / 3.0], ["21:9 (ultrawide)", 21.0 / 9.0], ["Celular deitado (19,5:9)", 19.5 / 9.0]]
 
+var area: CowArea  ## as regiões (explorador, trabalho, inspetor, painel de baixo)
 var projeto: CowProjeto
 var tela_id := ""
 var conversa_id := ""
@@ -143,6 +144,13 @@ func _ready() -> void:
 			_montar_lista_missoes())
 	add_child(_missoes)
 
+	var centro := VBoxContainer.new()
+	for c: Control in [meio, _cenas, _missoes]:
+		remove_child(c)
+		c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		centro.add_child(c)
+	area = CowArea.montar(self, "Telas", esq, centro, sd)
+
 
 func usar_projeto(p: CowProjeto) -> void:
 	projeto = p
@@ -265,6 +273,106 @@ func _montar() -> void:
 		_montar_conversa()
 
 
+## Escolhe algo pelo explorador: muda o modo (telas, conversas, cenas, missões) e abre.
+func escolher_recurso(cat: String, id: String) -> void:
+	match cat:
+		"telas":
+			modo = "telas"
+			tela_id = id
+			comp_id = ""
+			escolhido = -1
+			_marcados.clear()
+			_previa.telas_previa = _telas_para_ver()
+			_previa.componente_previa = ""
+			_montar()
+		"componentes":
+			modo = "telas"
+			_montar()
+			abrir_componente(id)
+		"conversas":
+			modo = "conversas"
+			conversa_id = id
+			_montar()
+		"cenas":
+			modo = "cenas"
+			_cenas.escolher(id)
+			_montar()
+		"missoes":
+			modo = "missoes"
+			_missoes.projeto = projeto
+			_missoes.missao_id = id
+			_montar()
+
+
+## Cria pelo explorador (ou pela pesquisa) e abre.
+func novo_recurso(cat: String) -> void:
+	match cat:
+		"telas":
+			var id := CowProjeto.id_de("Tela", projeto.telas)
+			projeto.telas[id] = CowTela.nova(id, "Tela %d" % (projeto.telas.size() + 1))
+			mudou.emit()
+			escolher_recurso("telas", id)
+		"componentes":
+			var idc := CowProjeto.id_de("Componente", projeto.componentes)
+			projeto.componentes[idc] = CowTela.novo_componente(idc, "Componente %d" % (projeto.componentes.size() + 1))
+			mudou.emit()
+			escolher_recurso("componentes", idc)
+		"conversas":
+			var id2 := CowProjeto.id_de("Conversa", projeto.conversas)
+			projeto.conversas[id2] = CowConversa.nova(id2, "Conversa %d" % (projeto.conversas.size() + 1))
+			mudou.emit()
+			escolher_recurso("conversas", id2)
+		"cenas":
+			modo = "cenas"
+			_cenas.nova_cena()
+			_montar()
+		"missoes":
+			modo = "missoes"
+			_missoes.projeto = projeto
+			_missoes.nova()
+			_montar()
+
+
+## Uma barra ligada à vida do jogador (pela pesquisa "mostrar uma barra de vida"): na tela aberta, ou
+## numa tela HUD nova.
+func barra_de_vida() -> void:
+	if modo != "telas" or _tela().is_empty() or comp_id != "":
+		var achou := ""
+		for k: String in projeto.telas:
+			if bool(projeto.telas[k].get("comeca_aberta", true)):
+				achou = k
+				break
+		if achou == "":
+			achou = CowProjeto.id_de("HUD", projeto.telas)
+			projeto.telas[achou] = CowTela.nova(achou, "HUD")
+		escolher_recurso("telas", achou)
+	_novo_elemento("barra")
+	var el: Dictionary = _tela()["elementos"][escolhido]
+	el["texto"] = "Vida: {vida}"
+	el["liga"] = {"quem": "jogador", "nome": "", "propriedade": "vida", "maximo": "100"}
+	el["tam"] = [300.0, 26.0]
+	mudou.emit()
+	_painel_tela()
+	recado.emit("Barra de vida posta: ela mostra a propriedade \"vida\" do jogador (mude no inspetor, à direita).")
+
+
+func elemento_atual() -> String:
+	if projeto == null:
+		return ""
+	match modo:
+		"telas":
+			if comp_id != "" and projeto.componentes.has(comp_id):
+				return "Componente: " + str(projeto.componentes[comp_id].get("nome", comp_id))
+			return "Tela: " + str(_tela().get("nome", tela_id)) if not _tela().is_empty() else ""
+		"conversas":
+			return "Conversa: " + str(projeto.conversas[conversa_id].get("nome", conversa_id)) if projeto.conversas.has(conversa_id) else ""
+		"cenas":
+			return "Cena: " + str(projeto.cenas[_cenas.cena_id].get("nome", "")) if projeto.cenas.has(_cenas.cena_id) else ""
+		"missoes":
+			return "Missão: " + str(projeto.missoes[_missoes.missao_id].get("nome", "")) if projeto.missoes.has(_missoes.missao_id) else ""
+	return ""
+
+
 func _tela() -> Dictionary:
 	if comp_id != "":
 		return projeto.componentes.get(comp_id, {})
@@ -272,8 +380,9 @@ func _tela() -> Dictionary:
 
 
 ## Camadas de interface: nome, ordem, se começa aparecendo, transparência.
-func _montar_camadas_ui() -> void:
-	_lista.add_child(CowTema.rotulo("\nCamadas", 14, CowTema.AMBAR))
+func _montar_camadas_ui(onde: Control = null) -> void:
+	if onde == null:
+		return  # a lista da esquerda virou o explorador: as camadas estão no inspetor
 	var cams: Array = projeto.camadas_ui
 	for i in range(cams.size() - 1, -1, -1):  # a de cima primeiro, como numa pilha
 		var c: Dictionary = cams[i]
@@ -321,7 +430,7 @@ func _montar_camadas_ui() -> void:
 			mudou.emit()
 			_montar())
 		h.add_child(bx)
-		_lista.add_child(h)
+		onde.add_child(h)
 	var hn := HBoxContainer.new()
 	var bn := CowTema.botao("+ Camada", "Fundo, HUD, inventário, menus, diálogos, notificações, cinemática... as suas")
 	bn.pressed.connect(func() -> void:
@@ -338,7 +447,7 @@ func _montar_camadas_ui() -> void:
 			mudou.emit()
 			_montar())
 		hn.add_child(bp)
-	_lista.add_child(hn)
+	onde.add_child(hn)
 
 
 ## Abre um componente no editor (os mesmos botões e arrastos de uma tela).
@@ -733,6 +842,14 @@ func _cor(rotulo: String, el: Dictionary, chave: String) -> void:
 
 
 func _painel_tela() -> void:
+	_painel_tela_conteudo()
+	if modo == "telas" and comp_id == "":
+		# as camadas valem para todas as telas: ficam no fim do inspetor
+		_dir.add_child(CowTema.secao("Camadas da interface", false))
+		_montar_camadas_ui(_dir)
+
+
+func _painel_tela_conteudo() -> void:
 	_limpar()
 	var t := _tela()
 	if t.is_empty():
@@ -864,7 +981,7 @@ func _painel_tela() -> void:
 			mudou.emit())
 		_dir.add_child(CowTema.rotulo("Texto", 13))
 		_dir.add_child(te)
-	_dir.add_child(CowTema.rotulo("O que ele mostra?", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("O que ele mostra?"))
 	var l: Dictionary = el["liga"]
 	_opcoes("De quem", CowTela.QUEM.map(func(q: String) -> String: return CowTela.NOMES_QUEM[q]), CowTela.QUEM, str(l.get("quem", "jogador")), func(x: String) -> void:
 		l["quem"] = x
@@ -936,7 +1053,7 @@ func _painel_tela() -> void:
 			el["arrastar"] = on
 			mudou.emit())
 		_dir.add_child(ca)
-	_dir.add_child(CowTema.rotulo("Quando aparece", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Quando aparece"))
 	var q: Dictionary = el["quando"]
 	_opcoes("Aparece", ["Sempre", "Quando a propriedade muda", "Quando a propriedade compara", "Quando o texto não está vazio"], ["sempre", "mudou", "compara", "tem_texto"], str(q.get("modo", "sempre")), func(x: String) -> void:
 		q["modo"] = x
@@ -951,7 +1068,7 @@ func _painel_tela() -> void:
 			_opcoes("Comparação", CowOps.COMPARA, CowOps.COMPARA, str(q.get("comparacao", ">")), func(x: String) -> void: q["comparacao"] = x)
 			_campo("Valor", CowTipos.texto(q.get("valor", 0.0)), func(x: String) -> void: q["valor"] = x.to_float() if x.is_valid_float() else x)
 	if tipo in ["botao", "grade", "painel", "texto", "componente", "letras", "efeito", "tabela"]:
-		_dir.add_child(CowTema.rotulo("Interações", 13, CowTema.AMBAR))
+		_dir.add_child(CowTema.secao("Interações"))
 		var nomes_int := {"clique": "Ao clicar", "clique_duplo": "Clique duplo", "clique_direito": "Clique direito", "segurar": "Apertar e segurar", "passar": "Passar o mouse"}
 		var marcas: Array = CowTelasJogo.INTERACOES.map(func(q: String) -> String: return nomes_int[q] + (" ●" if str(el.get(q, {}).get("acao", "")) != "" else ""))
 		_opcoes("Quando", marcas, CowTelasJogo.INTERACOES, _interacao, func(x: String) -> void:
@@ -975,7 +1092,7 @@ func _painel_tela() -> void:
 		_campo("Tecla de atalho", str(el.get("tecla", "")), func(x: String) -> void: el["tecla"] = x.strip_edges(), "Uma tecla que faz o mesmo que clicar, enquanto o elemento aparece (I, M, F1, Tab...)")
 		_campo("Dica", str(el.get("dica", "")), func(x: String) -> void: el["dica"] = x, "O texto que aparece ao parar o mouse em cima (pode ter {propriedade})")
 		_dir.add_child(CowTema.explica("No jogo, com uma tela que bloqueia aberta: setas ou direcional mudam o foco, Enter ou A confirmam, Backspace ou B cancelam (avisa o evento \"cancelar\"). A rodinha do mouse rola o que está recortado por um painel."))
-	_dir.add_child(CowTema.rotulo("Movimento", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Movimento"))
 	if not el.has("mov"):
 		el["mov"] = {"tipo": "nenhum", "forca": 1.0, "vel": 1.0, "quando": {"modo": "sempre", "propriedade": "", "comparacao": ">", "valor": 0.0, "segundos": 1.0}}
 	var mv: Dictionary = el["mov"]
@@ -1098,14 +1215,14 @@ func _painel_marcados() -> void:
 	var idx := _escolhidos()
 	_dir.add_child(CowTema.titulo("%d escolhidos" % idx.size()))
 	_dir.add_child(CowTema.explica("Shift + clique põe ou tira elementos. Clique sem Shift volta a escolher um só."))
-	_dir.add_child(CowTema.rotulo("Alinhar", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Alinhar"))
 	var ha := HFlowContainer.new()
 	for par: Array in [["Esquerda", "esq"], ["Meio", "meio_x"], ["Direita", "dir"], ["Em cima", "topo"], ["No meio", "meio_y"], ["Embaixo", "baixo"]]:
 		var b := CowTema.botao(par[0], "Alinha os escolhidos pela borda (ou pelo meio) do grupo")
 		b.pressed.connect(func() -> void: _arrumar(idx, par[1]))
 		ha.add_child(b)
 	_dir.add_child(ha)
-	_dir.add_child(CowTema.rotulo("Distribuir", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Distribuir"))
 	var hd := HFlowContainer.new()
 	for par2: Array in [["Espaço igual na horizontal", "dist_x"], ["Espaço igual na vertical", "dist_y"], ["Mesmo tamanho", "tam"]]:
 		var b2 := CowTema.botao(par2[0], "Com 3 ou mais: o mesmo espaço entre eles, do primeiro ao último. \"Mesmo tamanho\": todos do tamanho do primeiro escolhido.")
@@ -1199,7 +1316,7 @@ func _painel_componente(c: Dictionary) -> void:
 		if pc.size() == 2 and pc[0].strip_edges().is_valid_float() and pc[1].strip_edges().is_valid_float():
 			c["tam"] = [maxf(pc[0].to_float(), 8.0), maxf(pc[1].to_float(), 8.0)]
 			mudou.emit(), "O tamanho dele (largura x altura). Numa tela ele estica junto: maior fica tudo maior, e as âncoras seguram os cantos.")
-	_dir.add_child(CowTema.rotulo("Parâmetros", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Parâmetros"))
 	_dir.add_child(CowTema.explica("O que muda de uma tela para outra. Escreva [nome] num texto, numa propriedade, numa cor ou num evento dos elementos: \"[título]\", \"{[atributo]}\", \"comprar [item]\"."))
 	var pars: Array = c.get("parametros", [])
 	c["parametros"] = pars

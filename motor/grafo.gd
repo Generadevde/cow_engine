@@ -13,7 +13,8 @@ var tipo := "regra"  ## "regra" ou "caixinha"
 var descricao := ""
 var nos := {}
 var fios: Array = []
-var notas: Array = []  ## comentários soltos no quadro: [{"texto", "pos"}]
+var notas: Array = []  ## comentários soltos no quadro: [{"texto", "pos", "tam"}]
+var grupos: Array = []  ## caixinhas juntas numa moldura com nome: [{"id", "nome", "nos": [ids], "recolhido"}]
 
 # Só para caixinhas personalizadas
 var categoria := "Minhas caixinhas"
@@ -113,6 +114,8 @@ func copia() -> CowGrafo:
 func para_json() -> Dictionary:
 	var d := {"formato": 1, "id": id, "nome": nome, "tipo": tipo, "descricao": descricao,
 		"nos": CowTipos.para_json(nos), "fios": fios.duplicate(true), "notas": notas.duplicate(true)}
+	if not grupos.is_empty():
+		d["grupos"] = grupos.duplicate(true)
 	if tipo == "caixinha":
 		d["categoria"] = categoria
 		d["cor"] = cor.to_html(false)
@@ -143,6 +146,7 @@ static func de_json(d: Dictionary) -> CowGrafo:
 	for f in d.get("fios", []):
 		g.fios.append([str(f[0]), str(f[1]), str(f[2]), str(f[3])])
 	g.notas = d.get("notas", []).duplicate(true)
+	g.grupos = (d.get("grupos", []) as Array).duplicate(true)
 	g.categoria = str(d.get("categoria", "Minhas caixinhas"))
 	g.cor = Color.html(str(d.get("cor", "8cbf9e")))
 	g.icone = str(d.get("icone", ""))

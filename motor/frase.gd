@@ -80,7 +80,7 @@ static func ler(p: CowProjeto, g: CowGrafo) -> Array:
 		if linhas.size() == antes:
 			linhas.append({"nivel": 1, "texto": "(nada ainda: ligue um fio branco aqui)", "no": k, "tipo": "nota"})
 	if comecos.is_empty() and not g.nos.is_empty():
-		linhas.append({"nivel": 0, "texto": "Esta regra ainda não tem um QUANDO (uma caixinha amarela \"Ao …\").", "no": "", "tipo": "nota"})
+		linhas.append({"nivel": 0, "texto": "Esta regra ainda não tem um QUANDO (uma caixinha azul \"Ao …\").", "no": "", "tipo": "nota"})
 	return linhas
 
 

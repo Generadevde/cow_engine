@@ -1,7 +1,27 @@
 class_name CowStudio
 extends Control
-## O Cow Studio: a barra de cima com os espaços (Peças, Lógica), o projeto aberto,
-## salvar sozinho e as cópias de segurança.
+## O Cow Studio. Cinco regiões: a barra da esquerda com os estúdios, o cabeçalho (menu do projeto,
+## onde você está, a pesquisa, Testar e os botões dos painéis), e em cada estúdio o explorador, a área
+## de trabalho, o inspetor e o painel de baixo (CowArea). Salva sozinho e guarda cópias de segurança.
+
+## A barra da esquerda: [nome, ícone, o que faz, estúdios de dentro]. "Arte" junta Peças, Materiais,
+## Efeitos e Animação (as abas aparecem em cima quando você está nela).
+const BARRA := [
+	["Mundo", "mundo", "Pintar o chão, levantar morros, construir e pôr as coisas no lugar.", ["Mundo"]],
+	["Arte", "arte", "Peças de cubinhos, materiais e cores, efeitos e animação.", ["Peças", "Materiais", "Efeitos", "Animação"]],
+	["Lógica", "logica", "As regras do jogo com caixinhas, e o laboratório para testar.", ["Lógica"]],
+	["IA", "ia", "Mentes: necessidades, personalidade, emoções, percepção e como cada um decide o que fazer.", ["IA"]],
+	["Telas", "telas", "HUD, menus, inventários e janelas, as conversas com os personagens, as cenas e as missões.", ["Telas"]],
+	["Som", "som", "Sons feitos por síntese (sem arquivo) ou gravados, e músicas num sequenciador, com trilhas que mudam com o jogo.", ["Som"]],
+]
+const DICAS_ARTE := {
+	"Peças": "Montar peças com cubinhos: personagens, árvores, casas, objetos.",
+	"Materiais": "Criar materiais (quais letras e como reagem à luz) e cores.",
+	"Efeitos": "Fogo, fumaça, magia, explosões: efeitos feitos de camadas de letras.",
+	"Animação": "Separar uma peça em partes que se mexem e criar animações com linha do tempo.",
+}
+## Os estúdios, para os atalhos (Ctrl + 1 a 9).
+const ESTUDIOS := [["", [["Peças"], ["Materiais"], ["Efeitos"], ["Animação"], ["Som"], ["Mundo"], ["Lógica"], ["IA"], ["Telas"]]]]
 
 const PECAS := preload("res://principal.tscn")
 const INTERVALO_SALVAR := 20.0
@@ -65,18 +85,41 @@ func _ready() -> void:
 	fundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(fundo)
-	var mg := MarginContainer.new()
-	mg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for k in ["left", "right", "top", "bottom"]:
-		mg.add_theme_constant_override("margin_" + k, 10)
-	add_child(mg)
+	_aplicar_escala()
+	var raiz := HBoxContainer.new()
+	raiz.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	raiz.add_theme_constant_override("separation", 0)
+	add_child(raiz)
+	raiz.add_child(_barra_lateral())
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	mg.add_child(vb)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 0)
+	raiz.add_child(vb)
 	vb.add_child(_barra())
+	_abas_arte = HBoxContainer.new()
+	_abas_arte.add_theme_constant_override("separation", 2)
+	var mga := MarginContainer.new()
+	mga.add_theme_constant_override("margin_left", 8)
+	mga.add_theme_constant_override("margin_bottom", 6)
+	mga.add_child(_abas_arte)
+	vb.add_child(mga)
+	_abas_arte.visibility_changed.connect(func() -> void: mga.visible = _abas_arte.visible)
+	for nome_a: String in ["Peças", "Materiais", "Efeitos", "Animação"]:
+		var ba := CowTema.botao(nome_a, DICAS_ARTE[nome_a] + "\n(%s)" % CowPreferencias.atalho(CowProjeto.id_de(nome_a, {})))
+		ba.toggle_mode = true
+		ba.icon = CowTema.icone({"Peças": "pecas", "Materiais": "materiais", "Efeitos": "efeitos", "Animação": "animacao"}[nome_a])
+		ba.set_meta("estudio", nome_a)
+		ba.pressed.connect(func() -> void: ir_para(nome_a))
+		_abas_arte.add_child(ba)
+	var mg := MarginContainer.new()
+	mg.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for k in ["left", "right", "bottom"]:
+		mg.add_theme_constant_override("margin_" + k, 8)
+	mg.add_theme_constant_override("margin_top", 0)
+	vb.add_child(mg)
 	_conteudo = Control.new()
 	_conteudo.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vb.add_child(_conteudo)
+	mg.add_child(_conteudo)
 	logica = CowLogica.new()
 	logica.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	logica.mudou.connect(func() -> void: _sujo = true)
@@ -155,6 +198,12 @@ func _ready() -> void:
 	_d_abrir.title = "Abrir projeto (escolha a pasta do projeto)"
 	_d_abrir.dir_selected.connect(func(d: String) -> void: abrir(d))
 	add_child(_d_abrir)
+	# o explorador do projeto: um só, que vai para a esquerda do estúdio aberto
+	recursos = CowRecursos.new()
+	recursos.studio = self
+	explorador = CowExplorador.new()
+	for e: Node in [logica, mundo, materiais, efeitos, animacao, som, ia, telas]:
+		e.mudou.connect(func() -> void: explorador.atualizar_depois())
 	var ultimo := _ler_ultimo()
 	if ultimo == "" or not FileAccess.file_exists(ultimo.path_join("projeto.cow.json")):
 		ultimo = _instalar_exemplo()
@@ -164,90 +213,307 @@ func _ready() -> void:
 	_ver_se_fechou_mal()
 
 
+## A barra da esquerda: os estúdios com ícone e nome, em dois grupos, e embaixo a ajuda e as preferências.
+func _barra_lateral() -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.FUNDO, Color.TRANSPARENT, 0, 0))
+	pc.custom_minimum_size.x = 76
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	pc.add_child(v)
+	var logo := TextureRect.new()
+	logo.texture = CowTema.icone("vaca")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size = Vector2(76, 44)
+	logo.modulate = CowTema.TEXTO
+	logo.tooltip_text = "Cow Studio %s" % str(ProjectSettings.get_setting("application/config/version", ""))
+	v.add_child(logo)
+	var sep := Control.new()
+	sep.custom_minimum_size.y = 6
+	v.add_child(sep)
+	for e: Array in BARRA:
+		var nome: String = e[0]
+		var dentro: Array = e[3]
+		var b := _botao_lateral(nome, e[1], "%s — %s" % [nome, e[2]])
+		b.pressed.connect(func() -> void:
+			if _espaco == "Jogar":
+				parar_jogo()
+			ir_para(_ultimo_arte if nome == "Arte" else dentro[0]))
+		v.add_child(b)
+		_abas[nome] = b
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sp)
+	var ba := _botao_lateral("Ajuda", "ajuda", "O Manual, sem internet: por objetivo, por ferramenta e todas as caixinhas, e os Primeiros passos (%s)." % CowPreferencias.atalho("ajuda"))
+	ba.toggle_mode = false
+	ba.pressed.connect(func() -> void:
+		if _manual:
+			_manual.fechar()
+		else:
+			abrir_manual("inicio"))
+	v.add_child(ba)
+	var bc := _botao_lateral("Ajustes", "config", "Tamanho da interface e do texto, explicações, atalhos e voltar os painéis ao jeito que vêm.")
+	bc.toggle_mode = false
+	bc.pressed.connect(abrir_preferencias)
+	v.add_child(bc)
+	return pc
+
+
+func _botao_lateral(nome: String, ic: String, dica: String) -> Button:
+	var b := Button.new()
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.icon = CowTema.icone(ic)
+	b.text = nome
+	b.tooltip_text = dica
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.custom_minimum_size = Vector2(76, 54)
+	b.add_theme_font_size_override("font_size", CowPreferencias.tam(11))
+	b.add_theme_constant_override("icon_max_width", 22)
+	b.add_theme_color_override("font_color", CowTema.APAGADO)
+	b.add_theme_color_override("font_pressed_color", CowTema.TEXTO)
+	b.add_theme_color_override("font_hover_pressed_color", CowTema.TEXTO)
+	b.add_theme_color_override("icon_pressed_color", CowTema.DESTAQUE)
+	b.add_theme_color_override("icon_hover_pressed_color", CowTema.DESTAQUE)
+	var normal := CowTema.caixa(Color.TRANSPARENT, Color.TRANSPARENT, 8, 4)
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", CowTema.caixa(CowTema.PAINEL_2, Color.TRANSPARENT, 8, 4))
+	var esc := CowTema.caixa(Color(CowTema.DESTAQUE, 0.14), Color.TRANSPARENT, 8, 4)
+	esc.border_color = CowTema.DESTAQUE
+	esc.border_width_left = 3
+	b.add_theme_stylebox_override("pressed", esc)
+	b.add_theme_stylebox_override("hover_pressed", esc)
+	return b
+
+
+var _ultimo_arte := "Peças"
+var recursos: CowRecursos
+var explorador: CowExplorador
+var _abas_arte: HBoxContainer
+var _menu_proj: MenuButton
+var _caminho: Label
+var _pesquisa: LineEdit
+var _b_paineis := {}  ## "esq" | "dir" | "baixo" -> Button
+var _intencoes: CowIntencoes
+
+
+## O cabeçalho: o menu do projeto, onde você está, a pesquisa, Testar e os botões dos painéis.
 func _barra() -> Control:
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.PAINEL, CowTema.BORDA, 14, 6))
+	pc.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.FUNDO, Color.TRANSPARENT, 0, 8))
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 10)
+	hb.add_theme_constant_override("separation", 8)
 	pc.add_child(hb)
-	var logo := CowTema.rotulo("  Cow Studio", 18)
-	hb.add_child(logo)
-	var nav := HBoxContainer.new()
-	nav.add_theme_constant_override("separation", 2)
-	var fundo_nav := PanelContainer.new()
-	fundo_nav.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.FUNDO, Color.TRANSPARENT, 10, 2))
-	fundo_nav.add_child(nav)
-	hb.add_child(fundo_nav)
-	for nome in ["Peças", "Materiais", "Efeitos", "Animação", "Som", "Mundo", "Lógica", "IA", "Telas"]:
-		var b := Button.new()
-		b.text = nome
-		b.toggle_mode = true
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(56, 36)
-		b.tooltip_text = {"Peças": "Montar peças com cubinhos: personagens, árvores, casas, objetos.",
-			"Materiais": "Criar materiais (quais letras e como reagem à luz) e cores.",
-			"Efeitos": "Fogo, fumaça, magia, explosões: efeitos feitos de camadas de letras.",
-			"Animação": "Separar uma peça em partes que se mexem e criar animações com linha do tempo.",
-			"Som": "Criar sons por síntese (sem arquivo) e músicas num sequenciador, com trilhas que mudam com o jogo.",
-			"Telas": "HUD, menus, inventários e janelas, as conversas com os personagens e as cenas (cinemáticas).",
-			"Mundo": "Pintar o chão, levantar morros e pôr as coisas no lugar.",
-			"Lógica": "As regras do jogo com caixinhas, e o laboratório para testar.",
-			"IA": "Mentes: necessidades, personalidade, emoções, percepção e como cada um decide o que fazer."}[nome]
-		b.add_theme_stylebox_override("normal", CowTema.caixa(Color.TRANSPARENT, Color.TRANSPARENT, 8, 8))
-		b.pressed.connect(func() -> void: ir_para(nome))
-		nav.add_child(b)
-		_abas[nome] = b
-	_nome_proj = CowTema.rotulo("", 14, CowTema.APAGADO)
-	# nome comprido não empurra os botões para fora da janela: corta com "…" (o nome inteiro na dica)
-	_nome_proj.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_nome_proj.clip_text = true
-	_nome_proj.custom_minimum_size.x = 60
-	_nome_proj.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_nome_proj.size_flags_stretch_ratio = 2.0
-	_nome_proj.mouse_filter = Control.MOUSE_FILTER_PASS
+	_menu_proj = MenuButton.new()
+	_menu_proj.flat = false
+	_menu_proj.focus_mode = Control.FOCUS_NONE
+	_menu_proj.icon = CowTema.icone("menu")
+	_menu_proj.text = "Projeto  ▾"
+	_menu_proj.tooltip_text = "Novo, abrir, salvar, cópias de segurança, biblioteca, exportar e atualizar"
+	_menu_proj.add_theme_font_override("font", CowTema.fonte_forte())
+	_menu_proj.add_theme_stylebox_override("normal", CowTema.caixa(CowTema.PAINEL_2, Color.TRANSPARENT, 7, 8))
+	var pm := _menu_proj.get_popup()
+	pm.add_item("Novo projeto…", 0)
+	pm.add_item("Abrir projeto…", 1)
+	pm.add_item("Salvar      %s" % CowPreferencias.atalho("salvar"), 2)
+	pm.add_item("Cópias de segurança…", 3)
+	pm.add_separator()
+	pm.add_item("Biblioteca (levar e trazer de outros projetos)…", 4)
+	pm.add_item("Exportar o jogo…", 5)
+	pm.add_separator()
+	pm.add_item("Atualizar o Cow Studio…", 6)
+	pm.add_item("Ajustes da interface e atalhos…", 7)
+	pm.id_pressed.connect(_menu_projeto)
+	_menu_proj.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_menu_proj.custom_minimum_size.x = 150
+	hb.add_child(_menu_proj)
+	_nome_proj = Label.new()  # o nome fica no botão do projeto
+	_nome_proj.visible = false
 	hb.add_child(_nome_proj)
-	_estado = CowTema.rotulo("", 13, CowTema.APAGADO)
+	_caminho = CowTema.rotulo("", 14, CowTema.APAGADO)
+	_caminho.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_caminho.clip_text = true
+	_caminho.custom_minimum_size.x = 60
+	_caminho.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_caminho.size_flags_stretch_ratio = 1.4
+	_caminho.mouse_filter = Control.MOUSE_FILTER_PASS
+	hb.add_child(_caminho)
+	_pesquisa = LineEdit.new()
+	_pesquisa.placeholder_text = "O que você quer fazer?"
+	_pesquisa.right_icon = CowTema.icone("busca")
+	_pesquisa.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pesquisa.custom_minimum_size.x = 180
+	_pesquisa.tooltip_text = "Escreva com as suas palavras: \"criar um ataque\", \"fazer um NPC andar\", \"colocar uma condição\", \"criar uma porta\", \"mostrar uma barra de vida\"… (%s)" % CowPreferencias.atalho("pesquisar")
+	hb.add_child(_pesquisa)
+	_intencoes = CowIntencoes.new()
+	_intencoes.studio = self
+	add_child(_intencoes)
+	_intencoes.ligar(_pesquisa)
+	_estado = CowTema.rotulo("", 13, CowTema.SUAVE)
 	_estado.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_estado.size_flags_stretch_ratio = 0.6
 	_estado.clip_text = true
+	_estado.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_estado.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_estado.mouse_filter = Control.MOUSE_FILTER_PASS
 	hb.add_child(_estado)
-	_b_testar = CowTema.botao("▶ Testar", "Joga o mundo aberto de verdade, com as regras do projeto. Esc para parar.", CowTema.VERDE)
+	var bd := CowTema.botao_icone("desfazer", "Desfazer (Ctrl + Z)")
+	bd.pressed.connect(func() -> void: _apertar(KEY_Z, false))
+	hb.add_child(bd)
+	var br := CowTema.botao_icone("refazer", "Refazer (Ctrl + Y)")
+	br.pressed.connect(func() -> void: _apertar(KEY_Y, false))
+	hb.add_child(br)
+	var bsv := CowTema.botao_icone("salvar", "Salvar (%s). O projeto também salva sozinho a cada %d segundos." % [CowPreferencias.atalho("salvar"), int(INTERVALO_SALVAR)])
+	bsv.pressed.connect(salvar)
+	hb.add_child(bsv)
+	_b_testar = CowTema.botao("Testar", "Joga o mundo aberto de verdade, com as regras do projeto (%s). Esc para parar." % CowPreferencias.atalho("testar"), CowTema.VERDE)
+	_b_testar.icon = CowTema.icone("testar")
+	_b_testar.custom_minimum_size.x = 96
 	_b_testar.pressed.connect(func() -> void:
 		if _espaco == "Jogar":
 			parar_jogo()
 		else:
 			testar())
 	hb.add_child(_b_testar)
-	var bm := CowTema.botao("? Ajuda", "O Manual, sem internet: por objetivo, por ferramenta e todas as caixinhas, e os Primeiros passos (desafios que ensinam criando). F1 abre a página do espaço aberto.")
-	bm.pressed.connect(func() -> void:
-		if _manual:
-			_manual.fechar()
-		else:
-			abrir_manual("inicio"))
-	hb.add_child(bm)
-	var bn := CowTema.botao("Novo", "Começa um projeto vazio")
-	bn.pressed.connect(_pedir_novo)
-	hb.add_child(bn)
-	var ba := CowTema.botao("Abrir", "Abre outro projeto (a pasta dele)")
-	ba.pressed.connect(func() -> void:
-		_d_abrir.current_dir = pasta_projetos()
-		_d_abrir.popup_centered_ratio(0.6))
-	hb.add_child(ba)
-	var bc := CowTema.botao("Cópias", "Voltar o projeto para como ele estava antes. Uma cópia é guardada sozinha a cada 5 minutos.")
-	bc.pressed.connect(_mostrar_copias)
-	hb.add_child(bc)
-	var bs := CowTema.botao("Salvar", "O projeto também salva sozinho a cada %d segundos (Ctrl + S)" % int(INTERVALO_SALVAR))
-	bs.pressed.connect(salvar)
-	hb.add_child(bs)
-	var bb := CowTema.botao("Biblioteca", "Levar modelos, peças, sons, animações, telas (com tudo de que dependem) para outros projetos, ou trazer de lá")
-	bb.pressed.connect(abrir_biblioteca)
-	hb.add_child(bb)
-	var be := CowTema.botao("Exportar", "Faz uma pasta com o seu jogo, o motor e o programa: copie para outro computador do mesmo sistema e jogue, sem instalar nada")
-	be.pressed.connect(exportar)
-	hb.add_child(be)
-	var bu := CowTema.botao("Atualizar", "Procura uma versão nova do Cow Studio na internet (só quando você aperta). Seus projetos não mudam; a versão anterior fica guardada para voltar.")
-	bu.pressed.connect(abrir_atualizar)
-	hb.add_child(bu)
+	var sep := VSeparator.new()
+	sep.add_theme_constant_override("separation", 4)
+	hb.add_child(sep)
+	for par: Array in [["esq", "painel_esq", "explorador", "Explorador do projeto"], ["baixo", "painel_baixo", "painel_baixo", "Painel de baixo (laboratório, linha do tempo…)"], ["dir", "painel_dir", "inspetor", "Inspetor (os detalhes do que está escolhido)"]]:
+		var b := CowTema.botao_icone(par[1], "Mostrar ou esconder: %s (%s)" % [par[3], CowPreferencias.atalho(par[2])], true)
+		var reg: String = par[0]
+		b.toggled.connect(func(on: bool) -> void:
+			var a := _area_atual()
+			if a and a.aberta(reg) != on:
+				a.abrir(reg, on))
+		hb.add_child(b)
+		_b_paineis[reg] = b
 	return pc
+
+
+func _menu_projeto(id: int) -> void:
+	match id:
+		0:
+			_pedir_novo()
+		1:
+			_d_abrir.current_dir = pasta_projetos()
+			_d_abrir.popup_centered_ratio(0.6)
+		2:
+			salvar()
+		3:
+			_mostrar_copias()
+		4:
+			abrir_biblioteca()
+		5:
+			exportar()
+		6:
+			abrir_atualizar()
+		7:
+			abrir_preferencias()
+
+
+## Aperta uma tecla com Ctrl (os botões desfazer e refazer do alto usam o desfazer de cada estúdio).
+func _apertar(tecla: Key, shift: bool) -> void:
+	for apertado: bool in [true, false]:
+		var ev := InputEventKey.new()
+		ev.keycode = tecla
+		ev.physical_keycode = tecla
+		ev.ctrl_pressed = true
+		ev.shift_pressed = shift
+		ev.pressed = apertado
+		Input.parse_input_event(ev)
+
+
+## Algo do projeto mudou pelo explorador (nome, pasta, cópia, apagado): o estúdio dele e o explorador
+## mostram de novo.
+func recurso_mudou(cat: String, apagou := false) -> void:
+	_sujo = true
+	if not is_node_ready():
+		return
+	match str(CowRecursos.ESTUDIO.get(cat, "")):
+		"Lógica":
+			logica.atualizar_tudo()
+		"Materiais":
+			materiais._montar_lista()
+			materiais._montar_prevista()
+		"Efeitos":
+			if apagou and not projeto.efeitos.has(efeitos.escolhido):
+				efeitos.usar_projeto(projeto)
+			else:
+				efeitos._montar()
+		"Animação":
+			if apagou and not projeto.animacoes.has(animacao.anim_id):
+				animacao.usar_projeto(projeto)
+			else:
+				animacao._montar_lista()
+		"Som":
+			if apagou:
+				som.usar_projeto(projeto)
+			else:
+				som._montar_lista()
+				som._montar_direita()
+		"IA":
+			if apagou and not projeto.mentes.has(ia.mente_id):
+				ia.usar_projeto(projeto)
+			else:
+				ia.montar()
+		"Telas":
+			if apagou:
+				telas.usar_projeto(projeto)
+			else:
+				telas._montar()
+		"Mundo":
+			if apagou and not projeto.mundos.has(mundo.mundo_id):
+				mundo.abrir_mundo(projeto.mundo_inicial)
+			elif cat == "mundos":
+				mundo._atualizar_seletor()
+			else:
+				mundo.escolher_ferramenta(mundo.ferramenta)
+	if explorador:
+		explorador.atualizar_depois()
+
+
+## As regiões do estúdio aberto (null no Jogar).
+func _area_atual() -> CowArea:
+	var e := _no_espaco(_espaco)
+	if e and "area" in e and e.get("area") is CowArea:
+		return e.get("area")
+	return null
+
+
+func _no_espaco(nome: String) -> Node:
+	return {"Lógica": logica, "Mundo": mundo, "Materiais": materiais, "Efeitos": efeitos, "Animação": animacao,
+		"Som": som, "IA": ia, "Telas": telas, "Peças": pecas}.get(nome)
+
+
+## Acende os botões dos painéis conforme o estúdio aberto (e some com os que ele não tem).
+func _atualizar_botoes_paineis() -> void:
+	var a := _area_atual()
+	for reg: String in _b_paineis:
+		var b: Button = _b_paineis[reg]
+		b.visible = a != null and a.tem(reg)
+		if a:
+			b.set_pressed_no_signal(a.aberta(reg))
+
+
+## O caminho do que você está mexendo: estúdio › elemento.
+func _atualizar_caminho() -> void:
+	if _caminho == null:
+		return
+	var t := "›  " + ("Jogando" if _espaco == "Jogar" else _espaco)
+	var e := _no_espaco(_espaco)
+	if e and e.has_method("elemento_atual"):
+		var el := str(e.call("elemento_atual"))
+		if el != "":
+			t += "  ›  " + el
+	if _caminho.text != t:
+		_caminho.text = t
+		_caminho.tooltip_text = t
+
+
+func _aplicar_escala() -> void:
+	get_window().content_scale_factor = CowPreferencias.escala()
 
 
 var _biblioteca: CowJanelaBiblioteca
@@ -345,20 +611,23 @@ func testar() -> void:
 		_antes_de_jogar = _espaco
 	ir_para("Jogar")
 	jogar.comecar(projeto, mundo.mundo_id)
-	_b_testar.text = "■ Parar"
+	_b_testar.text = "Parar"
+	_b_testar.icon = CowTema.icone("parar")
 	avisar("Jogando \"%s\". W A S D andam, E interage, Esc para." % projeto.mundos[jogar.mundo_id].get("nome", jogar.mundo_id))
 
 
 func parar_jogo() -> void:
 	jogar.parar()
-	_b_testar.text = "▶ Testar"
+	_b_testar.text = "Testar"
+	_b_testar.icon = CowTema.icone("testar")
 	ir_para(_antes_de_jogar)
 
 
 func ir_para(nome: String) -> void:
 	if nome != "Jogar" and _espaco == "Jogar":
 		jogar.parar()
-		_b_testar.text = "▶ Testar"
+		_b_testar.text = "Testar"
+		_b_testar.icon = CowTema.icone("testar")
 	_espaco = nome
 	if projeto:
 		for ch: String in (["conversas", "cenas", "missoes"] if nome == "Telas" else [nome]):
@@ -368,11 +637,20 @@ func ir_para(nome: String) -> void:
 		CowMalhas.esquecer()
 	if nome == "Lógica" and mundo.mundo_id != "":
 		logica.mundo_id = mundo.mundo_id
+	CowPreferencias.espaco_atual = nome
+	var grupo_atual := ""
+	for e: Array in BARRA:
+		if (e[3] as Array).has(nome):
+			grupo_atual = e[0]
+	if grupo_atual == "Arte":
+		_ultimo_arte = nome
 	for k in _abas:
 		var b: Button = _abas[k]
-		b.button_pressed = k == nome
-		b.add_theme_color_override("font_color", Color("1a1405") if k == nome else CowTema.TEXTO)
-		b.add_theme_stylebox_override("normal", CowTema.caixa(CowTema.AMBAR if k == nome else Color.TRANSPARENT, Color.TRANSPARENT, 8, 8))
+		b.set_pressed_no_signal(k == grupo_atual)
+	_abas_arte.visible = grupo_atual == "Arte"
+	for c in _abas_arte.get_children():
+		if c is Button:
+			(c as Button).set_pressed_no_signal(c.get_meta("estudio", "") == nome)
 	logica.visible = nome == "Lógica"
 	mundo.visible = nome == "Mundo"
 	materiais.visible = nome == "Materiais"
@@ -405,6 +683,14 @@ func ir_para(nome: String) -> void:
 				pecas.atualizar_materiais()
 	elif pecas and pecas.get_parent():
 		_conteudo.remove_child(pecas)
+	var a := _area_atual()
+	if a and not a.mudou.is_connected(_atualizar_botoes_paineis):
+		a.mudou.connect(_atualizar_botoes_paineis)
+	if a and a.esq and explorador:
+		a.receber_explorador(explorador)
+		explorador.usar(recursos, nome)
+	_atualizar_botoes_paineis()
+	_atualizar_caminho()
 
 
 func abrir(pasta: String) -> void:
@@ -419,7 +705,8 @@ func abrir(pasta: String) -> void:
 		return
 	projeto = p
 	_desf.esquecer(p)
-	_nome_proj.text = "· " + p.nome
+	_nome_proj.text = p.nome
+	_menu_proj.text = p.nome + "  ▾"
 	_nome_proj.tooltip_text = p.nome + "\n" + p.pasta
 	_gravar_ultimo(pasta)
 	mundo.usar_projeto(p)
@@ -432,6 +719,8 @@ func abrir(pasta: String) -> void:
 	_materiais_mudaram()
 	logica.mundo_id = mundo.mundo_id
 	logica.usar_projeto(p)
+	if explorador:
+		explorador.atualizar_depois()
 	if pecas:
 		pecas.pasta_pecas = p.pasta.path_join("pecas")
 	_sujo = false
@@ -461,6 +750,8 @@ func salvar() -> void:
 
 func avisar(t: String) -> void:
 	_estado.text = t
+	_estado.tooltip_text = t
+	_estado.add_theme_color_override("font_color", CowTema.APAGADO)
 	_recado_ate = Time.get_ticks_msec() / 1000.0 + 6.0
 
 
@@ -720,9 +1011,19 @@ func _pedir_novo() -> void:
 	le.grab_focus()
 
 
+var _t_caminho := 0.0
+
+
 func _process(delta: float) -> void:
 	if Time.get_ticks_msec() / 1000.0 > _recado_ate:
-		_estado.text = "  •  não salvo ainda" if _sujo else ""
+		_estado.text = "não salvo ainda" if _sujo else "salvo"
+		_estado.add_theme_color_override("font_color", CowTema.SUAVE)
+	_t_caminho -= delta
+	if _t_caminho <= 0.0:
+		_t_caminho = 0.3
+		_atualizar_caminho()
+		if explorador and explorador.is_inside_tree():
+			explorador.conferir_marca()
 	_t_salvar += delta
 	_t_copia += delta
 	if _sujo and _t_salvar >= INTERVALO_SALVAR:
@@ -735,15 +1036,45 @@ func _process(delta: float) -> void:
 		_rodar_teste()
 
 
+## Os atalhos (Ajustes › Atalhos troca as teclas).
+func fazer_acao(acao: String) -> bool:
+	match acao:
+		"salvar":
+			salvar()
+		"ajuda":
+			abrir_manual()
+		"testar":
+			if _espaco == "Jogar":
+				parar_jogo()
+			elif projeto:
+				testar()
+		"pesquisar":
+			_pesquisa.grab_focus()
+			_pesquisa.select_all()
+		"explorador", "inspetor", "painel_baixo":
+			var a := _area_atual()
+			if a == null:
+				return false
+			a.alternar({"explorador": "esq", "inspetor": "dir", "painel_baixo": "baixo"}[acao])
+		_:
+			for grupo: Array in ESTUDIOS:
+				for e: Array in grupo[1]:
+					if CowProjeto.id_de(e[0], {}) == acao:
+						if _espaco == "Jogar":
+							parar_jogo()
+						ir_para(e[0])
+						return true
+			return false
+	return true
+
+
 func _unhandled_key_input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed and e.ctrl_pressed and e.keycode == KEY_S:
-		salvar()
-		get_viewport().set_input_as_handled()
-		return
-	if e is InputEventKey and e.pressed and e.keycode == KEY_F1:
-		abrir_manual()
-		get_viewport().set_input_as_handled()
-		return
+	if e is InputEventKey and e.pressed and not e.echo:
+		var acao := CowPreferencias.acao_da_tecla(e)
+		# no jogo, só Testar/Parar e o Manual; as outras teclas são do jogo
+		if acao != "" and (_espaco != "Jogar" or acao in ["testar", "ajuda"]) and fazer_acao(acao):
+			get_viewport().set_input_as_handled()
+			return
 	if e is InputEventKey and e.pressed and e.ctrl_pressed and (e.keycode == KEY_Z or e.keycode == KEY_Y):
 		var foco := get_viewport().gui_get_focus_owner()
 		if foco is LineEdit or foco is TextEdit or _chave_desfazer() == "":
@@ -1140,6 +1471,15 @@ func _rodar_teste() -> void:
 		"seis":
 			if _quadro == 10:
 				_teste_seis()
+		"espacos":
+			if _quadro == 10:
+				_teste_espacos()
+		"logica2":
+			if _quadro == 10:
+				_teste_logica2()
+		"ajustes":
+			if _quadro == 10:
+				_teste_ajustes()
 		"qualidade":
 			if _quadro == 10:
 				_teste_qualidade()
@@ -2749,6 +3089,100 @@ func _teste_materiais64() -> void:
 
 ## Atualizar de verdade pela internet (COW_ESTUDIO_TESTE=atualizar). Rode numa CÓPIA da pasta do
 ## Studio com uma versão velha no project.godot: ela é trocada pela do GitHub. Não reabre no fim.
+## Uma foto de cada espaço, do jeito que abre (COW_ESTUDIO_TESTE=espacos), para ver a organização.
+func _teste_espacos() -> void:
+	for nome in ["Lógica", "Mundo", "Peças", "Materiais", "Efeitos", "Animação", "Som", "IA", "Telas"]:
+		ir_para(nome)
+		for i in 30:
+			await get_tree().process_frame
+		_foto("espaco_" + CowProjeto.id_de(nome, {}))
+	get_tree().quit()
+
+
+## Fotos dos Ajustes e do menu do explorador (COW_ESTUDIO_TESTE=ajustes).
+func _teste_ajustes() -> void:
+	ir_para("Som")
+	for i in 10:
+		await get_tree().process_frame
+	var it := explorador._arvore.get_root()
+	var alvo: TreeItem = null
+	while it:
+		var md: Variant = it.get_metadata(0)
+		if md is Dictionary and md.get("t") == "item" and md.get("cat") == "modelos":
+			alvo = it
+			break
+		it = it.get_next_in_tree()
+	if alvo:
+		var p := alvo.get_parent()
+		while p:
+			p.collapsed = false
+			p = p.get_parent()
+		await get_tree().process_frame
+		explorador._abrir_menu(alvo, explorador._arvore.get_global_rect().position + Vector2(140, 300))
+	for i in 6:
+		await get_tree().process_frame
+	_foto("explorador_menu")
+	explorador._menu.hide()
+	abrir_preferencias()
+	for i in 8:
+		await get_tree().process_frame
+	_foto("ajustes")
+	get_tree().quit()
+
+
+## Fotos do Estúdio de Lógica novo (COW_ESTUDIO_TESTE=logica2): caixinha escolhida (fios acesos,
+## próximo passo), grupo, comentário, palavras ao lado, grupo recolhido e laboratório aberto.
+## O que muda aqui fica só na memória.
+func _teste_logica2() -> void:
+	ir_para("Lógica")
+	for i in 20:
+		await get_tree().process_frame
+	var lg := logica
+	var se := ""
+	var dados: Array = []
+	for k: String in lg.grafo.nos:
+		var op := str(lg.grafo.nos[k]["op"])
+		if op == "ctl.se":
+			se = k
+		elif lg._nos.has(k) and (lg._nos[k] as CowNoVisual).papel == "DADOS":
+			dados.append(k)
+	if se != "":
+		lg._nos[se].selected = true
+		lg._escolha_mudou()
+	for i in 10:
+		await get_tree().process_frame
+	_foto("logica_escolhida")
+	lg._nos[se].selected = false
+	lg.grafo.grupos.append({"id": "g1", "nome": "Velocidade do herói", "nos": dados.slice(0, 2), "recolhido": false})
+	lg.grafo.notas.append({"texto": "W A S D andam; a câmera segue o herói.", "pos": [-40, -200], "tam": [280.0, 110.0]})
+	lg._redesenhar()
+	lg.mudar_palavras("lado")
+	for i in 6:
+		await get_tree().process_frame
+	lg.enquadrar()
+	for i in 8:
+		await get_tree().process_frame
+	_foto("logica_grupo")
+	lg._recolher_grupo("g1", true)
+	lg.mudar_palavras("fechado")
+	lg.area.abrir("baixo", true)
+	lg.lab.rodar()
+	for i in 40:
+		await get_tree().process_frame
+	lg.enquadrar()
+	for i in 6:
+		await get_tree().process_frame
+	_foto("logica_lab")
+	lg.lab.pausar()
+	_intencoes._campo.text = "criar uma porta"
+	_intencoes._procurar("criar uma porta")
+	for i in 6:
+		await get_tree().process_frame
+	_foto("pesquisa")
+	_intencoes.visible = false
+	get_tree().quit()
+
+
 ## Fotos das seis coisas da 1.1 (COW_ESTUDIO_TESTE=seis): mapa e tabela nas telas, chuva que bate no
 ## chão, onda de choque, pedras empilhadas que caem. Tudo é criado só aqui, na memória (não é salvo).
 func _teste_seis() -> void:
@@ -3514,3 +3948,24 @@ func _teste_frases() -> void:
 	logica.apagar_passo(novo)
 	print("CHECAGEM apagar o passo: n2 -> ", g.alvos("n2", "então"), " ; existe ", g.nos.has(novo))
 	get_tree().quit()
+
+
+var _ajustes: CowJanelaAjustes
+
+
+## Ajustes da interface: tamanho, texto, explicações, atalhos, voltar os painéis ao padrão.
+func abrir_preferencias() -> void:
+	if _ajustes == null:
+		_ajustes = CowJanelaAjustes.new()
+		_ajustes.theme = theme
+		_ajustes.mudou_escala.connect(func() -> void:
+			_aplicar_escala()
+			theme.default_font_size = CowPreferencias.tam(15))
+		_ajustes.restaurou.connect(func() -> void:
+			for nome: String in ["Lógica", "Mundo", "Materiais", "Efeitos", "Animação", "Som", "IA", "Telas", "Peças"]:
+				var e := _no_espaco(nome)
+				if e and "area" in e and e.get("area") is CowArea:
+					(e.get("area") as CowArea).restaurar()
+			avisar("Os painéis voltaram ao jeito que vêm."))
+		add_child(_ajustes)
+	_ajustes.popup_centered()

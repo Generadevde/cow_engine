@@ -16,7 +16,7 @@ O chão do mundo é um mapa de alturas (morros, vales). Tudo o que fica **por ci
 3. Uma ponte: uma laje com rampas nas pontas. Degraus de 1 cubinho de 25 cm por cubinho (45 graus) sobem bem.
 
 ## 2. O modelo
-1. {abrir:Lógica} › **+ Modelo**, Aparência = a peça.
+1. {abrir:Lógica} › o **+** ao lado de **Entidades** (no explorador), Aparência = a peça.
 2. Em **Colisão**, escolha **Pela forma: sobe em cima, passa por baixo, entra**.
 3. Ponha no Mundo com **Pôr uma coisa**. Para a ilha flutuar, a "altura" dela (à direita, com ela escolhida).
 

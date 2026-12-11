@@ -39,6 +39,7 @@ func _init() -> void:
 	_teste_corpos()
 	_teste_tabela_e_mapa()
 	_teste_som_altura()
+	_teste_interface_nova()
 	_teste_geracao_e_regioes()
 	_teste_combate()
 	_teste_telas_e_conversas()
@@ -1278,6 +1279,78 @@ func _teste_tabela_e_mapa() -> void:
 
 ## Som com altura: o mesmo lugar no térreo soa cheio; no andar de cima (piso no meio) sai abafado; um
 ## som bem alto no céu (pássaro) sai mais baixo, sem piso no meio.
+## A interface reorganizada (1.2): preferências salvas, atalhos, papéis das caixinhas, grupos e
+## comentários guardados na regra, a organização do explorador no projeto e a pesquisa por intenção.
+func _teste_interface_nova() -> void:
+	# preferências e atalhos
+	CowPreferencias.recarregar()
+	CowPreferencias.mudar_painel("TesteX", "esq", 300.0)
+	CowPreferencias.mudar_painel("TesteX", "esq_on", false)
+	CowPreferencias.recarregar()
+	_ok(float(CowPreferencias.painel("TesteX", "esq", 0.0)) == 300.0 and not bool(CowPreferencias.painel("TesteX", "esq_on", true)), "o tamanho e o aberto dos painéis ficam guardados")
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_K
+	ev.ctrl_pressed = true
+	_ok(CowPreferencias.acao_da_tecla(ev) == "pesquisar", "Ctrl + K pesquisa")
+	CowPreferencias.mudar_atalho("pesquisar", "Ctrl+P")
+	ev.keycode = KEY_P
+	_ok(CowPreferencias.acao_da_tecla(ev) == "pesquisar", "o atalho trocado vale")
+	(CowPreferencias.dados.get("atalhos", {}) as Dictionary).erase("pesquisar")
+	(CowPreferencias.dados.get("paineis", {}) as Dictionary).erase("TesteX")
+	CowPreferencias.gravar()
+	# os cinco papéis das caixinhas
+	var p := CowProjeto.new()
+	var g := CowGrafo.new()
+	var papel := func(op: String) -> String: return CowNoVisual.papel_de(p.meta(g, {"op": op, "v": {}}), op)
+	_ok(papel.call("ev.nascer") == "QUANDO" and papel.call("ctl.se") == "SE" and papel.call("ctl.repetir") == "REPETIR" and papel.call("dado.ler") == "DADOS" and papel.call("dado.mudar") == "FAZER", "QUANDO, SE, REPETIR, DADOS e FAZER")
+	# grupos e comentários vão e voltam com a regra
+	g.id = "r"
+	g.nome = "R"
+	var a := g.novo_no("ev.nascer", {}, Vector2.ZERO)
+	var b := g.novo_no("dado.mudar", {}, Vector2(300, 0))
+	g.grupos.append({"id": "g1", "nome": "Começo", "nos": [a, b], "recolhido": true, "pos": [10.0, 20.0]})
+	g.notas.append({"texto": "oi", "pos": [0, -100], "tam": [200.0, 80.0]})
+	var g2 := CowGrafo.de_json(JSON.parse_string(JSON.stringify(g.para_json())))
+	_ok(g2.grupos.size() == 1 and bool(g2.grupos[0]["recolhido"]) and (g2.grupos[0]["nos"] as Array).size() == 2 and str(g2.notas[0]["texto"]) == "oi", "grupos e comentários ficam salvos na regra")
+	# a organização do explorador vai no arquivo do projeto
+	var pasta := OS.get_user_data_dir().path_join("teste_organizacao")
+	DirAccess.make_dir_recursive_absolute(pasta)
+	var p3 := CowProjeto.new()
+	p3.nome = "Org"
+	p3.organizacao = {"pastas": {"efeitos/fogo": "Magias"}, "favoritos": ["sons/passo"], "pastas_vazias": {"sons": ["Passos"]}}
+	_ok(p3.salvar(pasta), "salvar o projeto com a organização")
+	var p4 := CowProjeto.abrir(pasta)
+	_ok(p4 != null and str(p4.organizacao.get("pastas", {}).get("efeitos/fogo", "")) == "Magias" and (p4.organizacao.get("favoritos", []) as Array).has("sons/passo"), "pastas e favoritos do explorador voltam ao abrir")
+	# o explorador: pastas, favoritos, renomear e duplicar do jeito comum
+	var st := CowStudio.new()
+	st.projeto = p4
+	var r := CowRecursos.new()
+	r.studio = st
+	p4.efeitos["fogo"] = {"id": "fogo", "nome": "Fogo"}
+	r.mover("efeitos", "fogo", "Magias")
+	r.nova_pasta("efeitos", "Clima")
+	_ok(r.pasta_de("efeitos", "fogo") == "Magias" and r.pastas("efeitos") == ["Clima", "Magias"], "pastas no explorador")
+	r.alternar_favorito("efeitos", "fogo")
+	_ok(r.favorito("efeitos", "fogo") and r.favoritos().has(["efeitos", "fogo"]), "favoritar")
+	r.renomear("efeitos", "fogo", "Fogo forte")
+	_ok(r.nome_de("efeitos", "fogo") == "Fogo forte", "renomear pelo explorador")
+	_ok(r.itens("jogo").size() == 3 and r.itens("efeitos").size() == 1, "as categorias listam o que o projeto tem")
+	st.free()
+	# a pesquisa por intenção
+	var it := CowIntencoes.new()
+	it.studio = CowStudio.new()
+	var primeiro := func(t: String) -> String:
+		var rs := it.resultados(t)
+		return str(rs[0][1]) if not rs.is_empty() else ""
+	_ok(primeiro.call("criar um ataque") == "Criar um ataque ou poder", "\"criar um ataque\" acha o Poder: %s" % primeiro.call("criar um ataque"))
+	_ok(primeiro.call("fazer um NPC andar").begins_with("Fazer uma entidade andar") or primeiro.call("fazer um NPC andar").begins_with("Dar uma mente"), "\"fazer um NPC andar\": %s" % primeiro.call("fazer um NPC andar"))
+	_ok(primeiro.call("colocar uma condição") == "Colocar uma condição (SE)", "\"colocar uma condição\": %s" % primeiro.call("colocar uma condição"))
+	_ok(primeiro.call("criar uma porta") == "Construir uma porta", "\"criar uma porta\": %s" % primeiro.call("criar uma porta"))
+	_ok(primeiro.call("mostrar uma barra de vida") == "Mostrar uma barra de vida", "\"mostrar uma barra de vida\": %s" % primeiro.call("mostrar uma barra de vida"))
+	it.studio.free()
+	it.free()
+
+
 func _teste_som_altura() -> void:
 	var p := CowProjeto.new()
 	CowConstrucao.preparar(p)

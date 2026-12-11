@@ -40,7 +40,7 @@ func _cabecalho(texto: String) -> void:
 			_passo += 1
 			_mostrar())
 		hb.add_child(pula)
-	var fecha := CowTema.botao("✕", "Fechar. Dá para abrir de novo em \"? Ajuda\" › Primeiros passos.")
+	var fecha := CowTema.botao("✕", "Fechar. Dá para abrir de novo em Ajuda (na barra da esquerda) › Primeiros passos.")
 	fecha.pressed.connect(func() -> void:
 		acabou.emit()
 		queue_free())
@@ -234,19 +234,19 @@ func _montar_desafios() -> void:
 		{"nome": "Uma galinha com fome", "conceitos": "modelo (um tipo de coisa), propriedade (o que ela guarda), regra, evento (o QUANDO) e ação.",
 			"fim": "Você fez sua primeira mecânica, sem escrever código. A mesma ideia faz sede, cansaço, medo, sujeira…",
 			"passos": [
-				["Crie um tipo de coisa", "Clique em \"+ Modelo\" (em cima, à esquerda). Um modelo é um tipo de coisa: Galinha, Lobo, Vila…", func() -> bool: return _novo() != ""],
-				["Dê um nome e uma propriedade", "No painel da direita, mude o nome para Galinha e aperte \"+ Propriedade\". Chame a propriedade de fome e aperte Enter.",
+				["Crie um tipo de coisa", "No explorador (à esquerda), clique no + ao lado de Entidades. Um modelo é um tipo de coisa: Galinha, Lobo, Vila…", func() -> bool: return _novo() != ""],
+				["Dê um nome e uma propriedade", "No inspetor (à direita), mude o nome para Galinha e aperte \"+ Propriedade\". Chame a propriedade de fome e aperte Enter.",
 					func() -> bool: return logica.projeto.propriedade(_novo(), "fome").size() > 0],
-				["Crie uma regra para ela", "Com a Galinha escolhida na lista, aperte \"+ Regra\". A regra já nasce presa nela.", func() -> bool:
+				["Crie uma regra para ela", "Com a Galinha escolhida no explorador, aperte o + ao lado de Regras. A regra já nasce presa nela.", func() -> bool:
 					for k in logica.projeto.regras:
 						if not _regras_antes.has(k) and logica.projeto.modelos.get(_novo(), {}).get("regras", []).has(k):
 							_nova_regra = k
 							return true
 					return false],
-				["Ponha um relógio", "No quadro, aperte Espaço (ou + Pôr caixinha). Em \"Quando alguma coisa acontecer\", escolha \"A cada\".", func() -> bool: return not _nos(_novo(), "ev.cada").is_empty()],
+				["Ponha um relógio", "No quadro, aperte Espaço (ou \"+ Caixinha\"). Em \"Quando alguma coisa acontecer\", escolha \"A cada\".", func() -> bool: return not _nos(_novo(), "ev.cada").is_empty()],
 				["Ponha \"Somar à propriedade\"", "Puxe a bolinha branca da direita de \"A cada\" e solte no vazio: aparecem as que encaixam, com as sugeridas em cima. Escolha \"Somar à propriedade\".", func() -> bool: return _fio(_novo(), "ev.cada", "dado.somar")],
 				["Diga qual propriedade", "Na caixinha \"Somar à propriedade\", escreva fome em \"propriedade\" (ou use a setinha ▾) e aperte Enter.", func() -> bool: return _valor(_novo(), "dado.somar", "propriedade", "fome")],
-				["Ponha uma no começo do jogo", "Na lista da esquerda, clique em \"Quem existe no começo\" e aperte \"+ Pôr no começo\". Escolha a Galinha.", func() -> bool:
+				["Ponha uma no começo do jogo", "No explorador, em \"Dados e começo do jogo\", clique em \"Quem existe no começo\" e aperte \"+ Pôr no começo\". Escolha a Galinha.", func() -> bool:
 					for w: Dictionary in logica.projeto.mundos.values():
 						for e: Dictionary in w.get("entidades", []):
 							if logica.projeto.resolver_modelo(str(e.get("modelo", ""))) == _novo():
@@ -263,18 +263,18 @@ func _montar_desafios() -> void:
 		{"nome": "A galinha procura comida", "conceitos": "encontrar (a mais perto), movimentar (ir em direção a) e o fio de valor: a entidade achada vai para o destino.",
 			"fim": "A galinha anda até a comida mais perto. Troque Comida por Inimigo e a mesma regra faz um bicho perseguir. Troque \"Ir em direção a\" por \"Mover\" com a direção contrária e ele foge.",
 			"passos": [
-				["Crie o modelo Comida", "\"+ Modelo\" e mude o nome para Comida.", func() -> bool: return _modelo("comida") != ""],
+				["Crie o modelo Comida", "O + ao lado de Entidades, e mude o nome para Comida.", func() -> bool: return _modelo("comida") != ""],
 				["Procure a comida mais perto", "Abra uma regra da Galinha e ponha \"A mais perto\" (em \"Encontrar alguma coisa\"). Em \"modelo\", escreva Comida.", func() -> bool: return _valor(_modelo("galinha"), "esp.mais_perto", "modelo", "comida")],
 				["Ande até ela", "Ponha \"Ir em direção a\". Ligue a bolinha \"entidade\" de \"A mais perto\" na entrada \"destino\".", func() -> bool: return _fio(_modelo("galinha"), "esp.mais_perto", "esp.ir_para", "destino")],
 				["Faça isso sempre", "Ligue o fio branco de um \"A cada\" (0,2 segundos é bom) até \"Ir em direção a\".", func() -> bool: return _fio(_modelo("galinha"), "ev.cada", "esp.ir_para") or _fio(_modelo("galinha"), "ev.quadro", "esp.ir_para")],
-				["Dê uma aparência às duas", "Clique em cada modelo na lista e escolha uma peça em \"Aparência\" (qualquer uma serve para testar).", func() -> bool: return _aparencia("galinha") and _aparencia("comida")],
+				["Dê uma aparência às duas", "Clique em cada modelo no explorador e escolha uma peça em \"Aparência\" (qualquer uma serve para testar).", func() -> bool: return _aparencia("galinha") and _aparencia("comida")],
 				["Ponha as duas no mundo", "No espaço Mundo, ferramenta 4 Carimbar: carimbe uma Galinha e, longe dela, uma Comida.", func() -> bool: return _no_mundo("galinha") and _no_mundo("comida")],
-				["Teste", "Aperte ▶ Testar (lá em cima) e veja a galinha ir até a comida.", func() -> bool: return _jogando() != null and not _jogando().todas(_modelo("galinha")).is_empty()],
+				["Teste", "Aperte Testar (o botão verde lá em cima) e veja a galinha ir até a comida.", func() -> bool: return _jogando() != null and not _jogando().todas(_modelo("galinha")).is_empty()],
 			]},
 		{"nome": "A galinha bota ovos", "conceitos": "sorte (com chance de), criar entidade e passar um lugar (a posição de quem bota).",
 			"fim": "De vez em quando nasce um ovo onde a galinha está. Com a mesma ideia: árvores soltam frutas, inimigos soltam moedas.",
 			"passos": [
-				["Crie o modelo Ovo", "\"+ Modelo\" e mude o nome para Ovo.", func() -> bool: return _modelo("ovo") != ""],
+				["Crie o modelo Ovo", "O + ao lado de Entidades, e mude o nome para Ovo.", func() -> bool: return _modelo("ovo") != ""],
 				["De vez em quando", "Numa regra da Galinha, ligue \"A cada\" (5 segundos) a \"Com chance de\" (30%).", func() -> bool: return _fio(_modelo("galinha"), "ev.cada", "ctl.chance")],
 				["Nasce um ovo", "No caminho \"sim\" de \"Com chance de\", ponha \"Criar entidade\" e escreva Ovo em \"modelo\".", func() -> bool: return _fio(_modelo("galinha"), "ctl.chance", "ent.criar") and _valor(_modelo("galinha"), "ent.criar", "modelo", "ovo")],
 				["Onde a galinha está", "Ponha \"Posição de\" (ela já lê de quem roda a regra) e ligue em \"posição\" de \"Criar entidade\".", func() -> bool: return _fio(_modelo("galinha"), "esp.posicao", "ent.criar", "posição")],
@@ -283,7 +283,7 @@ func _montar_desafios() -> void:
 		{"nome": "Os ovos chocam", "conceitos": "esperar, criar e destruir; e uma regra num outro modelo (o Ovo tem a sua).",
 			"fim": "O ovo espera, vira galinha e some. Com galinhas botando ovos e ovos chocando, você tem uma população que cresce sozinha.",
 			"passos": [
-				["Uma regra para o Ovo", "Clique no modelo Ovo e aperte \"+ Regra\". Ela vem com \"Ao nascer\".", func() -> bool: return not _regras(_modelo("ovo")).is_empty()],
+				["Uma regra para o Ovo", "Clique no modelo Ovo e aperte o + ao lado de Regras. Ela vem com \"Ao nascer\".", func() -> bool: return not _regras(_modelo("ovo")).is_empty()],
 				["Espere um pouco", "Ligue \"Ao nascer\" a \"Esperar\" (20 segundos).", func() -> bool: return _fio(_modelo("ovo"), "ev.nascer", "ctl.esperar")],
 				["Nasce a galinha", "Depois de esperar, \"Criar entidade\" com modelo Galinha, e a \"Posição de\" (o ovo) em \"posição\".", func() -> bool: return _fio(_modelo("ovo"), "ctl.esperar", "ent.criar") and _valor(_modelo("ovo"), "ent.criar", "modelo", "galinha")],
 				["O ovo some", "Depois de criar, ponha \"Destruir\" (sem fio, ela destrói quem roda a regra: o ovo).", func() -> bool: return _fio(_modelo("ovo"), "ent.criar", "ent.destruir")],
@@ -295,12 +295,12 @@ func _montar_desafios() -> void:
 				["A propriedade tamanho", "Clique no modelo Árvore e crie a propriedade tamanho, começando com 0,3.", func() -> bool: return logica.projeto.propriedade(_modelo("arvore"), "tamanho").size() > 0],
 				["Um limite", "Na propriedade tamanho, abra \"mais\" e ponha máximo 1,5.", func() -> bool: return logica.projeto.propriedade(_modelo("arvore"), "tamanho").get("max") != null],
 				["Cresça com o tempo", "Numa regra da Árvore: \"A cada\" (1 segundo) ligado a \"Somar à propriedade\" tamanho 0,05.", func() -> bool: return _fio(_modelo("arvore"), "ev.cada", "dado.somar") and _valor(_modelo("arvore"), "dado.somar", "propriedade", "tamanho")],
-				["Veja crescer", "Aperte ▶ Testar e espere: as árvores crescem até o máximo.", func() -> bool: return _jogando() != null],
+				["Veja crescer", "Aperte Testar e espere: as árvores crescem até o máximo.", func() -> bool: return _jogando() != null],
 			]},
 		{"nome": "Um personagem que anda", "conceitos": "esqueleto (partes, pai, ponto de giro), quadros-chave numa linha do tempo, e animação que toca sozinha quando a entidade anda.",
 			"fim": "Seu personagem anda balançando as pernas. Com marcas na linha do tempo (\"Ao chegar na marca\") dá para pôr som de passo, ou o dano no instante certo de um golpe.",
 			"passos": [
-				["Abra o espaço Animação", "Lá em cima, clique em Animação. Escolha a peça do personagem e aperte \"Esqueleto\" e depois \"Criar esqueleto\".", func() -> bool: return not logica.projeto.esqueletos.is_empty()],
+				["Abra o espaço Animação", "Na barra da esquerda, clique em Arte e depois na aba Animação. Escolha a peça do personagem (em cima) e aperte \"Esqueleto\" e depois \"Criar esqueleto\".", func() -> bool: return not logica.projeto.esqueletos.is_empty()],
 				["Uma perna", "Aperte \"+ Parte nova\", mude o nome para perna e pinte os cubinhos de uma perna na prévia (Pintar parte).", func() -> bool: return _parte_pintada() != ""],
 				["Onde ela gira", "Ferramenta \"◎ Ponto de giro\" e clique no quadril, em cima da perna.", func() -> bool:
 					var x := _parte_pintada()
@@ -310,7 +310,7 @@ func _montar_desafios() -> void:
 					var esq: Dictionary = logica.projeto.esqueletos[pc[0]]
 					var pai := str(CowEsqueleto.parte(esq, pc[1]).get("pai", ""))
 					return CowEsqueleto.pivo(esq, pc[1]) != CowEsqueleto.pivo(esq, pai)],
-				["Uma animação", "Aperte \"Movimento\" e \"+ Animação nova\". Escolha a perna e mexa em \"Giro x\": um quadro-chave aparece na linha do tempo.", func() -> bool: return _chaves_na_animacao() >= 1],
+				["Uma animação", "Aperte \"Movimento\" e, no explorador, o + ao lado de Animações. Escolha a perna e mexa em \"Giro x\": um quadro-chave aparece na linha do tempo.", func() -> bool: return _chaves_na_animacao() >= 1],
 				["O outro lado do passo", "Clique na régua da linha do tempo mais adiante (o tempo anda) e mexa o Giro x para o outro lado. Aperte ▶ Tocar para ver.", func() -> bool: return _chaves_na_animacao() >= 2],
 				["Tocar sozinho", "Em \"Tocar sozinho no jogo\", escolha o modelo do personagem e aperte \"+ Regra\": andando → a sua animação.", func() -> bool:
 					for m: Dictionary in logica.projeto.modelos.values():
@@ -318,7 +318,7 @@ func _montar_desafios() -> void:
 							if not logica.projeto.resolver_animacao(str(r.get("animacao", ""))).is_empty():
 								return true
 					return false],
-				["Teste", "Aperte ▶ Testar e ande com o personagem (W A S D).", func() -> bool:
+				["Teste", "Aperte Testar e ande com o personagem (W A S D).", func() -> bool:
 					var s := _jogando()
 					if s == null:
 						return false

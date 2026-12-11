@@ -5,7 +5,7 @@
 @palavras tecla, teclado, controle, joystick, gamepad, mouse, botão, ação, pular, mapear, configurar, combo, analógico
 
 ## Ações
-1. {abrir:Lógica} › na lista da esquerda, **Controles e física**.
+1. {abrir:Lógica} › no explorador, **Dados e começo do jogo** › **Controles e física**.
 2. **+ Ação**: "pular", "atacar", "inventário". Em cada uma, "+ entrada" espera a próxima tecla, botão do controle ou do mouse.
 3. **Teclas de andar** (W A S D ou as setas; o direcional e o analógico esquerdo do controle já vêm), e a **Folga do analógico**.
 4. **Gravidade (m/s²)** do mundo.

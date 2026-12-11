@@ -5,8 +5,13 @@
 @palavras atalho, teclado, tecla, ctrl, f1, f3, f4, desfazer, refazer, duplicar
 
 ## Em todo lugar
+Os atalhos daqui dá para trocar: **Ajustes** (embaixo, na barra da esquerda) › **Atalhos**.
 - **F1**: abre este Manual na página do espaço aberto.
 - **Ctrl + S**: salvar agora (ele também salva sozinho a cada 20 s).
+- **Ctrl + K**: a pesquisa **O que você quer fazer?**.
+- **F5**: testar o jogo (de novo: parar).
+- **Ctrl + B**: mostra ou esconde o explorador. **Ctrl + I**: o inspetor. **Ctrl + J**: o painel de baixo.
+- **Ctrl + 1** a **Ctrl + 9**: Peças, Materiais, Efeitos, Animação, Som, Mundo, Lógica, IA, Telas.
 - **Ctrl + Z**: desfazer. **Ctrl + Y** ou **Ctrl + Shift + Z**: refazer (onde existe).
 - A roda do mouse aproxima e afasta; o botão do meio arrasta a vista.
 
@@ -26,6 +31,7 @@
 ## Lógica
 - **Espaço** ou botão direito: pôr caixinha. Puxar um fio até o vazio mostra só as que encaixam.
 - **Delete** apaga; **Ctrl + D** duplica; dois cliques numa caixinha sua abrem por dentro.
+- **F** enquadra todas as caixinhas; **Ctrl + G** agrupa as escolhidas.
 
 ## Telas
 - Arrastar move, o quadradinho do canto muda o tamanho, **Shift + clique** escolhe vários, **Delete** apaga.

@@ -24,7 +24,7 @@
 4. **Tocar sozinho no jogo**: no modelo, "andando → Andar", "parado → Parado", "no ar → Pulo". Pronto, sem regra nenhuma.
 
 ## 4. O modelo e o andar
-1. {abrir:Lógica} › **+ Modelo** › Aparência = a peça.
+1. {abrir:Lógica} › o **+** ao lado de **Entidades** › Aparência = a peça.
 2. Regra: {caixinha:ev.quadro} → {caixinha:jog.direcao} → {caixinha:esp.mover} (a direção vai na direção). No "Ao nascer", {caixinha:jog.camera}.
 3. Para pular: **Dar corpo físico** no modelo (massa, atrito, gravidade...), e {caixinha:ev.tecla} (PULAR) → {caixinha:fis.no_chao} → {caixinha:ctl.se} → {caixinha:fis.pular}.
 4. Teclas: Lógica › Começo do jogo › **Controles e física** ([[teclas_acoes]]).

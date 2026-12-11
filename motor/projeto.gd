@@ -51,6 +51,9 @@ var biomas := {}
 var climas := {}  ## CowClima: chuva, neve, neblina...
 var liquidos := {}  ## CowLiquido: rio, pântano, lava...
 var favoritos: Array = []  ## modelos marcados com estrela no Mundo (aparecem primeiro)
+## Como você organizou o explorador do projeto: {"pastas": {"categoria/id": "Pasta/Sub"}, "pastas_vazias":
+## {"categoria": ["Pasta"]}, "favoritos": ["categoria/id"]}. Só arrumação: o jogo não usa.
+var organizacao := {}
 ## Camadas de interface (veja CowTela): [{"nome", "comeca_visivel", "alfa"}], a de baixo primeiro.
 var camadas_ui: Array = []
 ## Poderes rápidos (Lógica › Poder): id -> o que foi preenchido no formulário (veja CowPoder).
@@ -380,7 +383,7 @@ func checar(g: CowGrafo) -> Array:
 		elif not CowTipos.compativel(td, tp):
 			r.append({"no": f[2], "texto": "\"%s\" espera %s, mas o fio traz %s." % [f[3], CowTipos.nome(tp), CowTipos.nome(td)]})
 	if g.tipo == "regra" and not tem_comeco and not g.nos.is_empty():
-		r.append({"no": "", "texto": "Esta regra não tem nenhum evento (caixinha amarela \"Ao ...\"), então nunca começa."})
+		r.append({"no": "", "texto": "Esta regra não tem nenhum evento (uma caixinha QUANDO, azul: \"Ao ...\"), então nunca começa."})
 	if g.tipo == "caixinha":
 		var ciclo := _ciclo_de_caixinhas(g.id, [])
 		if ciclo != "":
@@ -441,7 +444,7 @@ func salvar(destino := "") -> bool:
 	for sub in ["modelos", "regras", "caixinhas", "mundos", "pecas"]:
 		DirAccess.make_dir_recursive_absolute(pasta.path_join(sub))
 	var cab := {"formato": FORMATO, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial, "letras": letras,
-		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas, "componentes": componentes, "som_opcoes": som_opcoes, "poderes": poderes, "camadas_ui": camadas_ui, "biomas": biomas, "climas": climas, "liquidos": liquidos, "favoritos": favoritos,
+		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas, "componentes": componentes, "som_opcoes": som_opcoes, "poderes": poderes, "camadas_ui": camadas_ui, "biomas": biomas, "climas": climas, "liquidos": liquidos, "favoritos": favoritos, "organizacao": organizacao,
 		"animacoes": animacoes, "esqueletos": esqueletos, "sons": sons, "musicas": musicas, "cenas": cenas, "mentes": mentes, "controles": controles, "fisica": fisica, "bancos": bancos, "missoes": missoes, "conversa_tela": conversa_tela,
 		"mundo": CowTipos.para_json(modelos[MUNDO])}
 	for k: String in _extras:
@@ -517,6 +520,8 @@ static func abrir(origem: String) -> CowProjeto:
 	for k: String in cab.get("liquidos", {}):
 		p.liquidos[k] = cab["liquidos"][k]
 	p.favoritos = (cab.get("favoritos", []) as Array).duplicate()
+	if cab.get("organizacao") is Dictionary:
+		p.organizacao = (cab["organizacao"] as Dictionary).duplicate(true)
 	CowLiquido.publicar(p)
 	for k: String in cab.get("poderes", {}):
 		p.poderes[k] = cab["poderes"][k]
@@ -638,7 +643,7 @@ static func _gravar(caminho: String, dados: Variant) -> bool:
 ## As chaves do cabeçalho que este Studio conhece (as outras são guardadas e voltam ao salvar).
 const CONHECIDAS := ["formato", "nome", "calendario", "mundo_inicial", "letras", "materiais", "cores", "efeitos", "pinceis",
 	"carimbos", "telas", "conversas", "componentes", "som_opcoes", "poderes", "camadas_ui", "biomas", "climas", "liquidos",
-	"favoritos", "animacoes", "esqueletos", "sons", "musicas", "cenas", "mentes", "controles", "fisica", "bancos", "missoes",
+	"favoritos", "organizacao", "animacoes", "esqueletos", "sons", "musicas", "cenas", "mentes", "controles", "fisica", "bancos", "missoes",
 	"conversa_tela", "mundo"]
 
 

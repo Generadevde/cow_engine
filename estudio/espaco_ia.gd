@@ -6,6 +6,7 @@ extends HBoxContainer
 
 signal mudou
 
+var area: CowArea  ## as regiões (explorador, trabalho, inspetor, painel de baixo)
 var projeto: CowProjeto
 var mente_id := ""
 var _lista: VBoxContainer
@@ -46,6 +47,7 @@ func _ready() -> void:
 	_lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sd.add_child(_lab)
 	add_child(dir)
+	area = CowArea.montar(self, "IA", esq, meio, dir, null, "", {"titulo_dir": "Testar a mente", "dir": 360.0})
 
 
 func usar_projeto(p: CowProjeto) -> void:
@@ -66,6 +68,10 @@ func escolher(id: String) -> void:
 	mente_id = id
 	_valores.clear()
 	montar()
+
+
+func elemento_atual() -> String:
+	return str(projeto.mentes[mente_id].get("nome", mente_id)) if projeto and projeto.mentes.has(mente_id) else ""
 
 
 func nova_mente() -> String:

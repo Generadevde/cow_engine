@@ -31,6 +31,7 @@ const MODOS_CONSTRUIR := [["sala", "Sala", "Piso com quatro paredes (arraste)"],
 const MODOS := [["subir", "Subir"], ["descer", "Descer"], ["alisar", "Alisar"], ["nivelar", "Nivelar"], ["ruido", "Ruído"], ["erosao", "Erosão"]]
 const CAMADAS_PADRAO := ["Terreno", "Vegetação", "Construções", "Objetos", "Criaturas", "Efeitos", "Regiões"]
 
+var area: CowArea  ## as regiões (explorador, trabalho, inspetor, painel de baixo)
 var painel_letras: CowPainelLetras
 var projeto: CowProjeto
 var mundo_id := ""
@@ -262,6 +263,24 @@ func _ready() -> void:
 	_dir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pc.add_child(_dir)
 	add_child(sc)
+	# a escolha do mundo fica no explorador (Mundos): aqui só as ferramentas, numa coluna ao lado da vista
+	ev.get_child(0).visible = false
+	_seletor.visible = false
+	hm.visible = false
+	remove_child(esq)
+	remove_child(meio)
+	var col := ScrollContainer.new()
+	col.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.custom_minimum_size.x = 196
+	esq.custom_minimum_size.x = 0
+	esq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	esq.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.PAINEL, Color.TRANSPARENT, 10, 8))
+	col.add_child(esq)
+	var centro := HBoxContainer.new()
+	centro.add_theme_constant_override("separation", 8)
+	centro.add_child(col)
+	centro.add_child(meio)
+	area = CowArea.montar(self, "Mundo", Control.new(), centro, sc)
 	escolher_ferramenta(F.ESCOLHER)
 
 
@@ -339,6 +358,43 @@ func _sincronizar() -> void:
 	vista.cortar_acima = andar * altura_andar + 0.05 if (ferramenta == F.CONSTRUIR and ver_um_andar) else INF
 	vista.cortar_pecas = (andar + 1) * altura_andar - 0.05 if (ferramenta == F.CONSTRUIR and ver_um_andar) else INF
 	vista.sincronizar(lista)
+
+
+## Abre um bioma, clima, líquido, pincel ou carimbo (pelo explorador), na ferramenta que mexe nele.
+func escolher_recurso(cat: String, id: String) -> void:
+	match cat:
+		"pinceis":
+			pincel_id = id
+			escolher_ferramenta(F.PINCEL)
+		"carimbos":
+			carimbo_id = id
+			escolher_ferramenta(F.CARIMBO)
+		"biomas":
+			bioma_id = id
+			escolher_ferramenta(F.BIOMA)
+		"liquidos":
+			liquido_id = id
+			escolher_ferramenta(F.PINTAR)
+		"climas":
+			escolher_ferramenta(F.BIOMA)
+
+
+## Cria pelo explorador.
+func novo_recurso(cat: String) -> void:
+	match cat:
+		"pinceis":
+			var id := CowProjeto.id_de("Pincel", projeto.pinceis)
+			projeto.pinceis[id] = CowPincel.novo(id, "Pincel %d" % (projeto.pinceis.size() + 1))
+			mudou.emit()
+			escolher_recurso("pinceis", id)
+		"carimbos", "biomas", "climas", "liquidos":
+			escolher_recurso(cat, "")
+			recado.emit("Crie no inspetor, à direita (o botão \"+\" da ferramenta).")
+
+
+func elemento_atual() -> String:
+	var w := str(projeto.mundos.get(mundo_id, {}).get("nome", mundo_id)) if projeto else ""
+	return w + "  ›  " + NOMES[ferramenta] if w != "" else NOMES[ferramenta]
 
 
 func escolher_ferramenta(f: int) -> void:
@@ -721,7 +777,7 @@ func _continuar(pos: Vector2) -> void:
 
 ## A luz e o ar de um bioma: cor da luz, névoa, efeito no ar; e ver aqui no editor.
 func _luz_e_ar_bioma(b: Dictionary) -> void:
-	_dir.add_child(CowTema.rotulo("Luz e ar", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Luz e ar"))
 	var ver := func() -> void:
 		if ver_ar_bioma:
 			_ar_previa()
@@ -924,7 +980,7 @@ func _painel_liquidos() -> void:
 		l3["espuma"] = on
 		mudou.emit())
 	_dir.add_child(ce)
-	_dir.add_child(CowTema.rotulo("Propriedades suas", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Propriedades suas"))
 	var props: Dictionary = l3.get("propriedades", {})
 	l3["propriedades"] = props
 	for pk: String in props.keys():
@@ -1588,7 +1644,7 @@ func _painel_area() -> void:
 		_area_filtro = "" if i == 0 else mods[i - 1]
 		_mostrar_dir())
 	_dir.add_child(of)
-	_dir.add_child(CowTema.rotulo("Copiar e mover", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Copiar e mover"))
 	_botao_dir("Copiar coisas", "Guarda as coisas da área para colar em outro lugar", func() -> void:
 		_copiar_area(false)
 		recado.emit("Copiado: %d coisas. Agora \"Colar\"." % (_area_copia["entidades"] as Array).size())
@@ -1609,7 +1665,7 @@ func _painel_area() -> void:
 		_sincronizar()
 		_mostrar_dir()
 		mudou.emit())
-	_dir.add_child(CowTema.rotulo("Mudar o que tem dentro", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Mudar o que tem dentro"))
 	_botao_dir("Apagar coisas", "Tira do mundo as coisas da área", func() -> void:
 		_lembrar()
 		_apagar_indices(_na_area())
@@ -1649,7 +1705,7 @@ func _painel_area() -> void:
 		_terminar())
 	ht.add_child(bt)
 	_dir.add_child(ht)
-	_dir.add_child(CowTema.rotulo("Chão da área", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Chão da área"))
 	var hs := HBoxContainer.new()
 	_dir.add_child(hs)
 	for par: Array in [["Subir ½ m", 0.5], ["Descer ½ m", -0.5]]:
@@ -1902,7 +1958,7 @@ func _painel_pincel() -> void:
 		if t.strip_edges() != "":
 			p["nome"] = t.strip_edges()
 			mudou.emit(), 200, "Nome do pincel"))
-	_dir.add_child(CowTema.rotulo("O que ele espalha", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("O que ele espalha"))
 	var els: Array = p.get("elementos", [])
 	var mods := []
 	for k: String in projeto.modelos:
@@ -1952,7 +2008,7 @@ func _painel_pincel() -> void:
 		p["elementos"] = els
 		mexeu.call()
 		_mostrar_dir())
-	_dir.add_child(CowTema.rotulo("Quanto e com que espaço", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Quanto e com que espaço"))
 	_deslizante(_dir, "Densidade", "Quantas coisas por metro quadrado (0,1 = uma a cada 10 m²)", float(p.get("densidade", 0.25)), 0.01, 3.0, 0.01, func(v: float) -> void:
 		p["densidade"] = v
 		mexeu.call())
@@ -1962,7 +2018,7 @@ func _painel_pincel() -> void:
 	_botao_dir("Sortear outro arranjo", "Muda a semente: as coisas caem em outros lugares", func() -> void:
 		p["semente"] = randi() % 100000
 		mexeu.call())
-	_dir.add_child(CowTema.rotulo("Onde pode", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Onde pode"))
 	_deslizante(_dir, "Inclinação", "Inclinação máxima do chão (1 = 45 graus)", float(p.get("inclinacao_max", 0.7)), 0.0, 3.0, 0.05, func(v: float) -> void:
 		p["inclinacao_max"] = v
 		mexeu.call())
@@ -1996,7 +2052,7 @@ func _painel_pincel() -> void:
 		p["na_agua"] = on
 		mexeu.call())
 	_dir.add_child(ca)
-	_dir.add_child(CowTema.rotulo("Pintar o chão junto", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Pintar o chão junto"))
 	var oc := OptionButton.new()
 	oc.add_item("Não pinta")
 	for tp: Dictionary in CowTerreno.TIPOS:
@@ -2057,7 +2113,7 @@ func _painel_carimbo() -> void:
 			mudou.emit(), 200, "Nome do carimbo"))
 	var t: Array = c.get("tam", [1, 1])
 	_dir.add_child(CowTema.explica("%.0f × %.0f m · %d coisas%s." % [float(t[0]), float(t[1]), (c.get("entidades", []) as Array).size(), " · com o chão" if not (c.get("terreno", {}) as Dictionary).is_empty() else ""]))
-	_dir.add_child(CowTema.rotulo("Cada vez diferente", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Cada vez diferente"))
 	var var_: Dictionary = c.get("variar", {})
 	c["variar"] = var_
 	var cg := CheckBox.new()
@@ -2391,7 +2447,7 @@ func _painel_regiao() -> void:
 		_sobre.queue_redraw()
 		mudou.emit())
 	_dir.add_child(cp)
-	_dir.add_child(CowTema.rotulo("Valores da região", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Valores da região"))
 	_dir.add_child(CowTema.explica("Invente o que quiser: temperatura, perigo, dono, música, gravidade..."))
 	var props: Dictionary = r.get("props", {})
 	r["props"] = props
@@ -2578,7 +2634,7 @@ func _painel_biomas() -> void:
 		mudou.emit())
 	var mods: Array = projeto.modelos.keys().filter(func(k2: String) -> bool: return k2 != CowProjeto.MUNDO)
 	var nomes_mod: Array = mods.map(func(k2: String) -> String: return str(projeto.modelos[k2]["nome"]))
-	_dir.add_child(CowTema.rotulo("Vegetação e coisas", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Vegetação e coisas"))
 	var veg: Array = b.get("vegetacao", [])
 	b["vegetacao"] = veg
 	for i2 in veg.size():
@@ -2615,7 +2671,7 @@ func _painel_biomas() -> void:
 			veg.append({"modelo": nomes_mod[0], "por_100m2": 2.0, "chao": -1})
 			mudou.emit()
 			_mostrar_dir())
-	_dir.add_child(CowTema.rotulo("Criaturas (aparecem perto do jogador)", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Criaturas (aparecem perto do jogador)"))
 	var cri: Array = b.get("criaturas", [])
 	b["criaturas"] = cri
 	for i3 in cri.size():
@@ -2673,7 +2729,7 @@ func _painel_biomas() -> void:
 	hs.add_child(osm)
 	_dir.add_child(hs)
 	_luz_e_ar_bioma(b)
-	_dir.add_child(CowTema.rotulo("Propriedades suas", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.secao("Propriedades suas"))
 	var props: Dictionary = b.get("propriedades", {})
 	b["propriedades"] = props
 	for pk: String in props.keys():

@@ -1292,6 +1292,44 @@ As seis ferramentas que a revisão da 1.0 deixou de fora, pedidas por ele:
   desmorona; empurrar; rolar; girar; linhas da tabela das três fontes; som no andar de cima, de baixo e
   no céu) e fotos no modo leve e no Forward+ (mapa explorado, tabela, pilha, chuva, lente).
 
+### Interface reorganizada (1.2.0)
+
+Pedido dele ("Cow Studio — Reorganização completa da interface e experiência de uso"), com um exemplo
+de tela. Nada foi tirado: o que estava nas listas da esquerda de cada estúdio foi para o explorador, o
+inspetor ou a área de trabalho.
+- **Cinco regiões em todos os estúdios** (`CowArea`): explorador, área de trabalho, inspetor e o painel
+  de baixo (começa recolhido). Arrastar a borda muda o tamanho; esconder e mostrar pelo cabeçalho ou
+  Ctrl + B / I / J; o Studio lembra por estúdio (`CowPreferencias`, em `interface.json`). Em telas
+  pequenas os painéis dos lados encolhem para o trabalho caber (conferido em 1366 × 768).
+- **Barra da esquerda** com ícones: Mundo, Arte (Peças, Materiais, Efeitos e Animação em abas), Lógica,
+  IA, Telas, Som; Ajuda e Ajustes embaixo. **Cabeçalho**: menu do projeto (novo, abrir, salvar, cópias,
+  biblioteca, exportar, atualizar, ajustes), o caminho (estúdio › o que está aberto), a pesquisa,
+  desfazer, refazer, salvar, Testar e os botões dos painéis.
+- **Explorador do projeto** (`CowExplorador` + `CowRecursos`): categorias com contagem e ícone, o que é do
+  estúdio primeiro e o resto em "Outros recursos do projeto"; pastas, pesquisa, renomear (clique duplo),
+  duplicar, favoritar, mover (menu ou arrastando), apagar, criar (+ de cada categoria e "+ Novo
+  recurso"). A arrumação fica no projeto (`organizacao`).
+- **Inspetor**: título com ×; as partes viram seções que abrem e fecham (as avançadas fechadas, lembradas
+  por estúdio); explicações compactas (uma linha; clique abre).
+- **Lógica**: as caixinhas como cartões com o papel em cima (QUANDO azul, SE âmbar, FAZER verde, REPETIR
+  roxo, DADOS verde-água) e a legenda no canto; abas das regras abertas; ao abrir, enquadra; Enquadrar
+  (F), Centralizar, zoom − 100% +; Organizar; procurar na regra; os fios da caixinha escolhida acendem;
+  "Próximo passo" no inspetor (um clique põe e liga); grupos com nome que recolhem (Ctrl + G) e
+  comentários (guardados na regra); "Em palavras" ao lado, grande ou fechado; minimapa opcional.
+  O laboratório fica embaixo, recolhido, com Rodar/⏭/↺ na barrinha (abre sozinho ao rodar) e as abas
+  Entidades, Registro, Problemas, Passo a passo e Testes.
+- **Pesquisa por intenção** no cabeçalho (`CowIntencoes`): pedidos prontos ("criar um ataque", "fazer um
+  NPC andar", "colocar uma condição", "criar uma porta", "mostrar uma barra de vida"…), coisas do
+  projeto, caixinhas e páginas do Manual.
+- **Ajustes**: escala da interface, tamanho do texto, explicações, atalhos configuráveis, voltar os
+  painéis ao padrão.
+- **Tema**: menos bordas (regiões separadas pelo tom), botões calmos e um destaque só (verde) para o que
+  está escolhido; ações principais cheias; ícones de traço em `arte/icones`.
+- Cada estúdio: Mundo com as ferramentas numa coluna ao lado da vista; Peças nas mesmas regiões (com o
+  tema do Studio); Animação com a peça no alto; Som com as opções do jogo no inspetor; Telas com as
+  camadas no inspetor.
+- Manual: página nova "A tela do Studio" e as que falavam da barra de cima e das listas da esquerda.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

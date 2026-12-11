@@ -16,7 +16,7 @@
 4. **Selecionar área**: copiar, colar, mover, apagar, trocar o modelo de tudo, subir o chão da área. **Virar carimbo** guarda a área para pôr de novo com **Carimbos**.
 
 ## Onde o jogo começa
-- **Começa aqui** (em cima, à esquerda) marca o mundo do começo. Um projeto pode ter vários mundos (**+ Mundo**): casa por dentro, masmorra, outra ilha. {caixinha:jog.ir_mundo} leva de um para outro.
+- No explorador, **Mundos**: o botão direito num mundo › **O jogo começa neste mundo**. Um projeto pode ter vários mundos (o **+** ao lado de Mundos): casa por dentro, masmorra, outra ilha. {caixinha:jog.ir_mundo} leva de um para outro.
 - O jogador é a coisa que a câmera segue: ponha {caixinha:jog.camera} no "Ao nascer" do modelo dele.
 
 ## Ver melhor
@@ -26,7 +26,7 @@
 - **Camadas** (Terreno, Vegetação, Construções, Objetos, Criaturas...): esconda ou trave uma camada para não mexer nela sem querer.
 
 ## Testar
-**▶ Testar**. O dia anda, as regras rodam. Esc volta.
+**Testar**. O dia anda, as regras rodam. Esc volta.
 
 ## Avançado: um mundo feito por regras
 Em vez de desenhar à mão, **Gerar** usa regras suas com {caixinha:ev.gerar}, {caixinha:ter.cada_casa}, {caixinha:ter.ruido}, {caixinha:ter.mudar_altura} e {caixinha:ter.pintar}, ou os biomas. Veja [[geracao]].

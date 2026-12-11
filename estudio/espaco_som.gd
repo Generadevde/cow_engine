@@ -12,6 +12,7 @@ signal recado(texto: String)
 
 const LINHAS_NOTA := 25  ## de -12 a +12 semitons na grade da música
 
+var area: CowArea  ## as regiões (explorador, trabalho, inspetor, painel de baixo)
 var projeto: CowProjeto
 var modo := "sons"  ## "sons" ou "musicas"
 var som_id := ""
@@ -111,6 +112,7 @@ func _ready() -> void:
 	_dir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pd.add_child(_dir)
 	add_child(sd)
+	area = CowArea.montar(self, "Som", esq, meio, sd)
 
 
 func usar_projeto(p: CowProjeto) -> void:
@@ -212,22 +214,6 @@ func _montar_lista() -> void:
 	ba.pressed.connect(_apagar)
 	hb.add_child(ba)
 	_baixo_esq.add_child(CowTema.explica("No jogo: caixinhas \"Tocar som\", \"Tocar nota\", \"Prender som\", \"Tocar música\", \"Volume da pista\"; a propriedade \"som\" de um modelo; marcas de animação e botões de tela com som."))
-	var ca := CheckBox.new()
-	ca.text = "Som abafado atrás de paredes"
-	ca.tooltip_text = "No jogo, com uma parede (ou outra coisa sólida) entre quem a câmera segue e o som, ele sai abafado e mais baixo"
-	ca.button_pressed = bool(projeto.som_opcoes.get("abafar", true))
-	ca.toggled.connect(func(on: bool) -> void:
-		projeto.som_opcoes["abafar"] = on
-		mudou.emit())
-	_baixo_esq.add_child(ca)
-	var cal := CheckBox.new()
-	cal.text = "Som sente a altura e os andares"
-	cal.tooltip_text = "No jogo, um som bem mais alto ou mais baixo que quem a câmera segue sai mais baixo (cai pela metade a cada %d m de diferença), e cada piso no meio (andar de cima, ponte, teto de caverna) abafa mais" % int(CowSomJogo.METADE_ALTURA)
-	cal.button_pressed = bool(projeto.som_opcoes.get("altura", true))
-	cal.toggled.connect(func(on: bool) -> void:
-		projeto.som_opcoes["altura"] = on
-		mudou.emit())
-	_baixo_esq.add_child(cal)
 
 
 ## Trazer um arquivo de som: escolher, copiar para a pasta do projeto e criar o som (ou a música).
@@ -264,6 +250,33 @@ func trazer_arquivo(caminho: String) -> void:
 	mudar_modo(modo)
 	mudou.emit()
 	recado.emit("\"%s\" trazido (%.1f s)." % [som["nome"], float(som.get("duracao", 0.0))])
+
+
+func escolher(cat: String, id: String) -> void:
+	if cat == "sons":
+		som_id = id
+		camada = 0
+		if modo != "sons":
+			mudar_modo("sons")
+			return
+	else:
+		musica_id = id
+		pista = 0
+		if modo != "musicas":
+			mudar_modo("musicas")
+			return
+	parar()
+	_montar_lista()
+	_montar_direita()
+	_refazer()
+
+
+func elemento_atual() -> String:
+	if projeto == null:
+		return ""
+	var d: Dictionary = projeto.sons if modo == "sons" else projeto.musicas
+	var k := som_id if modo == "sons" else musica_id
+	return str(d[k].get("nome", k)) if d.has(k) else ""
 
 
 func novo_som(pronto: String) -> void:
@@ -343,6 +356,24 @@ func _montar_direita() -> void:
 		_dir_som()
 	else:
 		_dir_musica()
+	# o que vale para todos os sons do jogo
+	_dir.add_child(CowTema.secao("Som no jogo (todos os sons)", false))
+	var ca := CheckBox.new()
+	ca.text = "Som abafado atrás de paredes"
+	ca.tooltip_text = "No jogo, com uma parede (ou outra coisa sólida) entre quem a câmera segue e o som, ele sai abafado e mais baixo"
+	ca.button_pressed = bool(projeto.som_opcoes.get("abafar", true))
+	ca.toggled.connect(func(on: bool) -> void:
+		projeto.som_opcoes["abafar"] = on
+		mudou.emit())
+	_dir.add_child(ca)
+	var cal := CheckBox.new()
+	cal.text = "Som sente a altura e os andares"
+	cal.tooltip_text = "No jogo, um som bem mais alto ou mais baixo que quem a câmera segue sai mais baixo (cai pela metade a cada %d m de diferença), e cada piso no meio (andar de cima, ponte, teto de caverna) abafa mais" % int(CowSomJogo.METADE_ALTURA)
+	cal.button_pressed = bool(projeto.som_opcoes.get("altura", true))
+	cal.toggled.connect(func(on: bool) -> void:
+		projeto.som_opcoes["altura"] = on
+		mudou.emit())
+	_dir.add_child(cal)
 
 
 func _dir_som() -> void:

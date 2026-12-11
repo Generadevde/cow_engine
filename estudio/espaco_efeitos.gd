@@ -7,6 +7,7 @@ extends HBoxContainer
 signal mudou
 signal recado(texto: String)
 
+var area: CowArea  ## as regiões (explorador, trabalho, inspetor, painel de baixo)
 var projeto: CowProjeto
 var vista: CowVistaMundo
 var escolhido := ""
@@ -83,6 +84,7 @@ func _ready() -> void:
 	_dir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pd.add_child(_dir)
 	add_child(sd)
+	area = CowArea.montar(self, "Efeitos", esq, meio, sd)
 
 
 func usar_projeto(p: CowProjeto) -> void:
@@ -126,6 +128,10 @@ func _ef() -> Dictionary:
 
 
 # --- lista e efeitos -----------------------------------------------------------------
+
+func elemento_atual() -> String:
+	return str(_ef().get("nome", escolhido)) if projeto and not _ef().is_empty() else ""
+
 
 func novo_efeito(pronto: String) -> void:
 	var base := pronto if pronto != "Vazio" else "Efeito"
@@ -272,7 +278,7 @@ func _camada(camadas: Array, i: int) -> void:
 		c["nome"] = t
 		mudou.emit())
 	v.add_child(nome)
-	v.add_child(CowTema.rotulo("Onde nascem", 13, CowTema.AMBAR))
+	v.add_child(CowTema.secao("Onde nascem"))
 	var forma := OptionButton.new()
 	for f: String in CowEfeito.FORMAS:
 		forma.add_item(CowEfeito.NOMES_FORMAS[f])
@@ -283,10 +289,10 @@ func _camada(camadas: Array, i: int) -> void:
 	v.add_child(forma)
 	_num(v, c, "raio", "Tamanho", 0.0, 10.0, 0.05, "O raio do disco, anel, bola ou área.")
 	_vec(v, c, "origem", 1, "Altura", -1.0, 8.0, 0.05, "Quanto acima do chão nascem.")
-	v.add_child(CowTema.rotulo("Quantas e quanto vivem", 13, CowTema.AMBAR))
+	v.add_child(CowTema.secao("Quantas e quanto vivem"))
 	_num(v, c, "quantidade", "Por segundo", 0.0, 2000.0, 1.0, "Quantas letras nascem a cada segundo.")
 	_num(v, c, "vida", "Vivem (s)", 0.05, 10.0, 0.05, "Quanto tempo cada letra dura.")
-	v.add_child(CowTema.rotulo("Aparência ao longo da vida", 13, CowTema.AMBAR))
+	v.add_child(CowTema.secao("Aparência ao longo da vida"))
 	var hl := HBoxContainer.new()
 	v.add_child(hl)
 	var rl := CowTema.rotulo("Letras", 13)
@@ -305,7 +311,7 @@ func _camada(camadas: Array, i: int) -> void:
 	_num(v, c, "tamanho_fim", "Tamanho fim", 0.05, 2.0, 0.01, "Tamanho quando some.")
 	_num(v, c, "brilho", "Brilho começo", 0.0, 1.0, 0.05, "")
 	_num(v, c, "brilho_fim", "Brilho fim", 0.0, 1.0, 0.05, "")
-	v.add_child(CowTema.rotulo("Movimento", 13, CowTema.AMBAR))
+	v.add_child(CowTema.secao("Movimento"))
 	_vec(v, c, "velocidade", 1, "Sobe", -15.0, 15.0, 0.1, "Velocidade para cima (negativo cai).")
 	_vec(v, c, "velocidade", 0, "Vento", -10.0, 10.0, 0.1, "Empurra para o lado.")
 	_num(v, c, "espalhar", "Espalha", 0.0, 12.0, 0.05, "Quanto cada letra sai numa direção diferente.")
@@ -359,7 +365,7 @@ func _camada(camadas: Array, i: int) -> void:
 	_vec(m, c, "velocidade", 2, "Vento (fundo)", -10.0, 10.0, 0.1, "Empurra para frente ou para trás.")
 	_num(m, c, "vida_var", "Vida varia", 0.0, 1.0, 0.05, "Quanto a vida de cada letra muda de uma para outra.")
 	_num(m, c, "max", "No máximo", 1.0, 2500.0, 1.0, "Quantas letras desta camada podem existir juntas.")
-	m.add_child(CowTema.rotulo("Quando", 13, CowTema.AMBAR))
+	m.add_child(CowTema.secao("Quando"))
 	_num(m, c, "inicio", "Começa (s)", 0.0, 20.0, 0.05, "Quando esta camada começa a soltar letras.")
 	_num(m, c, "fim", "Para (s)", 0.0, 20.0, 0.05, "Quando para de soltar. 0 = não para.")
 	_num(m, c, "subida", "Cresce em (s)", 0.0, 10.0, 0.05, "Começa fraca e chega na quantidade toda depois deste tempo.")

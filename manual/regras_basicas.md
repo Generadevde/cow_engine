@@ -7,9 +7,9 @@
 Toda a vida do jogo está nas regras. Uma regra é um quadro de caixinhas, e vale para um modelo (cada entidade dele roda a sua cópia) ou para o **Mundo** (o jogo inteiro).
 
 ## Fazer uma regra
-1. {abrir:Lógica}. À esquerda, escolha um modelo (ou crie com **+ Modelo**).
-2. **+ Regra**. O quadro abre vazio, e a regra já vale para o modelo escolhido ("Regras deste modelo", à direita).
-3. **Espaço** (ou botão direito, ou **+ Pôr caixinha**) abre "O que você quer fazer?": escolha por grupo, ou escreva o que quer ("quando apertar", "sorte", "perto", "machucar").
+1. {abrir:Lógica}. No explorador, escolha um modelo em **Entidades** (ou crie com o **+**).
+2. O **+** ao lado de **Regras**. O quadro abre vazio, e a regra já vale para o modelo escolhido ("Regras deste modelo", à direita).
+3. **Espaço** (ou botão direito, ou **+ Caixinha**) abre "O que você quer fazer?": escolha por grupo, ou escreva o que quer ("quando apertar", "sorte", "perto", "machucar").
 4. Toda regra começa num **evento**: {caixinha:ev.nascer}, {caixinha:ev.cada}, {caixinha:ev.tecla}, {caixinha:ev.interagir}, {caixinha:ev.mudou}, {caixinha:ev.receber}...
 
 ## Ligar os fios

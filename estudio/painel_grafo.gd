@@ -8,7 +8,11 @@ const TIPOS_PORTA := ["num", "texto", "sim_nao", "entidade", "lista", "tabela", 
 static func montar(dir: VBoxContainer, lg: CowLogica) -> void:
 	var g := lg.grafo
 	var p := lg.projeto
-	_em_palavras(dir, lg)
+	if lg._modo_palavras == "fechado":
+		var bp := CowTema.botao("Ler esta regra em palavras", "Abre ao lado do quadro a regra escrita em frases (QUANDO, SE, SENÃO)")
+		bp.icon = CowTema.icone("palavras")
+		bp.pressed.connect(func() -> void: lg.mudar_palavras("lado"))
+		dir.add_child(bp)
 	dir.add_child(CowTema.titulo("Caixinha sua" if g.tipo == "caixinha" else "Regra"))
 	dir.add_child(CowPainelModelo._campo_texto(g.nome, func(t: String) -> void:
 		if t.strip_edges() != "":
@@ -39,7 +43,7 @@ static func _em_palavras(dir: VBoxContainer, lg: CowLogica) -> void:
 	var vb: VBoxContainer = d[1]
 	vb.add_theme_constant_override("separation", 0)
 	if linhas.is_empty():
-		vb.add_child(CowTema.explica("Quadro vazio. Aperte Espaço no quadro para pôr a primeira caixinha (comece por um QUANDO, as amarelas)."))
+		vb.add_child(CowTema.explica("Quadro vazio. Aperte Espaço no quadro para pôr a primeira caixinha (comece por um QUANDO, as azuis)."))
 	for l: Dictionary in linhas.slice(0, 80):
 		var linha := HBoxContainer.new()
 		vb.add_child(linha)
@@ -51,7 +55,7 @@ static func _em_palavras(dir: VBoxContainer, lg: CowLogica) -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.text = "      ".repeat(l["nivel"]) + l["texto"]
 		b.add_theme_font_size_override("font_size", 13)
-		var cor: Color = {"quando": CowTema.AMBAR, "se": Color("e98f86"), "senao": Color("e98f86"), "nota": CowTema.APAGADO}.get(l["tipo"], CowTema.TEXTO)
+		var cor: Color = {"quando": CowTema.PAPEIS["QUANDO"].lightened(0.2), "se": CowTema.PAPEIS["SE"], "senao": CowTema.PAPEIS["SE"], "nota": CowTema.APAGADO}.get(l["tipo"], CowTema.TEXTO)
 		b.add_theme_color_override("font_color", cor)
 		b.add_theme_color_override("font_hover_color", Color.WHITE)
 		b.tooltip_text = "Clique para ver esta caixinha no quadro"
@@ -184,7 +188,7 @@ static func _regra(dir: VBoxContainer, lg: CowLogica) -> void:
 			lg.atualizar_tudo())
 		dir.add_child(cb)
 	dir.add_child(CowTema.titulo("Como funciona"))
-	dir.add_child(CowTema.explica("Toda regra começa num evento amarelo (\"Ao nascer\", \"A cada\", \"Ao receber evento\"…). O fio branco diz o que acontece depois, na ordem. Os fios coloridos levam valores (números, textos, entidades) de uma caixinha para outra."))
+	dir.add_child(CowTema.explica("Toda regra começa num QUANDO, azul (\"Ao nascer\", \"A cada\", \"Ao receber evento\"…). O fio branco diz o que acontece depois, na ordem. Os fios coloridos levam valores (números, textos, entidades) de uma caixinha para outra."))
 	var bdu := CowTema.botao("Duplicar regra", "Faz uma cópia para experimentar sem mexer nesta")
 	bdu.pressed.connect(func() -> void: lg.duplicar_recurso("regra", g.id))
 	dir.add_child(bdu)

@@ -9,6 +9,7 @@ signal recado(texto: String)
 const PRONTAS := [["Metal", ".-=+#HM"], ["Pedra", ".:oc08@"], ["Tecido", ".,;~~x%"], ["Madeira", ".:i||!H"],
 	["Cristal", ".'*+o0@"], ["Energia", "'*+=#%@"], ["Escama", ".:xzx%&"], ["Folha", ".,;*&%@"], ["Blocos", "░░▒▒▓▓█"]]
 
+var area: CowArea  ## as regiões (explorador, trabalho, inspetor, painel de baixo)
 var projeto: CowProjeto
 var vista: CowVistaMundo
 var escolhido := 10  ## id do material
@@ -83,6 +84,7 @@ func _ready() -> void:
 	_dir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pd.add_child(_dir)
 	add_child(sd)
+	area = CowArea.montar(self, "Materiais", esq, meio, sd)
 
 
 func usar_projeto(p: CowProjeto) -> void:
@@ -145,6 +147,12 @@ func _montar_lista() -> void:
 			b.add_theme_stylebox_override(nome, st)
 		b.pressed.connect(func() -> void: escolher_cor(i))
 		_cores.add_child(b)
+
+
+func elemento_atual() -> String:
+	if editando_cor:
+		return "Cor: " + str(Catalogo.tinta(tinta).get("nome", ""))
+	return "Material: " + str(Catalogo.material(escolhido).get("nome", ""))
 
 
 func escolher(id: int) -> void:

@@ -48,32 +48,40 @@ var _teste := ""
 var _quadro := 0
 var pasta_pecas := ""  ## quando roda dentro do Cow Studio: a pasta "pecas" do projeto
 var embutido := false  ## dentro do Cow Studio (sem o nome grande na barra)
+var area: CowArea  ## dentro do Studio: as regiões (o explorador à esquerda, o material à direita)
 
 
 func _ready() -> void:
-	theme = _tema()
-	var fundo := ColorRect.new()
-	fundo.color = Color("0c0b0a")
-	fundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(fundo)
+	theme = CowTema.criar() if embutido else _tema()
+	if not embutido:
+		var fundo := ColorRect.new()
+		fundo.color = Color("0c0b0a")
+		fundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(fundo)
 
 	var tudo := VBoxContainer.new()
 	tudo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tudo.add_theme_constant_override("separation", 0)
+	tudo.add_theme_constant_override("separation", 0 if not embutido else 6)
 	add_child(tudo)
 	tudo.add_child(_barra_de_cima())
 	var meio := HBoxContainer.new()
 	meio.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	meio.add_theme_constant_override("separation", 0)
+	meio.add_theme_constant_override("separation", 0 if not embutido else 8)
 	tudo.add_child(meio)
 	meio.add_child(_painel_esquerdo())
 	vista = Vista.new()
 	vista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vista.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	meio.add_child(vista)
-	meio.add_child(_painel_direito())
+	var direito := _painel_direito()
+	meio.add_child(direito)
 	tudo.add_child(_barra_de_baixo())
+	if embutido:
+		# dentro do Cow Studio: as mesmas regiões dos outros estúdios (explorador, trabalho, inspetor)
+		meio.remove_child(direito)
+		remove_child(tudo)
+		area = CowArea.montar(self, "Peças", Control.new(), tudo, direito, null, "", {"dir": 270.0, "titulo_dir": "Material e tinta"})
 
 	vista.pegou.connect(func(m: int, t: int) -> void:
 		_escolher_material(m)
@@ -148,8 +156,10 @@ func _botao(texto: String, dica := "", alterna := false) -> Button:
 func _titulo(texto: String) -> Label:
 	var l := Label.new()
 	l.text = texto
-	l.add_theme_color_override("font_color", OURO)
-	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", CowTema.APAGADO if embutido else OURO)
+	l.add_theme_font_size_override("font_size", 12 if embutido else 13)
+	if embutido:
+		l.add_theme_font_override("font", CowTema.fonte_forte())
 	return l
 
 
@@ -157,12 +167,14 @@ func _painel(largura: float) -> Array:
 	var p := PanelContainer.new()
 	p.custom_minimum_size.x = largura
 	var s := StyleBoxFlat.new()
-	s.bg_color = PAINEL
+	s.bg_color = CowTema.PAINEL if embutido else PAINEL
 	s.border_color = BORDA
 	s.content_margin_left = 12
 	s.content_margin_right = 12
 	s.content_margin_top = 10
 	s.content_margin_bottom = 10
+	if embutido:
+		s.set_corner_radius_all(10)
 	p.add_theme_stylebox_override("panel", s)
 	var rola := ScrollContainer.new()
 	rola.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -177,9 +189,11 @@ func _painel(largura: float) -> Array:
 func _barra_de_cima() -> Control:
 	var p := PanelContainer.new()
 	var s := StyleBoxFlat.new()
-	s.bg_color = PAINEL
+	s.bg_color = CowTema.PAINEL if embutido else PAINEL
 	s.border_color = BORDA
-	s.border_width_bottom = 1
+	s.border_width_bottom = 0 if embutido else 1
+	if embutido:
+		s.set_corner_radius_all(10)
 	s.content_margin_left = 12
 	s.content_margin_right = 12
 	s.content_margin_top = 6
@@ -193,8 +207,7 @@ func _barra_de_cima() -> Control:
 	logo.add_theme_color_override("font_color", OURO)
 	logo.add_theme_font_size_override("font_size", 18)
 	if embutido:
-		logo.text = "PEÇAS"
-		logo.add_theme_font_size_override("font_size", 14)
+		logo.visible = false  # o caminho no alto do Studio já diz onde você está
 	h.add_child(logo)
 	var esp := Control.new()
 	esp.custom_minimum_size.x = 14
@@ -231,6 +244,7 @@ func _barra_de_cima() -> Control:
 	var ver := Label.new()
 	ver.text = "v" + str(ProjectSettings.get_setting("application/config/version", "0"))
 	ver.add_theme_color_override("font_color", FRACO)
+	ver.visible = not embutido
 	h.add_child(ver)
 	return p
 
@@ -406,9 +420,9 @@ func atualizar_materiais() -> void:
 func _barra_de_baixo() -> Control:
 	var p := PanelContainer.new()
 	var s := StyleBoxFlat.new()
-	s.bg_color = PAINEL
+	s.bg_color = CowTema.FUNDO if embutido else PAINEL
 	s.border_color = BORDA
-	s.border_width_top = 1
+	s.border_width_top = 0 if embutido else 1
 	s.content_margin_top = 4
 	s.content_margin_bottom = 4
 	p.add_theme_stylebox_override("panel", s)
@@ -653,3 +667,8 @@ func _rodar_teste() -> void:
 				vista._mostrar_cursor(c + Vector2(-120, 40))
 			if _quadro == 22:
 				_ver_letras(true)
+
+
+## O nome da peça aberta (para o caminho no alto do Studio).
+func elemento_atual() -> String:
+	return _nome.text if _nome and _nome.text != "" else "(peça nova)"

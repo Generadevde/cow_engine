@@ -33,23 +33,28 @@ var _problemas: Array = []
 var _no_escolhido := ""
 var _valores_passo := {}  ## para o passo a passo: {"lidos", "saidas"} do nó mostrado
 var _marcando := false
+var _abas_regras: TabBar
+var _abertas: Array = []  ## [tipo, id] de cada aba
+var _busca_regra: LineEdit
+var _achados: Array = []
+var _i_achado := -1
+var _zoom_l: Button
+var _b_palavras: Button
+var _b_palavras_grande: Button
+var _palavras: PanelContainer
+var _palavras_vb: VBoxContainer
+var _modo_palavras := "fechado"  ## "fechado", "lado" (ao lado do quadro) ou "grande" (no lugar dele)
+var _legenda: HBoxContainer
+var _molduras := {}  ## id do grupo -> GraphFrame
+var _notas_vis: Array = []  ## os comentários no quadro
+var area: CowArea  ## as regiões (explorador, quadro, inspetor, laboratório embaixo)
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 10)
-	var corte := VSplitContainer.new()
-	corte.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(corte)
-	var cima := HSplitContainer.new()
-	cima.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	corte.add_child(cima)
-	cima.add_child(_painel_esquerdo())
-	var meio_dir := HSplitContainer.new()
-	meio_dir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cima.add_child(meio_dir)
-	meio_dir.add_child(_meio())
+	add_theme_constant_override("separation", 0)
+	var esq := _painel_esquerdo()
+	var meio := _meio()
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size.x = 340
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var pc := PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -58,11 +63,17 @@ func _ready() -> void:
 	_dir = VBoxContainer.new()
 	_dir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pc.add_child(_dir)
-	meio_dir.add_child(sc)
 	lab = CowLaboratorio.new()
 	lab.logica = self
-	lab.custom_minimum_size.y = 260
-	corte.add_child(lab)
+	add_child(esq)
+	add_child(meio)
+	add_child(sc)
+	add_child(lab)
+	area = CowArea.montar(self, "Lógica", esq, meio, sc, lab, "Laboratório", {"baixo": 270.0})
+	# os botões de rodar ficam na barrinha: dá para rodar com o laboratório fechado
+	lab.barra.get_parent().remove_child(lab.barra)
+	area.baixo_extra.add_child(lab.barra)
+	lab.quer_abrir.connect(func() -> void: area.abrir("baixo", true))
 	busca = CowBusca.new()
 	add_child(busca)
 	busca.escolheu.connect(_por_caixinha)
@@ -123,54 +134,123 @@ func _painel_esquerdo() -> Control:
 func _meio() -> Control:
 	var vb := VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 6)
+	# as regras e caixinhas abertas, em abas (como num navegador)
+	var ha := HBoxContainer.new()
+	vb.add_child(ha)
+	_abas_regras = TabBar.new()
+	_abas_regras.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_abas_regras.tab_close_display_policy = TabBar.CLOSE_BUTTON_SHOW_ALWAYS
+	_abas_regras.clip_tabs = true
+	_abas_regras.max_tab_width = 220
+	_abas_regras.focus_mode = Control.FOCUS_NONE
+	_abas_regras.tab_clicked.connect(func(i: int) -> void:
+		if i >= 0 and i < _abertas.size():
+			var x: Array = _abertas[i]
+			if grafo == null or grafo.id != x[1] or grafo.tipo != x[0]:
+				_pilha.clear()
+				abrir_grafo(x[0], x[1]))
+	_abas_regras.tab_close_pressed.connect(_fechar_aba)
+	ha.add_child(_abas_regras)
+	var bnr := CowTema.botao_icone("mais", "Regra nova")
+	bnr.pressed.connect(_nova_regra)
+	ha.add_child(bnr)
+	# a barra do quadro: onde está, procurar, pôr caixinha, zoom, enquadrar, organizar e mais
 	var cab := HBoxContainer.new()
+	cab.add_theme_constant_override("separation", 4)
 	vb.add_child(cab)
 	_b_voltar = CowTema.botao("‹ Voltar", "Volta para onde você estava antes de abrir esta caixinha")
 	_b_voltar.visible = false
 	_b_voltar.pressed.connect(_voltar)
 	cab.add_child(_b_voltar)
-	_cab_nome = CowTema.rotulo("", 20)
+	_cab_nome = CowTema.rotulo("", 14)
+	_cab_nome.visible = false  # o nome está na aba
 	cab.add_child(_cab_nome)
 	_cab_uso = CowTema.rotulo("", 13, CowTema.APAGADO)
 	_cab_uso.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cab_uso.clip_text = true
+	_cab_uso.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_cab_uso.custom_minimum_size.x = 40
 	cab.add_child(_cab_uso)
-	var bp := CowTema.botao("+ Pôr caixinha", "Abre a lista de caixinhas (ou aperte Espaço no quadro, ou clique com o botão direito)")
+	_busca_regra = LineEdit.new()
+	_busca_regra.placeholder_text = "Procurar na regra…"
+	_busca_regra.right_icon = CowTema.icone("busca")
+	_busca_regra.custom_minimum_size.x = 150
+	_busca_regra.clear_button_enabled = true
+	_busca_regra.tooltip_text = "Acha as caixinhas pelo nome ou pelo que está escrito nelas. Enter vai para a próxima."
+	_busca_regra.text_changed.connect(func(_t: String) -> void: _procurar_na_regra(false))
+	_busca_regra.text_submitted.connect(func(_t: String) -> void: _procurar_na_regra(true))
+	cab.add_child(_busca_regra)
+	var bp := CowTema.botao("+ Caixinha", "Abre a lista de caixinhas (ou aperte Espaço no quadro, ou clique com o botão direito)", CowTema.DESTAQUE)
 	bp.pressed.connect(func() -> void:
 		_puxando = []
 		_onde_por = (vista.scroll_offset + vista.size * 0.4) / vista.zoom
 		_abrir_busca(vista.get_screen_position() + vista.size * 0.3))
 	cab.add_child(bp)
-	_b_agrupar = CowTema.botao("Fazer caixinha", "Transforma as caixinhas escolhidas numa caixinha nova sua, que você pode usar em qualquer lugar. Escolha várias arrastando um retângulo no quadro, ou com Ctrl + clique.")
-	_b_agrupar.disabled = true
-	_b_agrupar.pressed.connect(_pedir_nome_para_agrupar)
-	cab.add_child(_b_agrupar)
-	var bpal := CowTema.botao("Em palavras", "Mostra no painel da direita o que esta regra faz, escrito em frases (QUANDO, SE, SENÃO)")
-	bpal.pressed.connect(func() -> void:
-		for n: CowNoVisual in _nos.values():
-			n.selected = false
-		_escolha_esq = {"tipo": grafo.tipo, "id": grafo.id} if grafo else {}
-		_no_escolhido = ""
-		_mostrar_dir())
-	cab.add_child(bpal)
+	var zm := HBoxContainer.new()
+	zm.add_theme_constant_override("separation", 0)
+	cab.add_child(zm)
+	var bz1 := CowTema.botao_icone("zoom_menos", "Afastar (roda do mouse)")
+	bz1.pressed.connect(func() -> void: _zoom_para(vista.zoom / 1.2))
+	zm.add_child(bz1)
+	_zoom_l = Button.new()
+	_zoom_l.flat = true
+	_zoom_l.focus_mode = Control.FOCUS_NONE
+	_zoom_l.text = "100%"
+	_zoom_l.custom_minimum_size.x = 52
+	_zoom_l.tooltip_text = "Clique: volta para 100%"
+	_zoom_l.pressed.connect(func() -> void: _zoom_para(1.0))
+	zm.add_child(_zoom_l)
+	var bz2 := CowTema.botao_icone("zoom_mais", "Aproximar (roda do mouse)")
+	bz2.pressed.connect(func() -> void: _zoom_para(vista.zoom * 1.2))
+	zm.add_child(bz2)
+	var be := CowTema.botao_icone("enquadrar", "Enquadrar todas as caixinhas (F)")
+	be.pressed.connect(enquadrar)
+	cab.add_child(be)
+	var bc := CowTema.botao_icone("centralizar", "Centralizar a regra (ou as escolhidas), sem mudar o zoom")
+	bc.pressed.connect(centralizar)
+	cab.add_child(bc)
 	var bo := CowTema.botao("Organizar", "Arruma as caixinhas em colunas, seguindo os fios. As escolhidas, ou todas se nenhuma estiver escolhida. Dá para desfazer.")
+	bo.icon = CowTema.icone("organizar")
 	bo.pressed.connect(organizar)
 	cab.add_child(bo)
-	var bd := CowTema.botao("↶", "Desfazer (Ctrl + Z)")
-	bd.pressed.connect(desfazer)
-	cab.add_child(bd)
-	var bf := CowTema.botao("↷", "Refazer (Ctrl + Y)")
-	bf.pressed.connect(refazer)
-	cab.add_child(bf)
+	_b_palavras = CowTema.botao_icone("palavras", "Em palavras: a regra escrita em frases (abre ao lado; de novo, grande; de novo, fecha)", true)
+	_b_palavras.pressed.connect(func() -> void:
+		mudar_palavras({"fechado": "lado", "lado": "grande", "grande": "fechado"}[_modo_palavras]))
+	cab.add_child(_b_palavras)
+	var mm := MenuButton.new()
+	mm.icon = CowTema.icone("mais_opcoes")
+	mm.flat = true
+	mm.tooltip_text = "Mais: agrupar, comentário, fazer caixinha, legenda das cores"
+	var pm := mm.get_popup()
+	pm.add_item("Agrupar as escolhidas…   Ctrl + G", 1)
+	pm.add_item("Comentário novo", 2)
+	pm.add_item("Fazer caixinha com as escolhidas…", 3)
+	pm.add_separator()
+	pm.add_check_item("Mostrar o minimapa", 5)
+	pm.add_item("Legenda das cores", 4)
+	pm.id_pressed.connect(_menu_mais)
+	mm.about_to_popup.connect(func() -> void:
+		pm.set_item_checked(pm.get_item_index(5), vista.minimap_enabled)
+		pm.set_item_disabled(pm.get_item_index(1), _escolhidos().size() < 1)
+		pm.set_item_disabled(pm.get_item_index(3), _escolhidos().is_empty()))
+	cab.add_child(mm)
+	_b_agrupar = CowTema.botao("Fazer caixinha", "")  # o "Fazer caixinha" mora no menu ⋯ (fica aqui para quem já usa)
+	_b_agrupar.disabled = true
+	_b_agrupar.visible = false
+	cab.add_child(_b_agrupar)
 	vista = GraphEdit.new()
 	vista.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vista.right_disconnects = true
 	vista.snapping_enabled = true
 	vista.snapping_distance = 20
-	vista.minimap_enabled = true
-	vista.minimap_size = Vector2(180, 110)
+	vista.minimap_enabled = bool(CowPreferencias.ler("logica_minimapa", false))
+	vista.minimap_size = Vector2(160, 100)
 	vista.show_arrange_button = false
 	vista.show_menu = false
+	vista.zoom_min = 0.3
+	vista.zoom_max = 2.0
 	vista.connection_lines_thickness = 3.0
 	vista.connection_lines_curvature = 0.6
 	for a in CowNoVisual.TIPO_INT:
@@ -191,7 +271,51 @@ func _meio() -> Control:
 	vista.node_selected.connect(func(_n: Node) -> void: _escolha_mudou())
 	vista.node_deselected.connect(func(_n: Node) -> void: _escolha_mudou())
 	vista.gui_input.connect(_teclas_do_quadro)
-	vb.add_child(vista)
+	var corpo := HBoxContainer.new()
+	corpo.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	corpo.add_theme_constant_override("separation", 8)
+	vb.add_child(corpo)
+	corpo.add_child(vista)
+	# a legenda das cinco cores, num canto do quadro
+	_legenda = HBoxContainer.new()
+	_legenda.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_legenda.add_theme_constant_override("separation", 10)
+	for p: String in CowTema.PAPEIS:
+		var l := CowTema.rotulo("● " + p, 11, Color(CowTema.PAPEIS[p], 0.85))
+		l.tooltip_text = CowTema.NOMES_PAPEIS[p]
+		l.mouse_filter = Control.MOUSE_FILTER_PASS
+		_legenda.add_child(l)
+	vista.add_child(_legenda)
+	_legenda.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 10)
+	# "Em palavras": ao lado do quadro, ou grande no lugar dele
+	_palavras = PanelContainer.new()
+	_palavras.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.PAINEL, Color.TRANSPARENT, 10, 10))
+	_palavras.custom_minimum_size.x = 320
+	_palavras.visible = false
+	var vp := VBoxContainer.new()
+	_palavras.add_child(vp)
+	var hp := HBoxContainer.new()
+	vp.add_child(hp)
+	var tp := CowTema.rotulo("Em palavras", 14)
+	tp.add_theme_font_override("font", CowTema.fonte_forte())
+	tp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hp.add_child(tp)
+	_b_palavras_grande = CowTema.botao_icone("expandir", "Grande (no lugar do quadro) / ao lado", true)
+	_b_palavras_grande.pressed.connect(func() -> void: mudar_palavras("lado" if _modo_palavras == "grande" else "grande"))
+	hp.add_child(_b_palavras_grande)
+	var bxp := CowTema.botao_icone("fechar", "Fechar as palavras")
+	bxp.pressed.connect(func() -> void: mudar_palavras("fechado"))
+	hp.add_child(bxp)
+	var sp := ScrollContainer.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sp.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vp.add_child(sp)
+	_palavras_vb = VBoxContainer.new()
+	_palavras_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.add_child(_palavras_vb)
+	corpo.add_child(_palavras)
+	_modo_palavras = str(CowPreferencias.ler("logica_palavras", "fechado"))
+	mudar_palavras.call_deferred(_modo_palavras)
 	return vb
 
 
@@ -307,6 +431,32 @@ func _escolheu_na_lista() -> void:
 			_mostrar_dir()
 
 
+## Escolhe algo do projeto (pelo explorador): abre a regra ou caixinha no quadro, ou mostra o modelo, o
+## banco de dados, "Quem existe no começo", os controles ou os saves no inspetor.
+func escolher_recurso(tipo: String, id: String) -> void:
+	_escolha_esq = {"tipo": tipo, "id": id}
+	match tipo:
+		"regra", "caixinha":
+			if grafo == null or grafo.id != id or grafo.tipo != tipo:
+				_pilha.clear()
+				abrir_grafo(tipo, id)
+			else:
+				_mostrar_dir()
+		_:
+			_mostrar_dir()
+	if area and not area.aberta("dir"):
+		area.abrir("dir", true)
+
+
+## O nome do que está aberto (para o caminho no alto).
+func elemento_atual() -> String:
+	if _escolha_esq.get("tipo", "") == "modelo" and projeto and projeto.modelos.has(str(_escolha_esq["id"])):
+		return str(projeto.modelos[_escolha_esq["id"]].get("nome", ""))
+	if grafo:
+		return ("Regra: " if grafo.tipo == "regra" else "Caixinha: ") + grafo.nome
+	return ""
+
+
 # --- abrir e desenhar o quadro -------------------------------------------------------
 
 func abrir_grafo(tipo: String, id: String) -> void:
@@ -318,10 +468,18 @@ func abrir_grafo(tipo: String, id: String) -> void:
 	grafo = g
 	_escolha_esq = {"tipo": tipo, "id": id}
 	_b_voltar.visible = not _pilha.is_empty()
+	var ja := false
+	for x: Array in _abertas:
+		if x[0] == tipo and x[1] == id:
+			ja = true
+	if not ja:
+		_abertas.append([tipo, id])
+	_atualizar_abas()
 	_redesenhar()
 	_marcar_na_lista()
 	_mostrar_dir()
-	vista.scroll_offset = Vector2(-40, -40)
+	# ao abrir, mostra todas as caixinhas (nada de quadro "vazio" com tudo fora da vista)
+	_enquadrar_depois()
 
 
 func _limpar_vista() -> void:
@@ -330,6 +488,14 @@ func _limpar_vista() -> void:
 		vista.remove_child(n)
 		n.queue_free()
 	_nos.clear()
+	for f: Node in _molduras.values():
+		vista.remove_child(f)
+		f.queue_free()
+	_molduras.clear()
+	for nt: Node in _notas_vis:
+		vista.remove_child(nt)
+		nt.queue_free()
+	_notas_vis.clear()
 	_cab_nome.text = ""
 	_cab_uso.text = ""
 
@@ -341,13 +507,17 @@ func _redesenhar() -> void:
 	_cab_nome.text = ("▣ " if grafo.tipo == "caixinha" else "") + grafo.nome
 	if grafo.tipo == "regra":
 		var d := _donos_da_regra(grafo.id)
-		_cab_uso.text = ("   regra de " + d) if d != "" else "   regra solta: prenda ela num modelo para funcionar"
+		_cab_uso.text = ("Regra · " + d) if d != "" else "Regra solta: prenda ela numa entidade (inspetor) para funcionar"
 	else:
-		_cab_uso.text = "   caixinha de %s · versão %d" % ["ação" if grafo.fluxo else "cálculo", grafo.versao]
+		_cab_uso.text = "Caixinha de %s · versão %d" % ["ação" if grafo.fluxo else "cálculo", grafo.versao]
+	_atualizar_abas()
 	for k: String in grafo.nos:
 		_criar_visual(k)
+	_desenhar_grupos()
+	_desenhar_notas()
 	_redesenhar_fios()
 	_checar()
+	_atualizar_palavras()
 
 
 func _criar_visual(k: String) -> CowNoVisual:
@@ -365,8 +535,8 @@ func _redesenhar_fios() -> void:
 	for f: Array in grafo.fios:
 		var a: CowNoVisual = _nos.get(f[0])
 		var b: CowNoVisual = _nos.get(f[2])
-		if a == null or b == null:
-			continue
+		if a == null or b == null or not a.visible or not b.visible:
+			continue  # dentro de um grupo recolhido: o fio não aparece
 		var pa := a.portas_dir.find(f[1])
 		var pb := b.portas_esq.find(f[3])
 		if pa >= 0 and pb >= 0:
@@ -382,9 +552,8 @@ func _checar() -> void:
 		com[p["no"]] = true
 	for k in _nos:
 		var nv: CowNoVisual = _nos[k]
-		var s: StyleBox = CowTema.caixa(CowTema.PAINEL_2, CowTema.VERMELHO if com.has(k) else CowTema.BORDA_FORTE, 10, 8, 2 if com.has(k) else 1)
-		nv.add_theme_stylebox_override("panel", s)
-		nv.tooltip_text = nv.m["desc"]
+		nv.estilo(com.has(k))
+		nv.tooltip_text = "%s — %s\n%s" % [nv.papel, CowTema.NOMES_PAPEIS[nv.papel], nv.m["desc"]]
 		for p: Dictionary in _problemas:
 			if p["no"] == k:
 				nv.tooltip_text = "⚠ " + p["texto"] + "\n\n" + nv.m["desc"]
@@ -641,7 +810,7 @@ func refazer() -> void:
 
 func _restaurar(d: Dictionary) -> void:
 	var g := CowGrafo.de_json(d)
-	for campo in ["nome", "descricao", "nos", "fios", "notas", "categoria", "cor", "icone", "entradas", "saidas", "fluxo", "fluxo_saidas", "versao"]:
+	for campo in ["nome", "descricao", "nos", "fios", "notas", "grupos", "categoria", "cor", "icone", "entradas", "saidas", "fluxo", "fluxo_saidas", "versao"]:
 		grafo.set(campo, g.get(campo))
 	grafo.indexar()
 	_caixinhas_mudaram()
@@ -868,10 +1037,21 @@ func _apagar_nos(nomes: Array) -> void:
 	var nao := false
 	for n in nomes:
 		var k := str(n)
+		if k.begins_with("nota_"):
+			var i := int(k.substr(5))
+			if i < grafo.notas.size():
+				grafo.notas[i] = {}
+			continue
+		if k.begins_with("grupo_"):
+			_desfazer_grupo(k.substr(6), false)
+			continue
 		if grafo.nos.has(k) and grafo.nos[k]["op"] == "cx.entrada":
 			nao = true
 			continue
 		grafo.apagar_no(k)
+	grafo.notas = grafo.notas.filter(func(x: Dictionary) -> bool: return not x.is_empty())
+	for gr: Dictionary in grafo.grupos:
+		gr["nos"] = (gr["nos"] as Array).filter(func(x: String) -> bool: return grafo.nos.has(x))
 	if nao:
 		recado.emit("A Entrada da caixinha não pode ser apagada: é por ela que a caixinha começa.")
 	_redesenhar()
@@ -903,9 +1083,17 @@ func _guardar_posicoes() -> void:
 	if grafo == null:
 		return
 	for k in _nos:
-		if grafo.nos.has(k):
+		if grafo.nos.has(k) and (_nos[k] as Control).visible:
 			var p: Vector2 = _nos[k].position_offset
 			grafo.nos[k]["pos"] = [p.x, p.y]
+	for i in mini(_notas_vis.size(), grafo.notas.size()):
+		var nt: GraphNode = _notas_vis[i]
+		grafo.notas[i]["pos"] = [nt.position_offset.x, nt.position_offset.y]
+		grafo.notas[i]["tam"] = [nt.size.x, nt.size.y]
+	for gr: Dictionary in grafo.grupos:
+		var f: GraphFrame = _molduras.get(gr["id"])
+		if f:
+			gr["pos"] = [f.position_offset.x, f.position_offset.y]
 	_mudou()
 
 
@@ -938,6 +1126,7 @@ func _escolha_mudou() -> void:
 	_b_agrupar.disabled = sel.is_empty()
 	_no_escolhido = sel[0] if sel.size() == 1 else ""
 	_valores_passo = {}
+	_acender_fios(sel)
 	_mostrar_dir()
 
 
@@ -951,6 +1140,12 @@ func _teclas_do_quadro(ev: InputEvent) -> void:
 			vista.accept_event()
 		elif ev.keycode == KEY_Z and ev.ctrl_pressed:
 			desfazer()
+			vista.accept_event()
+		elif ev.keycode == KEY_G and ev.ctrl_pressed:
+			_pedir_grupo()
+			vista.accept_event()
+		elif ev.keycode == KEY_F and not ev.ctrl_pressed:
+			enquadrar()
 			vista.accept_event()
 		elif ev.keycode == KEY_Y and ev.ctrl_pressed:
 			refazer()
@@ -1002,6 +1197,10 @@ func acender_nos(gid: String, ids: Array) -> void:
 
 
 func _process(delta: float) -> void:
+	if _zoom_l and vista:
+		var zt := "%d%%" % int(round(vista.zoom * 100.0))
+		if _zoom_l.text != zt:
+			_zoom_l.text = zt
 	for k in _acesos.keys():
 		_acesos[k] -= delta
 		if _acesos[k] <= 0.0:
@@ -1217,9 +1416,14 @@ func _mostrar_dir() -> void:
 func _dir_no(k: String) -> void:
 	var no: Dictionary = grafo.nos[k]
 	var m := projeto.meta(grafo, no)
-	_dir.add_child(CowTema.titulo(m["cat"]))
+	var nv: CowNoVisual = _nos.get(k)
+	var pap := nv.papel if nv else "FAZER"
+	var tl := CowTema.rotulo("%s %s · %s" % [CowNoVisual.ICONES_PAPEL[pap], pap, m["cat"]], 12, CowTema.PAPEIS[pap])
+	tl.add_theme_font_override("font", CowTema.fonte_forte())
+	_dir.add_child(tl)
 	_dir.add_child(CowTema.rotulo(m["nome"], 19))
 	_dir.add_child(CowTema.explica(m["desc"] if m["desc"] != "" else "Esta caixinha ainda não tem descrição."))
+	_sugerir_proximo(k, m, pap)
 	if not m["ent"].is_empty():
 		_dir.add_child(CowTema.titulo("Entradas"))
 		for e: Array in m["ent"]:
@@ -1283,3 +1487,473 @@ func atualizar_tudo() -> void:
 
 func lembrar_para_desfazer() -> void:
 	_lembrar()
+
+
+# --- abas, zoom, enquadrar, procurar ----------------------------------------------------
+
+func _menu_mais(id: int) -> void:
+	match id:
+		1:
+			_pedir_grupo()
+		2:
+			novo_comentario()
+		3:
+			_pedir_nome_para_agrupar()
+		4:
+			_mostrar_legenda()
+		5:
+			vista.minimap_enabled = not vista.minimap_enabled
+			CowPreferencias.mudar("logica_minimapa", vista.minimap_enabled)
+
+
+func _atualizar_abas() -> void:
+	if _abas_regras == null or projeto == null:
+		return
+	_abertas = _abertas.filter(func(x: Array) -> bool: return (projeto.regras if x[0] == "regra" else projeto.caixinhas).has(x[1]))
+	_abas_regras.clear_tabs()
+	var atual := -1
+	for i in _abertas.size():
+		var x: Array = _abertas[i]
+		var g: CowGrafo = (projeto.regras if x[0] == "regra" else projeto.caixinhas)[x[1]]
+		_abas_regras.add_tab(("▣ " if x[0] == "caixinha" else "▷ ") + g.nome)
+		_abas_regras.set_tab_tooltip(i, g.descricao if g.descricao != "" else g.nome)
+		if grafo and grafo.id == x[1] and grafo.tipo == x[0]:
+			atual = i
+	if atual >= 0:
+		_abas_regras.set_block_signals(true)
+		_abas_regras.current_tab = atual
+		_abas_regras.set_block_signals(false)
+
+
+func _fechar_aba(i: int) -> void:
+	if i < 0 or i >= _abertas.size():
+		return
+	var x: Array = _abertas[i]
+	_abertas.remove_at(i)
+	if grafo and grafo.id == x[1] and grafo.tipo == x[0]:
+		_guardar_posicoes()
+		if _abertas.is_empty():
+			grafo = null
+			_limpar_vista()
+			_escolha_esq = {}
+			_atualizar_abas()
+			_mostrar_dir()
+		else:
+			var y: Array = _abertas[mini(i, _abertas.size() - 1)]
+			abrir_grafo(y[0], y[1])
+	else:
+		_atualizar_abas()
+
+
+func _zoom_para(z: float) -> void:
+	var meio := vista.size * 0.5
+	var antes := (vista.scroll_offset + meio) / vista.zoom
+	vista.zoom = clampf(z, vista.zoom_min, vista.zoom_max)
+	vista.scroll_offset = antes * vista.zoom - meio
+
+
+## O retângulo (no quadro) das caixinhas que aparecem (ou só das escolhidas).
+func _caixa_das(so_escolhidas: bool) -> Rect2:
+	var r := Rect2()
+	var tem := false
+	for k in _nos:
+		var n: CowNoVisual = _nos[k]
+		if not n.visible or (so_escolhidas and not n.selected):
+			continue
+		var c := Rect2(n.position_offset, n.size)
+		r = c if not tem else r.merge(c)
+		tem = true
+	for f: GraphFrame in _molduras.values():
+		if f.has_meta("recolhido") and not so_escolhidas:
+			var c2 := Rect2(f.position_offset, f.size)
+			r = c2 if not tem else r.merge(c2)
+			tem = true
+	return r if tem else Rect2()
+
+
+## Mostra todas as caixinhas, num zoom confortável (nem miúdo demais, nem maior que 100%).
+func enquadrar() -> void:
+	var r := _caixa_das(false)
+	if r.size == Vector2.ZERO or vista.size.x < 10.0:
+		vista.zoom = 1.0
+		vista.scroll_offset = Vector2(-40, -40)
+		return
+	var z := minf((vista.size.x - 60.0) / maxf(r.size.x, 1.0), (vista.size.y - 60.0) / maxf(r.size.y, 1.0))
+	vista.zoom = clampf(z, 0.5, 1.0)
+	vista.scroll_offset = r.get_center() * vista.zoom - vista.size * 0.5
+
+
+## Põe a regra (ou as escolhidas) no meio, sem mudar o zoom.
+func centralizar() -> void:
+	var r := _caixa_das(not _escolhidos().is_empty())
+	if r.size == Vector2.ZERO:
+		r = _caixa_das(false)
+	if r.size == Vector2.ZERO:
+		return
+	vista.scroll_offset = r.get_center() * vista.zoom - vista.size * 0.5
+
+
+func _enquadrar_depois() -> void:
+	# as caixinhas só têm tamanho depois de um quadro desenhado
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(vista):
+		enquadrar()
+
+
+## Acha as caixinhas pelo nome ou pelo valor escrito; "proxima" anda para a seguinte.
+func _procurar_na_regra(proxima: bool) -> void:
+	if grafo == null:
+		return
+	var q := CowBusca.sem_acento(_busca_regra.text.strip_edges())
+	for n: CowNoVisual in _nos.values():
+		n.modulate = Color.WHITE
+	if q == "":
+		_achados.clear()
+		_busca_regra.tooltip_text = "Acha as caixinhas pelo nome ou pelo que está escrito nelas. Enter vai para a próxima."
+		return
+	var antes := _achados.duplicate()
+	_achados.clear()
+	for k: String in grafo.nos:
+		var no: Dictionary = grafo.nos[k]
+		var m := projeto.meta(grafo, no)
+		var txt := CowBusca.sem_acento(str(m["nome"]) + " " + str(m["cat"]) + " " + str(no["v"].values()))
+		if txt.contains(q):
+			_achados.append(k)
+	for k2: String in _achados:
+		_abrir_grupo_de(k2)
+		if _nos.has(k2):
+			_nos[k2].modulate = Color(1.25, 1.25, 1.1)
+	if _achados.is_empty():
+		_busca_regra.tooltip_text = "Nada com \"%s\" nesta regra." % _busca_regra.text
+		return
+	if not proxima or antes != _achados:
+		_i_achado = 0
+	else:
+		_i_achado = (_i_achado + 1) % _achados.size()
+	_busca_regra.tooltip_text = "%d de %d (Enter: a próxima)" % [_i_achado + 1, _achados.size()]
+	var alvo: CowNoVisual = _nos.get(_achados[_i_achado])
+	if alvo:
+		for n2: CowNoVisual in _nos.values():
+			n2.selected = n2 == alvo
+		vista.scroll_offset = (alvo.position_offset + alvo.size * 0.5) * vista.zoom - vista.size * 0.5
+
+
+## Acende os fios de quem está escolhido (para ver de onde vem e para onde vai).
+func _acender_fios(sel: Array) -> void:
+	for c: Dictionary in vista.get_connection_list():
+		var on := sel.has(str(c["from_node"])) or sel.has(str(c["to_node"]))
+		vista.set_connection_activity(c["from_node"], c["from_port"], c["to_node"], c["to_port"], 0.8 if on else 0.0)
+
+
+func _mostrar_legenda() -> void:
+	var d := AcceptDialog.new()
+	d.title = "Legenda das cores"
+	d.ok_button_text = "Fechar"
+	var v := VBoxContainer.new()
+	v.add_child(CowTema.secao("As caixinhas (pelo papel na regra)"))
+	for p: String in CowTema.PAPEIS:
+		v.add_child(CowTema.rotulo("%s %s — %s" % [CowNoVisual.ICONES_PAPEL[p], p, CowTema.NOMES_PAPEIS[p]], 14, CowTema.PAPEIS[p]))
+	v.add_child(CowTema.secao("Os fios (pelo tipo do valor)"))
+	for t: String in ["fluxo", "num", "texto", "sim_nao", "lista", "tabela", "entidade", "ponto", "qualquer"]:
+		v.add_child(CowTema.rotulo("━━  " + ("o caminho (o que roda depois)" if t == "fluxo" else CowTipos.nome(t)), 14, CowTipos.cor(t)))
+	v.add_child(CowTema.explica("Escolha uma caixinha: os fios dela acendem."))
+	d.add_child(v)
+	add_child(d)
+	d.confirmed.connect(d.queue_free)
+	d.canceled.connect(d.queue_free)
+	d.popup_centered()
+
+
+# --- em palavras -----------------------------------------------------------------------
+
+func mudar_palavras(modo: String) -> void:
+	_modo_palavras = modo
+	CowPreferencias.mudar("logica_palavras", modo)
+	_palavras.visible = modo != "fechado"
+	vista.visible = modo != "grande"
+	_palavras.size_flags_horizontal = Control.SIZE_EXPAND_FILL if modo == "grande" else Control.SIZE_FILL
+	_b_palavras.set_pressed_no_signal(modo != "fechado")
+	_b_palavras_grande.set_pressed_no_signal(modo == "grande")
+	_atualizar_palavras()
+
+
+func _atualizar_palavras() -> void:
+	if _palavras_vb == null or not _palavras.visible:
+		return
+	for c in _palavras_vb.get_children():
+		_palavras_vb.remove_child(c)
+		c.queue_free()
+	if grafo == null:
+		_palavras_vb.add_child(CowTema.explica("Abra uma regra para ler o que ela faz."))
+		return
+	CowPainelGrafo._em_palavras(_palavras_vb, self)
+
+
+# --- grupos (molduras com nome, que recolhem) ------------------------------------------------
+
+func _desenhar_grupos() -> void:
+	for gr: Dictionary in grafo.grupos:
+		var f := GraphFrame.new()
+		f.name = "grupo_" + str(gr["id"])
+		f.title = str(gr.get("nome", "Grupo"))
+		f.tint_color_enabled = true
+		f.tint_color = Color(1, 1, 1, 0.05)
+		f.autoshrink_margin = 30
+		vista.add_child(f)
+		_molduras[gr["id"]] = f
+		var tb := f.get_titlebar_hbox()
+		var recolhido := bool(gr.get("recolhido", false))
+		var bt := Button.new()
+		bt.flat = true
+		bt.focus_mode = Control.FOCUS_NONE
+		bt.text = "▸" if recolhido else "▾"
+		bt.tooltip_text = "Abrir o grupo" if recolhido else "Recolher o grupo (fica só o nome e o que ele faz)"
+		var gid: String = gr["id"]
+		bt.pressed.connect(func() -> void: _recolher_grupo(gid, not bool(gr.get("recolhido", false))))
+		tb.add_child(bt)
+		tb.move_child(bt, 0)
+		var br := Button.new()
+		br.flat = true
+		br.focus_mode = Control.FOCUS_NONE
+		br.text = "✎"
+		br.tooltip_text = "Renomear o grupo"
+		br.pressed.connect(func() -> void: _pedir_texto("Renomear o grupo", str(gr.get("nome", "")), func(t: String) -> void:
+			_lembrar()
+			gr["nome"] = t
+			f.title = t
+			_mudou()))
+		tb.add_child(br)
+		var bx := Button.new()
+		bx.flat = true
+		bx.focus_mode = Control.FOCUS_NONE
+		bx.text = "×"
+		bx.tooltip_text = "Desfazer o grupo (as caixinhas continuam)"
+		bx.pressed.connect(func() -> void: _desfazer_grupo(gid, true))
+		tb.add_child(bx)
+		var membros: Array = (gr.get("nos", []) as Array).filter(func(k: String) -> bool: return _nos.has(k))
+		if recolhido:
+			f.set_meta("recolhido", true)
+			f.autoshrink_enabled = false
+			var pos: Array = gr.get("pos", [0, 0])
+			if membros.size() > 0 and not gr.has("pos"):
+				var n0: CowNoVisual = _nos[membros[0]]
+				pos = [n0.position_offset.x, n0.position_offset.y]
+			f.position_offset = Vector2(float(pos[0]), float(pos[1]))
+			f.size = Vector2(300, 110)
+			for k2: String in membros:
+				(_nos[k2] as Control).visible = false
+			var resumo := Label.new()
+			resumo.text = "%d caixinhas: %s" % [membros.size(), _resumo_grupo(membros)]
+			resumo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			resumo.add_theme_color_override("font_color", CowTema.APAGADO)
+			resumo.add_theme_font_size_override("font_size", 13)
+			resumo.custom_minimum_size = Vector2(270, 50)
+			resumo.mouse_filter = Control.MOUSE_FILTER_PASS
+			f.add_child(resumo)
+			f.tooltip_text = "Grupo recolhido. ▸ abre de novo."
+		else:
+			f.autoshrink_enabled = true
+			for k3: String in membros:
+				vista.attach_graph_element_to_frame(StringName(k3), f.name)
+
+
+func _resumo_grupo(membros: Array) -> String:
+	var nomes: Array = []
+	for k: String in membros.slice(0, 4):
+		nomes.append(str(projeto.meta(grafo, grafo.nos[k])["nome"]))
+	return ", ".join(nomes) + ("…" if membros.size() > 4 else "")
+
+
+func _pedir_grupo() -> void:
+	var sel := _escolhidos()
+	if grafo == null or sel.is_empty():
+		recado.emit("Escolha as caixinhas do grupo (arraste um retângulo no quadro, ou Ctrl + clique) e depois Agrupar.")
+		return
+	_pedir_texto("Agrupar", "Grupo %d" % (grafo.grupos.size() + 1), func(t: String) -> void:
+		_lembrar()
+		_guardar_posicoes()
+		# uma caixinha fica num grupo só
+		for gr: Dictionary in grafo.grupos:
+			gr["nos"] = (gr["nos"] as Array).filter(func(k: String) -> bool: return not sel.has(k))
+		grafo.grupos = grafo.grupos.filter(func(gr: Dictionary) -> bool: return not (gr["nos"] as Array).is_empty())
+		var gid := "g%d" % Time.get_ticks_usec()
+		grafo.grupos.append({"id": gid, "nome": t, "nos": sel.duplicate(), "recolhido": false})
+		_redesenhar()
+		_mudou()
+		recado.emit("Grupo \"%s\" feito. ▾ no título recolhe; × desfaz o grupo." % t))
+
+
+func _recolher_grupo(gid: String, sim: bool) -> void:
+	_guardar_posicoes()
+	for gr: Dictionary in grafo.grupos:
+		if gr["id"] == gid:
+			gr["recolhido"] = sim
+			var f: GraphFrame = _molduras.get(gid)
+			if f:
+				gr["pos"] = [f.position_offset.x, f.position_offset.y]
+	_redesenhar()
+	_mudou()
+
+
+func _abrir_grupo_de(no_id: String) -> void:
+	for gr: Dictionary in grafo.grupos:
+		if bool(gr.get("recolhido", false)) and (gr["nos"] as Array).has(no_id):
+			_recolher_grupo(gr["id"], false)
+			return
+
+
+func _desfazer_grupo(gid: String, redesenhar: bool) -> void:
+	if redesenhar:
+		_lembrar()
+		_guardar_posicoes()
+	grafo.grupos = grafo.grupos.filter(func(gr: Dictionary) -> bool: return gr["id"] != gid)
+	if redesenhar:
+		_redesenhar()
+		_mudou()
+
+
+# --- comentários -------------------------------------------------------------------------
+
+func novo_comentario() -> void:
+	if grafo == null:
+		return
+	_lembrar()
+	var onde := (vista.scroll_offset + vista.size * 0.35) / vista.zoom
+	grafo.notas.append({"texto": "", "pos": [onde.x, onde.y], "tam": [260.0, 120.0]})
+	_redesenhar()
+	_mudou()
+	if not _notas_vis.is_empty():
+		var te: TextEdit = (_notas_vis[-1] as Node).get_meta("texto")
+		te.grab_focus.call_deferred()
+
+
+func _desenhar_notas() -> void:
+	for i in grafo.notas.size():
+		var d: Dictionary = grafo.notas[i]
+		var n := GraphNode.new()
+		n.name = "nota_%d" % i
+		n.title = "💬 Comentário"
+		n.resizable = true
+		var pos: Array = d.get("pos", [0, 0])
+		var tam: Array = d.get("tam", [260.0, 120.0])
+		n.position_offset = Vector2(float(pos[0]), float(pos[1]))
+		n.size = Vector2(float(tam[0]), float(tam[1]))
+		var cor := Color("e8d27a")
+		var s := CowTema.caixa(Color(cor, 0.1), Color(cor, 0.5), 8, 8)
+		s.border_width_top = 0
+		s.corner_radius_top_left = 0
+		s.corner_radius_top_right = 0
+		n.add_theme_stylebox_override("panel", s)
+		var st := CowTema.caixa(Color(cor, 0.25), Color(cor, 0.5), 8, 6)
+		st.border_width_bottom = 0
+		st.corner_radius_bottom_left = 0
+		st.corner_radius_bottom_right = 0
+		n.add_theme_stylebox_override("titlebar", st)
+		n.add_theme_stylebox_override("titlebar_selected", st)
+		n.add_theme_color_override("title_color", cor)
+		var te := TextEdit.new()
+		te.text = str(d.get("texto", ""))
+		te.placeholder_text = "Escreva uma nota para você (o jogo não usa)"
+		te.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+		te.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		te.custom_minimum_size = Vector2(180, 60)
+		te.add_theme_stylebox_override("normal", CowTema.caixa(Color.TRANSPARENT, Color.TRANSPARENT, 4, 4))
+		te.add_theme_color_override("font_color", Color("f3ead0"))
+		te.text_changed.connect(func() -> void:
+			d["texto"] = te.text
+			_mudou())
+		n.add_child(te)
+		n.set_meta("texto", te)
+		n.resize_request.connect(func(novo: Vector2) -> void:
+			n.size = novo
+			d["tam"] = [novo.x, novo.y])
+		vista.add_child(n)
+		_notas_vis.append(n)
+
+
+func _pedir_texto(titulo: String, valor: String, feito: Callable) -> void:
+	var d := ConfirmationDialog.new()
+	d.title = titulo
+	d.ok_button_text = "OK"
+	d.cancel_button_text = "Cancelar"
+	var le := LineEdit.new()
+	le.text = valor
+	le.custom_minimum_size.x = 320
+	d.add_child(le)
+	add_child(d)
+	var ok := func() -> void:
+		if le.text.strip_edges() != "":
+			feito.call(le.text.strip_edges())
+		d.queue_free()
+	le.text_submitted.connect(func(_t: String) -> void: ok.call())
+	d.confirmed.connect(ok)
+	d.canceled.connect(d.queue_free)
+	d.popup_centered()
+	le.grab_focus()
+	le.select_all()
+
+
+# --- sugestões do próximo passo ----------------------------------------------------------
+
+const SUGESTOES_PAPEL := {
+	"QUANDO": ["ctl.se", "dado.mudar", "dado.somar", "com.registrar"],
+	"SE": ["dado.somar", "dado.mudar", "com.emitir", "ent.destruir"],
+	"FAZER": ["ctl.esperar", "ctl.se", "com.registrar", "fx.mostrar"],
+	"REPETIR": ["dado.somar", "ent.criar", "ctl.se"],
+}
+
+
+## O que costuma vir depois desta caixinha: um clique põe e já liga no fluxo.
+func _sugerir_proximo(k: String, m: Dictionary, pap: String) -> void:
+	var saidas: Array = m["fsai"]
+	if saidas.is_empty():
+		return
+	var ops: Array = CowBusca.DEPOIS.get(str(grafo.nos[k]["op"]), SUGESTOES_PAPEL.get(pap, []))
+	ops = ops.filter(func(o: String) -> bool: return CowOps.lista().has(o)).slice(0, 4)
+	if ops.is_empty():
+		return
+	_dir.add_child(CowTema.secao("Próximo passo"))
+	var porta: String = saidas[0]
+	if saidas.size() > 1:
+		_dir.add_child(CowTema.rotulo("Depois de \"%s\":" % porta, 13, CowTema.APAGADO))
+	var fl := HFlowContainer.new()
+	_dir.add_child(fl)
+	for op: String in ops:
+		var d: Dictionary = CowOps.lista()[op]
+		var pap2 := CowNoVisual.papel_de(projeto.meta(grafo, {"op": op, "v": {}}), op)
+		var b := CowTema.botao("+ " + str(d["nome"]), str(d["desc"]))
+		b.add_theme_color_override("font_color", CowTema.PAPEIS[pap2].lightened(0.25))
+		var o := op
+		b.pressed.connect(func() -> void: _inserir_op_depois(k, porta, o))
+		fl.add_child(b)
+	var bo := CowTema.botao_leve("Outra…", "Escolher outra caixinha para pôr depois desta")
+	bo.pressed.connect(func() -> void: inserir_depois(k, porta, get_global_mouse_position()))
+	fl.add_child(bo)
+
+
+func _inserir_op_depois(k: String, porta: String, op: String) -> void:
+	if grafo == null or not grafo.nos.has(k):
+		return
+	var pos: Array = grafo.nos[k]["pos"]
+	var nv: CowNoVisual = _nos.get(k)
+	var largura := nv.size.x if nv else 260.0
+	_onde_por = Vector2(float(pos[0]) + largura + 60.0, float(pos[1]))
+	_puxando = [k, porta, "saida", "fluxo"]
+	_inserir_depois = {}
+	var antigos: Array = grafo.alvos(k, porta).duplicate()
+	_por_caixinha(op)
+	# o que vinha depois passa a vir depois da nova
+	var nova := ""
+	for n: CowNoVisual in _nos.values():
+		if n.selected:
+			nova = n.no_id
+	if nova != "":
+		var mk := projeto.meta(grafo, grafo.nos[nova])
+		if mk["entra_fluxo"] and not mk["fsai"].is_empty():
+			for velho: String in antigos:
+				grafo.desligar(k, porta, velho, ">")
+				grafo.ligar(nova, mk["fsai"][0], velho, ">")
+			grafo.cache.clear()
+			_redesenhar_fios()
+	_escolha_mudou()

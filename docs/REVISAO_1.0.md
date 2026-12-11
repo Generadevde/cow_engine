@@ -35,7 +35,7 @@ vídeo, sem placa de som e sem controle de videogame.
 | 13. Laboratório de testes | ✓ |
 | 14. Integração | ✓ |
 | 15. Biblioteca | ✓ |
-| 16. Simplicidade | ✓ (modo simples/avançado global ◐) |
+| 16. Simplicidade | ✓ (interface reorganizada em 1.2.0: cinco regiões, explorador, inspetor por seções, pesquisa por intenção) |
 | 17. Desempenho | ◐ (medido só aqui; falta medir no notebook) |
 | 18. Independência e offline | ✓ (desde a 0.52.0 o jogo exportado roda sozinho) |
 | 19–21. Extensibilidade, teste definitivo | ◐ (os 8 tipos de jogo não foram montados de verdade) |
@@ -179,8 +179,10 @@ bancos, com tudo de que dependem, e traz com outro nome quando já existe.
 Português, arrastar e soltar, prévia na hora, busca por intenção, desfazer e refazer em todos os
 espaços (0.50.1), salvar sozinho, explicações (dicas, Manual com F1), exemplos (exemplo, Primeiros
 passos, 3 demonstrações), avisos em português, atalhos, pontos de partida, "mais" e seções dobráveis.
-- ◐ **Modo simples / avançado**: existe nas páginas do Manual e nas seções "mais" de cada painel; não há
-  uma chave que esconda o avançado do Studio inteiro.
+- ✓ **Descoberta progressiva** (1.2.0): em todo o Studio, as partes avançadas do inspetor começam
+  fechadas (e o Studio lembra o que você abriu), as explicações ficam numa linha que abre com um clique
+  (ou inteiras, ou escondidas: Ajustes), os painéis que não são necessários ficam recolhidos e a pesquisa
+  "O que você quer fazer?" leva ao lugar certo pelas suas palavras.
 
 ### 17. Desempenho — ◐
 Lotes, níveis de detalhe, redesenhar só o que muda, simulação por distância, mundo aberto, geração em

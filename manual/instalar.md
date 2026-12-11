@@ -14,7 +14,7 @@
 Os seus projetos ficam em `Documentos/Cow Studio` e nunca são apagados por instalar ou atualizar.
 
 ## Atualizar
-1. No Studio, botão **Atualizar** (em cima, à direita). Ele só usa a internet quando você aperta.
+1. No Studio, o menu do projeto (em cima, à esquerda) › **Atualizar o Cow Studio**. Ele só usa a internet quando você aperta.
 2. Mostra a versão nova e o que mudou. **Atualizar agora** salva o projeto aberto, troca os arquivos do Studio e abre de novo.
 3. Deu algo errado na versão nova? **Atualizar** › **Voltar para a** (versão de antes): a anterior fica guardada.
 

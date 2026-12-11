@@ -29,7 +29,7 @@ O comportamento que ganha vira o **estado** da entidade. Faça uma regra com {ca
 - {caixinha:ia.lembrar}, {caixinha:ia.relacao}, {caixinha:ia.mudar_relacao}: ele lembra de quem bateu nele e passa a não gostar.
 
 ## Testar
-No ▶ Testar, **F3** mostra em cima de cada um o que está fazendo e as três maiores notas. **F4** › Inspecionar mostra a mente de quem você clicar.
+No Testar, **F3** mostra em cima de cada um o que está fazendo e as três maiores notas. **F4** › Inspecionar mostra a mente de quem você clicar.
 
 ## Avançado: grupos, bando e aprender
 - {caixinha:ia.entrar_grupo}, {caixinha:ia.membros}, {caixinha:ia.bando} (anda junto com o grupo), {caixinha:ia.contar} (conta o que viu para quem está perto: o alarme corre pela vila).

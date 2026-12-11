@@ -19,6 +19,9 @@ var _acender: CheckBox
 var _evento: LineEdit
 var _dica: Label
 var _t_atualizar := 0.0
+## Os botões de rodar: o Estúdio de Lógica põe na barrinha do painel de baixo (dá para rodar com ele fechado).
+var barra: HBoxContainer
+signal quer_abrir  ## rodou: o painel de baixo abre sozinho
 var _abertos := {}  ## entidades abertas na árvore
 var _rastro_mostrado: Array = []
 var _vistos_avisos := 0
@@ -28,8 +31,8 @@ func _ready() -> void:
 	var vb := VBoxContainer.new()
 	add_child(vb)
 	var hb := HBoxContainer.new()
+	barra = hb
 	vb.add_child(hb)
-	hb.add_child(CowTema.titulo("Laboratório"))
 	_b_rodar = CowTema.botao("▶ Rodar", "Roda as regras do projeto aqui mesmo. Você pode mexer nas caixinhas com tudo rodando.", CowTema.VERDE)
 	_b_rodar.pressed.connect(func() -> void:
 		if rodando:
@@ -37,10 +40,12 @@ func _ready() -> void:
 		else:
 			rodar())
 	hb.add_child(_b_rodar)
-	var bp := CowTema.botao("⏭ Próximo acontecimento", "Avança só até a próxima coisa acontecer e mostra, no Passo a passo, cada caixinha que rodou, na ordem, com os valores.")
-	bp.pressed.connect(proximo)
+	var bp := CowTema.botao("⏭", "Próximo acontecimento: avança só até a próxima coisa acontecer e mostra, no Passo a passo, cada caixinha que rodou, na ordem, com os valores.")
+	bp.pressed.connect(func() -> void:
+		quer_abrir.emit()
+		proximo())
 	hb.add_child(bp)
-	var br := CowTema.botao("↺ Recomeçar", "Volta para o começo do jogo. Use depois de criar regras novas ou mudar quem existe no começo.")
+	var br := CowTema.botao("↺", "Recomeçar: volta para o começo do jogo. Use depois de criar regras novas ou mudar quem existe no começo.")
 	br.pressed.connect(recomecar)
 	hb.add_child(br)
 	var ov := OptionButton.new()
@@ -50,22 +55,25 @@ func _ready() -> void:
 		ov.add_item("%s×" % CowTipos.texto(v))
 	ov.item_selected.connect(func(i: int) -> void: velocidade = vel[i])
 	hb.add_child(ov)
-	_relogio = CowTema.rotulo("parado", 14, CowTema.APAGADO)
-	_relogio.custom_minimum_size.x = 210
+	_relogio = CowTema.rotulo("parado", 13, CowTema.APAGADO)
+	_relogio.custom_minimum_size.x = 120
+	_relogio.clip_text = true
 	hb.add_child(_relogio)
 	_acender = CheckBox.new()
-	_acender.text = "Acender caixinhas"
+	_acender.text = "Acender as caixinhas que rodam"
 	_acender.button_pressed = true
 	_acender.tooltip_text = "Com o jogo rodando, as caixinhas do quadro piscam quando rodam."
-	hb.add_child(_acender)
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_child(sp)
+	var testes := VBoxContainer.new()
+	testes.name = "Testes"
+	testes.add_child(_acender)
+	var hev := HBoxContainer.new()
+	testes.add_child(hev)
+	testes.add_child(CowTema.explica("Emitir um evento: como se alguém tivesse avisado todas as entidades (para testar uma regra que começa com \"Ao receber\")."))
 	_evento = LineEdit.new()
 	_evento.placeholder_text = "nome do evento"
-	_evento.custom_minimum_size.x = 140
+	_evento.custom_minimum_size.x = 180
 	_evento.tooltip_text = "Para testar: emite este evento para todos, como se alguém tivesse emitido."
-	hb.add_child(_evento)
+	hev.add_child(_evento)
 	var be := CowTema.botao("Emitir", "Emite o evento escrito ao lado, para todas as entidades")
 	be.pressed.connect(func() -> void:
 		if sim == null:
@@ -74,7 +82,7 @@ func _ready() -> void:
 			sim.emitir(_evento.text.strip_edges())
 			sim.avancar(0.0)
 			_atualizar(true))
-	hb.add_child(be)
+	hev.add_child(be)
 
 	_abas = TabContainer.new()
 	_abas.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -117,6 +125,7 @@ func _ready() -> void:
 	_passos.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_passos.item_selected.connect(_mostrar_passo)
 	pv.add_child(_passos)
+	_abas.add_child(testes)
 	_dica = CowTema.explica("")
 	vb.add_child(_dica)
 
@@ -124,6 +133,7 @@ func _ready() -> void:
 func rodar() -> void:
 	if sim == null:
 		recomecar()
+	quer_abrir.emit()
 	rodando = true
 	_b_rodar.text = "❚❚ Pausar"
 
