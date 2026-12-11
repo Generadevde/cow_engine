@@ -18,6 +18,7 @@ var _versao_chao := 0
 var _alvo_base := Vector3.ZERO
 var _marcas: Control  ## desenha as áreas, trajetórias e números (F3)
 var telas: CowTelasJogo  ## as telas do projeto (HUD, menus), avisos, balões e conversas
+var som: CowSomJogo  ## os sons e a música
 var _t_chao := 0.0
 
 
@@ -47,6 +48,9 @@ func _ready() -> void:
 	telas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	telas.vista = vista
 	add_child(telas)
+	som = CowSomJogo.new()
+	som.vista = vista
+	add_child(som)
 	_marcas = Control.new()
 	_marcas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_marcas.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -72,6 +76,8 @@ func comecar(p: CowProjeto, mid: String) -> void:
 	sim.registrou.connect(_novo_registro)
 	sim.iniciar(mundo_id)
 	telas.sim = sim
+	som.parar_tudo()
+	som.sim = sim
 	if sim.terreno:
 		vista.usar_terreno(sim.terreno)
 	_versao_chao = sim.terreno_versao
@@ -87,6 +93,9 @@ func comecar(p: CowProjeto, mid: String) -> void:
 
 func parar() -> void:
 	sim = null
+	if som:
+		som.parar_tudo()
+		som.sim = null
 	_apertadas.clear()
 
 

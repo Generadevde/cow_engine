@@ -447,6 +447,14 @@ func _sugestoes(dica: String) -> Array:
 		"carimbo":
 			for k: String in projeto.carimbos:
 				r.append([str(projeto.carimbos[k].get("nome", k)), str(projeto.carimbos[k].get("nome", k))])
+		"som":
+			for k: String in projeto.sons:
+				var ns: String = projeto.sons[k].get("nome", k)
+				r.append([ns, ns])
+		"musica":
+			for k: String in projeto.musicas:
+				var nm2: String = projeto.musicas[k].get("nome", k)
+				r.append([nm2, nm2])
 		"animacao":
 			for k: String in projeto.animacoes:
 				var na: String = projeto.animacoes[k].get("nome", k)

@@ -34,6 +34,7 @@ func _init() -> void:
 	_teste_caminho()
 	_teste_animacao()
 	_teste_esqueleto()
+	_teste_som()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -1255,6 +1256,150 @@ func _teste_esqueleto() -> void:
 	_ok(p.salvar(pasta), "salvar com esqueleto")
 	var p2 := CowProjeto.abrir(pasta)
 	_ok(CowEsqueleto.mapa(p2.esqueletos["boneco"]).size() == CowEsqueleto.mapa(esq).size(), "o esqueleto volta igual")
+
+
+func _cruzamentos(a: PackedFloat32Array, de := 0, ate := -1) -> int:
+	var n := 0
+	if ate < 0:
+		ate = a.size()
+	for i in range(maxi(de, 1), ate):
+		if (a[i - 1] < 0.0) != (a[i] < 0.0):
+			n += 1
+	return n
+
+
+func _energia(a: PackedFloat32Array, de: int, ate: int) -> float:
+	var e := 0.0
+	for i in range(de, mini(ate, a.size())):
+		e += a[i] * a[i]
+	return e / maxf(float(ate - de), 1.0)
+
+
+## Som: síntese (frequência, tom e velocidade separados, envelope, filtro, eco, limite), todos os
+## prontos, música (duração, notas, pista ligada a propriedade) e as caixinhas e marcas no sim.
+func _teste_som() -> void:
+	var T := CowSom.TAXA
+	var s := CowSom.novo("t", "Teste")
+	var c: Dictionary = s["camadas"][0]
+	c["envelope"] = {"ataque": 0.0, "decaimento": 0.0, "sustentacao": 1.0, "soltura": 0.0}
+	var a := CowSom.amostras(s)
+	_ok(a.size() == T, "1 s de som = %d amostras (%d)" % [T, a.size()])
+	_ok(absi(_cruzamentos(a) - 880) <= 6, "seno de 440 Hz cruza o zero ~880 vezes: %d" % _cruzamentos(a))
+	s["tom"] = 12.0
+	var a2 := CowSom.amostras(s)
+	_ok(absi(_cruzamentos(a2) - 1760) <= 10 and a2.size() == T, "tom +12: uma oitava acima, mesma duração (%d)" % _cruzamentos(a2))
+	s["tom"] = 0.0
+	s["velocidade"] = 2.0
+	var a3 := CowSom.amostras(s)
+	_ok(absi(a3.size() - T / 2) <= 2 and absi(_cruzamentos(a3) - 440) <= 6, "velocidade 2: metade do tempo, mesma altura (%d amostras, %d)" % [a3.size(), _cruzamentos(a3)])
+	s["velocidade"] = 1.0
+	c["freq_fim"] = 880.0
+	var a4 := CowSom.amostras(s)
+	_ok(_cruzamentos(a4, T * 3 / 4, T) > _cruzamentos(a4, 0, T / 4) * 1.5, "a frequência sobe até o fim")
+	c["freq_fim"] = 440.0
+	c["envelope"] = {"ataque": 0.5, "decaimento": 0.0, "sustentacao": 1.0, "soltura": 0.2}
+	var a5 := CowSom.amostras(s)
+	_ok(_energia(a5, 0, T / 10) < _energia(a5, T / 2, T / 2 + T / 10) * 0.2 and _energia(a5, T - T / 50, T) < _energia(a5, T / 2, T / 2 + T / 10) * 0.2, "envelope: nasce devagar e some no fim")
+	# filtro passa-baixa abafa o ruído
+	var r := CowSom.novo("r", "Ruído")
+	r["camadas"] = [CowSom.camada("ruído", 0.0)]
+	var cr: Dictionary = r["camadas"][0]
+	cr["envelope"] = {"ataque": 0.0, "decaimento": 0.0, "sustentacao": 1.0, "soltura": 0.0}
+	var livre := _cruzamentos(CowSom.amostras(r))
+	cr["filtro"] = {"tipo": "passa-baixa", "corte": 300.0, "corte_fim": 300.0, "ressonancia": 0.3}
+	var abafado := _cruzamentos(CowSom.amostras(r))
+	_ok(abafado < livre / 3, "passa-baixa abafa o ruído (%d -> %d cruzamentos)" % [livre, abafado])
+	# eco: um estalo curto volta depois do atraso
+	var e := CowSom.novo("e", "Estalo")
+	var ce: Dictionary = e["camadas"][0]
+	ce["duracao"] = 0.05
+	ce["envelope"] = {"ataque": 0.0, "decaimento": 0.02, "sustentacao": 0.0, "soltura": 0.02}
+	e["duracao"] = 0.1
+	e["eco"] = {"atraso": 0.3, "retorno": 0.5, "mistura": 0.8}
+	var ae := CowSom.amostras(e)
+	_ok(ae.size() > int(0.6 * T) and _energia(ae, int(0.3 * T), int(0.35 * T)) > 0.001 and _energia(ae, int(0.18 * T), int(0.28 * T)) < 0.0001, "eco: o estalo volta 0,3 s depois")
+	# volume nunca estoura; repetir vira laço
+	var alto := CowSom.novo("a", "Alto")
+	alto["camadas"] = [CowSom.camada("quadrada", 200.0), CowSom.camada("quadrada", 201.0), CowSom.camada("serra", 150.0)]
+	alto["volume"] = 1.0
+	var aa := CowSom.amostras(alto)
+	var pico := 0.0
+	for x in aa:
+		pico = maxf(pico, absf(x))
+	_ok(pico <= 0.981, "o volume nunca passa do limite (%.3f)" % pico)
+	alto["repetir"] = true
+	_ok(CowSom.stream(alto).loop_mode == AudioStreamWAV.LOOP_FORWARD, "som que repete vira laço")
+	# todos os prontos fazem som
+	var mudos := []
+	for pr: String in CowSom.PRONTOS:
+		var sp := CowSom.novo("p", pr, pr)
+		if _energia(CowSom.amostras(sp), 0, T) < 1e-5:
+			mudos.append(pr)
+	_ok(mudos.is_empty(), "todos os prontos fazem som (mudos: %s)" % str(mudos))
+	_ok(CowSom.nota(440.0) == "Lá 4" and CowSom.nota(261.63) == "Dó 4", "nome das notas: %s, %s" % [CowSom.nota(440.0), CowSom.nota(261.63)])
+
+	# --- música ------------------------------------------------------------------------------
+	var p := CowProjeto.new()
+	var bip := CowSom.novo("bip", "Bip")
+	bip["duracao"] = 0.1
+	(bip["camadas"][0] as Dictionary)["duracao"] = 0.1
+	p.sons["bip"] = bip
+	var m := CowMusica.nova("tema", "Tema")
+	m["tempo"] = 120.0
+	m["compassos"] = 1
+	_ok(is_equal_approx(CowMusica.duracao(m), 2.0), "1 compasso de 4 batidas a 120 = 2 s (%.2f)" % CowMusica.duracao(m))
+	var pi := CowMusica.pista("Melodia", "Bip")
+	CowMusica.alternar_nota(pi, 0, 0)
+	CowMusica.alternar_nota(pi, 8, 12)
+	_ok(not CowMusica.alternar_nota(pi, 8, 12) and (pi["notas"] as Array).size() == 1, "clicar de novo tira a nota")
+	CowMusica.alternar_nota(pi, 8, 12)
+	(m["pistas"] as Array).append(pi)
+	var am := CowMusica.amostras_pista(p.sons, m, pi)
+	_ok(am.size() == 2 * T, "a pista tem o tamanho da música")
+	_ok(_energia(am, 0, T / 20) > 1e-4 and _energia(am, T / 2, T - T / 20) < 1e-7 and _energia(am, T, T + T / 20) > 1e-4, "as notas tocam nos passos marcados e o resto fica em silêncio")
+	_ok(_cruzamentos(am, T, T + T / 20) > _cruzamentos(am, 0, T / 20) * 1.7, "a nota +12 é uma oitava acima")
+	_ok(CowMusica.streams(p.sons, m).size() == 1, "uma faixa de som por pista")
+	# trilha dinâmica: o volume sobe com a propriedade
+	p.modelos["heroi"] = CowProjeto.novo_modelo_vazio("heroi", "Herói")
+	p.modelos["heroi"]["propriedades"] = [{"nome": "perigo", "tipo": "num", "inicial": 10.0}]
+	var sim := CowSim.new(p)
+	var h := sim.criar("heroi", {"posicao": Vector3.ZERO})
+	sim.camera["seguir"] = h
+	pi["liga"] = {"quem": "jogador", "propriedade": "perigo", "de": 20.0, "ate": 80.0}
+	_ok(CowMusica.volume_ligado(pi, sim) == 0.0, "perigo baixo: a pista fica calada")
+	sim.mudar(h, "perigo", 50.0)
+	_ok(is_equal_approx(CowMusica.volume_ligado(pi, sim), 0.5), "perigo no meio: meio volume")
+	sim.mudar(h, "perigo", 95.0)
+	_ok(CowMusica.volume_ligado(pi, sim) == 1.0, "perigo alto: volume cheio")
+	p.musicas["tema"] = m
+
+	# --- no sim: caixinhas e marcas --------------------------------------------------------
+	var q := CowQuadro.new(CowGrafo.new(), h)
+	var nt := q.grafo.novo_no("som.tocar", {"som": "Bip", "volume": 0.5})
+	sim._correr(q, nt)
+	_ok(sim.sons.size() == 1 and sim.sons[0]["entidade"] == h and is_equal_approx(float(sim.sons[0]["volume"]), 0.5), "Tocar som pede o som no lugar da entidade")
+	var nm := q.grafo.novo_no("som.musica", {"música": "Tema", "segundos": 2.0})
+	sim._correr(q, nm)
+	_ok(sim.musica.get("id") == "tema", "Tocar música troca a música")
+	var npr := q.grafo.novo_no("som.prender", {"som": "Bip"})
+	sim._correr(q, npr)
+	_ok(h.props.get("som") == "Bip", "Prender som")
+	var an := CowAnimacao.nova("pisar", "Pisar")
+	an["marcas"] = [{"t": 0.1, "nome": "pé", "som": "Bip"}]
+	p.animacoes["pisar"] = an
+	sim.sons.clear()
+	sim.tocar_animacao(h, "pisar")
+	sim.avancar(0.3)
+	_ok(sim.sons.size() == 1 and sim.sons[0]["som"] == "Bip", "a marca da animação toca o som dela")
+	var nx := q.grafo.novo_no("som.tocar", {"som": "nao existe"})
+	sim._correr(q, nx)
+	_ok(not sim.avisos.is_empty(), "som que não existe avisa")
+	var pasta := OS.get_user_data_dir().path_join("teste_som")
+	_ok(p.salvar(pasta), "salvar com sons e músicas")
+	var p2 := CowProjeto.abrir(pasta)
+	_ok(p2.sons.has("bip") and (p2.musicas["tema"]["pistas"] as Array).size() == 1, "sons e músicas voltam ao abrir")
+	# o som salvo e reaberto (números viram decimais no JSON) soa igual
+	_ok(CowSom.amostras(p2.sons["bip"]).size() == CowSom.amostras(bip).size(), "o som reaberto tem o mesmo tamanho")
 
 
 func _teste_scripts_do_studio() -> void:

@@ -30,7 +30,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Lógica (caixinhas) | Não existe |
 | Arte | Cubinhos sim. Cortar, deformar, partes, hierarquia, variações: não. Materiais e tintas fixos no código |
 | Animação | Esqueleto por peça, linha do tempo, camadas, marcas e movimentos automáticos (0.10.0) |
-| Som e música | Não existe |
+| Som e música | Síntese por camadas, sequenciador, trilha dinâmica e som no jogo (0.11.0) |
 | Efeitos visuais | Não existe |
 | Mundos | Não existe |
 | Entidades | Não existe |
@@ -433,6 +433,34 @@ Espaço novo **Animação**, com duas partes:
 - Falta: animação procedural por caixinha dentro da própria faixa (hoje é pela lógica, com "Mexer parte"
   a cada quadro, ou pelas ondas), cinemáticas com várias entidades e câmera, e o som nas marcas
   (Estúdio de Som).
+
+### Som e música (0.11.0)
+
+Espaço novo **Som**, sem precisar de arquivo nenhum:
+
+- **Sons por síntese**: camadas misturadas, cada uma com onda (seno, quadrada, serra, triângulo,
+  pulso), ruído (branco, grave, com tom), frequência que sobe ou desce, vibrato, envelope (ataque,
+  queda, sustentação, soltura), filtro (passa-baixa, passa-alta, passa-faixa, com o corte mudando
+  durante o som), distorção e volume. No som inteiro: eco, reverberação, tom e velocidade separados
+  (o som é refeito com outras frequências ou outros tempos), repetir (laço sem emenda, para ambientes e
+  motores) e variação sorteada de tom e volume a cada vez que toca (passos e golpes não ficam iguais).
+  Começa do zero ou de um ponto de partida (Impacto, Explosão, Tiro, Magia, Rugido, Passo, Moeda,
+  Motor, Vento, Nota). A prévia desenha a onda e o envelope da camada escolhida.
+- **Músicas num sequenciador**: pistas, cada uma tocando um som do projeto como instrumento (a nota
+  muda o tom dele), numa grade de passos (compassos, batidas, passos, batidas por minuto). Cada pista
+  pode ter o volume ligado a uma propriedade do jogador ou do mundo: a trilha dinâmica (tambores que
+  entram conforme o perigo sobe).
+- **No jogo**: caixinhas Tocar som (no lugar de uma entidade ou ponto: mais alto perto, do lado certo),
+  Parar som, Prender som (fica repetindo na entidade; também pela propriedade "som" do modelo), Tocar
+  música (misturando com a anterior), Parar música e Música tocando. As marcas das animações e os botões
+  das telas podem tocar um som sozinhos.
+- O som espacial usa a posição na tela (o som 2D do Godot), que combina com a câmera isométrica.
+- Testes medem a síntese de verdade: a frequência (contando cruzamentos do zero), tom e velocidade
+  separados, envelope, filtro, eco, limite de volume, notas da música no lugar certo e o volume ligado.
+- Não deu para ouvir aqui (a máquina de nuvem não tem placa de som): os números estão certos nos testes,
+  mas o gosto do som só ele pode julgar.
+- Acordes funcionam (várias notas no mesmo passo). Falta: trazer sons gravados (arquivos), som abafado
+  atrás de paredes e música gerada pelas regras.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

@@ -27,6 +27,10 @@ var teclas := {}  ## nome da tecla em maiúsculas -> true
 var camera := {"seguir": null, "zoom": 14.0, "giro": 45.0}
 ## Pedidos para a tela (efeitos para mostrar uma vez). Quem desenha lê e esvazia.
 var visuais: Array = []
+## Pedidos de som ({"som", "entidade" ou "ponto", "volume", "tom"} ou {"parar", "entidade"}) e a música
+## tocando ({"id", "desde", "trans"}). Quem toca lê e esvazia os pedidos.
+var sons: Array = []
+var musica := {}
 var _aparencias := {}
 ## O chão do mundo (para as caixinhas de Terreno). Quem desenha olha terreno_versao para saber se mudou.
 var terreno: CowTerreno
@@ -1162,6 +1166,20 @@ func _relogio() -> String:
 	return "dia %d, %02d h" % [dia(), hora()]
 
 
+# --- som ---------------------------------------------------------------------------
+
+## Pede para tocar um som (no lugar da entidade, ou de um ponto, ou sem lugar).
+func pedir_som(nome: String, e: CowEntidade = null, ponto: Variant = null, volume := 1.0, tom := 0.0) -> void:
+	var r := {"som": nome, "volume": volume, "tom": tom}
+	if e != null and e != mundo:
+		r["entidade"] = e
+	elif ponto is Vector3:
+		r["ponto"] = ponto
+	sons.append(r)
+	if sons.size() > 200:
+		sons.pop_front()
+
+
 # --- animação ----------------------------------------------------------------------
 
 ## Toca uma animação na entidade. vel <= 0: a da animação; repetir null: o que a animação diz.
@@ -1230,6 +1248,10 @@ func _entrada(e: CowEntidade, n: int) -> Dictionary:
 func _marca(e: CowEntidade, n: int, anim: Dictionary, nome: String) -> void:
 	if not e.viva or _entrada(e, n).is_empty():
 		return
+	for m: Dictionary in anim.get("marcas", []):
+		if str(m["nome"]) == nome and str(m.get("som", "")) != "":
+			pedir_som(str(m["som"]), e)
+			break
 	var k := "marca:" + Catalogo.simples(nome)
 	if e.ouvintes.has(k):
 		_fila.append([k, {"animação": str(anim.get("nome", "")), "marca": nome}, e, _geracao + 1])

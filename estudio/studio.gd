@@ -11,6 +11,7 @@ const MAX_COPIAS := 15
 var materiais: CowMateriais
 var efeitos: CowEfeitos
 var animacao: CowEspacoAnimacao
+var som: CowEspacoSom
 var telas: CowEspacoTelas
 var projeto: CowProjeto
 var logica: CowLogica
@@ -98,6 +99,12 @@ func _ready() -> void:
 	animacao.mudou.connect(func() -> void: _sujo = true)
 	animacao.recado.connect(avisar)
 	_conteudo.add_child(animacao)
+	som = CowEspacoSom.new()
+	som.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	som.visible = false
+	som.mudou.connect(func() -> void: _sujo = true)
+	som.recado.connect(avisar)
+	_conteudo.add_child(som)
 	telas = CowEspacoTelas.new()
 	telas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	telas.visible = false
@@ -141,16 +148,17 @@ func _barra() -> Control:
 	fundo_nav.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.FUNDO, Color.TRANSPARENT, 10, 2))
 	fundo_nav.add_child(nav)
 	hb.add_child(fundo_nav)
-	for nome in ["Peças", "Materiais", "Efeitos", "Animação", "Mundo", "Lógica", "Telas"]:
+	for nome in ["Peças", "Materiais", "Efeitos", "Animação", "Som", "Mundo", "Lógica", "Telas"]:
 		var b := Button.new()
 		b.text = nome
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(88, 36)
+		b.custom_minimum_size = Vector2(78, 36)
 		b.tooltip_text = {"Peças": "Montar peças com cubinhos: personagens, árvores, casas, objetos.",
 			"Materiais": "Criar materiais (quais letras e como reagem à luz) e cores.",
 			"Efeitos": "Fogo, fumaça, magia, explosões: efeitos feitos de camadas de letras.",
 			"Animação": "Separar uma peça em partes que se mexem e criar animações com linha do tempo.",
+			"Som": "Criar sons por síntese (sem arquivo) e músicas num sequenciador, com trilhas que mudam com o jogo.",
 			"Telas": "HUD, menus, inventários e janelas, e as conversas com os personagens.",
 			"Mundo": "Pintar o chão, levantar morros e pôr as coisas no lugar.",
 			"Lógica": "As regras do jogo com caixinhas, e o laboratório para testar."}[nome]
@@ -269,6 +277,9 @@ func ir_para(nome: String) -> void:
 	materiais.visible = nome == "Materiais"
 	efeitos.visible = nome == "Efeitos"
 	animacao.visible = nome == "Animação"
+	som.visible = nome == "Som"
+	if nome != "Som" and som:
+		som.parar()
 	if nome == "Animação" and projeto:
 		animacao.entrar()
 	telas.visible = nome == "Telas"
@@ -306,6 +317,7 @@ func abrir(pasta: String) -> void:
 	materiais.usar_projeto(p)
 	efeitos.usar_projeto(p)
 	animacao.usar_projeto(p)
+	som.usar_projeto(p)
 	telas.usar_projeto(p)
 	_materiais_mudaram()
 	logica.mundo_id = mundo.mundo_id
@@ -655,6 +667,9 @@ func _rodar_teste() -> void:
 		"animacao":
 			if _quadro == 10:
 				_teste_animacao()
+		"som":
+			if _quadro == 10:
+				_teste_som()
 		"materiais":
 			match _quadro:
 				10:
@@ -1281,4 +1296,35 @@ func _teste_animacao() -> void:
 	for i in 6:
 		await get_tree().process_frame
 	_foto("animacao_jogo_golpe")
+	get_tree().quit()
+
+
+## Fotos do espaço Som (COW_ESTUDIO_TESTE=som). Os sons e a música são criados só aqui, para testar.
+func _teste_som() -> void:
+	ir_para("Som")
+	som.novo_som("Magia")
+	som.camada = 0
+	som._montar_direita()
+	for i in 10:
+		await get_tree().process_frame
+	_foto("som_magia")
+	som.novo_som("Nota")
+	som.novo_som("Impacto")
+	som.nova_musica()
+	var m: Dictionary = som._mus()
+	var p0: Dictionary = m["pistas"][0]
+	p0["som"] = "Nota"
+	for x: Array in [[0, 0], [2, 4], [4, 7], [6, 12], [8, 7], [10, 4], [12, 0], [14, -5], [16, 0], [18, 3], [20, 7], [22, 10], [24, 12], [26, 7], [28, 3], [30, 0]]:
+		CowMusica.alternar_nota(p0, x[0], x[1], 2)
+	var p1 := CowMusica.pista("Tambor", "Impacto")
+	p1["liga"] = {"quem": "jogador", "propriedade": "perigo", "de": 20.0, "ate": 80.0}
+	for k in 8:
+		CowMusica.alternar_nota(p1, k * 4, 0, 1)
+	(m["pistas"] as Array).append(p1)
+	som.pista = 0
+	som._montar_direita()
+	som._mexeu()
+	for i in 10:
+		await get_tree().process_frame
+	_foto("som_musica")
 	get_tree().quit()

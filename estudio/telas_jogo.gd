@@ -237,6 +237,8 @@ func _gui_input(ev: InputEvent) -> void:
 
 func _acao(clique: Dictionary, el: Dictionary, tela: Dictionary, slot: int, item: Variant) -> void:
 	var alvo := str(clique.get("alvo", ""))
+	if str(clique.get("som", "")) != "":
+		sim.pedir_som(str(clique["som"]))
 	match str(clique.get("acao", "")):
 		"_conversa":
 			CowConversa.escolher(sim, int(clique["alvo"]))

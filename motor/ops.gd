@@ -7,7 +7,7 @@ extends RefCounted
 ##   "entra_fluxo", "fsai": [saídas de fluxo], "pura", "evento", "f": Callable(CowPasso)}
 ## extra: {"fixo": true} (só escrito, sem fio), {"dica": "prop"|"evento"|"modelo"|"estado"|"tecla"}, {"opcoes": [...]}
 
-const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Animação", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
+const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Animação", "Som", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
 const COMPARA := ["=", "≠", ">", "<", "≥", "≤"]
 
 static var _lista := {}
@@ -149,6 +149,13 @@ func _montar() -> void:
 	_op("anim.soltar", "Animação", "Soltar parte", "Desfaz o que \"Mexer parte\" fez, voltando aos poucos. Vazio para todas as partes.", [["entidade", "entidade", null], ["parte", "texto", "", PARTE], ["segundos", "num", 0.2]], [], ">então", f_soltar_parte)
 	_op("ev.marca", "Eventos", "Ao chegar na marca", "Quando uma animação tocando nesta entidade passa por uma marca da linha do tempo (o pé que pisa, a espada que acerta).", [["marca", "texto", "", {"dica": "marca", "fixo": true}]], [["animação", "texto"]], "*então")
 	_op("ev.fim_animacao", "Eventos", "Ao terminar a animação", "Quando uma animação que não repete chega no fim.", [], [["animação", "texto"]], "*então")
+	var SOM := {"dica": "som"}
+	_op("som.tocar", "Som", "Tocar som", "Toca um som do Estúdio de Som. Com uma entidade (ou um ponto), o som sai daquele lugar: mais alto perto, do lado certo. Tom em semitons (12 = uma oitava acima; muda a rapidez junto).", [["som", "texto", "", SOM], ["entidade", "entidade", null], ["ponto", "ponto", null], ["volume", "num", 1.0], ["tom", "num", 0.0]], [], ">então", f_tocar_som)
+	_op("som.parar", "Som", "Parar som", "Para os sons tocando nesta entidade (todos, ou só este).", [["entidade", "entidade", null], ["som", "texto", "", SOM]], [], ">então", func(p: CowPasso) -> String: p.sim.sons.append({"parar": p.t("som"), "entidade": p.e("entidade")}); return "então")
+	_op("som.prender", "Som", "Prender som", "A entidade passa a fazer este som o tempo todo, repetindo (fogueira estalando, motor, cachoeira). Vazio tira.", [["entidade", "entidade", null], ["som", "texto", "", SOM]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "som", p.t("som")); return "então")
+	_op("som.musica", "Som", "Tocar música", "Troca a música (do Estúdio de Som), misturando em \"segundos\". As pistas ligadas a propriedades sobem e descem sozinhas.", [["música", "texto", "", {"dica": "musica"}], ["segundos", "num", 1.0]], [], ">então", func(p: CowPasso) -> String: p.sim.musica = {"id": str(CowMusica.achar(p.sim.projeto.musicas, p.t("música")).get("id", p.t("música"))), "desde": p.sim.tempo, "trans": p.n("segundos")}; return "então")
+	_op("som.parar_musica", "Som", "Parar música", "A música some aos poucos.", [["segundos", "num", 1.0]], [], ">então", func(p: CowPasso) -> String: p.sim.musica = {"id": "", "desde": p.sim.tempo, "trans": p.n("segundos")}; return "então")
+	_op("som.musica_agora", "Som", "Música tocando", "O nome da música tocando agora (vazio se nenhuma).", [], [["música", "texto"]], "", func(p: CowPasso) -> Variant: return str(CowMusica.achar(p.sim.projeto.musicas, str(p.sim.musica.get("id", ""))).get("nome", "")))
 	var MATC := {"dica": "material"}
 	_op("con.parede", "Construção", "Construir parede", "Cria uma parede de um ponto a outro (para jogos com construção, ou geradores de casas). O jogo decide custos e regras antes de chamar.", [["de", "ponto", null], ["até", "ponto", null], ["altura", "num", 3.0], ["espessura", "num", 0.2], ["material", "texto", "Madeira", MATC], ["tinta", "num", 19.0]], [["parede", "entidade"]], ">então", f_con_parede)
 	_op("con.piso", "Construção", "Construir piso", "Cria um piso retangular com o meio no ponto.", [["meio", "ponto", null], ["largura", "num", 4.0], ["fundo", "num", 4.0], ["material", "texto", "Madeira", MATC], ["tinta", "num", 18.0]], [["piso", "entidade"]], ">então", f_con_piso)
@@ -312,6 +319,19 @@ func f_mostrar_efeito(p: CowPasso) -> String:
 	p.sim.visuais.append(pedido)
 	if p.sim.visuais.size() > 500:
 		p.sim.visuais.pop_front()
+	return "então"
+
+
+func f_tocar_som(p: CowPasso) -> String:
+	var nome := p.t("som")
+	if CowSom.achar(p.sim.projeto.sons, nome).is_empty():
+		p.avisar("Tocar som: não achei o som \"%s\" (veja o espaço Som)." % nome)
+		return "então"
+	var pt: Variant = p.v("ponto")
+	if p.ligada("ponto") and pt is Vector3:
+		p.sim.pedir_som(nome, null, pt, p.n("volume"), p.n("tom"))
+	else:
+		p.sim.pedir_som(nome, p.e("entidade"), null, p.n("volume"), p.n("tom"))
 	return "então"
 
 

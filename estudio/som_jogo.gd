@@ -1,0 +1,198 @@
+class_name CowSomJogo
+extends Node2D
+## Toca os sons do jogo: os pedidos das regras ("Tocar som", marcas das animações, botões), os sons
+## presos nas entidades (propriedade "som", repetindo) e a música (as pistas ligadas a propriedades
+## sobem e descem sozinhas). Um som com lugar toca onde a coisa aparece na tela: mais alto perto do
+## meio e do lado certo (o som espacial do Godot em 2D, que combina com a câmera isométrica).
+
+const VOZES := 24
+
+var sim: CowSim
+var vista: CowVistaMundo
+var _vozes: Array[AudioStreamPlayer2D] = []
+var _seguir := {}  ## voz -> entidade que ela acompanha
+var _presos := {}  ## id da entidade -> [voz, nome do som]
+var _musica_id := ""
+var _pistas: Array = []  ## [[AudioStreamPlayer, pista]]
+var _saindo: Array = []  ## [AudioStreamPlayer, volume de onde sai, começo, duração]
+var _entra := 0.0  ## quando a música atual começou a entrar
+var _entra_dur := 1.0
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	for i in VOZES:
+		var v := AudioStreamPlayer2D.new()
+		v.max_polyphony = 1
+		add_child(v)
+		_vozes.append(v)
+	_rng.randomize()
+
+
+func parar_tudo() -> void:
+	for v in _vozes:
+		v.stop()
+	_seguir.clear()
+	_presos.clear()
+	for p: Array in _pistas:
+		(p[0] as AudioStreamPlayer).queue_free()
+	_pistas.clear()
+	for s: Array in _saindo:
+		(s[0] as AudioStreamPlayer).queue_free()
+	_saindo.clear()
+	_musica_id = ""
+
+
+func _process(_delta: float) -> void:
+	if sim == null or vista == null:
+		return
+	var alcance := maxf(vista.size.length() * 0.75, 400.0)
+	for r: Dictionary in sim.sons:
+		if r.has("parar"):
+			_parar(r)
+		else:
+			_tocar(r, alcance)
+	sim.sons.clear()
+	# quem acompanha uma entidade anda junto com ela
+	for v: AudioStreamPlayer2D in _seguir.keys():
+		var e: CowEntidade = _seguir[v]
+		if not v.playing or not e.viva:
+			_seguir.erase(v)
+			continue
+		v.position = _na_tela(e.props.get("posicao", Vector3.ZERO))
+	_sons_presos(alcance)
+	_musica()
+
+
+func _na_tela(p: Vector3) -> Vector2:
+	var y := vista.terreno.altura_em(p.x, p.z) if vista.terreno else 0.0
+	return vista.posicao_na_tela(Vector3(p.x, y + p.y + 1.0, p.z))
+
+
+## Uma voz livre (ou a mais antiga, se todas estão ocupadas).
+func _voz() -> AudioStreamPlayer2D:
+	var livre: AudioStreamPlayer2D = null
+	var mais_tempo := -1.0
+	for v in _vozes:
+		if _presos.values().any(func(x: Array) -> bool: return x[0] == v):
+			continue
+		if not v.playing:
+			return v
+		if v.get_playback_position() > mais_tempo:
+			mais_tempo = v.get_playback_position()
+			livre = v
+	return livre
+
+
+func _tocar(r: Dictionary, alcance: float) -> void:
+	var som := CowSom.achar(sim.projeto.sons, str(r.get("som", "")))
+	if som.is_empty():
+		return
+	var v := _voz()
+	if v == null:
+		return
+	var var_: Dictionary = som.get("variacao", {})
+	var tom := float(r.get("tom", 0.0)) + _rng.randf_range(-1.0, 1.0) * float(var_.get("tom", 0.0))
+	var vol := float(r.get("volume", 1.0)) * (1.0 + _rng.randf_range(-1.0, 1.0) * float(var_.get("volume", 0.0)))
+	v.stream = CowSom.stream(som)
+	v.pitch_scale = clampf(pow(2.0, tom / 12.0), 0.05, 16.0)
+	v.volume_db = linear_to_db(maxf(vol, 0.0001))
+	v.max_distance = alcance
+	v.attenuation = 1.4
+	_seguir.erase(v)
+	var e: Variant = r.get("entidade")
+	if e is CowEntidade:
+		v.position = _na_tela(e.props.get("posicao", Vector3.ZERO))
+		_seguir[v] = e
+	elif r.get("ponto") is Vector3:
+		v.position = _na_tela(r["ponto"])
+	else:
+		v.position = vista.size * 0.5  # sem lugar: no meio
+		v.max_distance = 1000000.0
+	v.set_meta("som", str(som.get("id", "")))
+	v.play()
+
+
+func _parar(r: Dictionary) -> void:
+	var e: Variant = r.get("entidade")
+	var qual := str(CowSom.achar(sim.projeto.sons, str(r.get("parar", ""))).get("id", ""))
+	for v: AudioStreamPlayer2D in _seguir.keys():
+		if _seguir[v] == e and (qual == "" or str(v.get_meta("som", "")) == qual):
+			v.stop()
+			_seguir.erase(v)
+
+
+## Entidades com a propriedade "som": o som fica repetindo nelas.
+func _sons_presos(alcance: float) -> void:
+	var vistos := {}
+	for e: CowEntidade in sim.entidades.values():
+		var nome: Variant = e.props.get("som")
+		if not (nome is String) or nome == "":
+			continue
+		vistos[e.id] = true
+		var atual: Array = _presos.get(e.id, [])
+		if atual.is_empty() or atual[1] != nome:
+			if not atual.is_empty():
+				(atual[0] as AudioStreamPlayer2D).stop()
+			var som := CowSom.achar(sim.projeto.sons, nome)
+			if som.is_empty():
+				continue
+			var v := _voz()
+			if v == null:
+				continue
+			var cop: Dictionary = som.duplicate()
+			cop["repetir"] = true
+			v.stream = CowSom.stream(cop)
+			v.pitch_scale = 1.0
+			v.volume_db = linear_to_db(0.8)
+			v.max_distance = alcance
+			v.attenuation = 1.6
+			_seguir.erase(v)
+			v.play(_rng.randf() * maxf(float(som.get("duracao", 1.0)) - 0.05, 0.0))
+			_presos[e.id] = [v, nome]
+			atual = _presos[e.id]
+		(atual[0] as AudioStreamPlayer2D).position = _na_tela(e.props.get("posicao", Vector3.ZERO))
+	for id in _presos.keys():
+		if not vistos.has(id):
+			(_presos[id][0] as AudioStreamPlayer2D).stop()
+			_presos.erase(id)
+
+
+func _musica() -> void:
+	var agora := Time.get_ticks_msec() / 1000.0
+	var quer := str(sim.musica.get("id", ""))
+	if quer != _musica_id:
+		var trans := maxf(float(sim.musica.get("trans", 1.0)), 0.01)
+		for p: Array in _pistas:
+			var pl: AudioStreamPlayer = p[0]
+			_saindo.append([pl, db_to_linear(pl.volume_db), agora, trans])
+		_pistas.clear()
+		_musica_id = quer
+		_entra = agora
+		_entra_dur = trans
+		var m := CowMusica.achar(sim.projeto.musicas, quer)
+		if not m.is_empty():
+			var ss: Array = CowMusica.streams(sim.projeto.sons, m)
+			var pistas: Array = m.get("pistas", [])
+			for i in ss.size():
+				var pl := AudioStreamPlayer.new()
+				pl.stream = ss[i]
+				pl.volume_db = -80.0
+				add_child(pl)
+				pl.play()
+				_pistas.append([pl, pistas[i]])
+	var entrada := clampf((agora - _entra) / _entra_dur, 0.0, 1.0)
+	for p: Array in _pistas:
+		var alvo := CowMusica.volume_ligado(p[1], sim) * entrada
+		var pl2: AudioStreamPlayer = p[0]
+		# as pistas dinâmicas mudam devagar, sem pulo
+		var atual := db_to_linear(pl2.volume_db)
+		pl2.volume_db = linear_to_db(maxf(lerpf(atual, alvo, 0.08), 0.0001))
+	for i in range(_saindo.size() - 1, -1, -1):
+		var s: Array = _saindo[i]
+		var u := clampf((agora - float(s[2])) / float(s[3]), 0.0, 1.0)
+		var pl3: AudioStreamPlayer = s[0]
+		pl3.volume_db = linear_to_db(maxf(float(s[1]) * (1.0 - u), 0.0001))
+		if u >= 1.0:
+			pl3.queue_free()
+			_saindo.remove_at(i)

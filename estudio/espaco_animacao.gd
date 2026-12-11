@@ -810,7 +810,7 @@ func _dir_marcas() -> void:
 	var a := _anim()
 	_dir.add_child(HSeparator.new())
 	_dir.add_child(CowTema.titulo("Marcas (viram eventos)"))
-	_dir.add_child(CowTema.explica("Na lógica, \"Ao chegar na marca\" acontece quando a animação passa por aqui: o pé que pisa (som de passo), a espada que acerta (dano), o feitiço que sai."))
+	_dir.add_child(CowTema.explica("Na lógica, \"Ao chegar na marca\" acontece quando a animação passa por aqui: o pé que pisa, a espada que acerta (dano), o feitiço que sai. Uma marca também pode tocar um som sozinha."))
 	var marcas: Array = a.get("marcas", [])
 	for i in marcas.size():
 		var m: Dictionary = marcas[i]
@@ -836,6 +836,20 @@ func _dir_marcas() -> void:
 			_tl.queue_redraw()
 			_mexeu())
 		h.add_child(sp)
+		var os := OptionButton.new()
+		os.tooltip_text = "Um som do espaço Som que toca sozinho nesta marca (passo, golpe), saindo da entidade"
+		os.add_item("sem som")
+		os.set_item_metadata(0, "")
+		for ks: String in projeto.sons:
+			os.add_item(str(projeto.sons[ks]["nome"]))
+			os.set_item_metadata(os.item_count - 1, str(projeto.sons[ks]["nome"]))
+			if str(projeto.sons[ks]["nome"]) == str(m.get("som", "")):
+				os.select(os.item_count - 1)
+		os.custom_minimum_size.x = 96
+		os.item_selected.connect(func(j: int) -> void:
+			m["som"] = str(os.get_item_metadata(j))
+			_mexeu())
+		h.add_child(os)
 		var bx := Button.new()
 		bx.text = "×"
 		bx.focus_mode = Control.FOCUS_NONE

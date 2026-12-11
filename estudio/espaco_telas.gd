@@ -501,6 +501,10 @@ func _painel_tela() -> void:
 			_painel_tela())
 		if str(cl.get("acao", "")) != "":
 			_campo("Qual", str(cl.get("alvo", "")), func(x: String) -> void: cl["alvo"] = x, "O nome do evento (as regras usam \"Ao receber evento\"; numa grade vem o item e a posição) ou da tela")
+		var nomes_sons := [""]
+		for ks: String in projeto.sons:
+			nomes_sons.append(str(projeto.sons[ks].get("nome", ks)))
+		_opcoes("Som", nomes_sons.map(func(x: String) -> String: return x if x != "" else "(nenhum)"), nomes_sons, str(cl.get("som", "")), func(x: String) -> void: cl["som"] = x)
 	_dir.add_child(CowTema.rotulo("Movimento", 13, CowTema.AMBAR))
 	if not el.has("mov"):
 		el["mov"] = {"tipo": "nenhum", "forca": 1.0, "vel": 1.0, "quando": {"modo": "sempre", "propriedade": "", "comparacao": ">", "valor": 0.0, "segundos": 1.0}}
