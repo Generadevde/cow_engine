@@ -499,6 +499,89 @@ func _solido(o: CowEntidade) -> bool:
 	return aparencia_de(o).begins_with("@") or bool(o.props.get("solido", false))
 
 
+## Um caminho em volta das paredes e coisas sólidas (A* numa grade de meio metro). Devolve os pontos
+## a seguir (o último é o destino), ou [] se não há como chegar. Longe demais (mais de 25 mil casas),
+## devolve só o destino (anda reto).
+func caminho(quem: CowEntidade, de: Vector3, para: Vector3, raio := 0.3) -> Array:
+	var cel := 0.5
+	var mn := Vector2(minf(de.x, para.x), minf(de.z, para.z)) - Vector2(10, 10)
+	var mx := Vector2(maxf(de.x, para.x), maxf(de.z, para.z)) + Vector2(10, 10)
+	var w := int(ceil((mx.x - mn.x) / cel))
+	var h := int(ceil((mx.y - mn.y) / cel))
+	if w * h > 25000:
+		return [para]
+	var centro := func(c: Vector2i) -> Vector3: return Vector3(mn.x + (c.x + 0.5) * cel, de.y, mn.y + (c.y + 0.5) * cel)
+	var ini := Vector2i(int((de.x - mn.x) / cel), int((de.z - mn.y) / cel))
+	var fim := Vector2i(int((para.x - mn.x) / cel), int((para.z - mn.y) / cel))
+	var bloq := {}
+	var livre_em := func(c: Vector2i) -> bool:
+		if c.x < 0 or c.y < 0 or c.x >= w or c.y >= h:
+			return false
+		if not bloq.has(c):
+			bloq[c] = bloqueio(quem, centro.call(c), raio) != null
+		return not bloq[c]
+	var aberto := [ini]
+	var veio := {}
+	var g := {ini: 0.0}
+	var f := {ini: Vector2(ini - fim).length()}
+	var visitas := 0
+	while not aberto.is_empty():
+		visitas += 1
+		if visitas > 20000:
+			break
+		var melhor := 0
+		for i in aberto.size():
+			if f[aberto[i]] < f[aberto[melhor]]:
+				melhor = i
+		var c: Vector2i = aberto[melhor]
+		aberto.remove_at(melhor)
+		if c == fim:
+			var pts := [para]
+			var k: Vector2i = c
+			while veio.has(k):
+				k = veio[k]
+				if k != ini:
+					pts.push_front(centro.call(k))
+			return _simplificar(quem, de, pts, raio)
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+			var n := c + d
+			if n != fim and not livre_em.call(n):
+				continue
+			if d.x != 0 and d.y != 0 and (not livre_em.call(c + Vector2i(d.x, 0)) or not livre_em.call(c + Vector2i(0, d.y))):
+				continue
+			var ng: float = g[c] + (1.414 if d.x != 0 and d.y != 0 else 1.0)
+			if ng < float(g.get(n, INF)):
+				g[n] = ng
+				f[n] = ng + Vector2(n - fim).length()
+				veio[n] = c
+				if not aberto.has(n):
+					aberto.append(n)
+	return []
+
+
+## Tira pontos do caminho quando dá para ir reto de um ponto a outro mais adiante.
+func _simplificar(quem: CowEntidade, de: Vector3, pts: Array, raio: float) -> Array:
+	var r := []
+	var atual := de
+	var i := 0
+	while i < pts.size():
+		var j := pts.size() - 1
+		while j > i and not _reto(quem, atual, pts[j], raio):
+			j -= 1
+		r.append(pts[j])
+		atual = pts[j]
+		i = j + 1
+	return r
+
+
+func _reto(quem: CowEntidade, a: Vector3, b: Vector3, raio: float) -> bool:
+	var n := int(ceil(a.distance_to(b) / 0.25))
+	for k in range(1, n + 1):
+		if bloqueio(quem, a.lerp(b, float(k) / n), raio) != null:
+			return false
+	return true
+
+
 ## Anda de "de" até "para" sem atravessar sólidos: se bater, tenta escorregar ao longo da parede.
 func mover_sem_atravessar(quem: CowEntidade, de: Vector3, para: Vector3) -> Vector3:
 	if livre(quem, para):

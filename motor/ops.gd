@@ -165,6 +165,7 @@ func _montar() -> void:
 	_op("ev.acertar", "Eventos", "Ao acertar", "Num projétil: quando ele acerta alguém (\"alvo\").", [], [["alvo", "entidade"]], "*então")
 	_op("ev.ser_acertado", "Eventos", "Ao ser acertado", "Quando um projétil acerta esta entidade. \"dono\": quem lançou.", [], [["projétil", "entidade"], ["dono", "entidade"]], "*então")
 	_op("ev.bater", "Eventos", "Ao bater", "Num projétil: quando ele bate numa parede, no chão ou chega no alcance. \"em\": a parede ou coisa sólida (se foi nela).", [], [["onde", "ponto"], ["em", "entidade"]], "*então")
+	_op("esp.caminhar", "Espaço", "Ir até (contornando)", "Anda um passo até o destino achando caminho em volta de paredes e coisas sólidas (para NPCs dentro de casas e vilas). Use em \"A cada\". Segue por \"andando\", \"chegou\" ou \"sem caminho\".", [["entidade", "entidade", null], ["destino", "ponto", null], ["passo", "num", 0.2]], [], ">andando,chegou,sem caminho", f_caminhar)
 	_op("cmb.lancar", "Combate", "Lançar", "Cria um projétil (flecha, bola de fogo, pedra, magia...) que voa e acerta coisas. Use \"Ao acertar\" e \"Ao bater\" no modelo dele para dizer o que acontece. Sem direção, vai para onde quem lança está olhando.", [["modelo", "texto", "", MOD], ["de", "entidade", null], ["direção", "ponto", null], ["velocidade", "num", 14.0], ["gravidade", "num", 0.0], ["alcance", "num", 20.0], ["raio", "num", 0.3], ["altura", "num", 1.2], ["atravessa", "sim_nao", false]], [["projétil", "entidade"]], ">então", f_lancar)
 	_op("cmb.area", "Combate", "Quem está na área", "As entidades numa área de impacto: círculo em volta, cone na frente, linha reta ou quadrado. Para golpes, explosões, auras e magias.", [["forma", "opcao", "círculo", {"opcoes": ["círculo", "cone", "linha", "quadrado"]}], ["centro", "entidade", null], ["direção", "ponto", null], ["alcance", "num", 3.0], ["ângulo", "num", 90.0], ["largura", "num", 1.0], ["modelo", "texto", "", MOD], ["sem quem lança", "sim_nao", true]], [["entidades", "lista"], ["quantas", "num"]], "", f_area)
 	_op("cmb.empurrar", "Combate", "Empurrar", "Dá um empurrão (força numa direção): a coisa desliza e para aos poucos, sem atravessar paredes.", [["entidade", "entidade", null], ["direção", "ponto", null], ["força", "num", 8.0], ["para cima", "num", 0.0]], [], ">então", f_empurrar)
@@ -616,6 +617,41 @@ func f_conversa(p: CowPasso) -> String:
 	var jog: CowEntidade = p.e("jogador") if p.ligada("jogador") else (p.sim.camera.get("seguir") if p.sim.camera.get("seguir") is CowEntidade else null)
 	CowConversa.comecar(p.sim, c, p.e("com"), jog)
 	return "então"
+
+
+func f_caminhar(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e == null:
+		return "sem caminho"
+	var alvo := p.p("destino")
+	var pos: Vector3 = e.props.get("posicao", Vector3.ZERO)
+	alvo.y = pos.y
+	if pos.distance_to(alvo) <= p.n("passo"):
+		p.sim.mudar(e, "posicao", alvo)
+		if e.has_meta("_caminho"):
+			e.remove_meta("_caminho")
+		return "chegou"
+	var m: Dictionary = e.get_meta("_caminho", {})
+	if m.is_empty() or (m["alvo"] as Vector3).distance_to(alvo) > 1.0:
+		m = {"alvo": alvo, "pts": p.sim.caminho(e, pos, alvo), "i": 0}
+		e.set_meta("_caminho", m)
+	var pts: Array = m["pts"]
+	if pts.is_empty():
+		return "sem caminho"
+	var i: int = m["i"]
+	var prox: Vector3 = pts[mini(i, pts.size() - 1)]
+	prox.y = pos.y
+	var d := prox - pos
+	if d.length() <= p.n("passo"):
+		m["i"] = i + 1
+		p.sim.mudar(e, "posicao", p.sim.mover_sem_atravessar(e, pos, prox))
+		return "andando"
+	var novo := p.sim.mover_sem_atravessar(e, pos, pos + d.normalized() * p.n("passo"))
+	if novo.is_equal_approx(pos):
+		e.remove_meta("_caminho")  # travou: acha outro caminho na próxima vez
+	p.sim.mudar(e, "posicao", novo)
+	p.sim.mudar(e, "giro", rad_to_deg(atan2(d.x, d.z)))
+	return "andando"
 
 
 func f_zoom(p: CowPasso) -> String:

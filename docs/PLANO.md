@@ -312,8 +312,10 @@ Depois disso volta o Estúdio de Mundos, na ordem de prioridade da diretriz de M
   casas e para o jogador construir nos jogos, com os custos e regras que você inventar.
 - Construção modular: em "Pôr uma coisa", "Encaixar" usa grade, gira de 90 em 90 (R), escolhe a altura (para
   empilhar) e encosta a peça na vizinha, face com face e alinhada.
-- Falta: NPCs acharem caminho em volta das paredes (hoje eles escorregam, mas não contornam), luz de dentro
-  separada da de fora, mobília pronta (é só pôr coisas do projeto dentro).
+- NPCs acham caminho (0.8.1): caixinha "Ir até (contornando)" usa A* numa grade de meio metro em volta
+  de paredes, portas fechadas e coisas sólidas (olha até 10 m além do caminho reto), anda pelo caminho e
+  refaz se travar. Segue por "andando", "chegou" ou "sem caminho".
+- Falta: luz de dentro separada da de fora, mobília pronta (é só pôr coisas do projeto dentro).
 
 ### Mundos — geração por caixinhas e regiões (0.7.0)
 

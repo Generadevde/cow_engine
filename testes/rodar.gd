@@ -31,6 +31,7 @@ func _init() -> void:
 	_teste_geracao_e_regioes()
 	_teste_combate()
 	_teste_telas_e_conversas()
+	_teste_caminho()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
 		var pasta := ProjectSettings.globalize_path("res://projetos/exemplo")
@@ -979,3 +980,27 @@ func _teste_telas_e_conversas() -> void:
 	p.salvar(pasta)
 	var p2 := CowProjeto.abrir(pasta)
 	_ok(p2 != null and p2.telas.has("hud") and p2.conversas.has("ana"), "telas e conversas salvas e reabertas")
+
+
+func _teste_caminho() -> void:
+	var p := CowProjeto.new()
+	CowConstrucao.preparar(p)
+	var m := CowProjeto.novo_modelo_vazio("npc", "NPC")
+	m["regras"] = ["vai"]
+	p.modelos["npc"] = m
+	var g := CowGrafo.new()
+	g.id = "vai"
+	var cada := g.novo_no("ev.cada", {"segundos": 0.05})
+	var ca := g.novo_no("esp.caminhar", {"destino": Vector3(0, 0, -4), "passo": 0.2})
+	g.ligar(cada, "então", ca, ">")
+	p.regras["vai"] = g
+	var s := CowSim.new(p)
+	# uma parede comprida no meio, com um buraco de porta numa ponta
+	s.criar("parede", {"posicao": Vector3(0, 0, 0), "giro": 0.0, "comprimento": 12.0, "aberturas": [{"tipo": "porta", "centro": 5.0, "largura": 1.2, "altura": 2.1, "base": 0.0}]})
+	var npc := s.criar("npc", {"posicao": Vector3(0, 0, 4)})
+	var pts := s.caminho(npc, Vector3(0, 0, 4), Vector3(0, 0, -4))
+	_ok(not pts.is_empty() and pts.any(func(q: Vector3) -> bool: return q.x > 3.5), "o caminho passa pela porta: %s" % str(pts))
+	s.avancar(12.0)
+	_ok((npc.props["posicao"] as Vector3).distance_to(Vector3(0, 0, -4)) < 0.3, "o NPC contornou a parede e chegou: %s" % npc.props["posicao"])
+	s.criar("parede", {"posicao": Vector3(0, 0, -8), "giro": 0.0, "comprimento": 40.0})
+	_ok(s.caminho(npc, Vector3(0, 0, -4), Vector3(0, 0, -12)).is_empty(), "parede fechada perto: sem caminho (a busca olha até 10 m em volta)")
