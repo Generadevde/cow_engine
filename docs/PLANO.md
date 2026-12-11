@@ -1218,6 +1218,31 @@ Pedido do documento "Cow Studio 1.0": manual completo, em português, dentro do 
   cabia mais um botão em 1600 px; os Primeiros passos estão no começo do Manual); o nome do projeto na
   barra encolhe com "…" quando é comprido.
 
+### Teste de independência e exportar sem nada de fora (0.52.0)
+
+Pedido do documento "Cow Studio 1.0": abrir o Studio, começar um projeto vazio, sem internet e sem IA,
+criar, testar, corrigir, salvar e exportar um jogo funcional; o que precisar de código, ferramenta de
+fora ou IA é lacuna.
+
+- **O roteiro** (`COW_ESTUDIO_TESTE=independencia`), só pelo que os botões fazem: Novo › Peças (Novo,
+  formas, nome, Salvar) › Lógica (+ Modelo, aparência, + Propriedade, + Regra, pôr caixinhas, fios) ›
+  Mundo (Pôr uma coisa) › Telas (+ Tela nova, Barra ligada à vida) › Som (+ Som novo) › Efeitos (+ Efeito
+  novo) › ▶ Testar (a tecla D de verdade: o personagem andou 2,3 m, sem avisos) › Salvar e reabrir do
+  disco (tudo voltou) › Exportar › rodar a pasta exportada copiada para outro lugar (abriu, com o
+  personagem e a barra de vida).
+- **Lacuna achada e fechada**: o jogo exportado dependia ou dos modelos de exportação do Godot (baixados
+  de fora) ou do Godot e do Cow Engine instalados naquele computador (o `jogar.sh` apontava para eles).
+  Agora **Exportar** faz uma pasta que roda sozinha em outro computador do mesmo sistema: o jogo, uma
+  cópia do motor (só o que o jogo usa: sem testes, documentos, projetos e .git), o programa do Godot ao
+  lado e `jogar.sh` / `jogar.bat` com caminhos relativos. Os modelos de exportação viraram opcionais
+  (só para um arquivo único ou outro sistema).
+- **Lacuna pequena**: um projeto novo começava à meia-noite (o primeiro teste ficava escuro). Agora
+  começa às 8 h (dá para mudar no calendário).
+- O que não precisou de nada de fora: peças, materiais, efeitos, animação, som (síntese), música,
+  mundo, construção, lógica, IA, telas, conversas, cenas, missões, testar, salvar, cópias, exportar.
+- Limites que ficam: o som não pôde ser ouvido aqui (os números são conferidos nos testes); um jogo para
+  Windows precisa ser exportado de um Studio rodando no Windows (ou com os modelos de exportação).
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

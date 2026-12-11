@@ -11,7 +11,7 @@
 - **Nada de sistema pronto que você não possa mudar**: vida, inventário, missão e árvore de habilidades são montados com ferramentas, não são caixas fechadas.
 
 ## Coisas que dependem do computador
-- O programa do jogo exportado precisa dos **modelos de exportação do Godot** instalados no computador (sem eles, o jogo exportado abre com o `jogar.sh` / `jogar.bat`).
+- O jogo exportado é uma **pasta** (o jogo, o motor e o programa do Godot) que roda em outro computador do **mesmo sistema** (exportou no Linux, joga no Linux). Para um arquivo único, ou para outro sistema, precisa dos modelos de exportação do Godot.
 - Os números de desempenho deste manual foram medidos numa máquina sem placa de vídeo nem placa de som: no seu computador o jogo deve ser mais rápido, mas meça lá (F4).
 - O som não pôde ser ouvido onde ele foi feito: os testes conferem os números, o gosto é seu.
 

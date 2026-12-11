@@ -16,9 +16,10 @@ Salva sozinho a cada 20 s; Ctrl + S salva na hora; **Cópias** volta para como e
 
 ## Exportar
 1. **Exportar** (em cima).
-2. Sai a pasta `Documentos/Cow Studio/exportados/<jogo>/`, com o jogo e os atalhos `jogar.sh` (Linux) e `jogar.bat` (Windows).
-3. Com os **modelos de exportação do Godot** instalados, sai também o programa do jogo (Linux ou Windows), que abre sem nada instalado.
-4. O jogo exportado abre no mundo inicial, com as telas, o zoom e a luz; Esc duas vezes sai. O painel de teste (F4) não vai junto.
+2. Sai a pasta `Documentos/Cow Studio/exportados/<jogo>/`, com tudo o que precisa: o jogo, o motor, o programa do Godot e os atalhos `jogar.sh` (Linux) e `jogar.bat` (Windows).
+3. **Copie a pasta inteira** para outro computador do mesmo sistema (pendrive, zip) e abra o `jogar`: funciona sem instalar nada.
+4. Com os **modelos de exportação do Godot** instalados, sai também o jogo num programa de um arquivo só (opcional).
+5. O jogo exportado abre no mundo inicial, com as telas, o zoom e a luz; Esc duas vezes sai. O painel de teste (F4) não vai junto.
 
 ## Avançado: limites do save
 - Uma regra parada num "Esperar" não continua depois de carregar.

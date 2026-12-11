@@ -279,16 +279,9 @@ func exportar() -> void:
 	var exe := OS.get_executable_path()
 	var fonte := ProjectSettings.globalize_path("res://")
 	var editor := OS.has_feature("editor") or not OS.has_feature("template")
-	var args := ('--path "%s" ' % fonte if editor else "") + '-- --jogo="%s"' % destino.path_join("jogo")
-	var sh := FileAccess.open(destino.path_join("jogar.sh"), FileAccess.WRITE)
-	if sh:
-		sh.store_string("#!/bin/sh\n\"%s\" %s\n" % [exe, args])
-		sh.close()
-		OS.execute("chmod", ["+x", destino.path_join("jogar.sh")])
-	var bat := FileAccess.open(destino.path_join("jogar.bat"), FileAccess.WRITE)
-	if bat:
-		bat.store_string("@echo off\r\n\"%s\" %s\r\n" % [exe.replace("/", "\\"), args])
-		bat.close()
+	# a pasta leva tudo o que precisa para jogar em outro computador do mesmo sistema, sem nada instalado:
+	# o programa do Godot que está rodando, o motor (sem o Studio de criar, os testes e os documentos) e o jogo
+	exportar_portatil(destino, exe, fonte, editor)
 	# programa de verdade: precisa dos modelos de exportação do Godot (Editor › Gerenciar modelos de exportação)
 	var modelos := OS.get_data_dir().path_join("Godot/export_templates/%s.%s" % [Engine.get_version_info()["string"].split(".stable")[0], "stable"])
 	var feito := ""
@@ -300,6 +293,44 @@ func exportar() -> void:
 		feito = " e o programa %s" % saida.get_file() if r == 0 else " (o programa não saiu: veja se o Godot tem os modelos de exportação)"
 	avisar("Exportado em %s: a pasta do jogo e os atalhos jogar.sh / jogar.bat%s." % [destino, feito])
 	OS.shell_open(destino)
+
+
+## A pasta do jogo que abre em outro computador do mesmo sistema (Linux ou Windows) sem instalar nada:
+## "motor/" (o Cow Engine, só o que o jogo usa), o programa do Godot ao lado e os atalhos jogar.sh e
+## jogar.bat com caminhos relativos (a pasta pode ir para qualquer lugar: pendrive, outro computador).
+static func exportar_portatil(destino: String, exe: String, fonte: String, editor: bool) -> void:
+	var nome_exe := "jogo_godot.exe" if exe.to_lower().ends_with(".exe") else "jogo_godot.x86_64"
+	if editor:
+		var motor := destino.path_join("motor")
+		_apagar_pasta(motor)
+		DirAccess.make_dir_recursive_absolute(motor)
+		var dir := DirAccess.open(fonte)
+		if dir:
+			for f in dir.get_files():
+				if f == "project.godot" or f.ends_with(".tscn") or f == "icon.svg":
+					DirAccess.copy_absolute(fonte.path_join(f), motor.path_join(f))
+			for d in ["motor", "estudio", "scripts", "shaders", "arte"]:
+				if DirAccess.dir_exists_absolute(fonte.path_join(d)):
+					_copiar_pasta(fonte.path_join(d), motor.path_join(d))
+			if DirAccess.dir_exists_absolute(fonte.path_join(".godot")):
+				_copiar_pasta(fonte.path_join(".godot"), motor.path_join(".godot"), ["editor", "shader_cache"])
+		DirAccess.copy_absolute(exe, destino.path_join(nome_exe))
+		OS.execute("chmod", ["+x", destino.path_join(nome_exe)])
+	var sh := FileAccess.open(destino.path_join("jogar.sh"), FileAccess.WRITE)
+	if sh:
+		if editor:
+			sh.store_string("#!/bin/sh\ncd \"$(dirname \"$0\")\"\nexec ./%s --path ./motor -- --jogo=\"$(pwd)/jogo\"\n" % nome_exe)
+		else:
+			sh.store_string("#!/bin/sh\ncd \"$(dirname \"$0\")\"\nexec \"%s\" -- --jogo=\"$(pwd)/jogo\"\n" % exe)
+		sh.close()
+		OS.execute("chmod", ["+x", destino.path_join("jogar.sh")])
+	var bat := FileAccess.open(destino.path_join("jogar.bat"), FileAccess.WRITE)
+	if bat:
+		if editor:
+			bat.store_string("@echo off\r\ncd /d \"%%~dp0\"\r\n\"%%~dp0%s\" --path \"%%~dp0motor\" -- --jogo=\"%%~dp0jogo\"\r\n" % nome_exe)
+		else:
+			bat.store_string("@echo off\r\ncd /d \"%%~dp0\"\r\n\"%s\" -- --jogo=\"%%~dp0jogo\"\r\n" % exe.replace("/", "\\"))
+		bat.close()
 
 
 func testar() -> void:
@@ -514,6 +545,25 @@ func _mostrar_copias() -> void:
 	d.popup_centered()
 
 
+## Cria um projeto vazio com esse nome (na pasta de projetos) e abre ele. Devolve a pasta.
+func criar_projeto(nome: String) -> String:
+	nome = nome.strip_edges() if nome.strip_edges() != "" else "Meu jogo"
+	var existentes := {}
+	var dir := DirAccess.open(pasta_projetos())
+	if dir:
+		for x in dir.get_directories():
+			existentes[x] = true
+	var id := CowProjeto.id_de(nome, existentes)
+	var p := CowProjeto.new()
+	p.nome = nome
+	p.calendario["hora_inicial"] = 8.0  # o primeiro teste é de manhã, não de madrugada
+	p.mundo_inicial = "inicio"
+	p.mundos["inicio"] = {"id": "inicio", "nome": "Início", "entidades": []}
+	p.salvar(pasta_projetos().path_join(id))
+	abrir(p.pasta)
+	return p.pasta
+
+
 func _pedir_novo() -> void:
 	var d := ConfirmationDialog.new()
 	d.title = "Projeto novo"
@@ -529,19 +579,7 @@ func _pedir_novo() -> void:
 	d.add_child(vb)
 	add_child(d)
 	d.confirmed.connect(func() -> void:
-		var nome := le.text.strip_edges() if le.text.strip_edges() != "" else "Meu jogo"
-		var existentes := {}
-		var dir := DirAccess.open(pasta_projetos())
-		if dir:
-			for x in dir.get_directories():
-				existentes[x] = true
-		var id := CowProjeto.id_de(nome, existentes)
-		var p := CowProjeto.new()
-		p.nome = nome
-		p.mundo_inicial = "inicio"
-		p.mundos["inicio"] = {"id": "inicio", "nome": "Início", "entidades": []}
-		p.salvar(pasta_projetos().path_join(id))
-		abrir(p.pasta)
+		criar_projeto(le.text)
 		d.queue_free())
 	d.canceled.connect(d.queue_free)
 	d.popup_centered(Vector2i(420, 180))
@@ -959,6 +997,9 @@ func _rodar_teste() -> void:
 		"demos":
 			if _quadro == 10:
 				_teste_demos_tela()
+		"independencia":
+			if _quadro == 10:
+				_teste_independencia()
 		"qualidade":
 			if _quadro == 10:
 				_teste_qualidade()
@@ -2563,6 +2604,124 @@ func _teste_materiais64() -> void:
 	for i in 14:
 		await get_tree().process_frame
 	_foto("mat64_mundo")
+	get_tree().quit()
+
+
+## Teste de independência (COW_ESTUDIO_TESTE=independencia): um projeto vazio feito só pelo que os
+## botões do Studio fazem, até exportar. Peça, modelo com propriedades e aparência, regras (câmera e
+## andar), mundo com o personagem, uma tela com barra, um som, um efeito; joga com a tecla D de verdade,
+## salva, reabre do disco e exporta. Tudo na pasta de usuário (apagada a cada rodada).
+func _teste_independencia() -> void:
+	var pasta := criar_projeto("Teste de independência")
+	print("CHECAGEM projeto novo: ", pasta, " mundos ", projeto.mundos.keys())
+	# 1. a peça (Peças: Novo, formas, nome, Salvar)
+	ir_para("Peças")
+	for i in 4:
+		await get_tree().process_frame
+	pecas._novo(0.1)
+	var m: Modelo = pecas.vista.modelo
+	m.forma("cilindro", Vector3i(0, 0, 0), Vector3i(5, 11, 5), Modelo.valor(2, 25))
+	m.forma("bola", Vector3i(0, 11, 0), Vector3i(5, 5, 5), Modelo.valor(3, 10))
+	pecas.vista._suja = true
+	pecas._atualizar()
+	pecas._nome.text = "andarilho"
+	pecas._salvar()
+	projeto.atualizar_pecas()
+	print("CHECAGEM peça salva: ", projeto.pecas.get("andarilho", "NÃO"))
+	_foto("indep_1_peca")
+	# 2. o modelo (Lógica: + Modelo, nome, aparência, + Propriedade)
+	ir_para("Lógica")
+	for i in 3:
+		await get_tree().process_frame
+	logica._novo_modelo()
+	var mid: String = logica._escolha_esq["id"]
+	var mod: Dictionary = projeto.modelos[mid]
+	mod["nome"] = "Andarilho"
+	mod["aparencia"] = "andarilho"
+	mod["propriedades"].append({"nome": "vida", "tipo": "num", "inicial": 100.0})
+	mod["propriedades"].append({"nome": "velocidade", "tipo": "num", "inicial": 4.0})
+	# 3. as regras (+ Regra; Espaço › caixinha; puxar os fios)
+	logica._nova_regra()
+	var g1: CowGrafo = logica.grafo
+	var nascer: String = g1.nos.keys()[0]
+	logica.por_caixinha_do_manual("jog.camera")
+	var cam: String = g1.nos.keys()[-1]
+	g1.ligar(nascer, "então", cam, ">")
+	logica._nova_regra()
+	var g2: CowGrafo = logica.grafo
+	g2.nos.erase(g2.nos.keys()[0])
+	for op: String in ["ev.quadro", "jog.direcao", "esp.mover"]:
+		logica.por_caixinha_do_manual(op)
+	var ks: Array = g2.nos.keys()
+	g2.ligar(ks[0], "então", ks[2], ">")
+	g2.ligar(ks[1], "direção", ks[2], "direção")
+	g2.nos[ks[2]]["v"]["distância"] = 0.08
+	g2.indexar()
+	logica.abrir_grafo("regra", g2.id)
+	for i in 4:
+		await get_tree().process_frame
+	print("CHECAGEM regras: ", projeto.regras.keys())
+	_foto("indep_2_regra")
+	# 4. o mundo (Mundo: Pôr uma coisa no meio do chão)
+	ir_para("Mundo")
+	for i in 4:
+		await get_tree().process_frame
+	mundo.modelo_carimbo = mid
+	mundo.ferramenta = CowEspacoMundo.F.CARIMBAR
+	mundo.vista.alvo = Vector3.ZERO
+	for i in 3:
+		await get_tree().process_frame
+	mundo._comecar(mundo.vista.posicao_na_tela(Vector3.ZERO))
+	print("CHECAGEM no mundo: ", (projeto.mundos["inicio"]["entidades"] as Array).size(), " coisa(s)")
+	# 5. uma tela com a vida (Telas: + Tela nova, Barra, O que ele mostra)
+	ir_para("Telas")
+	for i in 3:
+		await get_tree().process_frame
+	var tid := CowProjeto.id_de("Tela", projeto.telas)
+	projeto.telas[tid] = CowTela.nova(tid, "HUD")
+	telas.tela_id = tid
+	telas._novo_elemento("barra")
+	var bar: Dictionary = projeto.telas[tid]["elementos"][0]
+	bar["liga"] = {"quem": "jogador", "nome": "", "propriedade": "vida", "maximo": "100"}
+	# 6. um som e um efeito (Som: + Som novo; Efeitos: + Efeito novo)
+	ir_para("Som")
+	for i in 2:
+		await get_tree().process_frame
+	som.novo_som("Moeda")
+	ir_para("Efeitos")
+	for i in 2:
+		await get_tree().process_frame
+	efeitos.novo_efeito("Faíscas")
+	print("CHECAGEM som e efeito: ", projeto.sons.keys(), " ", projeto.efeitos.keys())
+	# 7. testar (▶ Testar; a tecla D de verdade)
+	testar()
+	for i in 10:
+		await get_tree().process_frame
+	var s: CowSim = jogar.sim
+	var quem: CowEntidade = s.todas(mid)[0] if not s.todas(mid).is_empty() else null
+	var antes: Vector3 = quem.props["posicao"] if quem else Vector3.ZERO
+	var tecla := InputEventKey.new()
+	tecla.keycode = KEY_D
+	tecla.physical_keycode = KEY_D
+	tecla.pressed = true
+	Input.parse_input_event(tecla)
+	for i in 30:
+		await get_tree().process_frame
+	tecla.pressed = false
+	Input.parse_input_event(tecla.duplicate())
+	var depois: Vector3 = quem.props["posicao"] if quem else Vector3.ZERO
+	print("CHECAGEM andou com D: ", antes.distance_to(depois), " avisos: ", s.avisos)
+	_foto("indep_3_jogando")
+	parar_jogo()
+	# 8. salvar, reabrir do disco
+	salvar()
+	var p2 := CowProjeto.abrir(pasta)
+	print("CHECAGEM reaberto: modelo %s, regras %d, tela %s, som %d, efeito %d" % [p2.modelos.has(mid), p2.regras.size(), p2.telas.has(tid), p2.sons.size(), p2.efeitos.size()])
+	# 9. exportar
+	exportar()
+	var destino := pasta_base().path_join("exportados").path_join(CowProjeto.id_de(projeto.nome, {}))
+	print("CHECAGEM exportado: ", destino, " jogo ", FileAccess.file_exists(destino.path_join("jogo/projeto.cow.json")), " sh ", FileAccess.file_exists(destino.path_join("jogar.sh")), " bat ", FileAccess.file_exists(destino.path_join("jogar.bat")))
+	print("CHECAGEM jogar.sh: ", FileAccess.get_file_as_string(destino.path_join("jogar.sh")).strip_edges())
 	get_tree().quit()
 
 

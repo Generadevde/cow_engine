@@ -45,8 +45,7 @@ Cada um tem a sua página por objetivo: [[sons_musica]], [[efeitos_visuais]], [[
 
 ## 9. Salvar e exportar
 1. Ctrl + S (ou espere: salva sozinho).
-2. **Exportar** (em cima) faz a pasta do jogo em `Documentos/Cow Studio/exportados/<jogo>/`, com `jogar.sh` e `jogar.bat`. Veja [[salvar_exportar]].
+2. **Exportar** (em cima) faz a pasta do jogo em `Documentos/Cow Studio/exportados/<jogo>/`, com o jogo, o motor, o programa e os atalhos `jogar.sh` e `jogar.bat`. Copie a pasta inteira para outro computador do mesmo sistema e jogue, sem instalar nada. Veja [[salvar_exportar]].
 
 ## O que precisa de alguma coisa de fora
-- O programa do jogo (o arquivo que abre sem o Godot) precisa dos **modelos de exportação do Godot** instalados uma vez no computador. Sem eles, a pasta exportada abre pelo `jogar.sh`/`jogar.bat` (que usa o Godot instalado).
-- Fora isso, nada: peças, sons, músicas, efeitos, telas e lógica são feitos aqui dentro.
+Nada. Peças, sons, músicas, efeitos, telas, lógica, testar e exportar são feitos aqui dentro, sem internet. Só o jogo num **arquivo único** (em vez da pasta) precisa dos modelos de exportação do Godot, e isso é opcional.

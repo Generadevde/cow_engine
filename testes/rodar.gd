@@ -33,6 +33,7 @@ func _init() -> void:
 	_teste_formato()
 	_teste_manual()
 	_teste_demos()
+	_teste_exportar_portatil()
 	_teste_geracao_e_regioes()
 	_teste_combate()
 	_teste_telas_e_conversas()
@@ -1108,6 +1109,24 @@ func _teste_demos() -> void:
 				_ok(not s.conversa.is_empty() and str(s.conversa.get("id", s.conversa.get("conversa", ""))) != "", "conversa: E na Ana começa a conversa (%s)" % str(s.conversa.keys()))
 	var de_novo := CowDemos.instalar("combate", base)
 	_ok(de_novo == base.path_join("demonstracoes/combate"), "abrir de novo usa a mesma (com o que mudou)")
+
+
+## Exportar sem os modelos de exportação: a pasta leva o motor (sem testes, documentos e projetos), o
+## programa ao lado e atalhos com caminhos relativos (a pasta pode ir para outro lugar).
+func _teste_exportar_portatil() -> void:
+	var dest := OS.get_user_data_dir().path_join("teste_exportar")
+	DirAccess.make_dir_recursive_absolute(dest)
+	var falso_exe := dest.path_join("godot_falso.x86_64")
+	FileAccess.open(falso_exe, FileAccess.WRITE).store_string("programa")
+	CowStudio.exportar_portatil(dest, falso_exe, ProjectSettings.globalize_path("res://"), true)
+	var m := dest.path_join("motor")
+	_ok(FileAccess.file_exists(m.path_join("project.godot")) and FileAccess.file_exists(m.path_join("motor/sim.gd")) and FileAccess.file_exists(m.path_join("estudio/jogo.gd")) and FileAccess.file_exists(m.path_join("shaders/mundo_dado.gdshader")), "a pasta leva o motor")
+	_ok(not DirAccess.dir_exists_absolute(m.path_join("testes")) and not DirAccess.dir_exists_absolute(m.path_join("docs")) and not DirAccess.dir_exists_absolute(m.path_join("projetos")) and not DirAccess.dir_exists_absolute(m.path_join(".git")), "sem testes, documentos, projetos nem .git")
+	_ok(FileAccess.file_exists(dest.path_join("jogo_godot.x86_64")), "o programa vai ao lado")
+	var sh := FileAccess.get_file_as_string(dest.path_join("jogar.sh"))
+	var bat := FileAccess.get_file_as_string(dest.path_join("jogar.bat"))
+	_ok(sh.contains("./jogo_godot.x86_64 --path ./motor") and sh.contains("$(pwd)/jogo") and not sh.contains(dest), "jogar.sh com caminhos relativos")
+	_ok(bat.contains("%~dp0motor") and bat.contains("%~dp0jogo"), "jogar.bat com caminhos relativos")
 
 
 func _teste_geracao_e_regioes() -> void:
