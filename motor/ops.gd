@@ -178,6 +178,8 @@ func _montar() -> void:
 	_op("som.parar", "Som", "Parar som", "Para os sons tocando nesta entidade (todos, ou só este).", [["entidade", "entidade", null], ["som", "texto", "", SOM]], [], ">então", func(p: CowPasso) -> String: p.sim.sons.append({"parar": p.t("som"), "entidade": p.e("entidade")}); return "então")
 	_op("som.prender", "Som", "Prender som", "A entidade passa a fazer este som o tempo todo, repetindo (fogueira estalando, motor, cachoeira). Vazio tira.", [["entidade", "entidade", null], ["som", "texto", "", SOM]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "som", p.t("som")); return "então")
 	_op("som.musica", "Som", "Tocar música", "Troca a música (do Estúdio de Som), misturando em \"segundos\". As pistas ligadas a propriedades sobem e descem sozinhas.", [["música", "texto", "", {"dica": "musica"}], ["segundos", "num", 1.0]], [], ">então", func(p: CowPasso) -> String: p.sim.musica = {"id": str(CowMusica.achar(p.sim.projeto.musicas, p.t("música")).get("id", p.t("música"))), "desde": p.sim.tempo, "trans": p.n("segundos")}; return "então")
+	_op("som.nota", "Som", "Tocar nota", "Toca um som como instrumento numa nota (Dó, Ré, Mi...), para música feita pelas regras. \"oitava\": 0 é o tom do som, 1 uma oitava acima, -1 abaixo.", [["som", "texto", "", SOM], ["nota", "opcao", "Dó", {"opcoes": CowSom.NOTAS}], ["oitava", "num", 0.0], ["entidade", "entidade", null], ["volume", "num", 1.0]], [], ">então", f_tocar_nota)
+	_op("som.pista", "Som", "Volume da pista", "Muda o volume de uma pista da música tocando (0 = muda, 1 = cheia): os tambores entram quando a luta começa. Volume vazio (-1) devolve a pista ao normal.", [["pista", "texto", ""], ["volume", "num", 1.0]], [], ">então", f_volume_pista)
 	_op("som.parar_musica", "Som", "Parar música", "A música some aos poucos.", [["segundos", "num", 1.0]], [], ">então", func(p: CowPasso) -> String: p.sim.musica = {"id": "", "desde": p.sim.tempo, "trans": p.n("segundos")}; return "então")
 	_op("som.musica_agora", "Som", "Música tocando", "O nome da música tocando agora (vazio se nenhuma).", [], [["música", "texto"]], "", func(p: CowPasso) -> Variant: return str(CowMusica.achar(p.sim.projeto.musicas, str(p.sim.musica.get("id", ""))).get("nome", "")))
 	var ENC := {"dica": "encaixe"}
@@ -431,6 +433,27 @@ func f_desequipar(p: CowPasso) -> String:
 	else:
 		d.erase(p.t("encaixe"))
 	p.sim.mudar(e, "equipar", d)
+	return "então"
+
+
+func f_tocar_nota(p: CowPasso) -> String:
+	var nome := p.t("som")
+	if CowSom.achar(p.sim.projeto.sons, nome).is_empty():
+		p.avisar("Tocar nota: não achei o som \"%s\" (veja o espaço Som)." % nome)
+		return "então"
+	var semis := float(maxi(CowSom.NOTAS.find(p.t("nota")), 0)) + 12.0 * roundf(p.n("oitava"))
+	p.sim.pedir_som(nome, p.e("entidade"), null, p.n("volume"), semis)
+	return "então"
+
+
+func f_volume_pista(p: CowPasso) -> String:
+	if not (p.sim.musica.get("pistas") is Dictionary):
+		p.sim.musica["pistas"] = {}
+	var k := Catalogo.simples(p.t("pista"))
+	if p.n("volume") < 0.0:
+		(p.sim.musica["pistas"] as Dictionary).erase(k)
+	else:
+		p.sim.musica["pistas"][k] = clampf(p.n("volume"), 0.0, 1.0)
 	return "então"
 
 

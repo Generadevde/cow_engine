@@ -4,6 +4,7 @@ extends Node2D
 ## presos nas entidades (propriedade "som", repetindo) e a música (as pistas ligadas a propriedades
 ## sobem e descem sozinhas). Um som com lugar toca onde a coisa aparece na tela: mais alto perto do
 ## meio e do lado certo (o som espacial do Godot em 2D, que combina com a câmera isométrica).
+## Com uma parede (ou outra coisa sólida) entre quem ouve e o som, ele sai abafado e mais baixo.
 
 const VOZES := 24
 
@@ -18,6 +19,8 @@ var _saindo: Array = []  ## [AudioStreamPlayer, volume de onde sai, começo, dur
 var _entra := 0.0  ## quando a música atual começou a entrar
 var _entra_dur := 1.0
 var _rng := RandomNumberGenerator.new()
+var _t_abafar := 0.0
+const BUS_ABAFADO := "Cow abafado"
 
 
 func _ready() -> void:
@@ -27,6 +30,14 @@ func _ready() -> void:
 		add_child(v)
 		_vozes.append(v)
 	_rng.randomize()
+	if AudioServer.get_bus_index(BUS_ABAFADO) < 0:
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, BUS_ABAFADO)
+		AudioServer.set_bus_send(i, "Master")
+		var f := AudioEffectLowPassFilter.new()
+		f.cutoff_hz = 700.0
+		AudioServer.add_bus_effect(i, f)
 
 
 func parar_tudo() -> void:
@@ -62,6 +73,31 @@ func _process(_delta: float) -> void:
 		v.position = _na_tela(e.props.get("posicao", Vector3.ZERO))
 	_sons_presos(alcance)
 	_musica()
+	_t_abafar -= _delta
+	if _t_abafar <= 0.0:
+		_t_abafar = 0.15
+		_abafar()
+
+
+## O que tem parede no meio soa abafado (filtro que corta o agudo) e mais baixo.
+func _abafar() -> void:
+	var ligado := bool(sim.projeto.som_opcoes.get("abafar", true))
+	var s: Variant = sim.camera.get("seguir")
+	var ouvinte: Variant = s.props.get("posicao") if (s is CowEntidade and s.viva) else null
+	for v: AudioStreamPlayer2D in _vozes:
+		if not v.playing:
+			continue
+		var onde: Variant = v.get_meta("onde", null)
+		if _seguir.has(v):
+			onde = (_seguir[v] as CowEntidade).props.get("posicao")
+		var tapado := false
+		if ligado and ouvinte is Vector3 and onde is Vector3 and (ouvinte as Vector3).distance_to(onde) < 60.0:
+			var quem: Variant = _seguir.get(v)
+			tapado = not CowIA.linha_livre(sim, s, quem if quem is CowEntidade else null, ouvinte, onde)
+		var bus := BUS_ABAFADO if tapado else "Master"
+		if v.bus != bus:
+			v.bus = bus
+			v.volume_db = linear_to_db(maxf(float(v.get_meta("vol", 1.0)) * (0.5 if tapado else 1.0), 0.0001))
 
 
 func _na_tela(p: Vector3) -> Vector2:
@@ -95,17 +131,26 @@ func _tocar(r: Dictionary, alcance: float) -> void:
 	var tom := float(r.get("tom", 0.0)) + _rng.randf_range(-1.0, 1.0) * float(var_.get("tom", 0.0))
 	var vol := float(r.get("volume", 1.0)) * (1.0 + _rng.randf_range(-1.0, 1.0) * float(var_.get("volume", 0.0)))
 	v.stream = CowSom.stream(som)
+	if v.stream == null:
+		return
+	if CowSom.e_arquivo(som):
+		tom += float(som.get("tom", 0.0))
+		vol *= float(som.get("volume", 0.8)) / 0.8
 	v.pitch_scale = clampf(pow(2.0, tom / 12.0), 0.05, 16.0)
 	v.volume_db = linear_to_db(maxf(vol, 0.0001))
+	v.set_meta("vol", vol)
+	v.bus = "Master"
 	v.max_distance = alcance
 	v.attenuation = 1.4
 	_seguir.erase(v)
 	var e: Variant = r.get("entidade")
+	v.set_meta("onde", null)
 	if e is CowEntidade:
 		v.position = _na_tela(e.props.get("posicao", Vector3.ZERO))
 		_seguir[v] = e
 	elif r.get("ponto") is Vector3:
 		v.position = _na_tela(r["ponto"])
+		v.set_meta("onde", r["ponto"])
 	else:
 		v.position = vista.size * 0.5  # sem lugar: no meio
 		v.max_distance = 1000000.0
@@ -143,8 +188,12 @@ func _sons_presos(alcance: float) -> void:
 			var cop: Dictionary = som.duplicate()
 			cop["repetir"] = true
 			v.stream = CowSom.stream(cop)
-			v.pitch_scale = 1.0
+			if v.stream == null:
+				continue
+			v.pitch_scale = clampf(pow(2.0, float(som.get("tom", 0.0)) / 12.0), 0.05, 16.0) if CowSom.e_arquivo(som) else 1.0
 			v.volume_db = linear_to_db(0.8)
+			v.set_meta("vol", 0.8)
+			v.bus = "Master"
 			v.max_distance = alcance
 			v.attenuation = 1.6
 			_seguir.erase(v)
@@ -152,6 +201,7 @@ func _sons_presos(alcance: float) -> void:
 			_presos[e.id] = [v, nome]
 			atual = _presos[e.id]
 		(atual[0] as AudioStreamPlayer2D).position = _na_tela(e.props.get("posicao", Vector3.ZERO))
+		(atual[0] as AudioStreamPlayer2D).set_meta("onde", e.props.get("posicao"))
 	for id in _presos.keys():
 		if not vistos.has(id):
 			(_presos[id][0] as AudioStreamPlayer2D).stop()
@@ -173,7 +223,7 @@ func _musica() -> void:
 		var m := CowMusica.achar(sim.projeto.musicas, quer)
 		if not m.is_empty():
 			var ss: Array = CowMusica.streams(sim.projeto.sons, m)
-			var pistas: Array = m.get("pistas", [])
+			var pistas: Array = CowMusica.pistas_de(m)
 			for i in ss.size():
 				var pl := AudioStreamPlayer.new()
 				pl.stream = ss[i]

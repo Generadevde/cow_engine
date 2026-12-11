@@ -9,6 +9,8 @@ class_name CowMusica
 ## Uma pista:
 ##   {"nome", "som", "volume", "liga": {"quem": "jogador"|"mundo", "propriedade", "de", "ate"},
 ##    "notas": [{"p": passo, "n": semitons a partir do tom do som, "d": passos que dura}]}
+## Uma música gravada: {"id", "nome", "arquivo" (como um som gravado), "volume", "repetir"}: toca o arquivo
+## inteiro; não tem pistas.
 
 static var _cache := {}
 
@@ -82,6 +84,10 @@ static func amostras_pista(sons: Dictionary, m: Dictionary, p: Dictionary) -> Pa
 
 ## As pistas prontas para tocar juntas (uma por pista, todas do mesmo tamanho), guardadas até mudar.
 static func streams(sons: Dictionary, m: Dictionary) -> Array:
+	if CowSom.e_arquivo(m):
+		var cop := {"arquivo": m["arquivo"], "repetir": bool(m.get("repetir", true))}
+		var st := CowSom.arquivo_stream(cop)
+		return [st] if st != null else []
 	var usados := []
 	for p: Dictionary in m.get("pistas", []):
 		usados.append(CowSom.achar(sons, str(p.get("som", ""))))
@@ -97,8 +103,20 @@ static func streams(sons: Dictionary, m: Dictionary) -> Array:
 	return r
 
 
+## As pistas para tocar (uma música gravada tem uma só, com o volume dela).
+static func pistas_de(m: Dictionary) -> Array:
+	if CowSom.e_arquivo(m):
+		return [{"nome": "Arquivo", "volume": float(m.get("volume", 0.8)), "liga": {}}]
+	return m.get("pistas", [])
+
+
 ## Quanto a pista soa agora (0 a 1): com uma propriedade ligada, vai de "de" (mudo) até "ate" (cheio).
+## As regras podem mudar o volume de uma pista ("Volume da pista"): vale o que elas puseram.
 static func volume_ligado(p: Dictionary, sim: CowSim) -> float:
+	if sim != null and sim.musica.get("pistas") is Dictionary:
+		var forcado: Variant = (sim.musica["pistas"] as Dictionary).get(Catalogo.simples(str(p.get("nome", ""))))
+		if forcado != null:
+			return float(forcado)
 	var liga: Dictionary = p.get("liga", {})
 	var nome := str(liga.get("propriedade", ""))
 	if nome == "" or sim == null:

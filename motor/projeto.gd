@@ -36,6 +36,8 @@ var telas := {}
 var conversas := {}
 ## Componentes de interface (veja CowTela): id -> {"nome", "tam", "elementos", "parametros"}.
 var componentes := {}
+## Opções do som no jogo: "abafar" (som abafado atrás de paredes).
+var som_opcoes := {"abafar": true}
 ## Animações (Estúdio de Animação): id -> animação (veja CowAnimacao). Esqueletos: id da peça ->
 ## esqueleto (veja CowEsqueleto). versao_esqueleto muda a cada edição (para quem desenha refazer).
 var animacoes := {}
@@ -408,13 +410,19 @@ func quem_usa(cx_id: String) -> Array:
 
 func salvar(destino := "") -> bool:
 	if destino != "":
+		# sons gravados vão junto para a pasta nova
+		if pasta != "" and destino != pasta and DirAccess.dir_exists_absolute(pasta.path_join("sons")):
+			DirAccess.make_dir_recursive_absolute(destino.path_join("sons"))
+			for f in DirAccess.get_files_at(pasta.path_join("sons")):
+				DirAccess.copy_absolute(pasta.path_join("sons").path_join(f), destino.path_join("sons").path_join(f))
 		pasta = destino
+		CowSom.pasta = pasta
 	if pasta == "":
 		return false
 	for sub in ["modelos", "regras", "caixinhas", "mundos", "pecas"]:
 		DirAccess.make_dir_recursive_absolute(pasta.path_join(sub))
 	var cab := {"formato": 1, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial, "letras": letras,
-		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas, "componentes": componentes,
+		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas, "componentes": componentes, "som_opcoes": som_opcoes,
 		"animacoes": animacoes, "esqueletos": esqueletos, "sons": sons, "musicas": musicas, "cenas": cenas, "mentes": mentes, "controles": controles, "fisica": fisica, "bancos": bancos, "missoes": missoes, "conversa_tela": conversa_tela,
 		"mundo": CowTipos.para_json(modelos[MUNDO])}
 	if not _gravar(pasta.path_join("projeto.cow.json"), cab):
@@ -478,6 +486,8 @@ static func abrir(origem: String) -> CowProjeto:
 		p.conversas[k] = cab["conversas"][k]
 	for k: String in cab.get("componentes", {}):
 		p.componentes[k] = cab["componentes"][k]
+	if cab.get("som_opcoes") is Dictionary:
+		p.som_opcoes.merge(cab["som_opcoes"], true)
 	for k: String in cab.get("pinceis", {}):
 		p.pinceis[k] = cab["pinceis"][k]
 	for k: String in cab.get("animacoes", {}):
@@ -629,6 +639,7 @@ static func _limpar(caminho: String, ficam: Array, fim: String) -> void:
 
 ## Põe os materiais e as cores deste projeto no catálogo (peças, mundo e jogo passam a usar).
 func aplicar_catalogo() -> void:
+	CowSom.pasta = pasta
 	Catalogo.do_projeto = materiais
 	Catalogo.cores_do_projeto = cores
 

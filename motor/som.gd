@@ -11,6 +11,10 @@ class_name CowSom
 ##   {"onda", "freq", "freq_fim", "curva" ("linear"|"exponencial"), "vibrato": {"freq", "quanto"},
 ##    "volume", "inicio", "duracao", "envelope": {"ataque", "decaimento", "sustentacao", "soltura"},
 ##    "filtro": {"tipo", "corte", "corte_fim", "ressonancia"}, "distorcao", "largura" (pulso)}
+##
+## Um som gravado (um arquivo que você trouxe): {"id", "nome", "arquivo" ("sons/x.ogg", dentro da pasta
+## do projeto), "duracao", "volume", "tom", "repetir", "variacao"}. WAV, OGG ou MP3. Num gravado o tom muda
+## a rapidez junto. Como instrumento de música só serve WAV (as notas precisam das amostras).
 
 const TAXA := 22050
 const ONDAS := ["seno", "quadrada", "serra", "triângulo", "pulso", "ruído", "ruído grave", "ruído com tom"]
@@ -19,6 +23,10 @@ const NOTAS := ["Dó", "Dó#", "Ré", "Ré#", "Mi", "Fá", "Fá#", "Sol", "Sol#"
 const PRONTOS := ["Vazio", "Impacto", "Explosão", "Tiro", "Magia", "Rugido", "Passo", "Moeda", "Motor", "Vento", "Nota"]
 
 static var _cache := {}  ## chave do som -> AudioStreamWAV
+## A pasta do projeto aberto (os sons gravados ficam em <pasta>/sons/).
+static var pasta := ""
+static var _arquivos := {}  ## caminho -> [data do arquivo, AudioStream]
+const EXTENSOES := ["wav", "ogg", "mp3"]
 
 
 static func camada(onda := "seno", freq := 440.0) -> Dictionary:
@@ -184,6 +192,8 @@ static func nota(freq: float) -> String:
 
 ## As amostras do som (de -1 a 1, TAXA por segundo). "tom_extra" em semitons (para notas de instrumento).
 static func amostras(som: Dictionary, semente := 1, tom_extra := 0.0) -> PackedFloat32Array:
+	if e_arquivo(som):
+		return _amostras_arquivo(som, tom_extra)
 	var vel := maxf(float(som.get("velocidade", 1.0)), 0.05)
 	var fator_tom := pow(2.0, (float(som.get("tom", 0.0)) + tom_extra) / 12.0)
 	var dur := maxf(float(som.get("duracao", 1.0)), 0.01) / vel
@@ -382,7 +392,13 @@ static func para_stream(a: PackedFloat32Array, repetir := false) -> AudioStreamW
 
 
 ## O som pronto para tocar, guardado até ele mudar.
-static func stream(som: Dictionary, tom_extra := 0.0) -> AudioStreamWAV:
+static func stream(som: Dictionary, tom_extra := 0.0) -> AudioStream:
+	if e_arquivo(som):
+		if not is_zero_approx(tom_extra):
+			var a := _amostras_arquivo(som, tom_extra)
+			if not a.is_empty():
+				return para_stream(a, bool(som.get("repetir", false)))
+		return arquivo_stream(som)
 	var chave := "%d|%s" % [hash(som), tom_extra]
 	if _cache.has(chave):
 		return _cache[chave]
@@ -404,3 +420,124 @@ static func achar(sons: Dictionary, texto: String) -> Dictionary:
 		if k == alvo or CowProjeto.id_de(str(sons[k].get("nome", "")), {}) == alvo:
 			return sons[k]
 	return {}
+
+
+# --- sons gravados -------------------------------------------------------------------------------
+
+static func e_arquivo(som: Dictionary) -> bool:
+	return str(som.get("arquivo", "")) != ""
+
+
+static func caminho(som: Dictionary) -> String:
+	var a := str(som.get("arquivo", ""))
+	return a if a.is_absolute_path() or a.begins_with("user://") or a.begins_with("res://") else pasta.path_join(a)
+
+
+## O som de um arquivo (WAV, OGG ou MP3), lido uma vez e guardado; null se não deu para ler.
+static func arquivo_stream(som: Dictionary) -> AudioStream:
+	var c := caminho(som)
+	var repetir := bool(som.get("repetir", false))
+	var chave := "%s|%s" % [c, repetir]
+	var quando := FileAccess.get_modified_time(c) if FileAccess.file_exists(c) else -1
+	var g: Array = _arquivos.get(chave, [])
+	if not g.is_empty() and g[0] == quando:
+		return g[1]
+	var st: AudioStream = null
+	if quando >= 0:
+		match c.get_extension().to_lower():
+			"ogg":
+				var o := AudioStreamOggVorbis.load_from_file(c)
+				if o:
+					o.loop = repetir
+				st = o
+			"mp3":
+				var m := AudioStreamMP3.load_from_file(c)
+				if m:
+					m.loop = repetir
+				st = m
+			"wav":
+				var w := AudioStreamWAV.load_from_file(c)
+				if w:
+					if repetir:
+						w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+						w.loop_begin = 0
+						w.loop_end = int(w.get_length() * w.mix_rate)
+					else:
+						w.loop_mode = AudioStreamWAV.LOOP_DISABLED
+				st = w
+	_arquivos[chave] = [quando, st]
+	return st
+
+
+## As amostras de um WAV (mono, na taxa dos sons), no tom pedido; vazio para OGG e MP3.
+static func _amostras_arquivo(som: Dictionary, tom_extra: float) -> PackedFloat32Array:
+	var r := PackedFloat32Array()
+	var st := arquivo_stream(som)
+	if not (st is AudioStreamWAV):
+		return r
+	var w: AudioStreamWAV = st
+	var d := w.data
+	var canais := 2 if w.stereo else 1
+	var lidas := PackedFloat32Array()
+	match w.format:
+		AudioStreamWAV.FORMAT_16_BITS:
+			var n := d.size() / (2 * canais)
+			lidas.resize(n)
+			for i in n:
+				var s := 0.0
+				for ch in canais:
+					s += d.decode_s16((i * canais + ch) * 2) / 32768.0
+				lidas[i] = s / canais
+		AudioStreamWAV.FORMAT_8_BITS:
+			var n8 := d.size() / canais
+			lidas.resize(n8)
+			for i in n8:
+				var s8 := 0.0
+				for ch in canais:
+					s8 += d.decode_s8(i * canais + ch) / 128.0
+				lidas[i] = s8 / canais
+		_:
+			return r
+	# para a taxa dos sons, já no tom (mais agudo = mais rápido, como uma fita)
+	var passo := float(w.mix_rate) / TAXA * pow(2.0, (float(som.get("tom", 0.0)) + tom_extra) / 12.0)
+	var total := int(lidas.size() / maxf(passo, 0.001))
+	r.resize(maxi(total, 1))
+	var vol := float(som.get("volume", 0.8))
+	for i in total:
+		var x := i * passo
+		var a := int(x)
+		var b := mini(a + 1, lidas.size() - 1)
+		r[i] = lerpf(lidas[a], lidas[b], x - a) * vol
+	return r
+
+
+## Traz um arquivo de som para a pasta do projeto (sons/) e devolve o som novo (ou vazio, com o motivo
+## em "erro").
+static func trazer(projeto: CowProjeto, origem: String) -> Dictionary:
+	var ext := origem.get_extension().to_lower()
+	if not EXTENSOES.has(ext):
+		return {"erro": "Só WAV, OGG ou MP3."}
+	if projeto.pasta == "":
+		return {"erro": "Salve o projeto antes: o arquivo vai para a pasta dele."}
+	var nome := origem.get_file().get_basename()
+	var id := CowProjeto.id_de(nome, projeto.sons)
+	var dir := projeto.pasta.path_join("sons")
+	DirAccess.make_dir_recursive_absolute(dir)
+	# o nome do arquivo também não pode bater com outro que já está em sons/ (de uma música, por exemplo)
+	var base := id
+	var n := 2
+	while FileAccess.file_exists(dir.path_join(id + "." + ext)):
+		id = "%s_%d" % [base, n]
+		n += 1
+	var destino := dir.path_join(id + "." + ext)
+	if DirAccess.copy_absolute(origem, destino) != OK:
+		return {"erro": "Não consegui copiar o arquivo para a pasta do projeto."}
+	pasta = projeto.pasta
+	var som := {"id": id, "nome": nome, "arquivo": "sons/%s.%s" % [id, ext], "volume": 0.8, "tom": 0.0, "repetir": false, "variacao": {"tom": 0.0, "volume": 0.0}}
+	var st := arquivo_stream(som)
+	if st == null:
+		DirAccess.remove_absolute(destino)
+		return {"erro": "O arquivo não abriu como som (%s)." % ext.to_upper()}
+	som["duracao"] = snappedf(st.get_length(), 0.01)
+	return som
+

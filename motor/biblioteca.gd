@@ -173,7 +173,15 @@ static func _dados(projeto: CowProjeto, tipo: String, id: String) -> Variant:
 		"carimbo":
 			return CowTipos.para_json(projeto.carimbos[id]) if projeto.carimbos.has(id) else null
 	var dd := _dic(projeto, tipo)
-	return (dd[id] as Dictionary).duplicate(true) if dd.has(id) else null
+	if not dd.has(id):
+		return null
+	var c: Dictionary = (dd[id] as Dictionary).duplicate(true)
+	# som ou música gravados: o arquivo vai dentro do pacote
+	if tipo in ["som", "musica"] and CowSom.e_arquivo(c) and projeto.pasta != "":
+		var cam := projeto.pasta.path_join(str(c["arquivo"]))
+		if FileAccess.file_exists(cam):
+			c["_arquivo_dados"] = Marshalls.raw_to_base64(FileAccess.get_file_as_bytes(cam))
+	return c
 
 
 ## Do que um recurso depende: [[tipo, id]].
@@ -545,5 +553,20 @@ static func _por(projeto: CowProjeto, tipo: String, id: String, dados: Variant) 
 		"esqueleto":
 			projeto.esqueletos[id] = dados
 			projeto.esqueleto_mudou(id)
+		"som", "musica":
+			var d: Dictionary = (dados as Dictionary).duplicate(true)
+			if d.has("_arquivo_dados"):
+				var bytes := Marshalls.base64_to_raw(str(d["_arquivo_dados"]))
+				d.erase("_arquivo_dados")
+				if projeto.pasta != "":
+					var ext := str(d.get("arquivo", "x.ogg")).get_extension()
+					DirAccess.make_dir_recursive_absolute(projeto.pasta.path_join("sons"))
+					var rel := "sons/%s.%s" % [id, ext]
+					var f := FileAccess.open(projeto.pasta.path_join(rel), FileAccess.WRITE)
+					if f:
+						f.store_buffer(bytes)
+						f.close()
+						d["arquivo"] = rel
+			_dic(projeto, tipo)[id] = d
 		_:
 			_dic(projeto, tipo)[id] = dados

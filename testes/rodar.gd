@@ -50,6 +50,7 @@ func _init() -> void:
 	_teste_biblioteca_renomear()
 	_teste_componentes()
 	_teste_mundo_aberto()
+	_teste_sons_gravados()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -2734,4 +2735,64 @@ func _teste_mundo_aberto() -> void:
 	s3.aberto._t_olhar = 0.0
 	s3.avancar(0.1)
 	_ok(s3.aberto.centro.x > 10 and outro.viva and s3.achar_nome("Perto") == null, "\"Nunca dorme\": o outro herói continua carregado; a árvore perto do começo dorme")
+
+## Sons e músicas gravados (WAV, OGG, MP3), notas e volume de pista pelas regras, e a biblioteca levando o arquivo.
+func _teste_sons_gravados() -> void:
+	var pasta := ProjectSettings.globalize_path("user://teste_sons_proj")
+	DirAccess.make_dir_recursive_absolute(pasta)
+	var p := CowProjeto.new()
+	p.salvar(pasta)
+	# um WAV feito aqui (meio segundo de Lá)
+	var a := PackedFloat32Array()
+	a.resize(11025)
+	for i in a.size():
+		a[i] = sin(TAU * 440.0 * i / 22050.0) * 0.5
+	var wav := ProjectSettings.globalize_path("user://bip_teste.wav")
+	CowSom.para_stream(a).save_to_wav(wav)
+	var s1 := CowSom.trazer(p, wav)
+	_ok(not s1.has("erro") and FileAccess.file_exists(pasta.path_join(str(s1["arquivo"]))) and _perto(float(s1["duracao"]), 0.5), "trazer um WAV copia para sons/ e mede a duração (%s)" % str(s1.get("duracao", s1.get("erro"))))
+	p.sons[s1["id"]] = s1
+	var am := CowSom.amostras(s1)
+	var am_oit := CowSom.amostras(s1, 1, 12.0)
+	_ok(am.size() == 11025 and absi(am_oit.size() - 5512) <= 1, "as amostras do WAV saem, e uma oitava acima dura metade")
+	var ogg := CowSom.trazer(p, ProjectSettings.globalize_path("res://testes/dados/bip.ogg"))
+	var mp3 := CowSom.trazer(p, ProjectSettings.globalize_path("res://testes/dados/bip.mp3"))
+	_ok(CowSom.stream(ogg) is AudioStreamOggVorbis and CowSom.stream(mp3) is AudioStreamMP3 and _perto(float(ogg["duracao"]), 0.5) and float(mp3["duracao"]) > 0.3, "OGG e MP3 abrem como som")
+	_ok(CowSom.amostras(ogg).is_empty() and CowSom.trazer(p, "/tmp/nada.txt").has("erro"), "OGG não dá amostras (instrumento só WAV); outro tipo de arquivo é recusado")
+	var rep: Dictionary = ogg.duplicate()
+	rep["repetir"] = true
+	_ok((CowSom.stream(rep) as AudioStreamOggVorbis).loop and not (CowSom.stream(ogg) as AudioStreamOggVorbis).loop, "repetir vira laço no arquivo")
+	# o WAV como instrumento numa música; uma música gravada
+	var m := CowMusica.nova("m", "M")
+	var pi := CowMusica.pista("Bip", str(s1["nome"]))
+	CowMusica.alternar_nota(pi, 0, 0)
+	m["pistas"].append(pi)
+	var picos := 0.0
+	for x in CowMusica.amostras_pista(p.sons, m, pi):
+		picos = maxf(picos, absf(x))
+	_ok(picos > 0.1, "o WAV toca como instrumento na grade")
+	var mg := {"id": "mg", "nome": "Gravada", "arquivo": ogg["arquivo"], "volume": 0.6, "repetir": true}
+	_ok(CowMusica.streams(p.sons, mg).size() == 1 and (CowMusica.streams(p.sons, mg)[0] as AudioStreamOggVorbis).loop and CowMusica.pistas_de(mg).size() == 1, "uma música gravada é uma pista só, repetindo")
+	# regras: tocar nota e volume da pista
+	p.musicas["m"] = m
+	var s := CowSim.new(p, 1)
+	var g := CowGrafo.new()
+	var nn := g.novo_no("som.nota", {"som": s1["nome"], "nota": "Mi", "oitava": 1.0})
+	var nv := g.novo_no("som.pista", {"pista": "bip", "volume": 0.25})
+	s._correr(CowQuadro.new(g, s.mundo), nn)
+	_ok(s.sons.size() == 1 and _perto(float(s.sons[0].get("tom", 0.0)), 16.0), "Tocar nota: Mi uma oitava acima = 16 semitons")
+	s.musica = {"id": "m"}
+	s._correr(CowQuadro.new(g, s.mundo), nv)
+	_ok(_perto(CowMusica.volume_ligado(pi, s), 0.25), "Volume da pista: a regra manda no volume da pista")
+	# biblioteca: o arquivo vai junto
+	var pac := CowBiblioteca.pacote(p, [["som", s1["id"]]])
+	_ok(str(pac["recursos"]["som"][s1["id"]].get("_arquivo_dados", "")).length() > 1000, "o pacote da biblioteca leva o arquivo do som")
+	var pasta2 := ProjectSettings.globalize_path("user://teste_sons_proj2")
+	DirAccess.make_dir_recursive_absolute(pasta2)
+	var p2 := CowProjeto.new()
+	p2.salvar(pasta2)
+	CowBiblioteca.importar(p2, pac)
+	var s2: Dictionary = p2.sons.get(s1["id"], {})
+	_ok(not s2.is_empty() and not s2.has("_arquivo_dados") and FileAccess.file_exists(pasta2.path_join(str(s2["arquivo"]))), "trazer da biblioteca escreve o arquivo em sons/ do outro projeto")
+	CowSom.pasta = p.pasta
 

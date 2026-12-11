@@ -5,7 +5,7 @@ extends HBoxContainer
 ##    distorção), misturadas, com eco, reverberação, tom e velocidade separados, e variação a cada vez.
 ##  - Músicas: um sequenciador com pistas; cada pista toca um som como instrumento e pode ter o volume
 ##    ligado a uma propriedade (a música muda conforme o perigo sobe).
-## Nada precisa de arquivo de fora.
+## Nada precisa de arquivo de fora; mas dá para trazer sons e músicas gravados (WAV, OGG, MP3).
 
 signal mudou
 signal recado(texto: String)
@@ -198,6 +198,9 @@ func _montar_lista() -> void:
 		var bm := CowTema.botao("+ Música nova", "Uma música vazia, com uma pista")
 		bm.pressed.connect(nova_musica)
 		_baixo_esq.add_child(bm)
+	var bt := CowTema.botao("Trazer arquivo (WAV, OGG, MP3)…", "Um som ou uma música gravados: o arquivo é copiado para a pasta do projeto (sons/)")
+	bt.pressed.connect(_escolher_arquivo)
+	_baixo_esq.add_child(bt)
 	var hb := HBoxContainer.new()
 	_baixo_esq.add_child(hb)
 	var bd := CowTema.botao("Duplicar", "")
@@ -208,7 +211,51 @@ func _montar_lista() -> void:
 	ba.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ba.pressed.connect(_apagar)
 	hb.add_child(ba)
-	_baixo_esq.add_child(CowTema.explica("No jogo: caixinhas \"Tocar som\", \"Prender som\", \"Tocar música\"; a propriedade \"som\" de um modelo; marcas de animação e botões de tela com som."))
+	_baixo_esq.add_child(CowTema.explica("No jogo: caixinhas \"Tocar som\", \"Tocar nota\", \"Prender som\", \"Tocar música\", \"Volume da pista\"; a propriedade \"som\" de um modelo; marcas de animação e botões de tela com som."))
+	var ca := CheckBox.new()
+	ca.text = "Som abafado atrás de paredes"
+	ca.tooltip_text = "No jogo, com uma parede (ou outra coisa sólida) entre quem a câmera segue e o som, ele sai abafado e mais baixo"
+	ca.button_pressed = bool(projeto.som_opcoes.get("abafar", true))
+	ca.toggled.connect(func(on: bool) -> void:
+		projeto.som_opcoes["abafar"] = on
+		mudou.emit())
+	_baixo_esq.add_child(ca)
+
+
+## Trazer um arquivo de som: escolher, copiar para a pasta do projeto e criar o som (ou a música).
+func _escolher_arquivo() -> void:
+	if projeto.pasta == "":
+		recado.emit("Salve o projeto antes: o arquivo vai para a pasta dele (sons/).")
+		return
+	var fd := FileDialog.new()
+	fd.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	fd.access = FileDialog.ACCESS_FILESYSTEM
+	fd.filters = PackedStringArray(["*.wav, *.ogg, *.mp3 ; Sons (WAV, OGG, MP3)"])
+	fd.title = "Trazer um som" if modo == "sons" else "Trazer uma música"
+	fd.use_native_dialog = true
+	add_child(fd)
+	fd.file_selected.connect(func(c: String) -> void:
+		trazer_arquivo(c)
+		fd.queue_free())
+	fd.canceled.connect(fd.queue_free)
+	fd.popup_centered_ratio(0.6)
+
+
+func trazer_arquivo(caminho: String) -> void:
+	var som := CowSom.trazer(projeto, caminho)
+	if som.has("erro"):
+		recado.emit(str(som["erro"]))
+		return
+	if modo == "sons":
+		projeto.sons[som["id"]] = som
+		som_id = som["id"]
+	else:
+		var id := CowProjeto.id_de(str(som["nome"]), projeto.musicas)
+		projeto.musicas[id] = {"id": id, "nome": som["nome"], "arquivo": som["arquivo"], "volume": 0.8, "repetir": true, "duracao": som.get("duracao", 0.0)}
+		musica_id = id
+	mudar_modo(modo)
+	mudou.emit()
+	recado.emit("\"%s\" trazido (%.1f s)." % [som["nome"], float(som.get("duracao", 0.0))])
 
 
 func novo_som(pronto: String) -> void:
@@ -294,7 +341,10 @@ func _dir_som() -> void:
 	var s := _som()
 	if s.is_empty():
 		_dir.add_child(CowTema.titulo("Sons"))
-		_dir.add_child(CowTema.explica("Um som é feito de camadas: ondas (seno, quadrada, serra...) e ruídos, cada uma com o seu envelope (como ela nasce e some), filtro e varredura de frequência. Crie um à esquerda, começando de um dos prontos ou do zero."))
+		_dir.add_child(CowTema.explica("Um som é feito de camadas: ondas (seno, quadrada, serra...) e ruídos, cada uma com o seu envelope (como ela nasce e some), filtro e varredura de frequência. Crie um à esquerda, começando de um dos prontos ou do zero, ou traga um arquivo gravado."))
+		return
+	if CowSom.e_arquivo(s):
+		_dir_gravado(s, true)
 		return
 	if not s.has("eco"):
 		s["eco"] = {"atraso": 0.25, "retorno": 0.0, "mistura": 0.0}
@@ -442,6 +492,45 @@ func _dir_som() -> void:
 
 
 ## Uma linha com barra e número presa a d[chave]; mexer refaz o som.
+## Um som ou uma música gravados: nome, o arquivo, volume, tom, repetir, variação.
+func _dir_gravado(s: Dictionary, e_som: bool) -> void:
+	_dir.add_child(CowTema.titulo("Som gravado" if e_som else "Música gravada"))
+	var hn := HBoxContainer.new()
+	_dir.add_child(hn)
+	hn.add_child(CowTema.rotulo("Nome", 13))
+	var ln := LineEdit.new()
+	ln.text = str(s["nome"])
+	ln.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ln.text_changed.connect(func(x: String) -> void:
+		if x.strip_edges() != "":
+			s["nome"] = x.strip_edges()
+			mudou.emit())
+	ln.focus_exited.connect(_montar_lista)
+	hn.add_child(ln)
+	var st := CowSom.arquivo_stream(s)
+	var ok := st != null
+	_dir.add_child(CowTema.explica("Arquivo: %s%s" % [str(s["arquivo"]).get_file(), " · %.1f s" % st.get_length() if ok else " · não abriu (o arquivo sumiu da pasta sons/?)"]))
+	_num(_dir, s, "volume", "Volume", "", 0.0, 1.0, 0.01)
+	if e_som:
+		_num(_dir, s, "tom", "Tom (semitons)", "Num som gravado o tom muda a rapidez junto (como uma fita): +12 = uma oitava acima e duas vezes mais rápido", -24.0, 24.0, 0.5)
+		if not s.has("variacao"):
+			s["variacao"] = {"tom": 0.0, "volume": 0.0}
+		_num(_dir, s["variacao"], "tom", "Variação de tom", "A cada vez que toca, o tom muda até tantos semitons para cima ou para baixo (passos que não soam iguais)", 0.0, 6.0, 0.1)
+		_num(_dir, s["variacao"], "volume", "Variação de volume", "", 0.0, 0.8, 0.01)
+	var cr := CheckBox.new()
+	cr.text = "Repete (em laço)"
+	cr.button_pressed = bool(s.get("repetir", not e_som))
+	cr.toggled.connect(func(on: bool) -> void:
+		s["repetir"] = on
+		_mexeu())
+	_dir.add_child(cr)
+	if e_som:
+		var ext := str(s["arquivo"]).get_extension().to_lower()
+		_dir.add_child(CowTema.explica("Serve em tudo o que toca som. Como instrumento numa música, só WAV (as notas precisam das amostras)." + ("" if ext == "wav" else " Este é %s: num instrumento ele fica mudo." % ext.to_upper())))
+	else:
+		_dir.add_child(CowTema.explica("Uma música gravada toca o arquivo inteiro. \"Volume da pista\" com a pista \"Arquivo\" muda o volume dela no jogo."))
+
+
 func _num(pai: Control, d: Dictionary, chave: String, nome: String, dica: String, de: float, ate: float, passo: float, refaz := true) -> void:
 	var h := HBoxContainer.new()
 	h.tooltip_text = dica
@@ -497,7 +586,10 @@ func _dir_musica() -> void:
 	var m := _mus()
 	if m.is_empty():
 		_dir.add_child(CowTema.titulo("Músicas"))
-		_dir.add_child(CowTema.explica("Uma música tem pistas. Cada pista toca um som do projeto como instrumento, nas notas que você marca na grade. Uma pista pode ter o volume ligado a uma propriedade: a música muda sozinha conforme o jogo (perigo, vida, noite)."))
+		_dir.add_child(CowTema.explica("Uma música tem pistas. Cada pista toca um som do projeto como instrumento, nas notas que você marca na grade. Uma pista pode ter o volume ligado a uma propriedade: a música muda sozinha conforme o jogo (perigo, vida, noite). Também dá para trazer uma música gravada."))
+		return
+	if CowSom.e_arquivo(m):
+		_dir_gravado(m, false)
 		return
 	_dir.add_child(CowTema.titulo("Música"))
 	var hn := HBoxContainer.new()
@@ -645,7 +737,11 @@ func _process(_d: float) -> void:
 		return
 	if _refazer_em > 0.0 and Time.get_ticks_msec() / 1000.0 >= _refazer_em:
 		_refazer_em = -1.0
-		if modo == "sons" and not _som().is_empty():
+		if modo == "sons" and CowSom.e_arquivo(_som()):
+			_amostras = CowSom.amostras(_som())
+			var sa := CowSom.arquivo_stream(_som())
+			_info.text = ("gravado · %.2f s" % sa.get_length() if sa else "gravado · o arquivo não abriu") + ("  · repete" if bool(_som().get("repetir", false)) else "")
+		elif modo == "sons" and not _som().is_empty():
 			var t0 := Time.get_ticks_msec()
 			_amostras = CowSom.amostras(_som())
 			var s := _som()
@@ -655,7 +751,11 @@ func _process(_d: float) -> void:
 			_info.text = ""
 		else:
 			var m := _mus()
-			_info.text = "%.1f s · %d pistas" % [CowMusica.duracao(m), (m.get("pistas", []) as Array).size()] if not m.is_empty() else ""
+			if CowSom.e_arquivo(m):
+				var stm := CowSom.arquivo_stream(m)
+				_info.text = "gravada · %.1f s" % stm.get_length() if stm else "gravada · o arquivo não abriu"
+			else:
+				_info.text = "%.1f s · %d pistas" % [CowMusica.duracao(m), (m.get("pistas", []) as Array).size()] if not m.is_empty() else ""
 		_onda.queue_redraw()
 	if _tocando_desde >= 0.0:
 		_onda.queue_redraw()
@@ -677,18 +777,21 @@ func ouvir(com_variacao := false) -> void:
 		var s := _som()
 		if s.is_empty():
 			return
-		_tocador.stream = CowSom.para_stream(_amostras if not _amostras.is_empty() else CowSom.amostras(s), bool(s.get("repetir", false)))
+		var gravado := CowSom.e_arquivo(s)
+		_tocador.stream = CowSom.arquivo_stream(s) if gravado else CowSom.para_stream(_amostras if not _amostras.is_empty() else CowSom.amostras(s), bool(s.get("repetir", false)))
 		var v: Dictionary = s.get("variacao", {})
-		_tocador.pitch_scale = pow(2.0, _rng.randf_range(-1.0, 1.0) * float(v.get("tom", 0.0)) / 12.0) if com_variacao else 1.0
+		_tocador.pitch_scale = pow(2.0, ((_rng.randf_range(-1.0, 1.0) * float(v.get("tom", 0.0))) if com_variacao else 0.0) / 12.0 + (float(s.get("tom", 0.0)) / 12.0 if gravado else 0.0))
 		_tocador.volume_db = linear_to_db(maxf(1.0 + _rng.randf_range(-1.0, 1.0) * float(v.get("volume", 0.0)), 0.01)) if com_variacao else 0.0
 		_tocador.play()
 	else:
 		var m := _mus()
 		if m.is_empty():
 			return
-		for st: AudioStreamWAV in CowMusica.streams(projeto.sons, m):
+		for st: AudioStream in CowMusica.streams(projeto.sons, m):
 			var pl := AudioStreamPlayer.new()
 			pl.stream = st
+			if CowSom.e_arquivo(m):
+				pl.volume_db = linear_to_db(maxf(float(m.get("volume", 0.8)), 0.0001))
 			add_child(pl)
 			_tocadores.append(pl)
 		for pl in _tocadores:
@@ -728,7 +831,8 @@ func _desenhar_onda() -> void:
 	_onda.draw_rect(Rect2(Vector2.ZERO, _onda.size), CowTema.PAINEL)
 	var fonte := get_theme_default_font()
 	if _amostras.is_empty():
-		_onda.draw_string(fonte, Vector2(20, 40), "Crie um som à esquerda.", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, CowTema.APAGADO)
+		var sg := _som()
+		_onda.draw_string(fonte, Vector2(20, 40), "Som gravado (%s): o desenho da onda só aparece em WAV. Espaço ouve." % str(sg["arquivo"]).get_file() if CowSom.e_arquivo(sg) else "Crie um som à esquerda.", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, CowTema.APAGADO)
 		return
 	var meio := h * 0.5
 	_onda.draw_line(Vector2(0, meio), Vector2(w, meio), CowTema.BORDA, 1.0)
@@ -800,6 +904,9 @@ func _desenhar_grade() -> void:
 	var fonte := get_theme_default_font()
 	if m.is_empty():
 		_grade.draw_string(fonte, Vector2(20, 40), "Crie uma música à esquerda.", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, CowTema.APAGADO)
+		return
+	if CowSom.e_arquivo(m):
+		_grade.draw_string(fonte, Vector2(20, 40), "Música gravada (%s): toca o arquivo inteiro. Espaço ouve." % str(m["arquivo"]).get_file(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, CowTema.APAGADO)
 		return
 	var g := _geo_grade()
 	var n: int = g["n"]

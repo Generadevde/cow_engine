@@ -30,7 +30,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Lógica (caixinhas) | Caixinhas, regras como frases, caixinhas personalizadas e laboratório (0.2.0–0.4.0) |
 | Arte | Cubinhos; materiais e tintas; partes, hierarquia e encaixes (0.10.0, 0.13.0); formas, simetria em volta, transformar, deformar, cortar, juntar e variações (0.21.0) |
 | Animação | Esqueleto por peça, linha do tempo, camadas, marcas e movimentos automáticos (0.10.0) |
-| Som e música | Síntese por camadas, sequenciador, trilha dinâmica e som no jogo (0.11.0) |
+| Som e música | Síntese por camadas, sequenciador, trilha dinâmica e som no jogo (0.11.0); sons e músicas gravados, som abafado atrás de paredes, notas e pistas pelas regras (0.28.0) |
 | Efeitos visuais | Emissores de letras em camadas (0.5.1) |
 | Mundos | Edição manual, pincéis, carimbos, construção, geração por caixinhas e regiões, mundos grandes (0.5.2–0.12.0); mundo aberto maior que a memória (0.27.0) |
 | Entidades | Modelos com propriedades, herança, estados e regras (0.2.0) |
@@ -334,8 +334,8 @@ Depois disso volta o Estúdio de Mundos, na ordem de prioridade da diretriz de M
   "quem"), "Está na região?", "Regiões no ponto" e "Valor da região".
 - O chão também é do jogo: as caixinhas de Terreno funcionam ao jogar (cavar, aterrar, pintar) e a tela
   refaz o chão quando ele muda.
-- Falta: progresso e cancelar durante uma geração longa (hoje ela roda de uma vez, com o limite de proteção),
-  mundos maiores que um chão só (chunks).
+- Feito depois: progresso e cancelar durante uma geração longa e chão em pedaços (0.12.0); mundos
+  maiores que a memória (0.27.0).
 
 ### Poderes e combate (0.7.1)
 
@@ -359,8 +359,8 @@ Feito (nada de atributo, fórmula de dano ou tipo de poder fixo):
 - Testar: no jogo, F3 mostra as áreas de impacto, as trajetórias dos projéteis e os números que mudam
   (vida −25) subindo em cima de quem mudou. Um mundo "arena" com alvos serve de laboratório de habilidades.
 - Uma habilidade inteira (custo, recarga, golpe, efeito, tremor) vira caixinha reutilizável pela Fábrica.
-- Falta: animações e sons sincronizados (os estúdios de Animação e Som ainda não existem) e uma tela de
-  configuração rápida de poderes (hoje é pelas caixinhas).
+- Animações e sons sincronizados vieram com os estúdios de Animação e Som (0.10.0, 0.11.0).
+  Falta: uma tela de configuração rápida de poderes (hoje é pelas caixinhas).
 
 ### Telas, interfaces e conversas (0.8.0)
 
@@ -429,9 +429,9 @@ Espaço novo **Animação**, com duas partes:
 - Desafio novo nos Primeiros passos: "Um personagem que anda".
 - A partida salva não guarda as animações que estavam tocando (como as esperas): os movimentos automáticos
   voltam sozinhos.
-- Falta: animação procedural por caixinha dentro da própria faixa (hoje é pela lógica, com "Mexer parte"
-  a cada quadro, ou pelas ondas), cinemáticas com várias entidades e câmera, e o som nas marcas
-  (Estúdio de Som).
+- Cinemáticas com várias entidades e câmera vieram nas Cenas (0.15.0), e o som nas marcas com o Estúdio de
+  Som (0.11.0). Falta: animação procedural por caixinha dentro da própria faixa (hoje é pela lógica, com
+  "Mexer parte" a cada quadro, ou pelas ondas).
 
 ### Som e música (0.11.0)
 
@@ -458,8 +458,8 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   separados, envelope, filtro, eco, limite de volume, notas da música no lugar certo e o volume ligado.
 - Não deu para ouvir aqui (a máquina de nuvem não tem placa de som): os números estão certos nos testes,
   mas o gosto do som só ele pode julgar.
-- Acordes funcionam (várias notas no mesmo passo). Falta: trazer sons gravados (arquivos), som abafado
-  atrás de paredes e música gerada pelas regras.
+- Acordes funcionam (várias notas no mesmo passo). Sons gravados, som abafado atrás de paredes e música
+  mexida pelas regras vieram na 0.28.0.
 
 ### Mundos grandes (0.12.0)
 
@@ -825,6 +825,27 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   - uma regra parada num "Esperar" de uma coisa que dormiu não continua;
   - regras de gerar que usam "tamanho" recebem o tamanho da região;
   - o que elas fazem perto da borda só enxerga 2 m da região vizinha.
+
+### Sons gravados e som abafado (0.28.0)
+
+- No espaço Som, "Trazer arquivo (WAV, OGG, MP3)…": o arquivo é copiado para a pasta do projeto (`sons/`).
+  - Em Sons ele vira um som gravado: volume, tom (num gravado muda a rapidez junto), variação a cada vez
+    e repetir. Serve em tudo o que toca som: caixinhas, propriedade "som", marcas de animação, botões.
+  - Em Músicas ele vira uma música gravada, que toca o arquivo inteiro.
+  - Como instrumento numa música feita na grade, só WAV (as notas precisam das amostras).
+  - O projeto precisa estar salvo (o arquivo vai para a pasta dele). Salvar em outra pasta leva os sons.
+- No jogo, com uma parede (ou outra coisa sólida) entre quem a câmera segue e o som, ele sai abafado
+  (filtro que corta o agudo) e mais baixo. Dá para desligar no espaço Som ("Som abafado atrás de paredes").
+- Caixinhas novas:
+  - "Tocar nota": um som como instrumento numa nota (Dó, Ré, Mi...) e oitava, para música feita pelas
+    regras;
+  - "Volume da pista": muda o volume de uma pista da música tocando (os tambores entram na luta);
+    volume -1 devolve a pista ao normal.
+- A biblioteca leva o arquivo junto com o som ou a música (dentro do pacote) e o escreve em `sons/` do
+  outro projeto.
+- Não deu para ouvir aqui (a máquina não tem placa de som). Os testes conferem o resto: o arquivo abre,
+  a duração, as amostras do WAV, o laço, a nota certa, o volume da pista, o filtro escolhido atrás da
+  parede.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

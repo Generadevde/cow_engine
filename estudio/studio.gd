@@ -751,6 +751,9 @@ func _rodar_teste() -> void:
 		"aberto":
 			if _quadro == 10:
 				_teste_aberto()
+		"sons":
+			if _quadro == 10:
+				_teste_sons()
 		"materiais":
 			match _quadro:
 				10:
@@ -1970,6 +1973,50 @@ func _teste_aberto() -> void:
 	for i in 30:
 		await get_tree().process_frame
 	_foto("aberto_jogo")
+	get_tree().quit()
+
+
+## Fotos dos sons gravados (COW_ESTUDIO_TESTE=sons): trazer um OGG como som e como música, e no jogo o
+## som atrás de uma parede saindo abafado. O projeto passa a usar uma pasta de teste (o exemplo não muda).
+func _teste_sons() -> void:
+	projeto.pasta = ProjectSettings.globalize_path("user://cena_sons")
+	DirAccess.make_dir_recursive_absolute(projeto.pasta)
+	CowSom.pasta = projeto.pasta
+	ir_para("Som")
+	for i in 6:
+		await get_tree().process_frame
+	som.mudar_modo("sons")
+	som.trazer_arquivo(ProjectSettings.globalize_path("res://testes/dados/bip.ogg"))
+	for i in 10:
+		await get_tree().process_frame
+	_foto("sons_gravado")
+	som.mudar_modo("musicas")
+	som.trazer_arquivo(ProjectSettings.globalize_path("res://testes/dados/bip.mp3"))
+	for i in 10:
+		await get_tree().process_frame
+	_foto("sons_musica_gravada")
+	CowConstrucao.preparar(projeto)
+	testar()
+	for i in 10:
+		await get_tree().process_frame
+	var h: CowEntidade = jogar.sim.camera.get("seguir")
+	var p0: Vector3 = h.props["posicao"]
+	jogar.sim.criar("parede", {"posicao": p0 + Vector3(0, 0, 3), "comprimento": 6.0})
+	var atras := p0 + Vector3(0, 0, 6)
+	var livre := p0 + Vector3(6, 0, 0)
+	var sid := str(projeto.sons.keys().filter(func(k: String) -> bool: return CowSom.e_arquivo(projeto.sons[k]))[0])
+	var cop: Dictionary = projeto.sons[sid]
+	cop["repetir"] = true
+	jogar.sim.pedir_som(sid, null, atras)
+	jogar.sim.pedir_som(sid, null, livre)
+	for i in 20:
+		await get_tree().process_frame
+	var buses: Array = []
+	for v: AudioStreamPlayer2D in jogar.som._vozes:
+		if v.playing:
+			buses.append("%s:%s" % [str(v.get_meta("onde")), v.bus])
+	print("CHECAGEM som atrás da parede e livre: ", buses)
+	_foto("sons_parede")
 	get_tree().quit()
 
 
