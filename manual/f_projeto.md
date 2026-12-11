@@ -19,5 +19,8 @@
 ## Exportar
 Veja [[salvar_exportar]].
 
+## Atualizar o Studio
+**Atualizar** procura a versão nova (só quando você aperta), mostra o que mudou, troca os arquivos do Studio sem mexer nos seus projetos e guarda a versão anterior para voltar. Veja [[instalar]].
+
 ## Avançado: o formato
 O formato dos arquivos do projeto é o **1**, congelado na versão 1.0: versões novas só acrescentam. O que este Studio não conhece volta igual ao salvar; um projeto de um Studio mais novo não abre aqui (salvar nele perderia coisas). Veja [[formatos]].

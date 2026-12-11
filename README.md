@@ -3,7 +3,22 @@
 Programa para criar jogos 3D em que tudo na tela é desenhado com letras, sem escrever código, sem
 internet e sem inteligência artificial. Versão 1.0.0.
 
-## Como abrir
+## Instalar no Linux (Linux Mint, Ubuntu)
+
+Abra o Terminal, cole e aperte Enter:
+
+```
+wget -qO- https://raw.githubusercontent.com/Generadevde/cow_engine/main/instalar_linux.sh | bash
+```
+
+Ele baixa o Godot 4.7.2 e o Cow Studio para `~/.local/share/cow-studio` (sem pedir senha) e cria o
+atalho no menu, na área de trabalho e o comando `cow-studio`. Os seus projetos ficam em
+`Documentos/Cow Studio`.
+
+**Atualizar**: o botão **Atualizar** dentro do Studio procura a versão nova, mostra o que mudou, troca
+os arquivos do Studio (os projetos não mudam) e guarda a versão anterior para voltar.
+
+## Abrir pelo Godot (sem instalar)
 
 1. Instale o Godot 4.7 (versão comum, não a .NET).
 2. Abra o Godot, clique em **Importar** e escolha o arquivo `project.godot` desta pasta.
@@ -52,7 +67,7 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Cow Studio (1.0.0)
+## Cow Studio (1.0.1)
 
 Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio, com os espaços **Peças** (cubinhos),
 **Materiais** (quais letras e como reagem à luz, e as cores), **Efeitos** (fogo, fumaça, magia em camadas de letras), **Animação** (esqueleto das peças e animações com linha do tempo), **Som** (sons por síntese e músicas num sequenciador), **Mundo** (chão, construção, pincéis, carimbos, regiões e geração), **Lógica** (regras com caixinhas e laboratório), **IA** (mentes: o que cada um precisa, sente, percebe e como decide) e **Telas** (HUD, menus, inventários, conversas, cenas e missões). **▶ Testar**

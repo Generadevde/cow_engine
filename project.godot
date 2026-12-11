@@ -2,8 +2,9 @@ config_version=5
 
 [application]
 config/name="Cow Studio"
-config/version="1.0.0"
+config/version="1.0.1"
 run/main_scene="res://studio.tscn"
+config/icon="res://arte/icone.svg"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [display]

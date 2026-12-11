@@ -1255,6 +1255,22 @@ conferido por números; limitações de propósito × as que mexem na independê
 - O que precisa dele, no notebook: desempenho (F4), sombras e luz na qualidade Alta, ouvir o som,
   o controle de videogame, e montar um jogo pequeno de verdade para achar o que ainda falta.
 
+### Instalar no Linux e botão Atualizar (1.0.1)
+
+- `instalar_linux.sh` (um comando no Terminal): baixa o Godot 4.7.2 e o Cow Studio para
+  `~/.local/share/cow-studio`, sem senha, e cria o comando `cow-studio`, o atalho no menu e na área de
+  trabalho (ícone novo em `arte/icone.svg`). Rodar de novo reinstala; os projetos ficam em Documentos.
+- Botão **Atualizar** (em cima): só usa a internet quando apertado. Procura a versão no GitHub, mostra
+  o que mudou (os títulos deste PLANO de versões mais novas, a mais nova primeiro), salva o projeto,
+  baixa, troca os arquivos do Studio (as pastas do Studio ficam iguais às da versão nova; `.godot` não é
+  tocado; os projetos em Documentos não mudam), refaz o cache do Godot e abre o Studio de novo. A versão
+  de antes fica guardada: "Voltar para a ..." desfaz. Numa pasta com git, usa `git pull`.
+- Download estragado ou pasta sem permissão de escrita: nada é trocado, com aviso.
+- Conferido aqui: o instalador numa pasta de usuário de teste (baixou o Godot e o Studio do GitHub e o
+  Studio abriu pelo atalho), e o Atualizar de verdade numa cópia com versão velha (achou a 1.0.0,
+  trocou, tirou um arquivo que não existe mais, guardou a anterior). Testes do comparar versões, do que
+  mudou, de trocar por um zip, de voltar e de download estragado.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

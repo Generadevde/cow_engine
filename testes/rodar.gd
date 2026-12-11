@@ -34,6 +34,7 @@ func _init() -> void:
 	_teste_manual()
 	_teste_demos()
 	_teste_exportar_portatil()
+	_teste_atualizar()
 	_teste_geracao_e_regioes()
 	_teste_combate()
 	_teste_telas_e_conversas()
@@ -1127,6 +1128,38 @@ func _teste_exportar_portatil() -> void:
 	var bat := FileAccess.get_file_as_string(dest.path_join("jogar.bat"))
 	_ok(sh.contains("./jogo_godot.x86_64 --path ./motor") and sh.contains("$(pwd)/jogo") and not sh.contains(dest), "jogar.sh com caminhos relativos")
 	_ok(bat.contains("%~dp0motor") and bat.contains("%~dp0jogo"), "jogar.bat com caminhos relativos")
+
+
+## Atualizar: comparar versões, achar a versão e o que mudou, trocar os arquivos por um zip (as pastas do
+## Studio ficam iguais às do zip, .godot não é tocado, o que sumiu sai), guardar e voltar a anterior.
+func _teste_atualizar() -> void:
+	_ok(CowAtualizar.comparar("1.0.10", "1.0.2") == 1 and CowAtualizar.comparar("1.0", "1.0.0") == 0 and CowAtualizar.comparar("0.52.0", "1.0.0") == -1, "compara versões número por número")
+	_ok(CowAtualizar.versao_do_texto("[application]\nconfig/name=\"Cow Studio\"\nconfig/version=\"1.2.3\"\n") == "1.2.3", "acha a versão no project.godot")
+	var plano := "### Velha (0.9.0)\n- x\n### Nova coisa (1.0.1)\n- y\n### Versão 1.1.0 — grande\n- z\n### Sem versão\n"
+	var nov := CowAtualizar.novidades(plano, "1.0.0")
+	_ok(nov.size() == 2 and str(nov[0]).begins_with("Nova coisa") and str(nov[1]).begins_with("Versão 1.1.0"), "o que mudou desde a minha versão: %s" % str(nov))
+	# uma pasta de Studio de mentira e um zip da "versão nova"
+	var app := OS.get_user_data_dir().path_join("teste_atualizar/app")
+	var copia := OS.get_user_data_dir().path_join("teste_atualizar/anterior")
+	CowAtualizar._apagar(OS.get_user_data_dir().path_join("teste_atualizar"))
+	for par: Array in [["project.godot", "config/version=\"1.0.0\""], ["estudio/studio.gd", "velho"], ["motor/sim.gd", "velho"], ["motor/sumiu.gd", "vai sair"], [".godot/cache.cfg", "cache"]]:
+		DirAccess.make_dir_recursive_absolute(app.path_join(par[0]).get_base_dir())
+		FileAccess.open(app.path_join(par[0]), FileAccess.WRITE).store_string(par[1])
+	var zp := OS.get_user_data_dir().path_join("teste_atualizar/novo.zip")
+	var zw := ZIPPacker.new()
+	zw.open(zp)
+	for par2: Array in [["cow_engine-main/project.godot", "config/version=\"1.0.1\""], ["cow_engine-main/estudio/studio.gd", "novo"], ["cow_engine-main/motor/sim.gd", "novo"], ["cow_engine-main/motor/novo.gd", "chegou"], ["cow_engine-main/manual/x.md", "# X"]]:
+		zw.start_file(par2[0])
+		zw.write_file((par2[1] as String).to_utf8_buffer())
+		zw.close_file()
+	zw.close()
+	var r := CowAtualizar.aplicar_zip(FileAccess.get_file_as_bytes(zp), app, copia)
+	_ok(str(r.get("erro", "?")) == "" and FileAccess.get_file_as_string(app.path_join("motor/sim.gd")) == "novo" and FileAccess.file_exists(app.path_join("motor/novo.gd")) and FileAccess.file_exists(app.path_join("manual/x.md")), "troca e põe os arquivos novos (%s)" % str(r))
+	_ok(not FileAccess.file_exists(app.path_join("motor/sumiu.gd")) and FileAccess.get_file_as_string(app.path_join(".godot/cache.cfg")) == "cache", "o que sumiu da versão nova sai; .godot fica")
+	_ok(CowAtualizar.versao_guardada(copia) != "" and FileAccess.get_file_as_string(copia.path_join("motor/sumiu.gd")) == "vai sair", "a versão de antes fica guardada")
+	_ok(CowAtualizar.voltar(app, copia) == "" and FileAccess.get_file_as_string(app.path_join("motor/sim.gd")) == "velho" and FileAccess.file_exists(app.path_join("motor/sumiu.gd")) and not FileAccess.file_exists(app.path_join("motor/novo.gd")), "voltar põe a anterior de volta")
+	var ruim := CowAtualizar.aplicar_zip("não é zip".to_utf8_buffer(), app, copia)
+	_ok(str(ruim.get("erro", "")) != "" and FileAccess.get_file_as_string(app.path_join("motor/sim.gd")) == "velho", "download estragado não troca nada")
 
 
 func _teste_geracao_e_regioes() -> void:

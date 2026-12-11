@@ -241,9 +241,12 @@ func _barra() -> Control:
 	var bb := CowTema.botao("Biblioteca", "Levar modelos, peças, sons, animações, telas (com tudo de que dependem) para outros projetos, ou trazer de lá")
 	bb.pressed.connect(abrir_biblioteca)
 	hb.add_child(bb)
-	var be := CowTema.botao("Exportar", "Faz uma pasta com o seu jogo para jogar sem o Studio (e, se o Godot tiver os modelos de exportação, um programa)")
+	var be := CowTema.botao("Exportar", "Faz uma pasta com o seu jogo, o motor e o programa: copie para outro computador do mesmo sistema e jogue, sem instalar nada")
 	be.pressed.connect(exportar)
 	hb.add_child(be)
+	var bu := CowTema.botao("Atualizar", "Procura uma versão nova do Cow Studio na internet (só quando você aperta). Seus projetos não mudam; a versão anterior fica guardada para voltar.")
+	bu.pressed.connect(abrir_atualizar)
+	hb.add_child(bu)
 	return pc
 
 
@@ -459,6 +462,137 @@ func salvar() -> void:
 func avisar(t: String) -> void:
 	_estado.text = t
 	_recado_ate = Time.get_ticks_msec() / 1000.0 + 6.0
+
+
+# --- atualizar o Studio ---------------------------------------------------------------------------
+
+var _atu: CowAtualizar
+var _atu_janela: AcceptDialog
+var _atu_texto: Label
+var _atu_botoes: HBoxContainer
+
+
+## A pasta do Studio (a que a atualização troca) e onde fica a versão anterior.
+static func pasta_app() -> String:
+	return ProjectSettings.globalize_path("res://").trim_suffix("/")
+
+
+static func pasta_versao_anterior() -> String:
+	return OS.get_user_data_dir().path_join("versao_anterior")
+
+
+## O botão Atualizar: procura, mostra o que mudou e atualiza se você quiser.
+func abrir_atualizar() -> void:
+	if _atu_janela:
+		_atu_janela.popup_centered()
+		return
+	_atu = CowAtualizar.new()
+	add_child(_atu)
+	_atu_janela = AcceptDialog.new()
+	_atu_janela.title = "Atualizar o Cow Studio"
+	_atu_janela.ok_button_text = "Fechar"
+	var vb := VBoxContainer.new()
+	vb.custom_minimum_size = Vector2(560, 0)
+	_atu_texto = Label.new()
+	_atu_texto.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_atu_texto.custom_minimum_size = Vector2(540, 0)
+	vb.add_child(_atu_texto)
+	_atu_botoes = HBoxContainer.new()
+	_atu_botoes.add_theme_constant_override("separation", 8)
+	vb.add_child(_atu_botoes)
+	_atu_janela.add_child(vb)
+	_atu_janela.confirmed.connect(_fechar_atualizar)
+	_atu_janela.canceled.connect(_fechar_atualizar)
+	add_child(_atu_janela)
+	_atu_janela.popup_centered(Vector2i(600, 200))
+	_atu_mostrar("Procurando versão nova… (você tem a %s)" % CowAtualizar.versao_local())
+	var info: Dictionary = await _atu.procurar()
+	if _atu_janela == null:
+		return
+	var anterior := CowAtualizar.versao_guardada(pasta_versao_anterior())
+	var voltar := func() -> void:
+		var bv := CowTema.botao("Voltar para a %s" % anterior, "Volta os arquivos do Studio para a versão de antes da última atualização")
+		bv.pressed.connect(_voltar_versao)
+		_atu_botoes.add_child(bv)
+	if str(info.get("erro", "")) != "":
+		_atu_mostrar("Não deu para procurar: %s.\nO Studio continua funcionando normal sem internet." % info["erro"])
+		if anterior != "":
+			voltar.call()
+		return
+	if not bool(info["nova"]):
+		_atu_mostrar("Você já tem a versão mais nova (%s)." % CowAtualizar.versao_local())
+		if anterior != "":
+			voltar.call()
+		return
+	var lista := ""
+	var todas: Array = (info["novidades"] as Array).duplicate()
+	todas.reverse()  # a mais nova primeiro
+	for t: String in todas.slice(0, 10):
+		lista += "\n•  " + t
+	if todas.size() > 10:
+		lista += "\n•  e mais %d" % (todas.size() - 10)
+	_atu_mostrar("Versão nova: %s (você tem a %s).%s\n\nAo atualizar: o projeto aberto é salvo, os arquivos do Studio são trocados (seus projetos não mudam), a versão de agora fica guardada para voltar, e o Studio abre de novo." % [info["versao"], CowAtualizar.versao_local(), ("\n\nO que mudou:" + lista) if lista != "" else ""])
+	var ba := CowTema.botao("Atualizar agora", "Baixa e troca os arquivos do Studio", CowTema.VERDE)
+	ba.pressed.connect(_atualizar_agora)
+	_atu_botoes.add_child(ba)
+
+
+func _atu_mostrar(t: String) -> void:
+	if _atu_texto:
+		_atu_texto.text = t
+	if _atu_botoes:
+		for c in _atu_botoes.get_children():
+			c.queue_free()
+
+
+func _fechar_atualizar() -> void:
+	if _atu_janela:
+		_atu_janela.queue_free()
+	_atu_janela = null
+	_atu_texto = null
+	_atu_botoes = null
+
+
+func _atualizar_agora() -> void:
+	if projeto and _sujo:
+		salvar()
+	_atu_mostrar("Baixando…")
+	var vigia := func() -> void:
+		while _atu_texto and _atu.progresso < 1.0:
+			_atu_texto.text = "Baixando… %d%%" % int(_atu.progresso * 100.0)
+			await get_tree().create_timer(0.2).timeout
+	vigia.call()
+	var erro: String = await _atu.baixar_e_aplicar(pasta_app(), pasta_versao_anterior())
+	_atu.progresso = 1.0
+	if erro != "":
+		_atu_mostrar("A atualização não deu certo: %s.\nNada foi trocado pela metade: se algo ficou estranho, \"Voltar\" desfaz." % erro)
+		return
+	await _reabrir("Atualizado. Refazendo o cache e abrindo de novo…")
+
+
+func _voltar_versao() -> void:
+	if projeto and _sujo:
+		salvar()
+	var erro := CowAtualizar.voltar(pasta_app(), pasta_versao_anterior())
+	if erro != "":
+		_atu_mostrar("Não deu para voltar: %s." % erro)
+		return
+	await _reabrir("Voltou para a versão anterior. Refazendo o cache e abrindo de novo…")
+
+
+## Refaz o cache do Godot (scripts novos) e abre o Studio de novo.
+func _reabrir(texto: String) -> void:
+	_atu_mostrar(texto)
+	for i in 3:
+		await get_tree().process_frame
+	var exe := OS.get_executable_path()
+	OS.execute(exe, ["--headless", "--path", pasta_app(), "--import"])
+	if _teste != "":
+		print("CHECAGEM reabrir: pularia para ", exe, " --path ", pasta_app())
+		return
+	DirAccess.remove_absolute(MARCA_ABERTO)
+	OS.create_process(exe, ["--path", pasta_app()])
+	get_tree().quit()
 
 
 ## Abre o Manual do lado direito (na página dada, ou na do espaço aberto se não der nenhuma).
@@ -1000,6 +1134,9 @@ func _rodar_teste() -> void:
 		"independencia":
 			if _quadro == 10:
 				_teste_independencia()
+		"atualizar":
+			if _quadro == 10:
+				_teste_atualizar_tela()
 		"qualidade":
 			if _quadro == 10:
 				_teste_qualidade()
@@ -2604,6 +2741,26 @@ func _teste_materiais64() -> void:
 	for i in 14:
 		await get_tree().process_frame
 	_foto("mat64_mundo")
+	get_tree().quit()
+
+
+## Atualizar de verdade pela internet (COW_ESTUDIO_TESTE=atualizar). Rode numa CÓPIA da pasta do
+## Studio com uma versão velha no project.godot: ela é trocada pela do GitHub. Não reabre no fim.
+func _teste_atualizar_tela() -> void:
+	abrir_atualizar()
+	var espera := 0
+	while _atu_botoes and _atu_botoes.get_child_count() == 0 and espera < 600:
+		await get_tree().process_frame
+		espera += 1
+	print("CHECAGEM procurou: ", _atu_texto.text.replace("\n", " | ") if _atu_texto else "?")
+	_foto("atualizar_achou")
+	var tem := false
+	for b in _atu_botoes.get_children():
+		if b is Button and (b as Button).text == "Atualizar agora":
+			tem = true
+	if tem:
+		await _atualizar_agora()
+		print("CHECAGEM depois: ", _atu_texto.text.replace("\n", " | ") if _atu_texto else "?")
 	get_tree().quit()
 
 
