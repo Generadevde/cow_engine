@@ -760,6 +760,9 @@ func _rodar_teste() -> void:
 		"procedural":
 			if _quadro == 10:
 				_teste_procedural()
+		"viagem":
+			if _quadro == 10:
+				_teste_viagem()
 		"materiais":
 			match _quadro:
 				10:
@@ -2110,6 +2113,28 @@ func _teste_procedural() -> void:
 	for i in 20:
 		await get_tree().process_frame
 	_foto("procedural_formula")
+	get_tree().quit()
+
+
+## Fotos de viajar entre mundos (COW_ESTUDIO_TESTE=viagem): o herói vai da Clareira para o Início e volta.
+## Não salva nada.
+func _teste_viagem() -> void:
+	testar()
+	for i in 10:
+		await get_tree().process_frame
+	var h: CowEntidade = jogar.sim.camera.get("seguir")
+	_foto("viagem_antes")
+	var t0 := Time.get_ticks_msec()
+	jogar.sim.pedido_mundo = {"mundo": "Início", "viajantes": [h], "chegada": "", "ponto": Vector3(0, 0, 2)}
+	for i in 20:
+		await get_tree().process_frame
+	print("CHECAGEM no outro mundo: %s, %d entidades (%d ms)" % [jogar.sim.mundo_id, jogar.sim.entidades.size(), Time.get_ticks_msec() - t0])
+	_foto("viagem_outro_mundo")
+	jogar.sim.pedido_mundo = {"mundo": "Clareira", "viajantes": [h], "chegada": "Fogueira", "ponto": null}
+	for i in 20:
+		await get_tree().process_frame
+	print("CHECAGEM de volta: %s, %d entidades" % [jogar.sim.mundo_id, jogar.sim.entidades.size()])
+	_foto("viagem_volta")
 	get_tree().quit()
 
 

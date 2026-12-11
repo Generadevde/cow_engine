@@ -123,6 +123,7 @@ func _montar() -> void:
 	_op("dado.saves", "Dados", "Lista de saves", "Os espaços que têm save, o mais novo primeiro.", [], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: return CowSalvar.lista(p.sim.projeto).map(func(x: Dictionary) -> String: return str(x["espaco"])))
 	_op("dado.apagar_save", "Dados", "Apagar save", "Apaga o save deste espaço.", [["espaço", "texto", "1", {"dica": "save"}]], [], ">então", func(p: CowPasso) -> String: CowSalvar.apagar(p.sim.projeto, p.t("espaço")); return "então")
 	_op("ev.acordar", "Eventos", "Ao acordar", "Mundo aberto: quando a região desta entidade volta a ser carregada (o jogador chegou perto). \"dormiu\": quantos segundos ela ficou dormindo, para pôr em dia o que andaria (crescer, juntar, envelhecer).", [], [["dormiu", "num"]], "*então")
+	_op("ev.chegar_mundo", "Eventos", "Ao chegar no mundo", "Quando quem tem esta regra chega noutro mundo (\"Ir para o mundo\"): a casa por dentro, a masmorra, outra dimensão. No Mundo, toda vez que o jogo troca de mundo. \"de\": o mundo de onde veio.", [], [["de", "texto"], ["mundo", "texto"]], "*então")
 	_op("ev.carregar", "Eventos", "Ao carregar o jogo", "Logo depois que um save é carregado (no Mundo e em todas as entidades que tiverem esta regra). Bom para abrir as telas certas ou tocar a música do lugar.", [], [["espaço", "texto"]], "*então")
 	_op("dado.configurar", "Dados", "Gravar configuração", "Guarda uma configuração que vale para todos os saves e continua depois de fechar o jogo (volume, dificuldade, idioma, teclas).", [["nome", "texto", "volume"], ["valor", "qualquer", 1.0]], [], ">então", func(p: CowPasso) -> String: CowSalvar.gravar_configuracao(p.sim.projeto, p.t("nome"), p.v("valor")); return "então")
 	_op("dado.configuracao", "Dados", "Configuração", "Uma configuração gravada (ou o padrão, se ainda não tem).", [["nome", "texto", "volume"], ["padrão", "qualquer", 1.0]], [["valor", "qualquer"]], "", func(p: CowPasso) -> Variant: var c := CowSalvar.configuracoes(p.sim.projeto); return CowTipos.de_json(c[p.t("nome")]) if c.has(p.t("nome")) else p.v("padrão"))
@@ -282,6 +283,8 @@ func _montar() -> void:
 	_op("ui.abrir", "Interface", "Abrir tela", "Mostra uma tela do Estúdio de Interfaces (inventário, menu, janela).", [["tela", "texto", "", TELA]], [], ">então", func(p: CowPasso) -> String: p.sim.telas_abertas[_id_tela(p)] = true; return "então")
 	_op("ui.fechar", "Interface", "Fechar tela", "Esconde uma tela.", [["tela", "texto", "", TELA]], [], ">então", func(p: CowPasso) -> String: p.sim.telas_abertas.erase(_id_tela(p)); return "então")
 	_op("ui.alternar", "Interface", "Abrir ou fechar tela", "Se está aberta, fecha; se está fechada, abre (para a tecla do inventário).", [["tela", "texto", "", TELA]], [], ">então", f_alternar_tela)
+	_op("jog.ir_mundo", "Jogador", "Ir para o mundo", "Leva quem (e quem mais estiver em \"levar junto\") para outro mundo do projeto: entrar numa casa, descer na masmorra, atravessar o portal. O mundo de agora fica guardado como está; voltar encontra tudo igual. Chega perto da entidade \"chegada\" de lá (pelo nome), ou no ponto.", [["mundo", "texto", "", {"dica": "mundo"}], ["quem", "entidade", null], ["chegada", "texto", ""], ["ponto", "ponto", null], ["levar junto", "lista", []]], [], ">então", f_ir_mundo)
+	_op("jog.mundo_atual", "Jogador", "Mundo atual", "O nome do mundo onde o jogo está agora.", [], [["mundo", "texto"]], "", func(p: CowPasso) -> Variant: return str(p.sim.projeto.mundos.get(p.sim.mundo_id, {}).get("nome", p.sim.mundo_id)))
 	_op("ui.parametro", "Interface", "Mudar parâmetro", "Muda um parâmetro de um componente numa tela (o texto de uma notificação, a cor de um botão). Elemento = o nome do elemento componente na tela.", [["tela", "texto", "", TELA], ["elemento", "texto", ""], ["parâmetro", "texto", "texto"], ["valor", "qualquer", ""]], [], ">então", f_parametro_ui)
 	_op("ui.ler_parametro", "Interface", "Parâmetro do componente", "O valor de um parâmetro de um componente numa tela (o que as regras puseram, ou o do elemento).", [["tela", "texto", "", TELA], ["elemento", "texto", ""], ["parâmetro", "texto", "texto"]], [["valor", "texto"]], "", f_ler_parametro_ui)
 	_op("ui.aberta", "Interface", "Tela aberta?", "Se a tela está aparecendo.", [["tela", "texto", "", TELA]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.telas_abertas.has(_id_tela(p)))
@@ -433,6 +436,19 @@ func f_desequipar(p: CowPasso) -> String:
 	else:
 		d.erase(p.t("encaixe"))
 	p.sim.mudar(e, "equipar", d)
+	return "então"
+
+
+func f_ir_mundo(p: CowPasso) -> String:
+	var quem := p.e("quem")
+	var vai: Array = [quem] if quem != null else []
+	var lv: Variant = p.v("levar junto")
+	if lv is Array:
+		for x: Variant in lv:
+			if x is CowEntidade and not vai.has(x):
+				vai.append(x)
+	var pt: Variant = p.v("ponto") if p.ligada("ponto") else null
+	p.sim.pedido_mundo = {"mundo": p.t("mundo"), "viajantes": vai, "chegada": p.t("chegada"), "ponto": pt}
 	return "então"
 
 

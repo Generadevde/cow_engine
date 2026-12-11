@@ -53,6 +53,7 @@ func _init() -> void:
 	_teste_sons_gravados()
 	_teste_poderes()
 	_teste_anim_procedural()
+	_teste_viajar_mundos()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -2920,4 +2921,83 @@ func _teste_anim_procedural() -> void:
 	s._animados[b.id] = b
 	s.avancar(0.1)
 	_ok(_perto(float(b.props["brilho"]), 6.0), "no jogo a fórmula da faixa muda a propriedade (vida 3 × 2 = 6)")
+
+## Viajar entre mundos: o mundo que fica é guardado como está, quem viaja chega perto da entrada, itens sem
+## lugar vão junto, referências voltam, "Ao chegar no mundo", save no meio da viagem e mundo aberto.
+func _teste_viajar_mundos() -> void:
+	var p := CowProjeto.new()
+	p.modelos["heroi"] = CowProjeto.novo_modelo_vazio("heroi", "Herói")
+	p.modelos["coisa"] = CowProjeto.novo_modelo_vazio("coisa", "Coisa")
+	var g := CowGrafo.new()
+	g.id = "entrar"
+	g.nome = "Entrar"
+	var ne := g.novo_no("ev.tecla", {"tecla": "E"})
+	var ni := g.novo_no("jog.ir_mundo", {"mundo": "Casa", "chegada": "Porta"})
+	g.ligar(ne, "então", ni, ">")
+	var nv := g.novo_no("ev.tecla", {"tecla": "V"})
+	var nr := g.novo_no("jog.ir_mundo", {"mundo": "Vila", "chegada": "Árvore"})
+	g.ligar(nv, "então", nr, ">")
+	var nc := g.novo_no("ev.chegar_mundo")
+	var nm := g.novo_no("dado.mudar", {"propriedade": "veio_de"})
+	g.ligar(nc, "então", nm, ">")
+	g.ligar(nc, "de", nm, "valor")
+	p.regras["entrar"] = g
+	p.modelos["heroi"]["regras"] = ["entrar"]
+	p.mundos["vila"] = {"id": "vila", "nome": "Vila", "terreno": CowTerreno.novo(48, 1.0).para_json(), "entidades": [
+		{"modelo": "heroi", "nome": "Herói", "props": {"posicao": Vector3(0, 0, 0)}},
+		{"modelo": "coisa", "nome": "Árvore", "props": {"posicao": Vector3(3, 0, 0)}},
+		{"modelo": "coisa", "nome": "Ana", "props": {"posicao": Vector3(5, 0, 0)}},
+		{"modelo": "coisa", "nome": "Espada", "props": {}}]}
+	p.mundos["casa"] = {"id": "casa", "nome": "Casa", "terreno": CowTerreno.novo(16, 1.0).para_json(), "entidades": [
+		{"modelo": "coisa", "nome": "Porta", "props": {"posicao": Vector3(4, 0, 4)}},
+		{"modelo": "coisa", "nome": "Baú", "props": {"posicao": Vector3(5, 0, 4)}}]}
+	p.mundo_inicial = "vila"
+	var s := CowSim.new(p, 1)
+	s.iniciar("vila")
+	var h := s.achar_nome("Herói")
+	s.camera["seguir"] = h
+	var ana := s.achar_nome("Ana")
+	var espada := s.achar_nome("Espada")
+	var id_ana := ana.id
+	ana.props["humor"] = 5.0
+	h.props["amiga"] = ana
+	h.props["mochila"] = [espada]
+	s.tecla("E")
+	s.avancar(0.1)
+	_ok(s.mundo_id == "casa" and s.terreno.n == 16 and s.achar_nome("Porta") != null and s.achar(id_ana) == null, "E: foi para a Casa (chão dela, a Porta está, a Ana ficou na Vila)")
+	_ok(((h.props["posicao"] as Vector3) - Vector3(4, 0, 4)).length() < 1.5 and h.props.get("veio_de") == "Vila", "chegou perto da Porta, e \"Ao chegar no mundo\" diz de onde veio")
+	_ok(espada.viva and (h.props["mochila"] as Array)[0] == espada and (h.props["amiga"] as CowEntidade).viva == false, "o que não tem lugar (a espada na mochila) foi junto; a Ana virou um lugar vazio")
+	s.mudar(s.achar_nome("Baú"), "aberto", 1.0)
+	CowSalvar.salvar(s, "teste_viagem")
+	s.tecla("V")
+	s.avancar(0.1)
+	var ana2 := s.achar(id_ana)
+	_ok(s.mundo_id == "vila" and ana2 != null and float(ana2.props["humor"]) == 5.0 and h.props["amiga"] == ana2, "V: de volta à Vila, a Ana está como ficou e o herói aponta para ela de novo")
+	_ok(s.achar_nome("Baú") == null and s.mundos_guardados.has("casa"), "a Casa ficou guardada")
+	s.tecla("E")
+	s.avancar(0.1)
+	_ok(float(s.achar_nome("Baú").props.get("aberto", 0.0)) == 1.0, "e voltar à Casa encontra o baú como ficou")
+	_ok(CowSalvar.carregar(s, "teste_viagem"), "carregou o save feito na Casa")
+	_ok(s.mundo_id == "casa" and s.mundos_guardados.has("vila") and s.achar(id_ana) == null, "o save volta na Casa, com a Vila guardada")
+	s.camera["seguir"] = s.achar_nome("Herói")
+	s.tecla("V")
+	s.avancar(0.1)
+	_ok(s.achar(id_ana) != null and float(s.achar(id_ana).props["humor"]) == 5.0, "e a Vila guardada no save volta igual")
+	CowSalvar.apagar(p, "teste_viagem")
+	# um mundo aberto no caminho
+	p.mundos["longe"] = {"id": "longe", "nome": "Terras Longe", "terreno": CowTerreno.novo(32, 1.0).para_json(), "entidades": [
+		{"modelo": "coisa", "nome": "Pedra", "props": {"posicao": Vector3(40, 0, 0)}}]}
+	CowMundoAberto.ligar(p, "longe", 32, 1)
+	var h3 := s.achar_nome("Herói")
+	s.ir_para_mundo("Terras Longe", [h3], "", Vector3(40, 0, 1))
+	_ok(s.aberto != null and s.achar_nome("Pedra") != null and s.aberto.centro == Vector2i(1, 0), "indo para um mundo aberto: a janela abre em volta de onde chega")
+	h3.props["posicao"] = Vector3(200, 0, 0)
+	s.aberto._t_olhar = 0.0
+	s.avancar(0.1)
+	s.aberto.terminar_pendentes()
+	_ok(s.achar_nome("Pedra") == null, "andou para longe: a pedra dormiu")
+	s.ir_para_mundo("Vila", [h3], "Árvore")
+	_ok(s.aberto == null and s.mundos_guardados["longe"].get("aberto") is Dictionary and s.achar(id_ana) != null, "de volta à Vila: o mundo aberto ficou guardado")
+	s.ir_para_mundo("Terras Longe", [h3], "", Vector3(40, 0, 1))
+	_ok(s.aberto != null and s.achar_nome("Pedra") != null, "e voltar a ele acorda a pedra do disco")
 

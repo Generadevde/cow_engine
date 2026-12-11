@@ -49,6 +49,7 @@ static func foto(sim: CowSim, descricao := "") -> Dictionary:
 		"telas": sim.telas_abertas.keys(),
 		"ui_valores": sim.ui_valores.duplicate(true),
 		"aberto": sim.aberto.para_save() if sim.aberto != null else null,
+		"mundos_guardados": sim.mundos_guardados.duplicate(true),
 		"camera": {"seguir": seg.id if seg is CowEntidade else -1, "zoom": sim.camera.get("zoom", 14.0), "giro": sim.camera.get("giro", 45.0)},
 		"musica": CowTipos.para_json(sim.musica),
 		"agenda": agenda,
@@ -94,9 +95,13 @@ static func salvar(sim: CowSim, espaco: String, descricao := "") -> bool:
 	d["espaco"] = espaco
 	f.store_string(JSON.stringify(d))
 	f.close()
-	# mundo aberto: as regiões que estão dormindo vão junto, numa pasta ao lado do save
-	if sim.aberto != null:
-		CowMundoAberto.copiar_pasta(sim.aberto.pasta_viva, _pasta_regioes(sim.projeto, espaco))
+	# mundo aberto: as regiões que estão dormindo vão junto, numa pasta ao lado do save (uma por mundo)
+	var pr := _pasta_regioes(sim.projeto, espaco)
+	for mid: String in sim.projeto.mundos:
+		var viva := CowMundoAberto.pasta_viva_de(sim.projeto, mid)
+		var vai := (sim.aberto != null and sim.aberto.mundo_id == mid) or (sim.mundos_guardados.get(mid, {}).get("aberto") is Dictionary)
+		if vai and DirAccess.dir_exists_absolute(viva):
+			CowMundoAberto.copiar_pasta(viva, pr.path_join(mid))
 	return true
 
 
@@ -126,7 +131,9 @@ static func apagar(projeto: CowProjeto, espaco: String) -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(c))
 	var pr := _pasta_regioes(projeto, espaco)
 	if DirAccess.dir_exists_absolute(pr):
-		CowMundoAberto.limpar_pasta(pr)
+		for sub in DirAccess.get_directories_at(pr):
+			CowMundoAberto.limpar_pasta(pr.path_join(sub))
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(pr.path_join(sub)))
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(pr))
 
 
@@ -158,13 +165,55 @@ static func carregar(sim: CowSim, espaco: String) -> bool:
 	var d := ler(sim.projeto, espaco)
 	if d.is_empty():
 		return false
-	if d.get("aberto") is Dictionary:
-		var mid := str(d.get("mundo_id", sim.projeto.mundo_inicial))
-		CowMundoAberto.copiar_pasta(_pasta_regioes(sim.projeto, espaco), CowMundoAberto.pasta_viva_de(sim.projeto, mid))
+	var pr := _pasta_regioes(sim.projeto, espaco)
+	for mid: String in sim.projeto.mundos:
+		if DirAccess.dir_exists_absolute(pr.path_join(mid)):
+			CowMundoAberto.copiar_pasta(pr.path_join(mid), CowMundoAberto.pasta_viva_de(sim.projeto, mid))
 	aplicar(sim, d)
 	sim._fila.append(["_carregou", {"espaço": espaco}, null, 0])
 	sim._despachar()
 	return true
+
+
+## Volta entidades guardadas (com os números delas): primeiro todas existem, depois as propriedades (que
+## apontam umas para as outras). Quem aponta para uma que não está carregada (num mundo ou região que
+## dorme) fica com um objeto vazio no lugar, que vira ela quando ela voltar. Devolve as que voltaram.
+static func restaurar(sim: CowSim, lista: Array, avisar_falta := false) -> Array:
+	var feitas: Array = []
+	for ed: Dictionary in lista:
+		var mid := sim.projeto.resolver_modelo(str(ed.get("modelo", "")))
+		if mid == "" or mid == CowProjeto.MUNDO:
+			if avisar_falta:
+				sim.avisar("O save tinha uma entidade do modelo \"%s\", que não existe mais no projeto: ficou de fora." % ed.get("modelo", ""))
+			continue
+		if sim.entidades.has(int(ed["id"])):
+			continue  # já está aqui
+		feitas.append([sim._nova_entidade(mid, {}, str(ed.get("nome", "")), int(ed["id"])), ed])
+	var achar := func(id: int) -> CowEntidade: return sim.achar_ou_dormindo(id)
+	var r: Array = []
+	for par: Array in feitas:
+		var e: CowEntidade = par[0]
+		var ed: Dictionary = par[1]
+		var props: Dictionary = CowTipos.de_json(ed.get("props", {}), achar)
+		for k: String in props:
+			e.props[k] = props[k]
+		e.feitos = (ed.get("feitos", {}) as Dictionary).duplicate()
+		sim._depois_de_carregar(e)
+		var ia: Variant = ed.get("ia")
+		if ia is Dictionary:
+			var di := CowIA.dados(e)
+			for k: String in ia.get("mem", {}):
+				var l: Dictionary = ia["mem"][k]
+				di["mem"][k] = {"valor": CowTipos.de_json(l["valor"], achar), "quando": float(l["quando"]), "ate": INF if float(l["ate"]) == SEMPRE else float(l["ate"])}
+			for k: String in ia.get("rel", {}):
+				di["rel"][int(k)] = (ia["rel"][k] as Dictionary).duplicate()
+			di["apr"] = (ia.get("apr", {}) as Dictionary).duplicate()
+			di["ligada"] = bool(ia.get("ligada", true))
+			di["desde"] = float(ia.get("desde", sim.tempo))
+			for g: Variant in ia.get("grupos", []):
+				CowIA.entrar_grupo(sim, e, str(g))
+		r.append(e)
+	return r
 
 
 static func aplicar(sim: CowSim, d: Dictionary) -> void:
@@ -187,36 +236,8 @@ static func aplicar(sim: CowSim, d: Dictionary) -> void:
 		sim.aberto.continuar(d["aberto"])
 	else:
 		sim.aberto = null
-	# primeiro todas existem (com o número delas), depois as propriedades (que apontam umas para as outras)
-	var feitas: Array = []
-	for ed: Dictionary in d.get("entidades", []):
-		var mid := sim.projeto.resolver_modelo(str(ed.get("modelo", "")))
-		if mid == "" or mid == CowProjeto.MUNDO:
-			sim.avisar("O save tinha uma entidade do modelo \"%s\", que não existe mais no projeto: ficou de fora." % ed.get("modelo", ""))
-			continue
-		feitas.append([sim._nova_entidade(mid, {}, str(ed.get("nome", "")), int(ed["id"])), ed])
-	var achar := func(id: int) -> CowEntidade: return sim.mundo if id == 0 else sim.entidades.get(id)
-	for par: Array in feitas:
-		var e: CowEntidade = par[0]
-		var ed: Dictionary = par[1]
-		var props: Dictionary = CowTipos.de_json(ed.get("props", {}), achar)
-		for k: String in props:
-			e.props[k] = props[k]
-		e.feitos = (ed.get("feitos", {}) as Dictionary).duplicate()
-		sim._depois_de_carregar(e)
-		var ia: Variant = ed.get("ia")
-		if ia is Dictionary:
-			var di := CowIA.dados(e)
-			for k: String in ia.get("mem", {}):
-				var l: Dictionary = ia["mem"][k]
-				di["mem"][k] = {"valor": CowTipos.de_json(l["valor"], achar), "quando": float(l["quando"]), "ate": INF if float(l["ate"]) == SEMPRE else float(l["ate"])}
-			for k: String in ia.get("rel", {}):
-				di["rel"][int(k)] = (ia["rel"][k] as Dictionary).duplicate()
-			di["apr"] = (ia.get("apr", {}) as Dictionary).duplicate()
-			di["ligada"] = bool(ia.get("ligada", true))
-			di["desde"] = float(ia.get("desde", sim.tempo))
-			for g: Variant in ia.get("grupos", []):
-				CowIA.entrar_grupo(sim, e, str(g))
+	restaurar(sim, d.get("entidades", []), true)
+	var achar := func(id: int) -> CowEntidade: return sim.achar_ou_dormindo(id)
 	var md: Dictionary = d.get("mundo", {})
 	var mp: Dictionary = CowTipos.de_json(md.get("props", {}), achar)
 	for k: String in mp:
@@ -229,6 +250,7 @@ static func aplicar(sim: CowSim, d: Dictionary) -> void:
 	for t: Variant in d.get("telas", []):
 		sim.telas_abertas[str(t)] = true
 	sim.ui_valores = (d.get("ui_valores", {}) as Dictionary).duplicate(true)
+	sim.mundos_guardados = (d.get("mundos_guardados", {}) as Dictionary).duplicate(true)
 	var cam: Dictionary = d.get("camera", {})
 	sim.camera["seguir"] = achar.call(int(cam.get("seguir", -1))) if int(cam.get("seguir", -1)) >= 0 else null
 	sim.camera["zoom"] = float(cam.get("zoom", 14.0))

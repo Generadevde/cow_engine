@@ -32,7 +32,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Animação | Esqueleto por peça, linha do tempo, camadas, marcas e movimentos automáticos (0.10.0); faixas que calculam (fórmula ou caixinha) (0.30.0) |
 | Som e música | Síntese por camadas, sequenciador, trilha dinâmica e som no jogo (0.11.0); sons e músicas gravados, som abafado atrás de paredes, notas e pistas pelas regras (0.28.0) |
 | Efeitos visuais | Emissores de letras em camadas (0.5.1) |
-| Mundos | Edição manual, pincéis, carimbos, construção, geração por caixinhas e regiões, mundos grandes (0.5.2–0.12.0); mundo aberto maior que a memória (0.27.0) |
+| Mundos | Edição manual, pincéis, carimbos, construção, geração por caixinhas e regiões, mundos grandes (0.5.2–0.12.0); mundo aberto maior que a memória (0.27.0); viajar entre mundos (0.31.0) |
 | Entidades | Modelos com propriedades, herança, estados e regras (0.2.0) |
 | Interfaces | HUD, menus, inventários, telas no mundo e arrastar itens (0.8.0, 0.13.0); componentes reutilizáveis (0.26.0) |
 | Inteligência artificial | Mentes: necessidades, traços, emoções, percepção, decisão por pontuação, memória, relações, grupos, bando, aprendizado (0.16.0) |
@@ -879,6 +879,20 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - Vale para partes e propriedades, inclusive material, cor e visível.
 - A linha do tempo desenha a curva do que a conta dá. Na prévia do espaço Animação, a caixinha recebe
   "entidade" vazia (num jogo de mentira); no jogo, quem anima.
+
+### Viajar entre mundos (0.31.0)
+
+- Caixinha "Ir para o mundo": leva quem (e quem estiver em "levar junto") para outro mundo do projeto:
+  entrar numa casa, descer na masmorra, atravessar um portal para outra dimensão.
+  - Chega perto de uma entidade de lá pelo nome ("chegada": a Porta, o Portal), ou num ponto.
+  - O mundo que fica é guardado como está: voltar encontra tudo igual (o baú aberto, a vila como ficou).
+  - Coisas sem lugar (itens numa mochila, o Mundo com as propriedades globais) vão junto sempre.
+  - Quem apontava para alguém que ficou noutro mundo aponta de novo quando os dois se encontram.
+  - Um mundo aberto que fica para trás dorme inteiro no disco; voltar abre a janela onde estava.
+  - Um mundo sem chão desenhado ganha o chão padrão.
+- Evento "Ao chegar no mundo" (com "de" e "mundo"), em quem viajou e no Mundo. Caixinha "Mundo atual".
+- O save guarda os mundos que ficaram para trás (e as regiões de cada mundo aberto).
+- A troca acontece no começo do passo seguinte (as regras que estavam rodando terminam antes).
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

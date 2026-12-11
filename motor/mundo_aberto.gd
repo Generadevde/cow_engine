@@ -365,6 +365,55 @@ func continuar(dados: Dictionary) -> void:
 	_abrir_linhas()
 
 
+## Indo para outro mundo: todas as regiões carregadas dormem (menos quem vai junto, em "ficam").
+func dormir_tudo(ficam: Dictionary) -> void:
+	terminar_pendentes()
+	var saindo := {}
+	for k: Vector2i in carregadas.keys():
+		saindo[k] = []
+	var seg: Variant = sim.camera.get("seguir")
+	var nunca := {}
+	for mid: String in sim.projeto.modelos:
+		if bool(sim.projeto.modelos[mid].get("nunca_dorme", false)):
+			nunca[mid] = true
+	var m := R * cel
+	for e: CowEntidade in sim.entidades.values():
+		var p: Variant = e.props.get("posicao")
+		if not (p is Vector3) or e == seg or nunca.has(e.modelo) or ficam.has(e.id):
+			continue
+		var kr := Vector2i(floori(p.x / m + 0.5), floori(p.z / m + 0.5))
+		if saindo.has(kr):
+			saindo[kr].append(e)
+		else:
+			# fora da janela (andou para longe sem a janela ir junto): dorme com a região mais perto
+			var perto := Vector2i(clampi(kr.x, centro.x - raio, centro.x + raio), clampi(kr.y, centro.y - raio, centro.y + raio))
+			saindo[perto].append(e)
+	for k: Vector2i in saindo:
+		_dormir(k, saindo[k])
+
+
+## Voltando a este mundo (já visitado neste jogo): a janela em volta de "c", com as regiões do disco.
+func entrar(c: Vector2i) -> void:
+	_no_disco.clear()
+	var d := DirAccess.open(pasta_viva)
+	if d != null:
+		for f in d.get_files():
+			if f.begins_with("r_") and f.ends_with(".json"):
+				var p := f.trim_prefix("r_").trim_suffix(".json").split("_")
+				if p.size() == 2:
+					_no_disco[Vector2i(int(p[0]), int(p[1]))] = true
+	centro = c
+	sim.terreno = CowTerreno.novo((2 * raio + 1) * R, cel)
+	sim.terreno.canto = canto_janela(centro, raio, R, cel)
+	carregadas.clear()
+	_abrir_linhas()
+	_pedir(janela(centro, raio).filter(func(k: Vector2i) -> bool: return _precisa_gerar(k)))
+	for k: Vector2i in janela(centro, raio):
+		_carregar(k)
+	terminar_pendentes()
+	sim.terreno_versao += 1
+
+
 func para_save() -> Dictionary:
 	return {"centro": [centro.x, centro.y]}
 
@@ -532,76 +581,15 @@ func terminar_pendentes() -> void:
 
 ## Volta as entidades que dormiam (com os números delas) e avisa "Ao acordar".
 func _acordar(vivas: Array, dormiu: float) -> Array:
-	var feitas: Array = []
-	for ed: Dictionary in vivas:
-		var mid := sim.projeto.resolver_modelo(str(ed.get("modelo", "")))
-		if mid == "" or mid == CowProjeto.MUNDO:
-			continue
-		if sim.entidades.has(int(ed["id"])):
-			continue  # já está acordada (veio junto com outra coisa)
-		feitas.append([sim._nova_entidade(mid, {}, str(ed.get("nome", "")), int(ed["id"])), ed])
-	var achar := func(id: int) -> CowEntidade: return sim.achar_ou_dormindo(id)
-	var r: Array = []
-	for par: Array in feitas:
-		var e: CowEntidade = par[0]
-		var ed: Dictionary = par[1]
-		var props: Dictionary = CowTipos.de_json(ed.get("props", {}), achar)
-		for k: String in props:
-			e.props[k] = props[k]
-		e.feitos = (ed.get("feitos", {}) as Dictionary).duplicate()
-		sim._depois_de_carregar(e)
-		var ia: Variant = ed.get("ia")
-		if ia is Dictionary and not e.ia.is_empty():
-			var di := CowIA.dados(e)
-			for k2: String in ia.get("mem", {}):
-				var l: Dictionary = ia["mem"][k2]
-				di["mem"][k2] = {"valor": CowTipos.de_json(l["valor"], achar), "quando": float(l["quando"]), "ate": INF if float(l["ate"]) == CowSalvar.SEMPRE else float(l["ate"])}
-			for k3: String in ia.get("rel", {}):
-				di["rel"][int(k3)] = (ia["rel"][k3] as Dictionary).duplicate()
-			di["apr"] = (ia.get("apr", {}) as Dictionary).duplicate()
-			di["ligada"] = bool(ia.get("ligada", true))
-			di["desde"] = float(ia.get("desde", sim.tempo))
-			for g: Variant in ia.get("grupos", []):
-				CowIA.entrar_grupo(sim, e, str(g))
-		if not _iniciando:
+	var r := CowSalvar.restaurar(sim, vivas)
+	if not _iniciando:
+		for e: CowEntidade in r:
 			sim._fila.append(["_acordar", {"dormiu": dormiu}, e, 0])
-		r.append(e)
 	return r
 
 
-## Quem estava apontando para uma entidade que dormia (o dono de um cachorro, o baú de uma casa) passa
-## a apontar para ela de novo, agora que acordou.
 func _trocar_referencias(novas: Array) -> void:
-	var por_id := {}
-	for e: CowEntidade in novas:
-		por_id[e.id] = e
-	var troca := func(v: Variant, f: Callable) -> Variant:
-		if v is CowEntidade:
-			var x: CowEntidade = v
-			if por_id.has(x.id) and por_id[x.id] != x:
-				return por_id[x.id]
-			return x
-		if v is Array:
-			var a: Array = v
-			for i in a.size():
-				a[i] = f.call(a[i], f)
-			return a
-		if v is Dictionary:
-			var d: Dictionary = v
-			for k: Variant in d.keys():
-				d[k] = f.call(d[k], f)
-			return d
-		return v
-	var todos: Array = sim.entidades.values()
-	todos.append(sim.mundo)
-	for e: CowEntidade in todos:
-		for k: String in e.props:
-			var v: Variant = e.props[k]
-			if v is CowEntidade or v is Array or v is Dictionary:
-				e.props[k] = troca.call(v, troca)
-		if not e.ia.is_empty():
-			for l: Dictionary in (e.ia["mem"] as Dictionary).values():
-				l["valor"] = troca.call(l["valor"], troca)
+	sim.trocar_referencias(novas)
 
 
 # --- de onde vem uma região --------------------------------------------------------------------

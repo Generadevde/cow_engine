@@ -55,6 +55,11 @@ var terreno: CowTerreno
 var terreno_versao := 0
 ## Mundo aberto (maior que a memória): as regiões em volta do jogador; null num mundo comum.
 var aberto: CowMundoAberto = null
+## Os mundos por onde o jogo já passou e que ficaram para trás (casas, masmorras, outras dimensões):
+## mundo -> {"entidades": [como no save], "terreno": chão ou null, "aberto": {"centro"} ou null}.
+var mundos_guardados := {}
+## Pedido de "Ir para o mundo" (feito no começo do próximo passo): {"mundo", "viajantes", "chegada", "ponto"}.
+var pedido_mundo := {}
 ## As regiões do mundo (veja CowRegiao) e em quais cada entidade está.
 var regioes: Array = []
 var _dentro := {}  ## id -> {nome: true}
@@ -280,6 +285,153 @@ func _adormecer_uma(e: CowEntidade) -> void:
 	e.anim = {}
 
 
+# --- viajar entre mundos ------------------------------------------------------------
+
+## O id de um mundo pelo id ou pelo nome ("" se não existe).
+func achar_mundo(texto: String) -> String:
+	if projeto.mundos.has(texto):
+		return texto
+	for k: String in projeto.mundos:
+		if Catalogo.simples(str(projeto.mundos[k].get("nome", ""))) == Catalogo.simples(texto):
+			return k
+	return ""
+
+
+## Vai para outro mundo (uma casa por dentro, uma masmorra, outra dimensão). O mundo de agora fica
+## guardado como está (volta igual) e quem viaja chega em "chegada" (o nome de uma entidade lá) ou em
+## "ponto". Coisas sem lugar (itens num inventário, o Mundo) vão junto sempre.
+func ir_para_mundo(texto: String, viajantes: Array, chegada := "", ponto: Variant = null) -> bool:
+	var mid := achar_mundo(texto)
+	if mid == "":
+		avisar("Ir para o mundo: não achei o mundo \"%s\" (veja o espaço Mundo)." % texto)
+		return false
+	var vai := {}
+	for v: Variant in viajantes:
+		if v is CowEntidade and (v as CowEntidade).viva:
+			vai[(v as CowEntidade).id] = v
+	var de := mundo_id
+	if mid != de:
+		# 1. o mundo de agora fica guardado
+		var guardado := {"entidades": [], "terreno": null, "aberto": null}
+		if aberto != null:
+			aberto.dormir_tudo(vai)
+			guardado["aberto"] = aberto.para_save()
+		var ficam: Array = []
+		for e: CowEntidade in entidades.values():
+			if e.props.get("posicao") is Vector3 and not vai.has(e.id):
+				ficam.append(e)
+		guardado["entidades"] = ficam.map(func(e: CowEntidade) -> Dictionary: return CowSalvar._ent_json(e))
+		if terreno != null and aberto == null:
+			guardado["terreno"] = terreno.para_json()
+		mundos_guardados[de] = guardado
+		adormecer_lista(ficam)
+		aberto = null
+		# 2. o outro mundo: como ficou, ou como começa
+		mundo_id = mid
+		var w: Dictionary = projeto.mundos[mid]
+		regioes = w.get("regioes", [])
+		var novas: Array = []
+		var g: Dictionary = mundos_guardados.get(mid, {})
+		mundos_guardados.erase(mid)
+		if not g.is_empty():
+			terreno = CowTerreno.de_json(g["terreno"]) if g.get("terreno") is Dictionary else CowTerreno.de_json(w.get("terreno"))
+			var voltaram := CowSalvar.restaurar(self, g.get("entidades", []))
+			trocar_referencias(voltaram)
+			if g.get("aberto") is Dictionary and CowMundoAberto.ligado(w):
+				aberto = CowMundoAberto.new(self, mid)
+				aberto.entrar(CowMundoAberto.v2i(g["aberto"].get("centro", [0, 0])))
+		else:
+			terreno = CowTerreno.de_json(w.get("terreno"))  # sem chão desenhado: o chão padrão (como no editor)
+			var antes := {}
+			for id: int in entidades:
+				antes[id] = true
+			var ligado := CowMundoAberto.ligado(w)
+			if ligado:
+				aberto = CowMundoAberto.new(self, mid)
+				aberto.iniciar()
+			for d: Dictionary in w.get("entidades", []):
+				if ligado and d.get("props", {}).get("posicao") is Vector3:
+					continue
+				var mdl := projeto.resolver_modelo(str(d.get("modelo", "")))
+				if mdl == "" or mdl == CowProjeto.MUNDO:
+					continue
+				for i in int(d.get("quantidade", 1)):
+					_nova_entidade(mdl, d.get("props", {}).duplicate(true), str(d.get("nome", "")))
+			for id2: int in entidades:
+				if not antes.has(id2):
+					novas.append(entidades[id2])
+			for e2: CowEntidade in novas:
+				_fila.append(["_nascer", {}, e2, 0])
+		terreno_versao += 1
+	# 3. quem viaja chega
+	var onde: Variant = ponto if ponto is Vector3 else null
+	if onde == null and chegada != "":
+		var alvo := achar_nome(chegada)
+		if alvo != null and not vai.has(alvo.id) and alvo.props.get("posicao") is Vector3:
+			onde = alvo.props["posicao"]
+		else:
+			avisar("Ir para o mundo: no mundo \"%s\" não achei \"%s\" para chegar perto; ficou no meio." % [projeto.mundos[mid].get("nome", mid), chegada])
+	if onde == null:
+		onde = Vector3(terreno.centro().x, 0, terreno.centro().y) if terreno else Vector3.ZERO
+	var i := 0
+	for v2: CowEntidade in vai.values():
+		var desl := Vector3.ZERO if i == 0 else Vector3(cos(i * 2.1), 0, sin(i * 2.1)) * 1.2
+		mudar(v2, "posicao", (onde as Vector3) + desl + (Vector3(0, 0, 1.0) if chegada != "" and ponto == null else Vector3.ZERO))
+		v2.props.erase("velocidade")
+		i += 1
+	if aberto != null:
+		var c := CowMundoAberto.regiao_de((onde as Vector3).x, (onde as Vector3).z, aberto.R, aberto.cel)
+		if c != aberto.centro:
+			aberto.mover_para(c)
+			aberto.terminar_pendentes()
+	var info := {"de": str(projeto.mundos.get(de, {}).get("nome", de)), "mundo": str(projeto.mundos[mid].get("nome", mid))}
+	for v3: CowEntidade in vai.values():
+		_fila.append(["_chegar_mundo", info, v3, 0])
+	_fila.append(["_chegar_mundo", info, mundo, 0])
+	_despachar()
+	return true
+
+
+## Quem estava apontando para uma entidade que dormia (o dono de um cachorro, o baú de uma casa, o
+## item de uma missão noutro mundo) passa a apontar para ela de novo, agora que ela voltou.
+func trocar_referencias(novas: Array) -> void:
+	var por_id := {}
+	for e: CowEntidade in novas:
+		por_id[e.id] = e
+	if por_id.is_empty():
+		return
+	var troca := func(v: Variant, f: Callable) -> Variant:
+		if v is CowEntidade:
+			var x: CowEntidade = v
+			if por_id.has(x.id) and por_id[x.id] != x:
+				return por_id[x.id]
+			return x
+		if v is Array:
+			var a: Array = v
+			for i in a.size():
+				a[i] = f.call(a[i], f)
+			return a
+		if v is Dictionary:
+			var d: Dictionary = v
+			for k: Variant in d.keys():
+				d[k] = f.call(d[k], f)
+			return d
+		return v
+	var todos: Array = entidades.values()
+	todos.append(mundo)
+	for e: CowEntidade in todos:
+		for k: String in e.props:
+			var v: Variant = e.props[k]
+			if v is CowEntidade or v is Array or v is Dictionary:
+				e.props[k] = troca.call(v, troca)
+		if not e.ia.is_empty():
+			for l: Dictionary in (e.ia["mem"] as Dictionary).values():
+				l["valor"] = troca.call(l["valor"], troca)
+	var s: Variant = camera.get("seguir")
+	if s is CowEntidade and por_id.has((s as CowEntidade).id):
+		camera["seguir"] = por_id[(s as CowEntidade).id]
+
+
 ## Uma entidade pelo número; se ela está dormindo numa região longe, um objeto vazio no lugar dela
 ## (que vira a entidade de verdade quando ela acordar).
 func achar_ou_dormindo(id: int) -> CowEntidade:
@@ -415,6 +567,8 @@ func _chave(no: Dictionary) -> String:
 	match no["op"]:
 		"ev.nascer":
 			return "_nascer"
+		"ev.chegar_mundo":
+			return "_chegar_mundo"
 		"ev.acordar":
 			return "_acordar"
 		"ev.morrer":
@@ -942,7 +1096,7 @@ func _ver_evento(chave: String, alvo: Variant) -> void:
 	else:
 		nome = {"_nascer": "nasceu", "_morrer": "foi destruída", "_hora": "nova hora", "_dia": "novo dia", "_estacao": "nova estação",
 			"_interagir": "interagiram", "_acertou": "acertou", "_atingido": "foi atingida", "_bateu": "bateu", "_encostou": "encostou",
-			"_perceber": "percebeu alguém", "_perder": "perdeu de vista", "_saber": "ficou sabendo", "_carregou": "carregou o jogo", "_acordar": "acordou (a região voltou)",
+			"_perceber": "percebeu alguém", "_perder": "perdeu de vista", "_saber": "ficou sabendo", "_carregou": "carregou o jogo", "_acordar": "acordou (a região voltou)", "_chegar_mundo": "chegou noutro mundo",
 			"_fim_cena": "fim da cena", "_fim_anim": "fim da animação", "_quadro": ""}.get(chave, chave)
 	if nome == "":
 		return  # "A cada quadro" encheria a lista
@@ -981,6 +1135,10 @@ func avancar(dt: float) -> void:
 		var esp := pedido_carregar
 		pedido_carregar = ""
 		CowSalvar.carregar(self, esp)
+	if not pedido_mundo.is_empty():
+		var pm := pedido_mundo
+		pedido_mundo = {}
+		ir_para_mundo(str(pm["mundo"]), pm.get("viajantes", []), pm.get("chegada", ""), pm.get("ponto"))
 	if aberto != null:
 		aberto.passo(dt)
 	_despachar()  # o que ficou na fila acontece agora, antes de o tempo andar
@@ -1607,6 +1765,8 @@ func limpar_para_carregar() -> void:
 	contagens = {}
 	missoes = {}
 	conversas_feitas = []
+	mundos_guardados = {}
+	pedido_mundo = {}
 	mundo = _nova_entidade(CowProjeto.MUNDO, {}, "Mundo")
 
 
