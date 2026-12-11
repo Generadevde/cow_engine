@@ -279,6 +279,8 @@ func _montar() -> void:
 	_op("ui.abrir", "Interface", "Abrir tela", "Mostra uma tela do Estúdio de Interfaces (inventário, menu, janela).", [["tela", "texto", "", TELA]], [], ">então", func(p: CowPasso) -> String: p.sim.telas_abertas[_id_tela(p)] = true; return "então")
 	_op("ui.fechar", "Interface", "Fechar tela", "Esconde uma tela.", [["tela", "texto", "", TELA]], [], ">então", func(p: CowPasso) -> String: p.sim.telas_abertas.erase(_id_tela(p)); return "então")
 	_op("ui.alternar", "Interface", "Abrir ou fechar tela", "Se está aberta, fecha; se está fechada, abre (para a tecla do inventário).", [["tela", "texto", "", TELA]], [], ">então", f_alternar_tela)
+	_op("ui.parametro", "Interface", "Mudar parâmetro", "Muda um parâmetro de um componente numa tela (o texto de uma notificação, a cor de um botão). Elemento = o nome do elemento componente na tela.", [["tela", "texto", "", TELA], ["elemento", "texto", ""], ["parâmetro", "texto", "texto"], ["valor", "qualquer", ""]], [], ">então", f_parametro_ui)
+	_op("ui.ler_parametro", "Interface", "Parâmetro do componente", "O valor de um parâmetro de um componente numa tela (o que as regras puseram, ou o do elemento).", [["tela", "texto", "", TELA], ["elemento", "texto", ""], ["parâmetro", "texto", "texto"]], [["valor", "texto"]], "", f_ler_parametro_ui)
 	_op("ui.aberta", "Interface", "Tela aberta?", "Se a tela está aparecendo.", [["tela", "texto", "", TELA]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.telas_abertas.has(_id_tela(p)))
 	_op("ui.aviso", "Interface", "Aviso na tela", "Uma mensagem que aparece e some (missão concluída, item recebido).", [["texto", "texto", "Missão concluída!"], ["segundos", "num", 3.0]], [], ">então", func(p: CowPasso) -> String: p.sim.avisos_tela.append({"texto": p.t("texto"), "ate": p.sim.tempo + p.n("segundos")}); return "então")
 	_op("ui.balao", "Interface", "Balão de fala", "Um balão com texto em cima de uma entidade (conversas entre NPCs, comentários).", [["entidade", "entidade", null], ["texto", "texto", "Olá!"], ["segundos", "num", 3.0]], [], ">então", f_balao)
@@ -792,6 +794,28 @@ static func _id_tela(p: CowPasso) -> String:
 		if Catalogo.simples(str(p.sim.projeto.telas[k].get("nome", ""))) == Catalogo.simples(t):
 			return k
 	return t
+
+
+func f_parametro_ui(p: CowPasso) -> String:
+	var chave := _id_tela(p) + "/" + p.t("elemento")
+	if not p.sim.ui_valores.has(chave):
+		p.sim.ui_valores[chave] = {}
+	var v: Variant = p.v("valor")
+	p.sim.ui_valores[chave][p.t("parâmetro")] = CowTipos.texto(v) if not (v is float) else (str(int(v)) if is_equal_approx(v, round(v)) else "%.1f" % v)
+	return "então"
+
+
+func f_ler_parametro_ui(p: CowPasso) -> Variant:
+	var tid := _id_tela(p)
+	var nome := p.t("parâmetro")
+	var sobre: Dictionary = p.sim.ui_valores.get(tid + "/" + p.t("elemento"), {})
+	if sobre.has(nome):
+		return str(sobre[nome])
+	for el: Dictionary in p.sim.projeto.telas.get(tid, {}).get("elementos", []):
+		if str(el.get("id", "")) == p.t("elemento") and str(el.get("tipo", "")) == "componente":
+			var comp: Dictionary = p.sim.projeto.componentes.get(CowTela.achar_componente(p.sim.projeto, str(el.get("componente", ""))), {})
+			return str(CowTela.valores(el, comp).get(nome, ""))
+	return ""
 
 
 func f_alternar_tela(p: CowPasso) -> String:

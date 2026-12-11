@@ -745,6 +745,9 @@ func _rodar_teste() -> void:
 		"frases":
 			if _quadro == 10:
 				_teste_frases()
+		"componentes":
+			if _quadro == 10:
+				_teste_componentes()
 		"materiais":
 			match _quadro:
 				10:
@@ -1802,6 +1805,113 @@ func _teste_caixa_conversa() -> void:
 	_foto("caixa_digitando")
 	await get_tree().create_timer(3.0).timeout
 	_foto("caixa_respostas")
+	get_tree().quit()
+
+
+## Fotos dos componentes de interface (COW_ESTUDIO_TESTE=componentes): uma casa de inventário e uma
+## barra com nome feitas como componentes, usadas numa tela (barras e grade), o editor do componente,
+## fazer um componente com elementos escolhidos e a tela no jogo. Não salva nada.
+func _teste_componentes() -> void:
+	var casa := CowTela.novo_componente("casa", "Casa do inventário", Vector2(64, 64))
+	var cf := _el_teste("painel", "topo_esq", [0, 0], [64, 64])
+	cf["fundo"] = "#2a2219dd"
+	cf["borda"] = "#c98a4b"
+	var ci := _el_teste("letras", "meio", [0, 0], [40, 40])
+	ci["texto"] = "[icone]"
+	ci["fonte"] = 30.0
+	ci["alinhar"] = "meio"
+	var cq := _el_teste("texto", "baixo_dir", [2, 0], [40, 22])
+	cq["texto"] = "[qtd]"
+	cq["fonte"] = 16.0
+	cq["fundo"] = "#000000aa"
+	cq["alinhar"] = "direita"
+	cq["quando"] = {"modo": "tem_texto"}
+	casa["elementos"] = [cf, ci, cq]
+	projeto.componentes["casa"] = casa
+	var bn := CowTela.novo_componente("barra_nome", "Barra com nome", Vector2(320, 56))
+	var bt := _el_teste("texto", "topo_esq", [0, 0], [320, 26])
+	bt["texto"] = "[título]"
+	bt["fonte"] = 18.0
+	bt["cor"] = "[cor]"
+	var bb := _el_teste("barra", "baixo_esq", [0, 0], [320, 24])
+	bb["cor"] = "[cor]"
+	bb["liga"] = {"quem": "componente", "nome": "", "propriedade": "[atributo]", "maximo": "100"}
+	bn["elementos"] = [bt, bb]
+	bn["parametros"] = [{"nome": "título", "padrao": "Vida"}, {"nome": "atributo", "padrao": "vida"}, {"nome": "cor", "padrao": "#d9534f"}]
+	projeto.componentes["barra_nome"] = bn
+	var tl := CowTela.nova("hud_comp", "HUD de teste")
+	var i1 := _el_teste("componente", "topo_esq", [40, 40], [320, 56])
+	i1["id"] = "vida"
+	i1["componente"] = "barra_nome"
+	i1["valores"] = {}
+	var i2 := _el_teste("componente", "topo_esq", [40, 110], [320, 56])
+	i2["id"] = "mana"
+	i2["componente"] = "barra_nome"
+	i2["valores"] = {"título": "Mana", "atributo": "mana", "cor": "#4b7bd9"}
+	var gr := _el_teste("grade", "baixo", [0, 40], [5 * 68 + 8, 2 * 68 + 8])
+	gr["id"] = "mochila"
+	gr["celula"] = "casa"
+	gr["colunas"] = 5.0
+	gr["slot"] = 64.0
+	gr["fundo"] = "#00000000"
+	gr["liga"] = {"quem": "jogador", "nome": "", "propriedade": "mochila", "maximo": "100"}
+	tl["elementos"] = [i1, i2, gr]
+	projeto.telas["hud_comp"] = tl
+	ir_para("Telas")
+	telas.modo = "telas"
+	telas.tela_id = "hud_comp"
+	telas._previa.telas_previa = ["hud_comp"]
+	telas.escolhido = 1
+	telas._montar()
+	if telas._jogador:
+		telas._jogador.props["vida"] = 70.0
+		telas._jogador.props["mana"] = 35.0
+	for i in 8:
+		await get_tree().process_frame
+	_foto("componentes_tela")
+	telas.abrir_componente("casa")
+	for i in 8:
+		await get_tree().process_frame
+	_foto("componentes_editor")
+	# fazer um componente com elementos escolhidos
+	var tn := CowTela.nova("janela", "Janela de teste")
+	var jp := _el_teste("painel", "meio", [0, 0], [420, 220])
+	var jt := _el_teste("texto", "meio", [0, -70], [380, 40])
+	jt["texto"] = "Comprar espada?"
+	jt["alinhar"] = "meio"
+	var jb := _el_teste("botao", "meio", [0, 50], [180, 48])
+	jb["texto"] = "Sim"
+	tn["elementos"] = [jp, jt, jb]
+	projeto.telas["janela"] = tn
+	telas.comp_id = ""
+	telas._previa.componente_previa = ""
+	telas.tela_id = "janela"
+	telas._previa.telas_previa = ["janela"]
+	telas.escolhido = -1
+	telas._marcados = [0, 1, 2]
+	telas._montar()
+	for i in 6:
+		await get_tree().process_frame
+	_foto("componentes_escolhidos")
+	telas._fazer_componente()
+	for i in 6:
+		await get_tree().process_frame
+	_foto("componentes_feito")
+	print("CHECAGEM feito: ", projeto.telas["janela"]["elementos"].size(), " elemento(s); componente ", projeto.telas["janela"]["elementos"][0].get("componente"), " com ", projeto.componentes[projeto.telas["janela"]["elementos"][0]["componente"]]["elementos"].size(), " elementos")
+	# no jogo
+	testar()
+	for i in 6:
+		await get_tree().process_frame
+	var h: CowEntidade = jogar.sim.camera.get("seguir")
+	h.props["vida"] = 55.0
+	h.props["mana"] = 80.0
+	h.props["mochila"] = [{"nome": "Espada", "icone": "†"}, {"nome": "Maçã", "icone": "ó", "quantidade": 5.0}, {"nome": "Lenha", "icone": "≡", "quantidade": 12.0}]
+	jogar.sim.telas_abertas["hud_comp"] = true
+	var gp := CowGrafo.new()
+	var np := gp.novo_no("ui.parametro", {"tela": "HUD de teste", "elemento": "mana", "parâmetro": "título", "valor": "Mana (as regras mudaram)"})
+	jogar.sim._correr(CowQuadro.new(gp, jogar.sim.mundo), np)
+	await get_tree().create_timer(0.6).timeout
+	_foto("componentes_jogo")
 	get_tree().quit()
 
 

@@ -17,6 +17,14 @@ class_name CowTela
 ##            "borda", "fonte", "alinhar", "liga": {"quem", "nome", "propriedade", "maximo"},
 ##            "quando": {"modo", "propriedade", "comparacao", "valor", "segundos"},
 ##            "clique": {"acao": "evento"|"abrir"|"fechar"|"alternar", "alvo"}}
+##
+## Componentes (projeto.componentes): um conjunto de elementos feito uma vez e usado em muitas telas.
+## {"id", "nome", "e_componente": true, "tam": [w, h], "elementos": [elemento], "parametros": [{"nome", "padrao"}]}
+## Os elementos se arrumam dentro da caixa "tam". Um elemento "componente" numa tela ({"componente": id,
+## "valores": {parâmetro: valor}}) desenha o componente na caixa dele (maior = tudo maior; as âncoras seguram
+## os cantos). "[parâmetro]" em qualquer texto dos elementos (texto, propriedade, evento, cor) vira o valor.
+## "De quem" = "componente" lê a entidade que o elemento componente mostra. Uma grade pode usar um
+## componente como casa ("celula"): cada casa ganha [item], [icone], [qtd], [posição] e [vazio].
 
 const TIPOS := {
 	"texto": {"nome": "Texto", "tam": [260, 40], "texto": "Texto"},
@@ -26,17 +34,22 @@ const TIPOS := {
 	"grade": {"nome": "Grade (slots)", "tam": [300, 120], "texto": ""},
 	"letras": {"nome": "Letras (ASCII)", "tam": [120, 60], "texto": "@"},
 	"respostas": {"nome": "Respostas da conversa", "tam": [900, 170], "texto": "{n}.  {resposta}"},
+	"componente": {"nome": "Componente", "tam": [200, 80], "texto": ""},
 }
 const ANCORAS := ["topo_esq", "topo", "topo_dir", "esq", "meio", "dir", "baixo_esq", "baixo", "baixo_dir"]
 const NOMES_ANCORAS := {"topo_esq": "Canto de cima, esquerda", "topo": "Em cima, no meio", "topo_dir": "Canto de cima, direita",
 	"esq": "Esquerda, no meio", "meio": "No meio da tela", "dir": "Direita, no meio", "baixo_esq": "Canto de baixo, esquerda",
 	"baixo": "Embaixo, no meio", "baixo_dir": "Canto de baixo, direita"}
-const QUEM := ["jogador", "ela", "falante", "mundo", "nome", "modelo"]
-const NOMES_QUEM := {"jogador": "Quem a câmera segue (o jogador)", "ela": "A entidade onde a tela está (tela no mundo)", "falante": "Quem está falando (na conversa)", "mundo": "O Mundo", "nome": "A entidade com o nome...", "modelo": "A primeira do modelo..."}
+const QUEM := ["jogador", "ela", "falante", "componente", "mundo", "nome", "modelo"]
+const NOMES_QUEM := {"componente": "Quem o componente mostra (dentro de um componente)", "jogador": "Quem a câmera segue (o jogador)", "ela": "A entidade onde a tela está (tela no mundo)", "falante": "Quem está falando (na conversa)", "mundo": "O Mundo", "nome": "A entidade com o nome...", "modelo": "A primeira do modelo..."}
 ## Na tela da conversa: o que aparece no editor no lugar de {falante} e {fala} (no jogo é a conversa de verdade).
 const EXEMPLO_CONVERSA := {"falante": "Ana", "fala": "Olá, viajante! O que te traz à vila?", "respostas": ["Procuro trabalho.", "Só estou de passagem.", "Até mais."]}
 ## Desenhando uma tela no mundo: a entidade dela (para "De quem" = "ela").
 static var contexto: CowEntidade = null
+## Desenhando um componente: a entidade que ele mostra (para "De quem" = "componente").
+static var dono: CowEntidade = null
+## Os nomes que uma grade dá a cada casa feita de componente.
+const PARAMETROS_CASA := ["item", "icone", "qtd", "posição", "vazio"]
 
 
 ## Movimentos de interface: o elemento se mexe (sempre, quando um valor muda, ou quando uma
@@ -52,6 +65,9 @@ static func nova(id: String, nome: String) -> Dictionary:
 
 ## O tamanho da caixa de uma tela no mundo (ou ZERO se ela é uma tela comum).
 static func caixa_mundo(t: Dictionary) -> Vector2:
+	if bool(t.get("e_componente", false)):
+		var ct: Array = t.get("tam", [200.0, 80.0])
+		return Vector2(float(ct[0]), float(ct[1]))
 	var nm: Dictionary = t.get("no_mundo", {})
 	if not bool(nm.get("ligado", false)):
 		return Vector2.ZERO
@@ -163,6 +179,8 @@ static func quem(el: Dictionary, sim: CowSim) -> CowEntidade:
 	match str(l.get("quem", "jogador")):
 		"ela":
 			return contexto if contexto != null and contexto.viva else null
+		"componente":
+			return dono if dono != null and dono.viva else null
 		"falante":
 			var f: Variant = CowConversa.agora(sim).get("falante") if not sim.conversa.is_empty() else null
 			return f if f is CowEntidade and (f as CowEntidade).viva else null
@@ -246,6 +264,8 @@ static func fracao(el: Dictionary, sim: CowSim) -> float:
 static func visivel(el: Dictionary, sim: CowSim, memoria: Dictionary) -> bool:
 	var q: Dictionary = el.get("quando", {})
 	var modo := str(q.get("modo", "sempre"))
+	if modo == "tem_texto":
+		return preencher(str(el.get("texto", "")), quem(el, sim), sim).strip_edges() != ""
 	if modo == "sempre" or sim == null:
 		return true
 	var e := quem(el, sim)
@@ -288,3 +308,150 @@ static func itens(el: Dictionary, sim: CowSim) -> Array:
 			else:
 				r.append({"texto": CowTipos.texto(x), "qtd": 1.0, "icone": ""})
 	return r
+
+
+# --- componentes -------------------------------------------------------------------------------
+
+static func novo_componente(id: String, nome: String, tam := Vector2(200, 80)) -> Dictionary:
+	return {"id": id, "nome": nome, "e_componente": true, "tam": [tam.x, tam.y], "elementos": [], "parametros": []}
+
+
+## O id de um componente pelo id ou pelo nome ("" se não existe).
+static func achar_componente(projeto: CowProjeto, texto: String) -> String:
+	if texto == "" or projeto == null:
+		return ""
+	if projeto.componentes.has(texto):
+		return texto
+	for k: String in projeto.componentes:
+		if Catalogo.simples(str(projeto.componentes[k].get("nome", ""))) == Catalogo.simples(texto):
+			return k
+	return ""
+
+
+## Os valores dos parâmetros de um componente usado: o padrão, o que o elemento diz, o que as regras
+## mudaram no jogo ("sobre") e o que a grade dá a cada casa ("extra").
+static func valores(inst: Dictionary, comp: Dictionary, sobre := {}, extra := {}) -> Dictionary:
+	var v := {}
+	for pr: Dictionary in comp.get("parametros", []):
+		v[str(pr.get("nome", ""))] = str(pr.get("padrao", ""))
+	var dados: Dictionary = inst.get("valores", {})
+	for k: String in dados:
+		v[k] = str(dados[k])
+	for k2: String in sobre:
+		v[k2] = str(sobre[k2])
+	for k3: String in extra:
+		v[k3] = str(extra[k3])
+	v.erase("")
+	return v
+
+
+## Uma cópia do elemento com "[parâmetro]" trocado pelo valor em todos os textos dele.
+static func com_parametros(el: Dictionary, vals: Dictionary) -> Dictionary:
+	if vals.is_empty():
+		return el.duplicate()
+	return _trocar_par(el, vals)
+
+
+static func _trocar_par(x: Variant, vals: Dictionary) -> Variant:
+	if x is String:
+		var s: String = x
+		if not s.contains("["):
+			return s
+		for k: String in vals:
+			s = s.replace("[" + k + "]", str(vals[k]))
+		return s
+	if x is Dictionary:
+		var d := {}
+		for k2: Variant in x:
+			d[k2] = _trocar_par(x[k2], vals)
+		return d
+	if x is Array:
+		return (x as Array).map(func(y: Variant) -> Variant: return _trocar_par(y, vals))
+	return x
+
+
+## Os parâmetros que os elementos usam ("[nome]") e ainda não estão na lista do componente.
+static func parametros_usados(comp: Dictionary) -> Array:
+	var r: Array = []
+	var re := RegEx.create_from_string("\\[([^\\]\\[]+)\\]")
+	var ja: Array = (comp.get("parametros", []) as Array).map(func(p: Dictionary) -> String: return str(p.get("nome", "")))
+	var textos: Array = []
+	_textos_de(comp.get("elementos", []), textos)
+	for t: String in textos:
+		for m: RegExMatch in re.search_all(t):
+			var n := m.get_string(1)
+			if not ja.has(n) and not r.has(n) and not PARAMETROS_CASA.has(n):
+				r.append(n)
+	return r
+
+
+static func _textos_de(x: Variant, r: Array) -> void:
+	if x is String:
+		if (x as String).contains("["):
+			r.append(x)
+	elif x is Dictionary:
+		for v: Variant in (x as Dictionary).values():
+			_textos_de(v, r)
+	elif x is Array:
+		for v2: Variant in x:
+			_textos_de(v2, r)
+
+
+## Faz um componente com os elementos escolhidos de uma tela: devolve [componente, elemento que o usa].
+## Os elementos passam a se arrumar dentro da caixa que cerca todos eles.
+static func de_elementos(els: Array, base: Vector2, id: String, nome: String) -> Array:
+	var caixa := Rect2()
+	for i in els.size():
+		var e: Dictionary = els[i]
+		var r := Rect2(posicao(e, base), Vector2(float(e["tam"][0]), float(e["tam"][1])))
+		caixa = r if i == 0 else caixa.merge(r)
+	var comp := novo_componente(id, nome, caixa.size)
+	for e2: Dictionary in els:
+		var c: Dictionary = e2.duplicate(true)
+		var canto := posicao(e2, base) - caixa.position
+		c["ancora"] = "topo_esq"
+		c["pos"] = [snappedf(canto.x, 1.0), snappedf(canto.y, 1.0)]
+		comp["elementos"].append(c)
+	var inst := elemento("componente", id)
+	inst["componente"] = id
+	inst["valores"] = {}
+	inst["tam"] = [caixa.size.x, caixa.size.y]
+	inst["pos"] = [snappedf(caixa.position.x, 1.0), snappedf(caixa.position.y, 1.0)]
+	return [comp, inst]
+
+
+## O contrário: os elementos do componente soltos na tela, no lugar e no tamanho em que ele aparece,
+## com os parâmetros já trocados.
+static func soltar(inst: Dictionary, comp: Dictionary, base: Vector2) -> Array:
+	var r := Rect2(posicao(inst, base), Vector2(float(inst["tam"][0]), float(inst["tam"][1])))
+	var ct := Vector2(float(comp["tam"][0]), float(comp["tam"][1]))
+	var s := minf(r.size.x / maxf(ct.x, 1.0), r.size.y / maxf(ct.y, 1.0))
+	var dentro := r.size / maxf(s, 0.001)
+	var vals := valores(inst, comp)
+	var saida: Array = []
+	for e: Dictionary in comp.get("elementos", []):
+		var c: Dictionary = _trocar_par(e.duplicate(true), vals)
+		var canto := r.position + posicao(e, dentro) * s
+		c["tam"] = [snappedf(float(e["tam"][0]) * s, 1.0), snappedf(float(e["tam"][1]) * s, 1.0)]
+		c["fonte"] = snappedf(float(e.get("fonte", 22.0)) * s, 0.5)
+		c["ancora"] = "topo_esq"
+		c["pos"] = [snappedf(canto.x, 1.0), snappedf(canto.y, 1.0)]
+		if str(c.get("liga", {}).get("quem", "")) == "componente":
+			c["liga"] = (inst.get("liga", {}) as Dictionary).duplicate(true)
+		saida.append(c)
+	return saida
+
+
+## Onde um componente é usado: [[tela ou componente, nome]].
+static func usos(projeto: CowProjeto, comp_id: String) -> Array:
+	var r: Array = []
+	var nome := str(projeto.componentes.get(comp_id, {}).get("nome", comp_id))
+	for fonte: Dictionary in [projeto.telas, projeto.componentes]:
+		for k: String in fonte:
+			for el: Dictionary in fonte[k].get("elementos", []):
+				var c := str(el.get("componente", "")) if str(el.get("tipo", "")) == "componente" else str(el.get("celula", ""))
+				if c != "" and (c == comp_id or Catalogo.simples(c) == Catalogo.simples(nome)):
+					r.append([k, str(fonte[k].get("nome", k))])
+					break
+	return r
+

@@ -9,13 +9,13 @@ class_name CowBiblioteca
 ## Tipos: modelo, regra, caixinha, peca, esqueleto, animacao, som, musica, efeito, tela, conversa,
 ##        pincel, carimbo, material, mente, cena.
 
-const TIPOS := ["modelo", "mente", "banco", "missao", "peca", "animacao", "som", "musica", "efeito", "tela", "conversa", "cena", "pincel", "carimbo", "caixinha", "regra", "material"]
+const TIPOS := ["modelo", "mente", "banco", "missao", "peca", "animacao", "som", "musica", "efeito", "tela", "componente", "conversa", "cena", "pincel", "carimbo", "caixinha", "regra", "material"]
 const NOMES := {"modelo": "Modelos (com regras e tudo)", "peca": "Peças", "animacao": "Animações", "som": "Sons", "musica": "Músicas",
-	"efeito": "Efeitos", "tela": "Telas", "conversa": "Conversas", "pincel": "Pincéis", "carimbo": "Carimbos",
+	"efeito": "Efeitos", "tela": "Telas", "componente": "Componentes de interface", "conversa": "Conversas", "pincel": "Pincéis", "carimbo": "Carimbos",
 	"caixinha": "Caixinhas", "regra": "Regras", "material": "Materiais", "esqueleto": "Esqueletos", "mente": "Mentes (IA)", "cena": "Cenas", "banco": "Bancos de dados", "missao": "Missões"}
 const CONTAGEM := {"modelo": ["modelo", "modelos"], "regra": ["regra", "regras"], "caixinha": ["caixinha", "caixinhas"], "peca": ["peça", "peças"],
 	"esqueleto": ["esqueleto", "esqueletos"], "animacao": ["animação", "animações"], "som": ["som", "sons"], "musica": ["música", "músicas"],
-	"efeito": ["efeito", "efeitos"], "tela": ["tela", "telas"], "conversa": ["conversa", "conversas"], "pincel": ["pincel", "pincéis"],
+	"efeito": ["efeito", "efeitos"], "tela": ["tela", "telas"], "componente": ["componente", "componentes"], "conversa": ["conversa", "conversas"], "pincel": ["pincel", "pincéis"],
 	"carimbo": ["carimbo", "carimbos"], "material": ["material", "materiais"], "mente": ["mente", "mentes"], "cena": ["cena", "cenas"], "banco": ["banco de dados", "bancos de dados"], "missao": ["missão", "missões"]}
 
 
@@ -74,6 +74,8 @@ static func _dic(projeto: CowProjeto, tipo: String) -> Dictionary:
 			return projeto.efeitos
 		"tela":
 			return projeto.telas
+		"componente":
+			return projeto.componentes
 		"conversa":
 			return projeto.conversas
 		"pincel":
@@ -223,9 +225,12 @@ static func _dependencias(projeto: CowProjeto, tipo: String, id: String) -> Arra
 		"musica":
 			for p: Dictionary in projeto.musicas[id].get("pistas", []):
 				r.append(["som", achar(projeto, "som", str(p.get("som", "")))])
-		"tela":
-			for el: Dictionary in projeto.telas[id].get("elementos", []):
+		"tela", "componente":
+			for el: Dictionary in _dic(projeto, tipo)[id].get("elementos", []):
 				r.append(["som", achar(projeto, "som", str(el.get("clique", {}).get("som", "")))])
+				if str(el.get("tipo", "")) == "componente":
+					r.append(["componente", CowTela.achar_componente(projeto, str(el.get("componente", "")))])
+				r.append(["componente", CowTela.achar_componente(projeto, str(el.get("celula", "")))])
 		"pincel":
 			var pc: Dictionary = projeto.pinceis[id]
 			for el2: Dictionary in pc.get("elementos", []):
@@ -460,11 +465,15 @@ static func _trocar_refs(tipo: String, d: Variant, troca: Callable) -> void:
 		"musica":
 			for pi: Dictionary in d.get("pistas", []):
 				pi["som"] = troca.call("som", pi.get("som", ""))
-		"tela":
+		"tela", "componente":
 			for el: Dictionary in d.get("elementos", []):
 				var cl: Variant = el.get("clique")
 				if cl is Dictionary and cl.has("som"):
 					cl["som"] = troca.call("som", cl["som"])
+				if el.has("componente"):
+					el["componente"] = troca.call("componente", el["componente"])
+				if el.has("celula"):
+					el["celula"] = troca.call("componente", el["celula"])
 		"pincel":
 			for el2: Dictionary in d.get("elementos", []):
 				el2["modelo"] = troca.call("modelo", el2.get("modelo", ""))

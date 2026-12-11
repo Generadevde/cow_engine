@@ -23,6 +23,12 @@ var _conv_tid := ""  ## a tela que está servindo de caixa da conversa agora
 var _fala_vista := ""
 var _fala_desde := 0.0
 var _letras_tocadas := 0
+var componente_previa := ""  ## no editor de componentes: o componente que aparece (no meio)
+## Desenhando dentro de um componente: o elemento que o usa, a casa da grade e o item dela.
+var _ctx_inst := ""
+var _ctx_slot := -1
+var _ctx_item: Variant = null
+var _prof := 0
 
 
 func _ready() -> void:
@@ -36,7 +42,12 @@ func _process(_d: float) -> void:
 
 
 func escala() -> float:
-	return minf(size.x / BASE.x, size.y / BASE.y)
+	var k := minf(size.x / BASE.x, size.y / BASE.y)
+	if componente_previa != "" and sim and sim.projeto.componentes.has(componente_previa):
+		# no editor de componentes, a caixa dele aparece grande (até 8 vezes) para dar para mexer
+		var caixa := CowTela.caixa_mundo(sim.projeto.componentes[componente_previa])
+		k *= clampf(minf(size.x * 0.7 / maxf(caixa.x * k, 1.0), size.y * 0.7 / maxf(caixa.y * k, 1.0)), 1.0, 8.0)
+	return k
 
 
 func _cor(t: Variant, padrao := Color.WHITE) -> Color:
@@ -53,6 +64,9 @@ func _draw() -> void:
 	var fonte := get_theme_default_font()
 	var projeto: CowProjeto = sim.projeto if sim else null
 	if projeto == null:
+		return
+	if componente_previa != "":
+		_previa_componente(tam_base, k, fonte, agora_de(), Time.get_ticks_msec() / 1000.0)
 		return
 	var ids := telas_previa if previa else sim.telas_abertas.keys()
 	var telas := []
@@ -116,6 +130,8 @@ func _desenhar_tela(t: Dictionary, base: Vector2, origem: Vector2, k: float, fon
 	for el: Dictionary in t.get("elementos", []):
 		if not previa and not CowTela.visivel(el, sim, memoria):
 			continue
+		if previa and str(el.get("quando", {}).get("modo", "")) == "tem_texto" and not CowTela.visivel(el, sim, memoria):
+			continue
 		var r := Rect2(origem + CowTela.posicao(el, base) * k, Vector2(float(el["tam"][0]), float(el["tam"][1])) * k)
 		var mv := CowTela.movimento(el, sim, memoria, relogio if previa else agora)
 		var esc: float = mv["esc"]
@@ -137,6 +153,77 @@ func _desenhar_tela(t: Dictionary, base: Vector2, origem: Vector2, k: float, fon
 		_desenhar(el, r, k, fonte, t)
 		if mexe:
 			draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+func agora_de() -> float:
+	return sim.tempo if (sim and not previa) else Time.get_ticks_msec() / 1000.0
+
+
+## O editor de componentes: a caixa do componente no meio, com os elementos dele.
+func _previa_componente(tam_base: Vector2, k: float, fonte: Font, agora: float, relogio: float) -> void:
+	var comp: Dictionary = sim.projeto.componentes.get(componente_previa, {})
+	if comp.is_empty():
+		return
+	_slots.clear()
+	var caixa := CowTela.caixa_mundo(comp)
+	var o := (tam_base - caixa) * 0.5 * k
+	draw_rect(Rect2(o, caixa * k), Color(1, 1, 1, 0.18), false, 1.0)
+	var zoom := k / minf(size.x / BASE.x, size.y / BASE.y)
+	draw_string(fonte, o + Vector2(0, -6), "caixa do componente (%d × %d)%s" % [int(caixa.x), int(caixa.y), "  ·  aumentado %.1f×" % zoom if zoom > 1.05 else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(CowTema.AZUL, 0.8))
+	CowTela.dono = CowTela.quem({"liga": {"quem": "jogador"}}, sim)
+	var vals := CowTela.valores({}, comp)
+	var exemplo := {"item": "Espada", "icone": "†", "qtd": "5", "posição": "1", "vazio": ""}
+	for n: String in exemplo:
+		if not vals.has(n):
+			vals[n] = exemplo[n]
+	var feito := {"id": comp.get("id", ""), "elementos": (comp.get("elementos", []) as Array).map(func(e: Dictionary) -> Dictionary: return CowTela.com_parametros(e, vals))}
+	_desenhar_tela(feito, caixa, o, k, fonte, _memoria, agora, relogio)
+	CowTela.dono = null
+	_alfa = 1.0
+
+
+## Um elemento componente (ou uma casa de grade feita de componente) desenhado na caixa r.
+func _componente(inst: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary, extra := {}) -> void:
+	var projeto: CowProjeto = sim.projeto
+	var cid := CowTela.achar_componente(projeto, str(inst.get("componente", "")))
+	if cid == "" or _prof > 4:
+		if previa:
+			draw_rect(r, Color(1, 1, 1, 0.06))
+			draw_rect(r, Color(CowTema.VERMELHO, 0.6), false, 1.0)
+			draw_string(fonte, r.position + Vector2(6, 16), "componente?" if _prof <= 4 else "componente dentro dele mesmo", HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 8, 12, Color(CowTema.VERMELHO, 0.9))
+		return
+	var comp: Dictionary = projeto.componentes[cid]
+	var ct := CowTela.caixa_mundo(comp)
+	var s := minf(r.size.x / maxf(ct.x * k, 0.001), r.size.y / maxf(ct.y * k, 0.001))
+	var kk := k * s
+	var dentro := r.size / maxf(kk, 0.001)
+	var sobre: Dictionary = {}
+	if sim and str(inst.get("id", "")) != "":
+		sobre = sim.ui_valores.get(str(tela.get("id", "")) + "/" + str(inst["id"]), {})
+	var vals := CowTela.valores(inst, comp, sobre, extra)
+	var antes_dono := CowTela.dono
+	var antes := [_ctx_inst, _ctx_slot, _ctx_item]
+	CowTela.dono = CowTela.quem(inst, sim)
+	_ctx_inst = str(inst.get("id", ""))
+	_prof += 1
+	var alfa_fora := _alfa
+	for e: Dictionary in comp.get("elementos", []):
+		var e2 := CowTela.com_parametros(e, vals)
+		e2["id"] = _ctx_inst + "/" + str(e.get("id", ""))
+		if previa:
+			if str(e2.get("quando", {}).get("modo", "")) == "tem_texto" and not CowTela.visivel(e2, sim, _memoria):
+				continue
+		elif not CowTela.visivel(e2, sim, _memoria):
+			continue
+		var r2 := Rect2(r.position + CowTela.posicao(e2, dentro) * kk, Vector2(float(e2["tam"][0]), float(e2["tam"][1])) * kk)
+		_alfa = alfa_fora
+		_desenhar(e2, r2, kk, fonte, tela)
+	_alfa = alfa_fora
+	_prof -= 1
+	CowTela.dono = antes_dono
+	_ctx_inst = antes[0]
+	_ctx_slot = antes[1]
+	_ctx_item = antes[2]
 
 
 ## Uma tela no mundo: desenhada em cima de cada entidade do modelo perto da câmera.
@@ -201,17 +288,33 @@ func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary
 			var col := maxi(int(el.get("colunas", 6.0)), 1)
 			var lado := float(el.get("slot", 48.0)) * k
 			var itens := CowTela.itens(el, sim)
+			var casa := str(el.get("celula", ""))
+			if casa != "" and previa and itens.is_empty():
+				itens = [{"texto": "Espada", "qtd": 1.0, "icone": "†"}, {"texto": "Maçã", "qtd": 5.0, "icone": "ó"}]
 			var linhas := maxi(int(r.size.y / (lado + 4 * k)), 1)
 			for i in col * linhas:
 				var sr := Rect2(r.position + Vector2(4 * k + (i % col) * (lado + 4 * k), 4 * k + (i / col) * (lado + 4 * k)), Vector2(lado, lado))
 				if sr.end.x > r.end.x + 1 or sr.end.y > r.end.y + 1:
 					continue
-				draw_rect(sr, Color(1, 1, 1, (0.12 if not sr.has_point(_mouse) else 0.28) * _alfa))
-				draw_rect(sr, borda, false, maxf(1.0, k))
+				if casa == "":
+					draw_rect(sr, Color(1, 1, 1, (0.12 if not sr.has_point(_mouse) else 0.28) * _alfa))
+					draw_rect(sr, borda, false, maxf(1.0, k))
 				if bool(el.get("arrastar", false)) and not previa:
 					_slots.append([sr, el, tela, i, CowTela.quem(el, sim), str(el.get("liga", {}).get("propriedade", "")), itens.size()])
 				var sendo: bool = not _arraste.is_empty() and bool(_arraste.get("ativo", false)) and _arraste["slot"][1] == el and int(_arraste["slot"][3]) == i and _arraste["slot"][4] == CowTela.quem(el, sim)
-				if i < itens.size() and not sendo:
+				if casa != "":
+					var tem := i < itens.size() and not sendo
+					var it0: Dictionary = itens[i] if tem else {}
+					var q0: Variant = it0.get("qtd", 1.0)
+					var ext := {"item": str(it0.get("texto", "")), "icone": (str(it0.get("icone", "")) if str(it0.get("icone", "")) != "" else str(it0.get("texto", "")).left(1).to_upper()) if tem else "",
+						"qtd": str(int(q0)) if (tem and q0 is float and q0 > 1.0) else "", "posição": str(i + 1), "vazio": "" if tem else "sim"}
+					var antes_slot := [_ctx_slot, _ctx_item]
+					_ctx_slot = i
+					_ctx_item = itens[i] if i < itens.size() else null
+					_componente({"id": "%s#%d" % [str(el.get("id", "")), i + 1], "componente": casa, "liga": el.get("liga", {})}, sr, k, fonte, tela, ext)
+					_ctx_slot = antes_slot[0]
+					_ctx_item = antes_slot[1]
+				elif i < itens.size() and not sendo:
 					var it: Dictionary = itens[i]
 					var ic := str(it["icone"]) if str(it["icone"]) != "" else str(it["texto"]).left(1).to_upper()
 					draw_string(fonte, Vector2(sr.position.x, sr.get_center().y + lado * 0.18), ic, HORIZONTAL_ALIGNMENT_CENTER, lado, int(lado * 0.55), cor)
@@ -219,13 +322,18 @@ func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary
 					if q is float and q > 1.0:
 						draw_string(fonte, sr.end - Vector2(lado, 4 * k), str(int(q)), HORIZONTAL_ALIGNMENT_RIGHT, lado - 3 * k, int(lado * 0.28), branco)
 				if clicavel:
-					_alvos.append([sr, clique, el, tela, i, itens[i] if i < itens.size() else null])
+					_alvos.append([sr, clique, el, tela, i, itens[i] if i < itens.size() else null, _ctx_inst])
 		"respostas":
 			_respostas(el, r, k, fonte, fs, fundo, borda, cor, tela)
+		"componente":
+			_componente(el, r, k, fonte, tela)
+			if clicavel:
+				_alvos.append([r, clique, el, tela, _ctx_slot, _ctx_item, _ctx_inst])
 		"letras":
 			var y := r.position.y + fs
+			var al_l: HorizontalAlignment = {"esquerda": HORIZONTAL_ALIGNMENT_LEFT, "meio": HORIZONTAL_ALIGNMENT_CENTER, "direita": HORIZONTAL_ALIGNMENT_RIGHT}.get(str(el.get("alinhar", "esquerda")), HORIZONTAL_ALIGNMENT_LEFT)
 			for linha in texto.split("\n"):
-				draw_string(fonte, Vector2(r.position.x, y), linha, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, cor)
+				draw_string(fonte, Vector2(r.position.x, y), linha, al_l, r.size.x if al_l != HORIZONTAL_ALIGNMENT_LEFT else -1.0, fs, cor)
 				y += fs * 1.05
 		_:
 			draw_rect(r, fundo.lightened(0.15) if (clicavel and em_cima) else fundo)
@@ -240,7 +348,7 @@ func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary
 					draw_string(fonte, Vector2(r.position.x + 8 * k, y2), linha2, al, r.size.x - 16 * k, fs, cor)
 					y2 += fs * 1.2
 			if clicavel:
-				_alvos.append([r, clique, el, tela, -1, null])
+				_alvos.append([r, clique, el, tela, _ctx_slot, _ctx_item, _ctx_inst])
 
 
 func _baloes(fonte: Font) -> void:
@@ -440,7 +548,7 @@ func _gui_input(ev: InputEvent) -> void:
 		if not bool(a.get("ativo", false)):
 			var cl: Array = a.get("clique", [])
 			if not cl.is_empty():
-				_acao(cl[1], cl[2], cl[3], cl[4], cl[5])
+				_acao(cl[1], cl[2], cl[3], cl[4], cl[5], str(cl[6]) if cl.size() > 6 else "")
 			return
 		for i in range(_slots.size() - 1, -1, -1):
 			var sl: Array = _slots[i]
@@ -470,7 +578,7 @@ func _gui_input(ev: InputEvent) -> void:
 	for i in range(_alvos.size() - 1, -1, -1):
 		var a: Array = _alvos[i]
 		if (a[0] as Rect2).has_point(ev.position):
-			_acao(a[1], a[2], a[3], a[4], a[5])
+			_acao(a[1], a[2], a[3], a[4], a[5], str(a[6]) if a.size() > 6 else "")
 			accept_event()
 			return
 	# clique fora de qualquer coisa: se alguma tela aberta bloqueia, o clique não vai para o jogo
@@ -480,7 +588,7 @@ func _gui_input(ev: InputEvent) -> void:
 			return
 
 
-func _acao(clique: Dictionary, el: Dictionary, tela: Dictionary, slot: int, item: Variant) -> void:
+func _acao(clique: Dictionary, el: Dictionary, tela: Dictionary, slot: int, item: Variant, inst := "") -> void:
 	var alvo := str(clique.get("alvo", ""))
 	if str(clique.get("som", "")) != "":
 		sim.pedir_som(str(clique["som"]))
@@ -488,7 +596,11 @@ func _acao(clique: Dictionary, el: Dictionary, tela: Dictionary, slot: int, item
 		"_conversa":
 			CowConversa.escolher(sim, int(clique["alvo"]))
 		"evento":
-			sim.emitir(alvo, float(slot + 1) if slot >= 0 else null, {"tela": tela.get("nome", ""), "elemento": el.get("id", ""), "posição": float(slot + 1), "item": item}, null)
+			var info := {"tela": tela.get("nome", ""), "elemento": el.get("id", ""), "posição": float(slot + 1), "item": item}
+			if inst != "":
+				info["componente"] = inst.get_slice("#", 0)
+				info["elemento"] = str(el.get("id", "")).get_slice("/", str(el.get("id", "")).count("/"))
+			sim.emitir(alvo, float(slot + 1) if slot >= 0 else null, info, null)
 		"abrir":
 			sim.telas_abertas[_id(alvo)] = true
 		"fechar":

@@ -48,6 +48,7 @@ func _init() -> void:
 	_teste_pecas_formas()
 	_teste_acompanhar_eventos()
 	_teste_biblioteca_renomear()
+	_teste_componentes()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -2490,3 +2491,87 @@ func _teste_biblioteca_renomear() -> void:
 	_ok(cria == "Árvore (2)" and b.regras["crescer"].nos.size() == 1, "a caixinha dentro da regra nova cria a Árvore (2) (a minha regra não mudou)")
 	_ok(str(b.missoes["plantar"]["proxima"]) == "Colher (2)" and str(b.missoes["colher"]["descricao"]) == "a minha", "a missão do pacote segue para a Colher (2)")
 	_ok(rel["renomeados"].size() == 3, "três com outro nome (%s)" % [rel["renomeados"]])
+
+
+## Componentes de interface: fazer com elementos escolhidos, parâmetros, soltar, usos, salvar, biblioteca e regras.
+func _teste_componentes() -> void:
+	var p := CowProjeto.new()
+	var base := Vector2(1920, 1080)
+	var nome := CowTela.elemento("texto", "nome")
+	nome["texto"] = "[título]"
+	nome["pos"] = [100.0, 200.0]
+	nome["tam"] = [200.0, 30.0]
+	var barra := CowTela.elemento("barra", "barra")
+	barra["pos"] = [100.0, 232.0]
+	barra["tam"] = [200.0, 20.0]
+	barra["liga"] = {"quem": "componente", "nome": "", "propriedade": "[atributo]", "maximo": "100"}
+	var par := CowTela.de_elementos([nome, barra], base, "barra_nome", "Barra com nome")
+	var comp: Dictionary = par[0]
+	var inst: Dictionary = par[1]
+	_ok(comp["tam"] == [200.0, 52.0] and comp["elementos"][1]["pos"] == [0.0, 32.0] and inst["pos"] == [100.0, 200.0], "o componente cerca os elementos, que passam a se arrumar dentro dele")
+	_ok(CowTela.parametros_usados(comp) == ["título", "atributo"], "acha os [parâmetros] que os elementos usam")
+	comp["parametros"] = [{"nome": "título", "padrao": "Vida"}, {"nome": "atributo", "padrao": "vida"}]
+	p.componentes["barra_nome"] = comp
+	inst["valores"] = {"título": "Mana"}
+	var vals := CowTela.valores(inst, comp, {"atributo": "mana"})
+	var b2 := CowTela.com_parametros(comp["elementos"][1], vals)
+	_ok(vals == {"título": "Mana", "atributo": "mana"} and b2["liga"]["propriedade"] == "mana" and comp["elementos"][1]["liga"]["propriedade"] == "[atributo]", "parâmetros: padrão, o da tela e o das regras; o componente não muda")
+	# usado em duas telas
+	var t1 := CowTela.nova("hud", "HUD")
+	t1["elementos"] = [inst]
+	var i2: Dictionary = inst.duplicate(true)
+	i2["id"] = "outra"
+	var grade := CowTela.elemento("grade", "mochila")
+	grade["celula"] = "Barra com nome"
+	var t2 := CowTela.nova("inv", "Inventário")
+	t2["elementos"] = [i2, grade]
+	p.telas["hud"] = t1
+	p.telas["inv"] = t2
+	_ok(CowTela.usos(p, "barra_nome").size() == 2 and CowTela.achar_componente(p, "barra com nome") == "barra_nome", "acha onde o componente é usado (pelo id ou pelo nome)")
+	# maior = tudo maior
+	var grande: Dictionary = inst.duplicate(true)
+	grande["tam"] = [400.0, 104.0]
+	var soltos := CowTela.soltar(grande, comp, base)
+	_ok(soltos.size() == 2 and soltos[0]["texto"] == "Mana" and soltos[1]["tam"] == [400.0, 40.0] and soltos[1]["pos"] == [100.0, 264.0] and float(soltos[0]["fonte"]) == 44.0, "soltar: viram elementos no lugar e no tamanho em que aparecem, com os valores")
+	_ok(soltos[1]["liga"]["quem"] == "jogador", "soltar: \"De quem = componente\" passa a ser quem a tela dava")
+	# De quem = componente
+	p.modelos["heroi"] = CowProjeto.novo_modelo_vazio("heroi", "Herói")
+	var s := CowSim.new(p, 1)
+	var h := s.criar("heroi", {"posicao": Vector3.ZERO})
+	h.props["vida"] = 40.0
+	CowTela.dono = h
+	_ok(_perto(CowTela.fracao(b2, s), 0.0) and CowTela.quem(b2, s) == h, "\"De quem = componente\" lê a entidade que o componente mostra")
+	var b3 := CowTela.com_parametros(comp["elementos"][1], CowTela.valores({}, comp))
+	_ok(_perto(CowTela.fracao(b3, s), 0.4), "com o padrão, a barra mostra a vida (40 de 100)")
+	CowTela.dono = null
+	# Aparece quando o texto não está vazio
+	var q := CowTela.elemento("texto", "qtd")
+	q["texto"] = "[qtd]"
+	q["quando"] = {"modo": "tem_texto"}
+	_ok(not CowTela.visivel(CowTela.com_parametros(q, {"qtd": ""}), s, {}) and CowTela.visivel(CowTela.com_parametros(q, {"qtd": "5"}), s, {}), "\"Quando o texto não está vazio\": a quantidade some quando é 1")
+	# regras mudam e leem parâmetros
+	var g := CowGrafo.new()
+	var nm := g.novo_no("ui.parametro", {"tela": "HUD", "elemento": "outra", "parâmetro": "título", "valor": "Fôlego"})
+	s._correr(CowQuadro.new(g, s.mundo), nm)
+	var nl := g.novo_no("ui.ler_parametro", {"tela": "Inventário", "elemento": "outra", "parâmetro": "título"})
+	var nl2 := g.novo_no("ui.ler_parametro", {"tela": "inv", "elemento": "outra", "parâmetro": "atributo"})
+	_ok(s.ui_valores.get("hud/outra", {}).get("título") == "Fôlego", "Mudar parâmetro guarda o valor da tela e do elemento")
+	_ok(s._calcular(CowQuadro.new(g, s.mundo), nl, s.meta(g, nl)).get("valor") == "Mana" and s._calcular(CowQuadro.new(g, s.mundo), nl2, s.meta(g, nl2)).get("valor") == "vida", "Parâmetro do componente lê o da tela, ou o padrão")
+	var foto := CowSalvar.foto(s)
+	s.ui_valores.clear()
+	CowSalvar.aplicar(s, foto)
+	_ok(s.ui_valores.get("hud/outra", {}).get("título") == "Fôlego", "os parâmetros mudados no jogo vão no save")
+	# salvar e abrir o projeto
+	var pasta := "user://teste_componentes"
+	p.salvar(ProjectSettings.globalize_path(pasta))
+	var p2 := CowProjeto.abrir(ProjectSettings.globalize_path(pasta))
+	_ok(p2 != null and p2.componentes.has("barra_nome") and (p2.componentes["barra_nome"]["parametros"] as Array).size() == 2, "o componente vai junto ao salvar o projeto")
+	# biblioteca: a tela leva o componente; com outro nome, a tela aponta para o novo
+	var pac := CowBiblioteca.pacote(p, [["tela", "inv"]])
+	_ok((pac["recursos"] as Dictionary).has("componente") and pac["recursos"]["componente"].has("barra_nome"), "levar uma tela para a biblioteca leva o componente dela")
+	var p3 := CowProjeto.new()
+	var outro := CowTela.novo_componente("barra_nome", "Barra com nome")
+	p3.componentes["barra_nome"] = outro
+	CowBiblioteca.importar(p3, pac, false, true)
+	_ok(p3.componentes.has("barra_nome_2") and p3.telas["inv"]["elementos"][0]["componente"] == "barra_nome_2" and str(p3.telas["inv"]["elementos"][1]["celula"]) == "Barra com nome (2)", "com outro nome: a tela passa a usar o componente novo (e a grade também)")
+

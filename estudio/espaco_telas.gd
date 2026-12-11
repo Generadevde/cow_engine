@@ -19,6 +19,8 @@ var _missoes: CowEspacoMissoes
 var _meio: Control
 var _direita: Control
 var escolhido := -1  ## índice do elemento escolhido
+var comp_id := ""  ## o componente sendo editado ("" = a tela tela_id)
+var _marcados: Array = []  ## índices escolhidos com Shift (para fazer um componente)
 var _sim: CowSim
 var _jogador: CowEntidade
 var _modelo_teste := ""
@@ -142,6 +144,8 @@ func _ready() -> void:
 func usar_projeto(p: CowProjeto) -> void:
 	projeto = p
 	tela_id = ""
+	comp_id = ""
+	_marcados.clear()
 	conversa_id = ""
 	for k: String in p.telas:
 		tela_id = k
@@ -175,6 +179,7 @@ func _novo_laboratorio() -> void:
 	_sim.camera["seguir"] = _jogador
 	_previa.sim = _sim
 	_previa.telas_previa = [tela_id]
+	_previa.componente_previa = comp_id
 
 
 # --- montar --------------------------------------------------------------------------------
@@ -202,12 +207,15 @@ func _montar() -> void:
 		var b := CowTema.botao(str(d[k].get("nome", k)), "")
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.toggle_mode = true
-		b.button_pressed = k == atual
+		b.button_pressed = k == atual and (modo != "telas" or comp_id == "")
 		b.pressed.connect(func() -> void:
 			if modo == "telas":
 				tela_id = k
+				comp_id = ""
 				escolhido = -1
+				_marcados.clear()
 				_previa.telas_previa = [k]
+				_previa.componente_previa = ""
 			else:
 				conversa_id = k
 			_montar())
@@ -218,8 +226,11 @@ func _montar() -> void:
 			var id := CowProjeto.id_de("Tela", projeto.telas)
 			projeto.telas[id] = CowTela.nova(id, "Tela %d" % (projeto.telas.size() + 1))
 			tela_id = id
+			comp_id = ""
 			escolhido = -1
+			_marcados.clear()
 			_previa.telas_previa = [id]
+			_previa.componente_previa = ""
 		else:
 			var id2 := CowProjeto.id_de("Conversa", projeto.conversas)
 			projeto.conversas[id2] = CowConversa.nova(id2, "Conversa %d" % (projeto.conversas.size() + 1))
@@ -228,6 +239,21 @@ func _montar() -> void:
 		_montar())
 	_lista.add_child(bn)
 	if modo == "telas":
+		_lista.add_child(CowTema.rotulo("\nComponentes", 14, CowTema.AMBAR))
+		for kc: String in projeto.componentes:
+			var bc := CowTema.botao("◆ " + str(projeto.componentes[kc].get("nome", kc)), "Um conjunto de elementos feito uma vez e usado em muitas telas")
+			bc.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			bc.toggle_mode = true
+			bc.button_pressed = kc == comp_id
+			bc.pressed.connect(func() -> void: abrir_componente(kc))
+			_lista.add_child(bc)
+		var bnc := CowTema.botao("+ Componente novo", "Um slot, uma barra com nome, uma carta, uma notificação: faça uma vez e use em todas as telas")
+		bnc.pressed.connect(func() -> void:
+			var idc := CowProjeto.id_de("Componente", projeto.componentes)
+			projeto.componentes[idc] = CowTela.novo_componente(idc, "Componente %d" % (projeto.componentes.size() + 1))
+			mudou.emit()
+			abrir_componente(idc))
+		_lista.add_child(bnc)
 		_lista.add_child(CowTema.explica("\nNo jogo: telas que começam abertas aparecem sozinhas. Caixinhas \"Abrir tela\", \"Fechar tela\", \"Aviso na tela\" e \"Balão de fala\" (grupo Interface)."))
 		_painel_tela()
 	else:
@@ -236,12 +262,61 @@ func _montar() -> void:
 
 
 func _tela() -> Dictionary:
+	if comp_id != "":
+		return projeto.componentes.get(comp_id, {})
 	return projeto.telas.get(tela_id, {})
+
+
+## Abre um componente no editor (os mesmos botões e arrastos de uma tela).
+func abrir_componente(id: String) -> void:
+	if not projeto.componentes.has(id):
+		return
+	comp_id = id
+	escolhido = -1
+	_marcados.clear()
+	_previa.componente_previa = id
+	_previa.telas_previa = []
+	_montar()
+
+
+## Os índices escolhidos agora: os marcados com Shift e o escolhido.
+func _escolhidos() -> Array:
+	var r: Array = _marcados.duplicate()
+	if escolhido >= 0 and not r.has(escolhido):
+		r.append(escolhido)
+	var n: int = (_tela().get("elementos", []) as Array).size()
+	return r.filter(func(i: int) -> bool: return i >= 0 and i < n)
+
+
+## Faz um componente com os elementos escolhidos e põe um elemento componente no lugar deles.
+func _fazer_componente() -> void:
+	var idx := _escolhidos()
+	if idx.is_empty():
+		return
+	_lembrar()
+	idx.sort()
+	var els: Array = _tela()["elementos"]
+	var juntos: Array = idx.map(func(i: int) -> Dictionary: return els[i])
+	var idc := CowProjeto.id_de("Componente", projeto.componentes)
+	var par := CowTela.de_elementos(juntos, _base(), idc, "Componente %d" % (projeto.componentes.size() + 1))
+	projeto.componentes[idc] = par[0]
+	var inst: Dictionary = par[1]
+	inst["id"] = "%s_%d" % [idc, els.size()]
+	var lugar: int = idx[0]
+	idx.reverse()
+	for i: int in idx:
+		els.remove_at(i)
+	els.insert(lugar, inst)
+	escolhido = lugar
+	_marcados.clear()
+	mudou.emit()
+	recado.emit("Pronto: \"%s\" na lista à esquerda. Mude o componente e todas as telas que o usam mudam juntas." % par[0]["nome"])
+	_montar()
 
 
 func _lembrar() -> void:
 	if not _tela().is_empty():
-		_desfazer.append([tela_id, (_tela() as Dictionary).duplicate(true)])
+		_desfazer.append(["c:" + comp_id if comp_id != "" else tela_id, (_tela() as Dictionary).duplicate(true)])
 		if _desfazer.size() > 60:
 			_desfazer.pop_front()
 
@@ -253,15 +328,24 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		return
 	if ev.keycode == KEY_Z and ev.ctrl_pressed and not _desfazer.is_empty():
 		var u: Array = _desfazer.pop_back()
-		projeto.telas[u[0]] = u[1]
+		if str(u[0]).begins_with("c:"):
+			projeto.componentes[str(u[0]).substr(2)] = u[1]
+		else:
+			projeto.telas[u[0]] = u[1]
 		escolhido = -1
+		_marcados.clear()
 		mudou.emit()
 		_montar()
 		get_viewport().set_input_as_handled()
-	elif ev.keycode == KEY_DELETE and escolhido >= 0:
+	elif ev.keycode == KEY_DELETE and (escolhido >= 0 or not _marcados.is_empty()):
 		_lembrar()
-		(_tela()["elementos"] as Array).remove_at(escolhido)
+		var tirar := _escolhidos()
+		tirar.sort()
+		tirar.reverse()
+		for i: int in tirar:
+			(_tela()["elementos"] as Array).remove_at(i)
 		escolhido = -1
+		_marcados.clear()
 		mudou.emit()
 		_painel_tela()
 		get_viewport().set_input_as_handled()
@@ -271,9 +355,19 @@ func _novo_elemento(tipo: String) -> void:
 	if _tela().is_empty():
 		recado.emit("Crie uma tela primeiro (à esquerda).")
 		return
+	if tipo == "componente" and projeto.componentes.keys().filter(func(k: String) -> bool: return k != comp_id).is_empty():
+		recado.emit("Ainda não há componente. Faça um à esquerda (\"+ Componente novo\"), ou escolha elementos com Shift + clique e use \"Fazer componente\".")
+		return
 	_lembrar()
 	var els: Array = _tela()["elementos"]
 	var el := CowTela.elemento(tipo, "%s_%d" % [tipo, els.size() + 1])
+	if tipo == "componente":
+		for kc: String in projeto.componentes:
+			if kc != comp_id:
+				el["componente"] = kc
+				el["valores"] = {}
+				el["tam"] = (projeto.componentes[kc].get("tam", [200.0, 80.0]) as Array).duplicate()
+				break
 	el["pos"] = [40.0 + els.size() * 12.0, 40.0 + els.size() * 12.0]
 	els.append(el)
 	escolhido = els.size() - 1
@@ -314,11 +408,24 @@ func _mouse(ev: InputEvent) -> void:
 					_arrasto_de = ev.position
 					_arrasto_el = (els[escolhido] as Dictionary).duplicate(true)
 					return
-			escolhido = -1
+			var achou := -1
 			for i in range(els.size() - 1, -1, -1):
 				if _ret(els[i]).has_point(ev.position):
-					escolhido = i
+					achou = i
 					break
+			if ev.shift_pressed:
+				if escolhido >= 0 and not _marcados.has(escolhido):
+					_marcados.append(escolhido)
+				if achou >= 0:
+					if _marcados.has(achou):
+						_marcados.erase(achou)
+					else:
+						_marcados.append(achou)
+				escolhido = -1
+				_painel_tela()
+				return
+			_marcados.clear()
+			escolhido = achou
 			if escolhido >= 0:
 				_lembrar()
 				_arrasto = "mover"
@@ -382,7 +489,7 @@ func _desenhar_sobre() -> void:
 	var k := _previa.escala()
 	for i in els.size():
 		var r := _ret(els[i])
-		_sobre.draw_rect(r, Color(1, 1, 1, 0.12), false, 1.0)
+		_sobre.draw_rect(r, Color(1, 1, 1, 0.12) if not _marcados.has(i) else CowTema.AZUL, false, 1.0 if not _marcados.has(i) else 2.0)
 	if escolhido >= 0 and escolhido < els.size():
 		var r2 := _ret(els[escolhido])
 		_sobre.draw_rect(r2, CowTema.AMBAR, false, 2.0)
@@ -394,7 +501,7 @@ func _desenhar_sobre() -> void:
 		else:
 			_sobre.draw_line(Vector2(0, dl.y + float(g[1]) * k), Vector2(_sobre.size.x, dl.y + float(g[1]) * k), Color(CowTema.VERDE, 0.7), 1.0)
 	if els.is_empty():
-		_sobre.draw_string(get_theme_default_font(), Vector2(30, 50), "Tela vazia: use os botões \"+\" acima para pôr uma barra, um texto, um botão...", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, CowTema.APAGADO)
+		_sobre.draw_string(get_theme_default_font(), Vector2(30, 50), ("Componente vazio" if comp_id != "" else "Tela vazia") + ": use os botões \"+\" acima para pôr uma barra, um texto, um botão...", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, CowTema.APAGADO)
 
 
 func _montar_lista_missoes() -> void:
@@ -454,6 +561,27 @@ func _montar_cenas() -> void:
 func _limpar() -> void:
 	for c in _dir.get_children():
 		c.queue_free()
+	_assentar.call_deferred()
+
+
+## Textos que quebram linha mudam de altura depois de o painel se arrumar, e o Godot às vezes não
+## arruma de novo (um campo fica por baixo do botão seguinte). Dois quadros depois, arruma tudo de novo.
+func _assentar() -> void:
+	for i in 2:
+		await get_tree().process_frame
+	if not is_instance_valid(_dir):
+		return
+	var fila: Array = [_dir]
+	var todos: Array = []
+	while not fila.is_empty():
+		var c: Node = fila.pop_back()
+		if c is Container:
+			todos.append(c)
+		fila.append_array(c.get_children())
+	todos.reverse()
+	for c2: Container in todos:
+		c2.update_minimum_size()
+		c2.queue_sort()
 
 
 func _campo(rotulo: String, valor: String, f: Callable, dica := "") -> void:
@@ -514,6 +642,12 @@ func _painel_tela() -> void:
 		_dir.add_child(CowTema.explica("Uma tela é tudo o que aparece por cima do jogo: o HUD, um menu, o inventário, uma janela de comércio. Crie uma à esquerda e ponha elementos nela."))
 		return
 	var els: Array = t["elementos"]
+	if escolhido < 0 and not _escolhidos().is_empty():
+		_painel_marcados()
+		return
+	if (escolhido < 0 or escolhido >= els.size()) and comp_id != "":
+		_painel_componente(t)
+		return
 	if escolhido < 0 or escolhido >= els.size():
 		_dir.add_child(CowTema.titulo("Tela"))
 		_campo("Nome", str(t.get("nome", "")), func(x: String) -> void: t["nome"] = x, "As caixinhas abrem e fecham a tela por este nome")
@@ -559,7 +693,7 @@ func _painel_tela() -> void:
 			t["entrada"] = x
 			mudou.emit())
 		_campo("Entrada (s)", str(t.get("entrada_s", 0.25)), func(x: String) -> void: t["entrada_s"] = maxf(x.to_float(), 0.01), "Quanto tempo a tela leva para entrar")
-		_dir.add_child(CowTema.explica("Clique num elemento para mudar. Arraste para mover; o quadradinho do canto muda o tamanho. Delete apaga; Ctrl+Z desfaz."))
+		_dir.add_child(CowTema.explica("Clique num elemento para mudar. Arraste para mover; o quadradinho do canto muda o tamanho. Delete apaga; Ctrl+Z desfaz. Shift + clique escolhe vários (para fazer um componente)."))
 		_laboratorio()
 		var ba := CowTema.botao("Apagar tela", "")
 		ba.pressed.connect(func() -> void:
@@ -572,7 +706,9 @@ func _painel_tela() -> void:
 	var el: Dictionary = els[escolhido]
 	var tipo := str(el["tipo"])
 	_dir.add_child(CowTema.titulo(CowTela.TIPOS[tipo]["nome"]))
-	if tipo != "barra" or true:
+	if tipo == "componente":
+		_painel_instancia(el)
+	if tipo != "componente":
 		var dica_txt := "Use {propriedade} para mostrar valores: \"Vida: {vida}/{vida_max}\", \"Ouro: {ouro}\". Em Letras, várias linhas formam um desenho."
 		var te := TextEdit.new()
 		te.text = str(el.get("texto", ""))
@@ -603,6 +739,11 @@ func _painel_tela() -> void:
 		_campo("Colunas", str(el.get("colunas", 6.0)), func(x: String) -> void: el["colunas"] = x.to_float())
 		_campo("Slot (px)", str(el.get("slot", 48.0)), func(x: String) -> void: el["slot"] = x.to_float())
 		_dir.add_child(CowTema.explica("A grade mostra uma lista (inventário, hotbar, baú): itens que são entidades ou tabelas com nome, quantidade e ícone (uma letra)."))
+		var cids: Array = projeto.componentes.keys().filter(func(k2: String) -> bool: return k2 != comp_id)
+		_opcoes("Casa", ["(a casa padrão)"] + cids.map(func(k2: String) -> String: return "◆ " + str(projeto.componentes[k2].get("nome", k2))), [""] + cids, str(el.get("celula", "")), func(x: String) -> void:
+			el["celula"] = x
+			mudou.emit())
+		_dir.add_child(CowTema.explica("Com um componente como casa, cada casa é desenhada por ele: [item], [icone], [qtd] (vazio quando é 1), [posição] e [vazio] (\"sim\" na casa sem item) entram nos textos dele."))
 		var ca := CheckBox.new()
 		ca.text = "Itens podem ser arrastados"
 		ca.tooltip_text = "No jogo, dá para arrastar um item para outra casa ou outra grade (outro inventário, um baú). Depois acontece o evento \"item arrastado\" (Ao receber evento), com o item, de onde e para onde; soltar fora de uma grade dá \"item solto fora\"."
@@ -613,17 +754,19 @@ func _painel_tela() -> void:
 		_dir.add_child(ca)
 	_dir.add_child(CowTema.rotulo("Quando aparece", 13, CowTema.AMBAR))
 	var q: Dictionary = el["quando"]
-	_opcoes("Aparece", ["Sempre", "Quando a propriedade muda", "Quando a propriedade compara"], ["sempre", "mudou", "compara"], str(q.get("modo", "sempre")), func(x: String) -> void:
+	_opcoes("Aparece", ["Sempre", "Quando a propriedade muda", "Quando a propriedade compara", "Quando o texto não está vazio"], ["sempre", "mudou", "compara", "tem_texto"], str(q.get("modo", "sempre")), func(x: String) -> void:
 		q["modo"] = x
 		_painel_tela())
-	if str(q.get("modo")) != "sempre":
+	if str(q.get("modo")) == "tem_texto":
+		_dir.add_child(CowTema.explica("Some quando o texto, já com os valores, fica vazio (a quantidade [qtd] de um item que é 1, um aviso sem nada)."))
+	elif str(q.get("modo")) != "sempre":
 		_opcoes("Propriedade", props.map(func(x: String) -> String: return x if x != "" else "(nenhuma)"), props, str(q.get("propriedade", "")), func(x: String) -> void: q["propriedade"] = x)
 		if str(q.get("modo")) == "mudou":
 			_campo("Por (s)", str(q.get("segundos", 3.0)), func(x: String) -> void: q["segundos"] = x.to_float(), "Fica aparecendo este tempo depois de mudar (barra de vida que aparece ao levar dano)")
 		else:
 			_opcoes("Comparação", CowOps.COMPARA, CowOps.COMPARA, str(q.get("comparacao", ">")), func(x: String) -> void: q["comparacao"] = x)
 			_campo("Valor", CowTipos.texto(q.get("valor", 0.0)), func(x: String) -> void: q["valor"] = x.to_float() if x.is_valid_float() else x)
-	if tipo in ["botao", "grade", "painel", "texto"]:
+	if tipo in ["botao", "grade", "painel", "texto", "componente"]:
 		_dir.add_child(CowTema.rotulo("Ao clicar", 13, CowTema.AMBAR))
 		var cl: Dictionary = el["clique"]
 		_opcoes("Faz", ["Nada", "Avisa um evento", "Abre uma tela", "Fecha uma tela", "Abre ou fecha"], ["", "evento", "abrir", "fechar", "alternar"], str(cl.get("acao", "")), func(x: String) -> void:
@@ -705,7 +848,152 @@ func _painel_tela() -> void:
 		mudou.emit()
 		_painel_tela())
 	hb.add_child(ba2)
+	var bfc := CowTema.botao("Fazer componente", "Este elemento (e os escolhidos com Shift) viram um componente para usar em outras telas")
+	bfc.pressed.connect(_fazer_componente)
+	hb.add_child(bfc)
 	_laboratorio()
+
+
+## Vários elementos escolhidos com Shift.
+func _painel_marcados() -> void:
+	var idx := _escolhidos()
+	_dir.add_child(CowTema.titulo("%d escolhidos" % idx.size()))
+	_dir.add_child(CowTema.explica("Shift + clique põe ou tira elementos. Clique sem Shift volta a escolher um só."))
+	var bf := CowTema.botao("Fazer componente com os escolhidos", "Viram um componente (lista à esquerda); no lugar deles fica um elemento que usa o componente")
+	bf.pressed.connect(_fazer_componente)
+	_dir.add_child(bf)
+	var ba := CowTema.botao("Apagar os escolhidos", "")
+	ba.pressed.connect(func() -> void:
+		_lembrar()
+		idx.sort()
+		idx.reverse()
+		for i: int in idx:
+			(_tela()["elementos"] as Array).remove_at(i)
+		_marcados.clear()
+		escolhido = -1
+		mudou.emit()
+		_painel_tela())
+	_dir.add_child(ba)
+
+
+## O componente aberto, sem elemento escolhido: nome, caixa e parâmetros.
+func _painel_componente(c: Dictionary) -> void:
+	_dir.add_child(CowTema.titulo("Componente"))
+	_dir.add_child(CowTema.explica("Feito uma vez, usado em muitas telas (\"+ Componente\" numa tela, ou como casa de uma grade). Mudou aqui, muda em todas."))
+	_campo("Nome", str(c.get("nome", "")), func(x: String) -> void:
+		c["nome"] = x
+		mudou.emit(), "As telas acham o componente por este nome")
+	var tm: Array = c.get("tam", [200.0, 80.0])
+	_campo("Caixa (px)", "%d x %d" % [int(tm[0]), int(tm[1])], func(x: String) -> void:
+		var pc := x.replace("×", "x").split("x")
+		if pc.size() == 2 and pc[0].strip_edges().is_valid_float() and pc[1].strip_edges().is_valid_float():
+			c["tam"] = [maxf(pc[0].to_float(), 8.0), maxf(pc[1].to_float(), 8.0)]
+			mudou.emit(), "O tamanho dele (largura x altura). Numa tela ele estica junto: maior fica tudo maior, e as âncoras seguram os cantos.")
+	_dir.add_child(CowTema.rotulo("Parâmetros", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.explica("O que muda de uma tela para outra. Escreva [nome] num texto, numa propriedade, numa cor ou num evento dos elementos: \"[título]\", \"{[atributo]}\", \"comprar [item]\"."))
+	var pars: Array = c.get("parametros", [])
+	c["parametros"] = pars
+	for i in pars.size():
+		var pr: Dictionary = pars[i]
+		var h := HBoxContainer.new()
+		var ln := LineEdit.new()
+		ln.text = str(pr.get("nome", ""))
+		ln.placeholder_text = "nome"
+		ln.custom_minimum_size.x = 100
+		ln.text_changed.connect(func(x: String) -> void:
+			pr["nome"] = x.strip_edges()
+			mudou.emit())
+		h.add_child(ln)
+		var lp := LineEdit.new()
+		lp.text = str(pr.get("padrao", ""))
+		lp.placeholder_text = "valor se a tela não disser"
+		lp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lp.text_changed.connect(func(x: String) -> void:
+			pr["padrao"] = x
+			mudou.emit())
+		h.add_child(lp)
+		var bx := CowTema.botao("×", "Tirar")
+		bx.pressed.connect(func() -> void:
+			pars.remove_at(i)
+			mudou.emit()
+			_painel_tela())
+		h.add_child(bx)
+		_dir.add_child(h)
+	var bp := CowTema.botao("+ Parâmetro", "")
+	bp.pressed.connect(func() -> void:
+		pars.append({"nome": "parametro_%d" % (pars.size() + 1), "padrao": ""})
+		mudou.emit()
+		_painel_tela())
+	_dir.add_child(bp)
+	var faltam := CowTela.parametros_usados(c)
+	if not faltam.is_empty():
+		var bf := CowTema.botao("+ Os que os elementos usam: " + ", ".join(faltam), "Os elementos já escrevem estes [nomes]; põe na lista")
+		bf.pressed.connect(func() -> void:
+			for n: String in faltam:
+				pars.append({"nome": n, "padrao": ""})
+			mudou.emit()
+			_painel_tela())
+		_dir.add_child(bf)
+	var us := CowTela.usos(projeto, comp_id)
+	_dir.add_child(CowTema.rotulo("Usado em: " + (", ".join(us.map(func(u: Array) -> String: return str(u[1]))) if not us.is_empty() else "nenhuma tela ainda"), 12, CowTema.APAGADO))
+	_dir.add_child(CowTema.explica("Clique num elemento para mudar. Shift + clique escolhe vários. \"De quem\" = \"Quem o componente mostra\" lê a entidade que a tela dá a ele."))
+	_laboratorio()
+	var ba := CowTema.botao("Apagar componente", "As telas que o usam mostram um aviso no lugar")
+	ba.pressed.connect(func() -> void:
+		projeto.componentes.erase(comp_id)
+		comp_id = ""
+		_previa.componente_previa = ""
+		_previa.telas_previa = [tela_id]
+		mudou.emit()
+		_montar())
+	_dir.add_child(ba)
+
+
+## Um elemento que usa um componente: qual, os valores dos parâmetros, abrir e soltar.
+func _painel_instancia(el: Dictionary) -> void:
+	var cids: Array = projeto.componentes.keys().filter(func(k: String) -> bool: return k != comp_id)
+	_opcoes("Componente", cids.map(func(k: String) -> String: return "◆ " + str(projeto.componentes[k].get("nome", k))), cids, CowTela.achar_componente(projeto, str(el.get("componente", ""))), func(x: String) -> void:
+		el["componente"] = x
+		mudou.emit()
+		_painel_tela())
+	var cid := CowTela.achar_componente(projeto, str(el.get("componente", "")))
+	if cid == "":
+		_dir.add_child(CowTema.explica("Este componente não existe mais. Escolha outro."))
+		return
+	var comp: Dictionary = projeto.componentes[cid]
+	if not (el.get("valores") is Dictionary):
+		el["valores"] = {}
+	var vals: Dictionary = el["valores"]
+	for pr: Dictionary in comp.get("parametros", []):
+		var nome := str(pr.get("nome", ""))
+		if nome == "":
+			continue
+		_campo(nome, str(vals.get(nome, pr.get("padrao", ""))), func(x: String) -> void:
+			vals[nome] = x
+			mudou.emit(), "Parâmetro do componente (padrão: \"%s\"). As regras mudam no jogo com \"Mudar parâmetro\"." % str(pr.get("padrao", "")))
+	if (comp.get("parametros", []) as Array).is_empty():
+		_dir.add_child(CowTema.explica("Este componente não tem parâmetros: ele é igual em todo lugar."))
+	var h := HBoxContainer.new()
+	var bo := CowTema.botao("Abrir o componente", "Mudar o componente (muda em todas as telas)")
+	bo.pressed.connect(func() -> void: abrir_componente(cid))
+	h.add_child(bo)
+	var bs := CowTema.botao("Soltar", "Vira elementos comuns de novo, só nesta tela (o componente fica)")
+	bs.pressed.connect(func() -> void:
+		_lembrar()
+		var els: Array = _tela()["elementos"]
+		var i := els.find(el)
+		if i < 0:
+			return
+		var soltos := CowTela.soltar(el, comp, _base())
+		els.remove_at(i)
+		for j in soltos.size():
+			els.insert(i + j, soltos[j])
+		escolhido = -1
+		_marcados = range(i, i + soltos.size())
+		mudou.emit()
+		_painel_tela())
+	h.add_child(bs)
+	_dir.add_child(h)
 
 
 ## Laboratório: escolher de que modelo é o "jogador de teste" e mudar os valores dele na hora.

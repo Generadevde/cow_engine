@@ -34,7 +34,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Efeitos visuais | Emissores de letras em camadas (0.5.1) |
 | Mundos | Edição manual, pincéis, carimbos, construção, geração por caixinhas e regiões, mundos grandes (0.5.2–0.12.0) |
 | Entidades | Modelos com propriedades, herança, estados e regras (0.2.0) |
-| Interfaces | HUD, menus, inventários, telas no mundo e arrastar itens (0.8.0, 0.13.0) |
+| Interfaces | HUD, menus, inventários, telas no mundo e arrastar itens (0.8.0, 0.13.0); componentes reutilizáveis (0.26.0) |
 | Inteligência artificial | Mentes: necessidades, traços, emoções, percepção, decisão por pontuação, memória, relações, grupos, bando, aprendizado (0.16.0) |
 | Narrativas e cinemáticas | Conversas ramificadas (0.8.0), cenas com linha do tempo (0.15.0) e missões que se conferem sozinhas (0.19.0) |
 | Física e controles | Ações com nome em teclas, controle de videogame e mouse; analógicos, mira, vibração; corpos com massa, atrito, quica, pulo, força, corda e encostar (0.17.0) |
@@ -385,9 +385,8 @@ Feito (nada de atributo, fórmula de dano ou tipo de poder fixo):
 - Inventários, itens, equipamentos e crafting: não há sistema fixo. Itens são entidades ou tabelas numa lista
   (propriedade), equipamentos são propriedades que você inventa (seis braços = seis propriedades), e a grade
   mostra qualquer lista; as regras decidem peso, empilhar, receitas e o que acontece ao clicar.
-- Falta: arrastar e soltar itens entre grades, interfaces presas no mundo 3D (só o balão existe), componentes
-  de interface reutilizáveis (hoje: duplicar), animações e sons de interface, aparência da caixa de conversa
-  feita como tela.
+- O que faltava aqui foi feito depois: arrastar itens entre grades e telas no mundo (0.13.0), movimentos
+  e entrada das telas (0.13.0), caixa da conversa feita como tela (0.20.0) e componentes reutilizáveis (0.26.0).
 
 ### Exportar e modo jogo (0.9.0)
 
@@ -759,6 +758,30 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   - a cena para a animação, o som e a música;
   - a peça leva o esqueleto dela.
 - O que já era do projeto não muda. Materiais (números de 0 a 31) não ganham outro nome: ficam ou trocam.
+
+### Componentes de interface (0.26.0)
+
+- Um componente é um conjunto de elementos feito uma vez e usado em muitas telas: uma casa de inventário,
+  uma barra com nome, uma carta, uma notificação. Fica na lista à esquerda de Telas, em "Componentes".
+- Fazer um:
+  - "+ Componente novo" abre a caixa dele no editor, aumentada para dar para mexer;
+  - ou Shift + clique escolhe vários elementos numa tela, e "Fazer componente com os escolhidos" junta todos
+    (no lugar deles fica um elemento que usa o componente).
+- Parâmetros: o que muda de uma tela para outra. "[nome]" em qualquer texto dos elementos (o texto, a
+  propriedade, a cor, o nome do evento) vira o valor. Cada uso diz os seus valores; sem valor, vale o padrão.
+- "De quem" = "Quem o componente mostra": a barra de dentro lê a entidade que a tela dá ao componente.
+- "+ Componente" põe um componente numa tela. Maior fica tudo maior, e as âncoras seguram os cantos.
+  "Abrir o componente" muda o componente em todas as telas; "Soltar" volta a ser elementos só naquela tela.
+- Uma grade pode usar um componente como casa: cada casa ganha [item], [icone], [qtd] (vazio quando é 1),
+  [posição] e [vazio]. Assim a casa do inventário é feita uma vez e aparece em todas as casas.
+- "Aparece: Quando o texto não está vazio" esconde, por exemplo, a quantidade de um item que é 1.
+- Caixinhas "Mudar parâmetro" (o texto de uma notificação, a cor de um botão) e "Parâmetro do componente".
+  Os valores mudados no jogo vão no save.
+- Um clique dentro de um componente avisa o evento com "componente" (qual uso) e "elemento" (qual parte).
+- A biblioteca leva os componentes junto com as telas que os usam; trazer com outro nome também troca o
+  componente usado pelas telas.
+- Arrumado junto: o painel da direita de Telas às vezes deixava um campo por baixo do botão seguinte
+  (textos que quebram linha); Letras agora seguem o "Alinhar".
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

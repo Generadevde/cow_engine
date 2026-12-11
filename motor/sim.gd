@@ -63,6 +63,8 @@ var progresso := 0.0
 var cancelar := false
 ## Interface: telas abertas (id -> true), avisos na tela, balões de fala e a conversa em andamento.
 var telas_abertas := {}
+## Parâmetros de componentes mudados pelas regras: "tela/elemento" -> {parâmetro: valor}.
+var ui_valores := {}
 var avisos_tela: Array = []  ## {"texto", "ate"}
 var baloes: Array = []  ## {"ent", "texto", "ate"}
 var conversa := {}  ## {"id", "fala", "npc", "jogador"} ou vazio
