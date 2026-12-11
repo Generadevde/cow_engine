@@ -78,6 +78,7 @@ func _montar() -> void:
 	# --- Eventos: onde uma regra começa --------------------------------------------
 	_op("ev.nascer", "Eventos", "Ao nascer", "Quando a entidade passa a existir (ou quando o jogo começa, para as que já estão no mundo).", [], [], "*então")
 	_op("ev.morrer", "Eventos", "Ao ser destruída", "Logo antes de a entidade deixar de existir.", [], [], "*então")
+	_op("ev.romper", "Eventos", "Ao romper uma ligação", "Quando uma ligação física desta entidade rompe (força demais com \"resistência\", ou Desfazer ligação).", [], [["ligação", "num"], ["tipo", "texto"]], "*então")
 	_op("ev.fim_caminho", "Eventos", "Ao chegar ao fim do caminho", "Quando esta entidade (na regra do Mundo, qualquer uma: \"quem andava\") chega ao fim de um caminho que não repete.", [], [["caminho", "texto"], ["quem andava", "entidade"]], "*então")
 	_op("ev.bateu_caminho", "Eventos", "Ao bater andando no caminho", "Quando quem anda num caminho bate em algo (com \"se bater\" diferente de atravessar). \"quem\": no que bateu.", [], [["quem", "entidade"], ["caminho", "texto"], ["quem andava", "entidade"]], "*então")
 	_op("ev.cada", "Eventos", "A cada", "Repete sozinho, para sempre, a cada tantos segundos do jogo. \"passou\": quantos segundos passaram desde a última vez (mais que \"segundos\" quando a entidade está longe do jogador e o modelo diz para ela rodar mais devagar).", [["segundos", "num", 1.0]], [["passou", "num"]], "*então")
@@ -236,6 +237,45 @@ func _montar() -> void:
 	_op("fis.no_chao", "Física", "Está no chão?", "Sim se a entidade não está no ar (pulando, caindo, voando).", [["entidade", "entidade", null]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return e != null and (not (e.props.get("posicao") is Vector3) or (e.props["posicao"] as Vector3).y <= 0.01))
 	_op("fis.velocidade", "Física", "Velocidade", "Para onde e quão rápido (metros por segundo) a entidade está indo pela física.", [["entidade", "entidade", null]], [["velocidade", "ponto"], ["rapidez", "num"]], "", f_velocidade)
 	_op("fis.parar", "Física", "Parar o movimento", "Zera a velocidade e as forças da entidade.", [["entidade", "entidade", null]], [], ">então", func(p: CowPasso) -> String: var e := p.e("entidade"); p.sim.mudar(e, "velocidade", Vector3.ZERO); return "então")
+	_op("fis.ligar", "Física", "Ligar (física)", "Liga uma coisa a outra (ou a um ponto do mundo) e a ligação fica valendo sozinha: rígida (solda), corda, corrente (com elos de um modelo seu), mola, dobradiça (porta, ponte levadiça: eixo de pé ou deitado), eixo (roda, moinho), esférica (pêndulo), trilho e pistão (elevador). \"eixo\": vertical, x ou z. Motor: \"velocidade\" (graus/s ou m/s) e \"força\". Limites: graus na dobradiça, metros no trilho e no pistão. \"resistência\" > 0: a ligação rompe quando força demais (Ao romper a ligação). Sai a ligação (para o motor, o pistão e desfazer).", [["entidade", "entidade", null], ["tipo", "opcao", "dobradica", {"opcoes": CowLigacoes.TIPOS.map(func(t: Array) -> String: return str(t[0]))}], ["presa a", "qualquer", null], ["âncora", "ponto", null], ["eixo", "opcao", "vertical", {"opcoes": ["vertical", "x", "z"]}], ["comprimento", "num", -1.0], ["rigidez", "num", 20.0], ["amortecimento", "num", 2.0], ["velocidade", "num", 0.0], ["força", "num", 0.0], ["mínimo", "num", 0.0], ["máximo", "num", 0.0], ["resistência", "num", 0.0], ["peso", "sim_nao", false], ["elos", "num", 0.0], ["modelo dos elos", "texto", "", {"dica": "modelo"}]], [["ligação", "num"]], ">então", func(p: CowPasso) -> String:
+		var e := p.e("entidade")
+		var outro: Variant = p.v("presa a")
+		var b: CowEntidade = outro if outro is CowEntidade and (outro as CowEntidade).viva else null
+		var anc: Vector3
+		if p.v("âncora") is Vector3:
+			anc = p.v("âncora")
+		elif outro is Vector3:
+			anc = outro
+		elif b:
+			anc = b.props.get("posicao", Vector3.ZERO)
+		else:
+			anc = e.props.get("posicao", Vector3.ZERO) if e else Vector3.ZERO
+		var eixo: Vector3 = {"vertical": Vector3.UP, "x": Vector3.RIGHT, "z": Vector3.BACK}.get(p.t("eixo"), Vector3.UP)
+		var l := p.sim.ligar(p.t("tipo"), e, b, anc, {"eixo": eixo, "comprimento": p.n("comprimento"), "rigidez": p.n("rigidez"), "amortecimento": p.n("amortecimento"),
+			"velocidade": p.n("velocidade"), "forca": p.n("força"), "min": p.n("mínimo"), "max": p.n("máximo"), "resistencia": p.n("resistência"), "peso": p.v("peso") == true,
+			"elos": int(p.n("elos")), "modelo_elo": p.t("modelo dos elos")})
+		p.sai("ligação", float(l.get("id", 0)))
+		return "então")
+	_op("fis.motor", "Física", "Motor da ligação", "Liga, muda ou desliga o motor de uma dobradiça ou eixo (graus por segundo; força 0 = solto) — abrir a porta, girar o moinho, baixar a ponte.", [["ligação", "num", 0.0], ["velocidade", "num", 90.0], ["força", "num", 300.0]], [], ">então", func(p: CowPasso) -> String:
+		var l := p.sim.ligacao(int(p.n("ligação")))
+		if not l.is_empty():
+			l["velocidade"] = p.n("velocidade")
+			l["forca"] = p.n("força")
+		return "então")
+	_op("fis.pistao", "Física", "Mover pistão", "Leva o pistão (ou elevador) até uma posição entre o mínimo (0) e o máximo (1), na velocidade escolhida (m/s).", [["ligação", "num", 0.0], ["até", "num", 1.0], ["velocidade", "num", 1.5]], [], ">então", func(p: CowPasso) -> String:
+		var l := p.sim.ligacao(int(p.n("ligação")))
+		if not l.is_empty():
+			l["alvo"] = clampf(p.n("até"), 0.0, 1.0)
+			l["velocidade"] = p.n("velocidade")
+		return "então")
+	_op("fis.ligacao_info", "Física", "Ligação: como está", "O ângulo (dobradiça, eixo), a extensão (trilho, pistão, em metros), o esforço de agora e se ela ainda existe.", [["ligação", "num", 0.0]], [["ângulo", "num"], ["extensão", "num"], ["esforço", "num"], ["existe", "sim_nao"]], "", func(p: CowPasso) -> Variant:
+		var l := p.sim.ligacao(int(p.n("ligação")))
+		return {"ângulo": float(l.get("angulo", 0.0)), "extensão": float(l.get("ext", 0.0)), "esforço": float(l.get("esforco", 0.0)), "existe": not l.is_empty()})
+	_op("fis.desligar", "Física", "Desfazer ligação", "Solta (a corrente cai).", [["ligação", "num", 0.0]], [], ">então", func(p: CowPasso) -> String:
+		var l := p.sim.ligacao(int(p.n("ligação")))
+		if not l.is_empty():
+			l["rompida"] = true
+		return "então")
 	_op("fis.corda", "Física", "Corda", "Prende a entidade a um ponto ou a outra entidade: se passar do comprimento, volta (corda, coleira, corrente, balanço). Use em \"A cada quadro\". \"puxa os dois\": a outra também é puxada.", [["entidade", "entidade", null], ["presa a", "qualquer", null], ["comprimento", "num", 3.0], ["puxa os dois", "sim_nao", false]], [], ">esticada,solta", f_corda)
 
 	# --- IA: mentes, percepção, memória, relações, grupos e aprendizado ------------------

@@ -111,6 +111,7 @@ var _arrastando := false
 var _botao := 0
 var _escolhido := -1
 var _cond_teste := false  ## o inspetor mostra as condições do teste de uma parte
+var _ligando := {}  ## a ligação esperando o clique na outra ponta
 var _marcando_nascer := false  ## o próximo clique no mapa marca onde o jogador nasce no teste
 var _t_malha := 0.0
 var _malha_suja := false
@@ -762,6 +763,25 @@ func _comecar(pos: Vector2) -> void:
 			_sobre.queue_redraw()
 		F.ESCOLHER:
 			var k: Variant = _entidade_livre(pos)
+			if not _ligando.is_empty():
+				# o clique termina a ligação: noutra coisa (presa a ela) ou num ponto do chão
+				var d := _ligando.duplicate()
+				if k != null and int(k) != int(d["a"]):
+					d["b"] = int(k)
+					var pb: Variant = _entidades()[int(k)].get("props", {}).get("posicao")
+					d["ancora"] = [float(pb.x), float(pb.y), float(pb.z)] if pb is Vector3 else [0.0, 0.0, 0.0]
+				elif no_chao != null:
+					d["b"] = -1
+					d["ancora"] = [snappedf(no_chao.x, 0.1), 0.0, snappedf(no_chao.z, 0.1)]
+				else:
+					return
+				_ligacoes_mundo().append(d)
+				_ligando = {}
+				mudou.emit()
+				recado.emit("Ligação feita. Ajuste à direita.")
+				_sobre.queue_redraw()
+				_mostrar_dir()
+				return
 			_escolhido = k if k != null else -1
 			_sincronizar()
 			_mostrar_dir()
@@ -1485,6 +1505,7 @@ func _mostrar_dir() -> void:
 		_dir.add_child(CowTema.titulo("Escolhido"))
 		_dir.add_child(CowTema.rotulo(projeto.modelos[mid]["nome"] if projeto.modelos.has(mid) else str(e.get("modelo")), 19))
 		_botoes_teste({"tipo": "coisa", "def": _escolhido, "margem": 8.0}, "▶ Testar só isto (e o que está a 8 m)", "Joga só com esta coisa e o que está perto dela (a margem muda em Condições do teste)")
+		_painel_ligacoes(_escolhido)
 		_dir.add_child(CowTema.rotulo("Nome (opcional)", 13, CowTema.APAGADO))
 		_dir.add_child(CowPainelModelo._campo_texto(str(e.get("nome", "")), func(t: String) -> void:
 			e["nome"] = t
@@ -2029,6 +2050,8 @@ func _desenhar_sobre() -> void:
 		_desenhar_camera()
 	if ferramenta == F.CAMINHO or _cmh_previa >= 0.0:
 		_desenhar_caminhos()
+	if ferramenta == F.ESCOLHER:
+		_desenhar_ligacoes()
 	if ver_bloqueios:
 		_desenhar_bloqueios()
 	var cor := Color(CowTema.AMBAR, 0.9)
@@ -4018,3 +4041,121 @@ func _desenhar_caminhos() -> void:
 				var bp := vista.posicao_na_tela(_cmh_mundo(c, CowCaminho.ponto(c, _cmh_previa)))
 				_sobre.draw_circle(bp, 7.0, Color(1.0, 0.85, 0.3))
 				_sobre.draw_arc(bp, 11.0, 0.0, TAU, 20, Color(1.0, 0.85, 0.3, 0.6), 1.5)
+
+
+# --- ligações físicas -----------------------------------------------------------------------------
+
+func _ligacoes_mundo() -> Array:
+	var w: Dictionary = projeto.mundos[mundo_id]
+	if not (w.get("ligacoes") is Array):
+		w["ligacoes"] = []
+	return w["ligacoes"]
+
+
+## As ligações da coisa escolhida (o mundo já começa com elas) e o botão de fazer outra.
+func _painel_ligacoes(idx: int) -> void:
+	_dir.add_child(CowTema.secao("Ligações físicas"))
+	var nomes: Array = CowLigacoes.TIPOS.map(func(t: Array) -> String: return str(t[1]))
+	var ids: Array = CowLigacoes.TIPOS.map(func(t: Array) -> String: return str(t[0]))
+	var ob := OptionButton.new()
+	for n: String in nomes:
+		ob.add_item(n)
+	ob.select(4)
+	_dir.add_child(ob)
+	_botao_dir("+ Ligar (depois clique na outra coisa ou num ponto)" if _ligando.is_empty() else "Clique na outra coisa ou num ponto…", "A outra ponta: outra coisa do mundo (presa a ela) ou um ponto do chão (presa ao mundo)", func() -> void:
+		_ligando = {"tipo": ids[ob.selected], "a": idx, "eixo": [0.0, 1.0, 0.0], "comprimento": -1.0}
+		recado.emit("Clique na outra coisa ou num ponto do chão.")
+		_mostrar_dir())
+	var minhas := _ligacoes_mundo().filter(func(d: Dictionary) -> bool: return int(d.get("a", -1)) == idx or int(d.get("b", -1)) == idx)
+	for d: Dictionary in minhas:
+		var tipo := str(d.get("tipo", ""))
+		var dob := CowTema.dobravel("%s %s" % [nomes[maxi(ids.find(tipo), 0)], ("com outra coisa" if int(d.get("b", -1)) >= 0 else "no mundo")], false)
+		_dir.add_child(dob[0])
+		var v: VBoxContainer = dob[1]
+		var antes := _dir
+		_dir = v
+		var muda := func() -> void:
+			mudou.emit()
+			_sobre.queue_redraw()
+		if tipo in ["dobradica", "eixo", "trilho", "pistao"]:
+			var ex: Vector3 = CowCaminho._v(d.get("eixo", [0, 1, 0]))
+			var atual := "vertical" if absf(ex.y) > 0.5 else ("x" if absf(ex.x) > 0.5 else "z")
+			_opcoes_cam({"e": atual}, "e", "Eixo", [["vertical", "De pé (porta, moinho deitado)"], ["x", "Deitado em x"], ["z", "Deitado em z"]], func() -> void: pass)
+			var ult: OptionButton = (v.get_child(v.get_child_count() - 1) as Control).get_child(1)
+			ult.item_selected.connect(func(i: int) -> void:
+				d["eixo"] = [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]][i]
+				muda.call())
+		if tipo in ["corda", "corrente", "mola", "esferica"]:
+			_desl_cam("Comprimento", "Metros (−1 = a distância de agora)", float(d.get("comprimento", -1.0)), -1.0, 50.0, 0.1, func(x: float) -> void:
+				d["comprimento"] = x
+				muda.call())
+		if tipo == "mola":
+			_desl_cam("Rigidez", "Quanto ela puxa de volta", float(d.get("rigidez", 20.0)), 0.5, 300.0, 0.5, func(x: float) -> void:
+				d["rigidez"] = x
+				muda.call())
+		if tipo in ["mola", "dobradica", "eixo"]:
+			_desl_cam("Amortecer", "Quanto o movimento perde (para parar de balançar)", float(d.get("amortecimento", 2.0)), 0.0, 20.0, 0.1, func(x: float) -> void:
+				d["amortecimento"] = x
+				muda.call())
+		if tipo in ["dobradica", "eixo", "pistao"]:
+			_desl_cam("Velocidade", "Motor: graus por segundo (dobradiça, eixo) ou metros por segundo (pistão)", float(d.get("velocidade", 0.0)), -720.0, 720.0, 1.0, func(x: float) -> void:
+				d["velocidade"] = x
+				muda.call())
+		if tipo in ["dobradica", "eixo"]:
+			_desl_cam("Força", "Força do motor (0 = solto)", float(d.get("forca", 0.0)), 0.0, 2000.0, 5.0, func(x: float) -> void:
+				d["forca"] = x
+				muda.call())
+		if tipo in ["dobradica", "trilho", "pistao"]:
+			_desl_cam("Mínimo", "Limite: graus (dobradiça) ou metros (trilho, pistão); mín. e máx. 0 = sem limite", float(d.get("min", 0.0)), -360.0, 360.0, 1.0, func(x: float) -> void:
+				d["min"] = x
+				muda.call())
+			_desl_cam("Máximo", "", float(d.get("max", 0.0)), -360.0, 360.0, 1.0, func(x: float) -> void:
+				d["max"] = x
+				muda.call())
+		if tipo == "dobradica":
+			var cp := CheckBox.new()
+			cp.text = "Cai com o peso (ponte levadiça)"
+			cp.button_pressed = bool(d.get("peso", false))
+			cp.toggled.connect(func(on: bool) -> void:
+				d["peso"] = on
+				muda.call())
+			v.add_child(cp)
+		if tipo == "corrente":
+			_desl_cam("Elos", "Quantos elos aparecem", float(d.get("elos", 6)), 0.0, 40.0, 1.0, func(x: float) -> void:
+				d["elos"] = int(x)
+				muda.call())
+			v.add_child(CowPainelModelo._campo_texto(str(d.get("modelo_elo", "")), func(t: String) -> void:
+				d["modelo_elo"] = t
+				muda.call(), 120, "O modelo de cada elo (uma peça pequena sua)"))
+		_desl_cam("Resistência", "Força com que ela rompe (0 = nunca)", float(d.get("resistencia", 0.0)), 0.0, 2000.0, 5.0, func(x: float) -> void:
+			d["resistencia"] = x
+			muda.call())
+		_dir = antes
+		var bx := CowTema.botao_leve("Tirar esta ligação", "")
+		bx.pressed.connect(func() -> void:
+			_ligacoes_mundo().erase(d)
+			muda.call()
+			_mostrar_dir())
+		v.add_child(bx)
+
+
+## As ligações no mapa: uma linha da coisa até a âncora, com a cor do tipo.
+func _desenhar_ligacoes() -> void:
+	var ents := _entidades()
+	for d: Dictionary in _ligacoes_mundo():
+		var ia := int(d.get("a", -1))
+		if ia < 0 or ia >= ents.size():
+			continue
+		var pa: Variant = ents[ia].get("props", {}).get("posicao")
+		if not (pa is Vector3):
+			continue
+		var an := CowCaminho._v(d.get("ancora", [0, 0, 0]))
+		var wa := Vector3(pa.x, _terreno.altura_em(pa.x, pa.z) + pa.y + 0.5, pa.z)
+		var wb := Vector3(an.x, _terreno.altura_em(an.x, an.z) + an.y + 0.5, an.z)
+		var cor: Color = {"rigida": Color(0.9, 0.9, 0.9), "corda": Color(0.85, 0.7, 0.4), "corrente": Color(0.7, 0.7, 0.75), "mola": Color(0.4, 1.0, 0.5),
+			"dobradica": Color(1.0, 0.6, 0.3), "eixo": Color(1.0, 0.85, 0.3), "esferica": Color(0.6, 0.7, 1.0), "trilho": Color(0.4, 0.9, 1.0), "pistao": Color(1.0, 0.4, 0.6)}.get(str(d.get("tipo", "")), Color.WHITE)
+		var sa := vista.posicao_na_tela(wa)
+		var sb := vista.posicao_na_tela(wb)
+		_sobre.draw_dashed_line(sa, sb, cor, 2.0, 6.0)
+		_sobre.draw_circle(sb, 5.0, cor)
+		_sobre.draw_string(get_theme_default_font(), sb + Vector2(7, -5), str(d.get("tipo", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, cor)

@@ -28,6 +28,8 @@ static func instalar(id: String, pasta_projetos: String, do_zero := false) -> St
 			_conversa(p)
 		"cameras":
 			_cameras(p)
+		"mecanismos":
+			_mecanismos(p)
 	p.salvar()
 	return destino
 
@@ -467,3 +469,98 @@ static func _lugar_seco(ter: CowTerreno, perto: Vector3, usados: Array, dist: fl
 				melhor = c
 	usados.append(melhor)
 	return Vector3(snappedf(melhor.x, 0.5), 0.0, snappedf(melhor.z, 0.5))
+
+
+# --- mecanismos -----------------------------------------------------------------------------------
+
+## Ligações físicas feitas no Mundo (Escolher › Ligações físicas) e caixinhas de motor e pistão: porta
+## (dobradiça), ponte levadiça (dobradiça deitada com peso), elevador (pistão), moinho (eixo com motor),
+## pêndulo (esférica), corrente com elos, armadilha pendurada numa corda que rompe, mola e uma cobra de
+## partes (cordas) cuja cabeça segue um caminho. Teclas 1 a 7 mexem nelas.
+static func _mecanismos(p: CowProjeto) -> void:
+	CowConstrucao.preparar(p)
+	var b := _base(p)
+	var ter := CowTerreno.de_json((p.mundos[p.mundo_inicial] as Dictionary).get("terreno"))
+	var usados: Array = [b]
+	var l_porta := _lugar_seco(ter, b, usados, 6.0, 2.0)
+	var l_ponte := _lugar_seco(ter, b, usados, 8.0, 3.0)
+	var l_elev := _lugar_seco(ter, b, usados, 7.0, 2.0)
+	var l_moinho := _lugar_seco(ter, b, usados, 9.0, 3.0)
+	var l_pend := _lugar_seco(ter, b, usados, 6.0, 2.5)
+	var l_cobra := _lugar_seco(ter, b, usados, 10.0, 5.0)
+	_abrir_espaco(p, [l_porta, l_ponte, l_elev, l_moinho, l_pend], 3.0)
+	_abrir_espaco(p, [l_cobra], 6.0)
+	var ents := _ents(p)
+	var mad := float(Catalogo.id_de("Madeira"))
+	var idx := func(e: Dictionary) -> int:
+		ents.append(e)
+		return ents.size() - 1
+	var w: Dictionary = p.mundos[p.mundo_inicial]
+	var ligs: Array = w.get("ligacoes", []) if w.get("ligacoes") is Array else []
+	# 1. porta: uma parede curta presa ao mundo numa ponta (dobradiça de pé, 0 a 100 graus)
+	var porta: int = idx.call({"modelo": "parede", "nome": "Porta", "props": {"posicao": l_porta + Vector3(0.6, 0, 0), "giro": 0.0, "comprimento": 1.2, "altura": 2.2, "espessura": 0.12, "material": mad, "tinta": 19.0}})
+	ligs.append({"tipo": "dobradica", "a": porta, "b": -1, "ancora": [l_porta.x, 0.0, l_porta.z], "eixo": [0.0, 1.0, 0.0], "min": 0.0, "max": 100.0, "velocidade": 0.0, "forca": 0.0, "amortecimento": 4.0})
+	# 2. ponte levadiça: um piso deitado preso numa ponta, que cai com o peso e o motor levanta
+	var ponte: int = idx.call({"modelo": "piso", "nome": "Ponte", "props": {"posicao": l_ponte + Vector3(0, 0.2, 2.0), "largura": 2.0, "fundo": 4.0, "material": mad, "tinta": 18.0}})
+	ligs.append({"tipo": "dobradica", "a": ponte, "b": -1, "ancora": [l_ponte.x, 0.2, l_ponte.z], "eixo": [1.0, 0.0, 0.0], "min": -80.0, "max": 0.0, "peso": true, "amortecimento": 6.0, "velocidade": -40.0, "forca": 400.0})
+	# 3. elevador: um piso num pistão de pé (0 a 5 m)
+	var elev: int = idx.call({"modelo": "piso", "nome": "Elevador", "props": {"posicao": l_elev, "largura": 2.0, "fundo": 2.0, "material": mad, "tinta": 17.0}})
+	ligs.append({"tipo": "pistao", "a": elev, "b": -1, "ancora": [l_elev.x, 0.0, l_elev.z], "eixo": [0.0, 1.0, 0.0], "min": 0.0, "max": 5.0, "velocidade": 1.5, "alvo": 0.0})
+	# 4. moinho: duas pás (paredes finas) num eixo deitado, com motor
+	for k in 2:
+		var pa: int = idx.call({"modelo": "parede", "nome": "Pá %d" % (k + 1), "props": {"posicao": l_moinho + Vector3(0, 4.0, 0), "giro": 0.0, "comprimento": 5.0, "altura": 0.4, "espessura": 0.1, "material": mad, "tinta": 16.0, "tombo": Vector3(0, 0, 90.0 * k)}})
+		ligs.append({"tipo": "eixo", "a": pa, "b": -1, "ancora": [l_moinho.x, 4.0, l_moinho.z], "eixo": [0.0, 0.0, 1.0], "velocidade": 60.0, "forca": 200.0})
+	# 5. pêndulo: uma pedra numa barra (esférica) e, do lado, uma corrente com elos de pedrinhas
+	var bob: int = idx.call({"modelo": "pedra", "nome": "Pêndulo", "props": {"posicao": l_pend + Vector3(2.5, 4.0, 0), "gravidade": 9.8}})
+	ligs.append({"tipo": "esferica", "a": bob, "b": -1, "ancora": [l_pend.x, 6.0, l_pend.z], "comprimento": 3.2})
+	var peso: int = idx.call({"modelo": "pedra", "nome": "Armadilha", "props": {"posicao": l_pend + Vector3(-2.0, 3.0, 0), "gravidade": 9.8}})
+	ligs.append({"tipo": "corrente", "a": peso, "b": -1, "ancora": [l_pend.x - 2.0, 6.0, l_pend.z], "comprimento": 3.0, "elos": 6, "modelo_elo": "Pedra", "resistencia": 0.0})
+	var mola: int = idx.call({"modelo": "pedra", "nome": "Mola", "props": {"posicao": l_pend + Vector3(0, 3.5, 2.5), "gravidade": 9.8}})
+	ligs.append({"tipo": "mola", "a": mola, "b": -1, "ancora": [l_pend.x, 6.0, l_pend.z + 2.5], "comprimento": 1.5, "rigidez": 25.0, "amortecimento": 1.0})
+	# 6. cobra de partes: a cabeça segue uma órbita; cada parte presa na de antes por uma corda curta
+	var cab: int = idx.call({"modelo": "pedra", "nome": "Cabeça", "props": {"posicao": l_cobra + Vector3(4, 0, 0)}})
+	var antes := cab
+	for k in 6:
+		var parte: int = idx.call({"modelo": "pedra", "nome": "", "props": {"posicao": l_cobra + Vector3(4.0 - 0.8 * (k + 1), 0, 0)}})
+		ligs.append({"tipo": "corda", "a": parte, "b": antes, "ancora": [l_cobra.x + 4.0 - 0.8 * k, 0.0, l_cobra.z], "comprimento": 0.8})
+		antes = parte
+	w["ligacoes"] = ligs
+	var orb := CowCaminho.novo("cmh_cobra", "Volta da cobra", "orbita")
+	orb["centro"] = [l_cobra.x, 0.0, l_cobra.z]
+	orb["raio"] = 4.0
+	w["caminhos"] = (w.get("caminhos", []) as Array) + [orb]
+	var gc := CowGrafo.new()
+	gc.id = "cobra"
+	gc.nome = "Cabeça da cobra anda na volta"
+	var nc := gc.novo_no("ev.nascer", {}, Vector2(40, 60))
+	var sc := gc.novo_no("esp.seguir_caminho", {"caminho": "Volta da cobra", "velocidade": 2.0, "repetir": "repetir"}, Vector2(280, 60))
+	gc.ligar(nc, "então", sc, ">")
+	p.regras["cobra"] = gc
+	_modelo(p, "cabeca_cobra", "Cabeça de cobra", str(p.modelos["pedra"].get("aparencia", "")), [], ["cobra"])
+	ents[cab]["modelo"] = "cabeca_cobra"
+	# as teclas (regra do Mundo): as ligações têm os números na ordem em que o mundo as tem
+	var g := CowGrafo.new()
+	g.id = "mecanismos"
+	g.nome = "Mecanismos: teclas"
+	var y := 40.0
+	var acoes := [["1", "fis.motor", {"ligação": 1.0, "velocidade": 90.0, "força": 300.0}], ["2", "fis.motor", {"ligação": 1.0, "velocidade": -90.0, "força": 300.0}],
+		["3", "fis.motor", {"ligação": 2.0, "velocidade": 0.0, "força": 0.0}], ["4", "fis.motor", {"ligação": 2.0, "velocidade": -40.0, "força": 400.0}],
+		["5", "fis.pistao", {"ligação": 3.0, "até": 1.0, "velocidade": 1.5}], ["6", "fis.pistao", {"ligação": 3.0, "até": 0.0, "velocidade": 1.5}],
+		["7", "fis.desligar", {"ligação": 7.0}]]
+	for a: Array in acoes:
+		var t := g.novo_no("ev.tecla", {"tecla": a[0]}, Vector2(40, y))
+		var o := g.novo_no(str(a[1]), a[2], Vector2(280, y))
+		g.ligar(t, "então", o, ">")
+		y += 110.0
+	p.regras["mecanismos"] = g
+	(p.modelos[CowProjeto.MUNDO]["regras"] as Array).append("mecanismos")
+	var td := CowTela.nova("mecanismos_hud", "Mecanismos (dica)")
+	var tx := CowTela.elemento("texto", "dica")
+	tx["ancora"] = "topo"
+	tx["pos"] = [0.0, 16.0]
+	tx["tam"] = [1500.0, 34.0]
+	tx["alinhar"] = "meio"
+	tx["fonte"] = 19.0
+	tx["texto"] = "1/2 abre e fecha a porta · 3/4 baixa e levanta a ponte · 5/6 elevador · 7 solta a armadilha da corrente"
+	td["elementos"] = [tx]
+	p.telas["mecanismos_hud"] = td

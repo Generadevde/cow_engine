@@ -1500,6 +1500,54 @@ func _teste_o_que_faltava() -> void:
 		sc2.avancar(0.1)
 	_ok(Vector2((b4.props["posicao"] as Vector3).x, (b4.props["posicao"] as Vector3).z).distance_to(Vector2(4, 6)) < 0.3, "levar o fim até o alvo: chega nele (%s)" % str(b4.props["posicao"]))
 	# fontes
+	# ligações físicas
+	var pl := CowProjeto.new()
+	pl.modelos["c"] = CowProjeto.novo_modelo_vazio("c", "Coisa")
+	pl.mundos["m"] = {"id": "m", "nome": "M", "entidades": [{"modelo": "c", "props": {"posicao": Vector3(1, 0, 0)}}, {"modelo": "c", "props": {"posicao": Vector3(5, 0, 5)}}],
+		"ligacoes": [{"tipo": "dobradica", "a": 0, "b": -1, "ancora": [0, 0, 0], "eixo": [0, 1, 0], "velocidade": 90.0, "forca": 1000.0, "min": 0.0, "max": 90.0}]}
+	pl.mundo_inicial = "m"
+	var sl := CowSim.new(pl, 1)
+	sl.iniciar("m")
+	var porta: CowEntidade = sl.todas("c")[0] if (sl.todas("c")[0].props["posicao"] as Vector3).x < 2.0 else sl.todas("c")[1]
+	for i in 20:
+		sl.avancar(0.1)
+	var pp: Vector3 = porta.props["posicao"]
+	_ok(sl.ligacoes.size() == 1 and absf(pp.length() - 1.0) < 0.05 and absf(float(sl.ligacoes[0]["angulo"]) - 90.0) < 0.5 and absf(float(porta.props.get("giro", 0.0)) - 90.0) < 0.5, "porta na dobradiça (do mundo): o motor abre até 90° e para no limite (%s)" % str(pp))
+	var elev := sl.criar("c", {"posicao": Vector3(10, 0, 0)})
+	var lp := sl.ligar("pistao", elev, null, Vector3(10, 0, 0), {"eixo": Vector3.UP, "min": 0.0, "max": 6.0, "velocidade": 2.0, "alvo": 1.0})
+	for i in 20:
+		sl.avancar(0.1)
+	_ok(absf((elev.props["posicao"] as Vector3).y - 4.0) < 0.1, "elevador (pistão) sobe a 2 m/s (%.2f)" % (elev.props["posicao"] as Vector3).y)
+	lp["alvo"] = 0.0
+	for i in 40:
+		sl.avancar(0.1)
+	_ok(absf((elev.props["posicao"] as Vector3).y) < 0.05, "e desce de volta")
+	var pend := sl.criar("c", {"posicao": Vector3(23, 4, 0), "gravidade": 9.8})
+	sl.ligar("esferica", pend, null, Vector3(20, 4, 0))
+	for i in 15:
+		sl.avancar(0.1)
+	var pq: Vector3 = pend.props["posicao"]
+	_ok(absf(pq.distance_to(Vector3(20, 4, 0)) - 3.0) < 0.05 and pq.y < 3.0, "pêndulo: cai em arco e fica a 3 m (%s)" % str(pq))
+	var base := sl.criar("c", {"posicao": Vector3(30, 0, 0)})
+	var solda := sl.criar("c", {"posicao": Vector3(31, 1, 0)})
+	sl.ligar("rigida", solda, base, Vector3(30, 0, 0))
+	sl.mudar(base, "posicao", Vector3(30, 0, 5))
+	sl.mudar(base, "giro", 90.0)
+	sl.avancar(0.05)
+	_ok((solda.props["posicao"] as Vector3).distance_to(Vector3(30, 1, 4)) < 0.05 and absf(float(solda.props.get("giro", 0.0)) - 90.0) < 0.5, "solda: anda e gira junto (%s)" % str(solda.props["posicao"]))
+	var mola := sl.criar("c", {"posicao": Vector3(40, 0, 3)})
+	sl.ligar("mola", mola, null, Vector3(40, 0, 0), {"comprimento": 1.0, "rigidez": 30.0, "amortecimento": 4.0})
+	for i in 60:
+		sl.avancar(0.1)
+	_ok(absf((mola.props["posicao"] as Vector3).distance_to(Vector3(40, 0, 0)) - 1.0) < 0.15, "mola volta ao comprimento")
+	var fraca := sl.criar("c", {"posicao": Vector3(50, 3, 0), "gravidade": 9.8})
+	var forte := sl.criar("c", {"posicao": Vector3(55, 3, 0), "gravidade": 9.8})
+	var lfo := sl.ligar("corda", forte, null, Vector3(55, 4, 0), {"comprimento": 1.0, "resistencia": 30.0})
+	var lf := sl.ligar("corda", fraca, null, Vector3(50, 4, 0), {"comprimento": 1.0, "resistencia": 5.0})
+	for i in 20:
+		sl.avancar(0.1)
+	_ok(bool(lf.get("rompida", false)) and not sl.ligacoes.has(lf) and (fraca.props["posicao"] as Vector3).y < 2.0, "corda fraca (5) rompe com o peso (1 kg, uns 9,8) e a coisa cai")
+	_ok(not bool(lfo.get("rompida", false)) and absf((forte.props["posicao"] as Vector3).distance_to(Vector3(55, 4, 0)) - 1.0) < 0.1, "corda forte (30) segura (esforço %.1f)" % float(lfo.get("esforco", 0.0)))
 	var pf := CowProjeto.new()
 	pf.nome = "Fontes"
 	var pasta_f := OS.get_temp_dir().path_join("cow_teste_fontes_u")

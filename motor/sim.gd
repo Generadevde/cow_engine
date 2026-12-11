@@ -70,6 +70,8 @@ var regioes: Array = []
 var _dentro := {}  ## id -> {nome: true}
 var _entrou_em := {}  ## id -> {nome: tempo em que entrou}
 var caminhos: Array = []  ## os caminhos do mundo (CowCaminho)
+var ligacoes: Array = []  ## as ligações físicas (CowLigacoes)
+var _prox_ligacao := 1
 var _em_caminho := {}  ## id -> o estado de quem anda num caminho
 var origem_def := {}  ## id -> a posição em "Quem existe no começo" do mundo (para testar só uma parte)
 var _prox_na_regiao := 0.0
@@ -204,6 +206,7 @@ func iniciar(mundo_id := "") -> void:
 			var nova := _nova_entidade(mid, d.get("props", {}).duplicate(true), str(d.get("nome", "")))
 			if nova:
 				origem_def[nova.id] = idx_def
+	_ligacoes_do_mundo(w)
 	_fila.append(["_nascer", {}, mundo, 0])
 	for id in entidades.keys():
 		_fila.append(["_nascer", {}, entidades[id], 0])
@@ -649,6 +652,8 @@ func _chave(no: Dictionary) -> String:
 			return "_morrer"
 		"ev.fim_caminho":
 			return "_caminho_fim"
+		"ev.romper":
+			return "_romper"
 		"ev.bateu_caminho":
 			return "_caminho_bateu"
 		"ev.quadro":
@@ -1053,6 +1058,106 @@ func bloqueio(quem: CowEntidade, pos: Vector3, raio := 0.3, y := NAN) -> CowEnti
 				return o2
 			i += 1
 	return null
+
+
+# --- ligações físicas ------------------------------------------------------------------------------
+
+## Liga "a" a "b" (ou ao ponto "ancora" do mundo, sem "b") com uma ligação física (CowLigacoes). Devolve ela.
+func ligar(tipo: String, a: CowEntidade, b: CowEntidade, ancora: Vector3, cfg := {}) -> Dictionary:
+	if a == null or not a.viva:
+		return {}
+	var anc := ancora
+	if b != null:
+		# a âncora fica presa em "b" (gira e anda com ele)
+		var bp: Vector3 = b.props.get("posicao", Vector3.ZERO)
+		var gb := deg_to_rad(float(b.props.get("giro", 0.0)) if b.props.get("giro") is float else 0.0)
+		anc = (ancora - bp).rotated(Vector3.UP, -gb)
+	var l := CowLigacoes.nova(tipo, a, b, anc, cfg)
+	l["id"] = _prox_ligacao
+	_prox_ligacao += 1
+	CowLigacoes.preparar(l)
+	ligacoes.append(l)
+	# a corrente mostra os elos (coisas do modelo escolhido, sem física)
+	if tipo == "corrente" and int(l.get("elos", 0)) > 0 and str(l.get("modelo_elo", "")) != "" and projeto.resolver_modelo(str(l["modelo_elo"])) != "":
+		var lista := []
+		for p: Vector3 in CowLigacoes.elos(l):
+			lista.append(criar(projeto.resolver_modelo(str(l["modelo_elo"])), {"posicao": p}))
+		l["_elos"] = lista
+	return l
+
+
+func ligacao(id: int) -> Dictionary:
+	for l: Dictionary in ligacoes:
+		if int(l.get("id", 0)) == id:
+			return l
+	return {}
+
+
+func desligar(id: int) -> void:
+	var l := ligacao(id)
+	if l.is_empty():
+		return
+	for el: Variant in l.get("_elos", []):
+		if el is CowEntidade:
+			destruir(el, true)
+	ligacoes.erase(l)
+
+
+func _passo_ligacoes(dt: float) -> void:
+	if ligacoes.is_empty() or dt <= 0.0:
+		return
+	var resto := dt
+	while resto > 0.00001:
+		var h := minf(resto, 1.0 / 60.0)
+		resto -= h
+		for l: Dictionary in CowLigacoes.passo(self, ligacoes, h, dt):
+			_avisar_rompeu(l)
+	for l2: Dictionary in ligacoes.duplicate():
+		var els: Array = l2.get("_elos", [])
+		if not els.is_empty():
+			var ps := CowLigacoes.elos(l2)
+			for i in mini(els.size(), ps.size()):
+				if (els[i] as CowEntidade).viva:
+					mudar(els[i], "posicao", ps[i])
+		if bool(l2.get("rompida", false)):
+			_avisar_rompeu(l2)
+			# o que estava preso e tem peso volta a cair
+			for q: Variant in [l2["a"], l2.get("b")]:
+				if q is CowEntidade and (q as CowEntidade).viva and float((q as CowEntidade).props.get("gravidade", 0.0)) > 0.0:
+					_moveis[(q as CowEntidade).id] = q
+			for el: Variant in els:
+				if el is CowEntidade and not (el as CowEntidade).props.has("velocidade"):
+					mudar(el, "gravidade", 9.8)
+					_moveis[(el as CowEntidade).id] = el
+			ligacoes.erase(l2)
+
+
+## Rompeu (ou foi desfeita): avisa as duas pontas, uma vez.
+func _avisar_rompeu(l: Dictionary) -> void:
+	if bool(l.get("_avisou", false)):
+		return
+	l["_avisou"] = true
+	for quem: Variant in [l["a"], l.get("b")]:
+		if quem is CowEntidade and (quem as CowEntidade).viva and (quem as CowEntidade).ouvintes.has("_romper"):
+			_fila.append(["_romper", {"ligação": float(l["id"]), "tipo": str(l["tipo"])}, quem, _geracao + 1])
+
+
+## As ligações que o mundo já começa tendo (Mundo › Escolher › Ligações): "a" e "b" são posições em
+## "Quem existe no começo".
+func _ligacoes_do_mundo(w: Dictionary) -> void:
+	var por_def := {}
+	for id: Variant in origem_def:
+		if not por_def.has(origem_def[id]):
+			por_def[origem_def[id]] = entidades.get(id)
+	for d: Dictionary in w.get("ligacoes", []):
+		var a: Variant = por_def.get(int(d.get("a", -1)))
+		if not (a is CowEntidade):
+			continue
+		var b: Variant = por_def.get(int(d.get("b", -1)))
+		var cfg := d.duplicate(true)
+		for k: String in ["a", "b", "tipo", "ancora"]:
+			cfg.erase(k)
+		ligar(str(d.get("tipo", "corda")), a, b if b is CowEntidade else null, CowCaminho._v(d.get("ancora", [0, 0, 0])), cfg)
 
 
 # --- caminhos -------------------------------------------------------------------------------------
@@ -1907,6 +2012,7 @@ func avancar(dt: float) -> void:
 	tempo = fim
 	_passo_na_regiao()
 	_fisica(dt)
+	_passo_ligacoes(dt)
 	_passo_caminhos(dt)
 	_passo_animacoes(dt)
 	if not _mentes.is_empty():

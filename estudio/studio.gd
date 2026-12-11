@@ -1539,6 +1539,9 @@ func _rodar_teste() -> void:
 		"caminhos":
 			if _quadro == 10:
 				_teste_caminhos()
+		"demo_mecanismos":
+			if _quadro == 10:
+				_teste_demo_mecanismos()
 		"laboratorio_visual":
 			if _quadro == 10:
 				_teste_laboratorio_visual()
@@ -3483,6 +3486,44 @@ func _teste_caminhos() -> void:
 	for i in 30:
 		await get_tree().process_frame
 	_foto("caminhos_camera")
+	get_tree().quit()
+
+
+## A demonstração "Mecanismos e ligações" (COW_ESTUDIO_TESTE=demo_mecanismos), numa pasta temporária.
+func _teste_demo_mecanismos() -> void:
+	var tmp := OS.get_temp_dir().path_join("cow_demo_mecanismos")
+	var pasta := CowDemos.instalar("mecanismos", tmp, true)
+	var antes := _ler_ultimo()
+	abrir(pasta)
+	_gravar_ultimo(antes)
+	ir_para("Mundo")
+	mundo.escolher_ferramenta(CowEspacoMundo.F.ESCOLHER)
+	for i in 10:
+		await get_tree().process_frame
+	_foto("mec_editor")
+	testar()
+	var s := jogar.sim
+	print("CHECAGEM ligações: %d, avisos %s" % [s.ligacoes.size(), str(s.avisos)])
+	s.tecla("1")
+	s.tecla("3")
+	s.tecla("5")
+	var t0 := s.tempo
+	while s.tempo - t0 < 3.5:
+		await get_tree().process_frame
+	var l1 := s.ligacao(1)
+	var l2 := s.ligacao(2)
+	var l3 := s.ligacao(3)
+	print("CHECAGEM porta %.0f°, ponte %.0f°, elevador %.1f m" % [float(l1.get("angulo", 0)), float(l2.get("angulo", 0)), float(l3.get("ext", 0))])
+	var foco: CowEntidade = null
+	for e: CowEntidade in s.entidades.values():
+		if e.nome == "Pêndulo":
+			foco = e
+	if foco:
+		s.camera["seguir"] = foco
+		s.camera["zoom"] = 26.0
+	for i in 20:
+		await get_tree().process_frame
+	_foto("mec_jogo")
 	get_tree().quit()
 
 
