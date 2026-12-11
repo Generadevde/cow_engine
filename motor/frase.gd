@@ -19,6 +19,11 @@ const ACOES := {
 	"anim.tocar": "Tocar a animação {animação}{de_entidade}", "anim.parar": "Parar a animação {animação}{de_entidade}", "anim.velocidade": "Velocidade da animação {animação}: {velocidade}", "anim.mexer": "Mexer {parte}{de_entidade}: {o que} {x}, {y}, {z}", "anim.soltar": "Soltar {parte}{de_entidade}",
 	"fx.equipar": "Equipar {peça} em {encaixe}{de_entidade}", "fx.desequipar": "Desequipar {encaixe}{de_entidade}",
 	"cena.tocar": "Tocar a cena {cena}", "cena.parar": "Parar a cena",
+	"ia.decidir": "A mente{de_entidade} decide agora", "ia.ligar": "Ligar a mente{de_entidade}: {ligada}",
+	"ia.lembrar": "Lembrar{de_entidade} de {assunto}: {valor}", "ia.esquecer": "Esquecer{de_entidade} {assunto}",
+	"ia.contar": "Contar {assunto} para quem está a até {raio} m", "ia.mudar_relacao": "Somar {quanto} na {tipo} de {de} por {com}",
+	"ia.entrar_grupo": "Pôr {entidade_eu} no grupo {grupo}", "ia.sair_grupo": "Tirar {entidade_eu} do grupo {grupo}",
+	"ia.bando": "Andar em bando com {grupo}", "ia.fugir": "Fugir de {de}", "ia.reforcar": "Aprender{de_entidade}: {quanto} em {comportamento}",
 	"som.tocar": "Tocar o som {som}", "som.parar": "Parar os sons{de_entidade}", "som.prender": "Prender o som {som}{de_entidade}", "som.musica": "Tocar a música {música}", "som.parar_musica": "Parar a música",
 }
 
@@ -32,6 +37,10 @@ const VALORES := {
 	"ent.contar": "quantas entidades {modelo} existem", "ent.nome": "o nome{de_entidade}", "ent.e_do_modelo": "{entidade} é {modelo}",
 	"con.livre": "se cabe em {ponto}", "ui.aberta": "a tela {tela} aberta", "conv.falando": "se há conversa aberta", "cmb.area": "quem está na área ({forma}, {alcance} m)", "cmb.olhando": "para onde{de_entidade} olha", "ter.altura": "a altura do chão em {ponto}", "ter.chao": "o chão em {ponto}", "ter.ruido": "o ruído em {ponto} (escala {escala})", "ter.inclinacao": "a inclinação em {ponto}", "ter.tamanho": "o tamanho do mundo", "reg.dentro": "{entidade_eu} na região {região}", "reg.valor": "o {propriedade} da região {região}", "reg.em": "as regiões em {ponto}", "esp.mais_perto": "{modelo_algo} mais perto (até {raio} m)", "esp.perto": "{modelo_algo} a até {raio} m", "esp.posicao": "o lugar{de_entidade}",
 	"esp.distancia": "a distância entre {a} e {b}", "jog.direcao": "a direção do teclado", "jog.tecla": "a tecla {tecla} apertada", "jog.zoom_agora": "o zoom da câmera", "anim.tocando": "a animação {animação} tocando{de_entidade}", "anim.tempo": "o tempo da animação {animação}", "som.musica_agora": "a música tocando", "cena.em": "se há uma cena tocando", "fx.equipado": "o que está em {encaixe}{de_entidade}",
+	"ia.comportamento": "o que{de_entidade} está fazendo", "ia.nota": "a nota de {comportamento}{de_entidade}", "ia.percebe": "se{de_entidade} percebe {alvo}",
+	"ia.percebidos": "quem{de_entidade} percebe", "ia.lembranca": "a lembrança de {assunto}{de_entidade}", "ia.relacao": "a {tipo} de {de} por {com}",
+	"ia.preferido": "quem{de_entidade} mais sente {tipo}", "ia.membros": "os membros do grupo {grupo}", "ia.no_grupo": "se {entidade_eu} está no grupo {grupo}",
+	"ia.aprendido": "o que{de_entidade} aprendeu de {comportamento}",
 	"txt.texto": "{texto}", "txt.juntar": "{a}{b}{c}{d}", "tmp.calendario": "o calendário", "tmp.agora": "o tempo de jogo",
 	"col.sortear": "um item sorteado de {lista}", "col.tamanho": "o tamanho de {lista}", "dado.guardado": "o valor guardado {nome}",
 }

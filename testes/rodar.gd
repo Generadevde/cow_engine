@@ -39,6 +39,7 @@ func _init() -> void:
 	_teste_equipar_e_telas_no_mundo()
 	_teste_biblioteca()
 	_teste_cenas()
+	_teste_ia()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -1702,3 +1703,243 @@ func _teste_scripts_do_studio() -> void:
 				if sc == null or not (sc as GDScript).can_instantiate():
 					ruins.append(f)
 	_ok(ruins.is_empty(), "todos os scripts compilam: %s" % str(ruins))
+
+
+## Mentes: necessidades, decisão por pontuação, percepção, memória, relações, grupos, aprendizado.
+func _teste_ia() -> void:
+	# curvas
+	var c := CowMente.consideracao("propriedade")
+	c["de"] = 0.0
+	c["ate"] = 100.0
+	_ok(_perto(CowMente.nota(c, 50.0), 0.5) and _perto(CowMente.nota(c, 150.0), 1.0), "curva sobe reto, presa em 0..1")
+	c["curva"] = "sobe devagar"
+	_ok(_perto(CowMente.nota(c, 50.0), 0.25), "curva sobe devagar")
+	var h := CowMente.consideracao("hora")
+	h["de"] = 22.0
+	h["ate"] = 6.0
+	_ok(CowMente.nota(h, 23.0) == 1.0 and CowMente.nota(h, 3.0) == 1.0 and CowMente.nota(h, 12.0) == 0.0, "\"dentro\" passando da meia-noite")
+
+	var p := CowProjeto.new()
+	p.calendario["segundos_por_hora"] = 10.0
+	var m := CowMente.nova("bicho", "Bicho")
+	var ne := CowMente.necessidade("fome")
+	ne["por_hora"] = 20.0
+	m["necessidades"] = [ne]
+	m["tracos"] = [CowMente.traco("coragem")]
+	var em := CowMente.emocao("medo")
+	em["volta_por_hora"] = 50.0
+	m["emocoes"] = [em]
+	m["pensar"] = 0.25
+	var comer := CowMente.comportamento("comer")
+	var cf := CowMente.consideracao("propriedade")
+	cf["prop"] = "fome"
+	cf["de"] = 20.0
+	cf["ate"] = 80.0
+	comer["consideracoes"] = [cf]
+	var passear := CowMente.comportamento("passear")
+	passear["peso"] = 0.3
+	var fugir := CowMente.comportamento("fugir")
+	var cm := CowMente.consideracao("propriedade")
+	cm["prop"] = "medo"
+	cm["de"] = 10.0
+	cm["ate"] = 50.0
+	fugir["consideracoes"] = [cm]
+	m["comportamentos"] = [comer, passear, fugir]
+	m["percepcao"]["percebe"] = ["Lobo"]
+	p.mentes["bicho"] = m
+	p.modelos["bicho"] = CowProjeto.novo_modelo_vazio("bicho", "Bicho")
+	p.modelos["bicho"]["mente"] = "Bicho"
+	p.modelos["bicho"]["regras"] = ["viu"]
+	p.modelos["lobo"] = CowProjeto.novo_modelo_vazio("lobo", "Lobo")
+	p.modelos["bicho"]["propriedades"] = [{"nome": "viu", "tipo": "num", "inicial": 0.0}, {"nome": "soube", "tipo": "texto", "inicial": ""}, {"nome": "comeu", "tipo": "num", "inicial": 0.0}]
+	var g := CowGrafo.new()
+	g.id = "viu"
+	g.ligar(g.novo_no("ev.perceber"), "então", g.novo_no("dado.somar", {"propriedade": "viu", "quanto": 1.0}), ">")
+	var es := g.novo_no("ev.saber")
+	var ms := g.novo_no("dado.mudar", {"propriedade": "soube"})
+	g.ligar(es, "então", ms, ">")
+	g.ligar(es, "assunto", ms, "valor")
+	g.ligar(g.novo_no("ev.entrar_estado", {"estado": "comer"}), "então", g.novo_no("dado.somar", {"propriedade": "comeu", "quanto": 1.0}), ">")
+	p.regras["viu"] = g
+	_ok(p.mente_de("bicho") == m, "o modelo acha a mente pelo nome")
+
+	var s := CowSim.new(p, 7)
+	var b := s.criar("bicho", {"posicao": Vector3.ZERO, "giro": 0.0})
+	var b2 := s.criar("bicho", {"posicao": Vector3(30, 0, 0), "coragem": 77.0})
+	s.avancar(0.0)
+	var cor := float(b.props.get("coragem", -1.0))
+	_ok(cor >= 0.0 and cor <= 100.0 and float(b2.props["coragem"]) == 77.0, "traço sorteado no nascimento; o escrito na entidade vale")
+	for i in 4:
+		s.avancar(0.25)
+	_ok(str(b.props.get("estado")) == "passear", "sem fome, passeia (o peso baixo ganha de quem vale 0)")
+	for i in 120:  # 30 s = 3 horas: a fome sobe 60
+		s.avancar(0.25)
+	_ok(float(b.props["fome"]) > 55.0 and float(b.props["fome"]) < 65.0, "a necessidade sobe por hora do jogo")
+	_ok(str(b.props.get("estado")) == "comer" and float(b.props["comeu"]) == 1.0, "com fome, decide comer e entra no estado (a regra roda)")
+	var notas: Dictionary = b.ia["pts"]
+	_ok(float(notas["comer"]) > float(notas["passear"]), "as notas ficam guardadas para ver")
+
+	# emoção volta ao repouso; medo alto ganha de comer
+	s.mudar(b, "medo", 90.0)
+	s.avancar(0.25)
+	s.avancar(0.25)
+	_ok(str(b.props["estado"]) == "fugir", "medo alto faz fugir")
+	for i in 40:
+		s.avancar(0.25)
+	_ok(float(b.props["medo"]) < 90.0 - 40.0, "a emoção volta ao repouso com o tempo")
+
+	# aprender: desgostar de comer
+	var fome_antes := float(b.props["fome"])
+	CowIA.dados(b)["apr"]["comer"] = -1.0
+	s.mudar(b, "medo", 0.0)
+	for i in 4:
+		s.avancar(0.25)
+	_ok(str(b.props["estado"]) == "passear" and fome_antes > 50.0, "aprendeu a não comer: passeia mesmo com fome")
+	CowIA.dados(b)["apr"].erase("comer")
+
+	# percepção: vê na frente, não vê atrás, ouve perto
+	var lobo := s.criar("lobo", {"posicao": Vector3(0, 0, 8)})  # giro 0 olha para +z
+	for i in 3:
+		s.avancar(0.25)
+	_ok(CowIA.percebe(b, lobo) and float(b.props["viu"]) == 1.0, "vê o lobo na frente e dispara \"Ao perceber alguém\"")
+	s.mudar(lobo, "posicao", Vector3(0, 0, -8))
+	for i in 3:
+		s.avancar(0.25)
+	_ok(not CowIA.percebe(b, lobo), "atrás, fora do ângulo, não vê")
+	s.mudar(lobo, "posicao", Vector3(0, 0, -2))
+	for i in 3:
+		s.avancar(0.25)
+	_ok(CowIA.percebe(b, lobo), "perto ouve, de qualquer lado")
+	_ok(CowIA.percebidos(s, b, "Lobo").size() == 1, "quem percebe, só do modelo")
+
+	# memória e boato
+	CowIA.lembrar(s, b, "lobo no rio", Vector3(3, 0, 3), 20.0)
+	_ok(CowIA.lembranca(s, b, "lobo no rio").get("valor") == Vector3(3, 0, 3), "lembra")
+	s.mudar(b2, "posicao", Vector3(4, 0, 0))
+	var n := CowIA.contar(s, b, "lobo no rio", 6.0)
+	s.avancar(0.0)
+	_ok(n == 1 and CowIA.lembranca(s, b2, "lobo no rio").get("valor") == Vector3(3, 0, 3) and str(b2.props["soube"]) == "lobo no rio", "contar passa a lembrança e dispara \"Ao ficar sabendo\"")
+	for i in 100:
+		s.avancar(0.25)
+	_ok(CowIA.lembranca(s, b, "lobo no rio").is_empty(), "a lembrança passa depois do tempo dela")
+
+	# relações
+	CowIA.mudar_relacao(b, b2, "amizade", 70.0, true)
+	CowIA.mudar_relacao(b, b2, "amizade", 70.0)
+	CowIA.mudar_relacao(b, lobo, "amizade", -30.0)
+	_ok(CowIA.relacao(b, b2, "amizade") == 100.0 and CowIA.relacao(b2, b, "amizade") == 70.0, "relação mútua, presa em 100")
+	_ok(CowIA.preferido(s, b, "amizade") == b2 and CowIA.preferido(s, b, "amizade", false) == lobo, "quem mais e quem menos gosta")
+
+	# grupo e bando
+	var s2 := CowSim.new(p, 3)
+	var bs: Array = []
+	for i in 5:
+		var x := s2.criar("lobo", {"posicao": Vector3(i * 4.0, 0, 0), "giro": 0.0})
+		CowIA.entrar_grupo(s2, x, "matilha")
+		bs.append(x)
+	_ok(CowIA.membros(s2, "matilha").size() == 5, "membros do grupo")
+	var antes := _espalhamento(bs)
+	for k in 60:
+		for x: CowEntidade in bs:
+			CowIA.bando(s2, x, "matilha", 0.1, 30.0, 1.5, null)
+	var depois := _espalhamento(bs)
+	_ok(depois < antes * 0.7 and depois > 0.5, "o bando se junta sem encostar (%.1f m → %.1f m)" % [antes, depois])
+	s2.destruir(bs[0])
+	_ok(CowIA.membros(s2, "matilha").size() == 4, "quem é destruído sai do grupo")
+
+	# longe e parado: não pensa nem tem fome
+	p.modelos["bicho"]["longe"] = {"modo": "parado", "metros": 10.0}
+	var s3 := CowSim.new(p, 1)
+	var jog := s3.criar("lobo", {"posicao": Vector3.ZERO})
+	s3.camera["seguir"] = jog
+	var lg := s3.criar("bicho", {"posicao": Vector3(50, 0, 0)})
+	for i in 40:
+		s3.avancar(0.25)
+	_ok(float(lg.props["fome"]) == 0.0 and str(lg.props.get("estado", "")) == "", "longe e parado: a mente não roda")
+	p.modelos["bicho"].erase("longe")
+
+	# caixinhas pelas regras: ao perceber o lobo, ganha medo dele e lembra onde ele estava
+	var p5 := CowProjeto.new()
+	var mg := CowMente.nova("guarda", "Guarda")
+	mg["percepcao"]["percebe"] = ["lobo"]
+	mg["percepcao"]["angulo"] = 360.0
+	p5.mentes["guarda"] = mg
+	p5.modelos["guarda"] = CowProjeto.novo_modelo_vazio("guarda", "Guarda")
+	p5.modelos["guarda"]["mente"] = "guarda"
+	p5.modelos["guarda"]["regras"] = ["r"]
+	p5.modelos["lobo"] = CowProjeto.novo_modelo_vazio("lobo", "Lobo")
+	var gr := CowGrafo.new()
+	gr.id = "r"
+	var ep := gr.novo_no("ev.perceber")
+	var mr := gr.novo_no("ia.mudar_relacao", {"tipo": "medo", "quanto": 25.0})
+	var lb := gr.novo_no("ia.lembrar", {"assunto": "lobo visto", "por": 0.0})
+	var ps := gr.novo_no("esp.posicao")
+	gr.ligar(ep, "então", mr, ">")
+	gr.ligar(ep, "quem", mr, "com")
+	gr.ligar(mr, "então", lb, ">")
+	gr.ligar(ep, "quem", ps, "entidade")
+	gr.ligar(ps, "ponto", lb, "valor")
+	p5.regras["r"] = gr
+	var s5 := CowSim.new(p5, 1)
+	var gd := s5.criar("guarda", {"posicao": Vector3.ZERO})
+	var lw := s5.criar("lobo", {"posicao": Vector3(5, 0, 1)})
+	for i in 4:
+		s5.avancar(0.25)
+	_ok(CowIA.relacao(gd, lw, "medo") == 25.0, "regra: ao perceber, \"Mudar relação\" com quem chegou")
+	_ok(CowIA.lembranca(s5, gd, "lobo visto").get("valor") == Vector3(5, 0, 1), "regra: \"Lembrar\" onde ele estava")
+	_ok(CowOps.lista()["ia.fugir"]["cat"] == "IA" and CowOps.CATEGORIAS.has("IA"), "categoria IA nas caixinhas")
+
+	# paredes tapam a visão; o índice dos sólidos acompanha mudar "solido" e a posição
+	var p6 := CowProjeto.new()
+	var mo := CowMente.nova("olho", "Olho")
+	mo["percepcao"] = {"ver": 15.0, "angulo": 360.0, "ouvir": 0.0, "paredes": true, "percebe": ["alvo"]}
+	p6.mentes["olho"] = mo
+	p6.modelos["olho"] = CowProjeto.novo_modelo_vazio("olho", "Olho")
+	p6.modelos["olho"]["mente"] = "olho"
+	p6.modelos["alvo"] = CowProjeto.novo_modelo_vazio("alvo", "Alvo")
+	p6.modelos["muro"] = CowProjeto.novo_modelo_vazio("muro", "Muro")
+	var s6 := CowSim.new(p6, 1)
+	var ol := s6.criar("olho", {"posicao": Vector3.ZERO})
+	var al := s6.criar("alvo", {"posicao": Vector3(0, 0, 10)})
+	var mu := s6.criar("muro", {"posicao": Vector3(0, 0, 5), "solido": true, "raio_solido": 1.0, "altura": 3.0})
+	for i in 3:
+		s6.avancar(0.25)
+	_ok(s6._solidos.has(mu.id) and not s6.livre(null, Vector3(0, 0, 5)), "o muro entra no índice dos sólidos e bloqueia a passagem")
+	_ok(not CowIA.percebe(ol, al), "a parede tapa a visão")
+	s6.mudar(mu, "solido", false)
+	for i in 3:
+		s6.avancar(0.25)
+	_ok(not s6._solidos.has(mu.id) and CowIA.percebe(ol, al), "sem \"solido\", sai do índice e não tapa mais")
+	s6.mudar(mu, "solido", true)
+	s6.mudar(mu, "posicao", Vector3(40, 0, 5))
+	for i in 3:
+		s6.avancar(0.25)
+	_ok(s6._solidos.has(mu.id) and s6.perto_solidos(Vector3(40, 0, 5), 2.0).has(mu) and CowIA.percebe(ol, al), "o muro mudou de lugar: o índice acompanha e a visão abre")
+	s6.destruir(mu)
+	_ok(s6._solidos.is_empty() and s6._esp_solidos.is_empty(), "destruído, sai do índice dos sólidos")
+
+	# biblioteca: o modelo leva a mente; a cena leva a conversa e a animação de andar
+	var pac := CowBiblioteca.pacote(p5, [["modelo", "guarda"]])
+	_ok((pac["recursos"].get("mente", {}) as Dictionary).has("guarda"), "biblioteca: o modelo leva a mente dele")
+	p5.conversas["oi"] = CowConversa.nova("oi", "Oi")
+	p5.animacoes["passo"] = CowAnimacao.nova("passo", "Passo")
+	var cn := CowCena.nova("c", "C")
+	var a1 := CowCena.acao("conversa", 0.0)
+	a1["conversa"] = "Oi"
+	var a2 := CowCena.acao("andar", 0.0)
+	a2["animacao"] = "Passo"
+	cn["acoes"] = [a1, a2]
+	p5.cenas["c"] = cn
+	var pc2 := CowBiblioteca.pacote(p5, [["cena", "c"]])
+	_ok((pc2["recursos"].get("conversa", {}) as Dictionary).has("oi") and (pc2["recursos"].get("animacao", {}) as Dictionary).has("passo"), "biblioteca: a cena leva a conversa e a animação")
+
+
+func _espalhamento(l: Array) -> float:
+	var c := Vector3.ZERO
+	for x: CowEntidade in l:
+		c += x.props["posicao"]
+	c /= l.size()
+	var r := 0.0
+	for x: CowEntidade in l:
+		r += (x.props["posicao"] as Vector3).distance_to(c)
+	return r / l.size()

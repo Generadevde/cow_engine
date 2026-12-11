@@ -12,6 +12,7 @@ var materiais: CowMateriais
 var efeitos: CowEfeitos
 var animacao: CowEspacoAnimacao
 var som: CowEspacoSom
+var ia: CowEspacoIA
 var telas: CowEspacoTelas
 var projeto: CowProjeto
 var logica: CowLogica
@@ -105,6 +106,11 @@ func _ready() -> void:
 	som.mudou.connect(func() -> void: _sujo = true)
 	som.recado.connect(avisar)
 	_conteudo.add_child(som)
+	ia = CowEspacoIA.new()
+	ia.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ia.visible = false
+	ia.mudou.connect(func() -> void: _sujo = true)
+	_conteudo.add_child(ia)
 	telas = CowEspacoTelas.new()
 	telas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	telas.visible = false
@@ -152,12 +158,12 @@ func _barra() -> Control:
 	fundo_nav.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.FUNDO, Color.TRANSPARENT, 10, 2))
 	fundo_nav.add_child(nav)
 	hb.add_child(fundo_nav)
-	for nome in ["Peças", "Materiais", "Efeitos", "Animação", "Som", "Mundo", "Lógica", "Telas"]:
+	for nome in ["Peças", "Materiais", "Efeitos", "Animação", "Som", "Mundo", "Lógica", "IA", "Telas"]:
 		var b := Button.new()
 		b.text = nome
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(78, 36)
+		b.custom_minimum_size = Vector2(56, 36)
 		b.tooltip_text = {"Peças": "Montar peças com cubinhos: personagens, árvores, casas, objetos.",
 			"Materiais": "Criar materiais (quais letras e como reagem à luz) e cores.",
 			"Efeitos": "Fogo, fumaça, magia, explosões: efeitos feitos de camadas de letras.",
@@ -165,7 +171,8 @@ func _barra() -> Control:
 			"Som": "Criar sons por síntese (sem arquivo) e músicas num sequenciador, com trilhas que mudam com o jogo.",
 			"Telas": "HUD, menus, inventários e janelas, as conversas com os personagens e as cenas (cinemáticas).",
 			"Mundo": "Pintar o chão, levantar morros e pôr as coisas no lugar.",
-			"Lógica": "As regras do jogo com caixinhas, e o laboratório para testar."}[nome]
+			"Lógica": "As regras do jogo com caixinhas, e o laboratório para testar.",
+			"IA": "Mentes: necessidades, personalidade, emoções, percepção e como cada um decide o que fazer."}[nome]
 		b.add_theme_stylebox_override("normal", CowTema.caixa(Color.TRANSPARENT, Color.TRANSPARENT, 8, 8))
 		b.pressed.connect(func() -> void: ir_para(nome))
 		nav.add_child(b)
@@ -308,6 +315,9 @@ func ir_para(nome: String) -> void:
 		som.parar()
 	if nome == "Animação" and projeto:
 		animacao.entrar()
+	ia.visible = nome == "IA"
+	if nome == "IA" and projeto:
+		ia.usar_projeto(projeto)
 	telas.visible = nome == "Telas"
 	if nome == "Telas" and projeto:
 		telas._novo_laboratorio()
@@ -344,6 +354,7 @@ func abrir(pasta: String) -> void:
 	efeitos.usar_projeto(p)
 	animacao.usar_projeto(p)
 	som.usar_projeto(p)
+	ia.usar_projeto(p)
 	telas.usar_projeto(p)
 	_materiais_mudaram()
 	logica.mundo_id = mundo.mundo_id
@@ -702,6 +713,9 @@ func _rodar_teste() -> void:
 		"cenas":
 			if _quadro == 10:
 				_teste_cenas()
+		"ia":
+			if _quadro == 10:
+				_teste_ia()
 		"materiais":
 			match _quadro:
 				10:
@@ -1494,4 +1508,89 @@ func _teste_cenas() -> void:
 	for i in 40:
 		await get_tree().process_frame
 	_foto("cenas_jogo")
+	get_tree().quit()
+
+
+## Fotos do espaço IA e do F3 no jogo (COW_ESTUDIO_TESTE=ia). A mente é criada só aqui, no teste.
+func _teste_ia() -> void:
+	var m := CowMente.nova("aldeao", "Aldeão")
+	var fome := CowMente.necessidade("fome")
+	fome["por_hora"] = 8.0
+	m["necessidades"] = [fome, CowMente.necessidade("sono")]
+	m["tracos"] = [CowMente.traco("coragem")]
+	m["emocoes"] = [CowMente.emocao("medo")]
+	var comer := CowMente.comportamento("comer")
+	var c1 := CowMente.consideracao("propriedade")
+	c1["prop"] = "fome"
+	c1["de"] = 30.0
+	c1["ate"] = 90.0
+	comer["consideracoes"] = [c1]
+	var fugir := CowMente.comportamento("fugir")
+	fugir["peso"] = 2.0
+	var c2 := CowMente.consideracao("propriedade")
+	c2["prop"] = "medo"
+	c2["de"] = 10.0
+	c2["ate"] = 60.0
+	var c3 := CowMente.consideracao("propriedade")
+	c3["prop"] = "coragem"
+	c3["curva"] = "desce"
+	fugir["consideracoes"] = [c2, c3]
+	var dormir := CowMente.comportamento("dormir")
+	var c4 := CowMente.consideracao("hora")
+	c4["de"] = 21.0
+	c4["ate"] = 5.0
+	var c5 := CowMente.consideracao("propriedade")
+	c5["prop"] = "sono"
+	c5["curva"] = "sobe rápido"
+	dormir["consideracoes"] = [c4, c5]
+	var conversar := CowMente.comportamento("conversar")
+	conversar["peso"] = 0.6
+	var c6 := CowMente.consideracao("percebidos")
+	c6["modelo"] = "Pessoa"
+	c6["ate"] = 3.0
+	conversar["consideracoes"] = [c6]
+	var atoa := CowMente.comportamento("à toa")
+	atoa["peso"] = 0.25
+	m["comportamentos"] = [comer, fugir, dormir, conversar, atoa]
+	projeto.mentes["aldeao"] = m
+	projeto.modelos["pessoa"]["mente"] = "aldeao"
+	ir_para("IA")
+	ia.escolher("aldeao")
+	ia._valores["propriedade:fome"] = 72.0
+	ia._valores["propriedade:medo"] = 15.0
+	ia._valores["percebidos:Pessoa"] = 1.0
+	ia._montar_lab()
+	for i in 12:
+		await get_tree().process_frame
+	_foto("ia_editor")
+	var rolagem := ia._centro.get_parent() as ScrollContainer
+	rolagem.scroll_vertical = 100000
+	for i in 6:
+		await get_tree().process_frame
+	_foto("ia_comportamentos")
+	ir_para("Lógica")
+	logica._escolha_esq = {"tipo": "modelo", "id": "pessoa"}
+	logica._mostrar_dir()
+	for i in 6:
+		await get_tree().process_frame
+	var anc: Node = logica._dir
+	while anc and not (anc is ScrollContainer):
+		anc = anc.get_parent()
+	for no: Node in logica._dir.get_children():
+		if no is Label and (no as Label).text.to_upper().begins_with("MENTE"):
+			if anc:
+				(anc as ScrollContainer).scroll_vertical = int((no as Control).position.y) - 40
+	for i in 4:
+		await get_tree().process_frame
+	_foto("ia_modelo")
+	testar()
+	var h: CowEntidade = jogar.sim.camera.get("seguir")
+	var base: Vector3 = h.props["posicao"] if h else Vector3.ZERO
+	var fomes := [80.0, 10.0, 40.0]
+	for i in 3:
+		jogar.sim.criar("pessoa", {"posicao": base + Vector3(-4.0 + i * 4.0, 0, -3.0), "fome": fomes[i], "giro": 180.0, "aparencia": "guerreiro"}, "Pessoa %d" % (i + 1))
+	jogar.sim.depurar = true
+	for i in 50:
+		await get_tree().process_frame
+	_foto("ia_jogo")
 	get_tree().quit()

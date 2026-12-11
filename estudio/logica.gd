@@ -414,6 +414,36 @@ func _sugestoes(dica: String) -> Array:
 			for k in projeto.modelos:
 				if k != CowProjeto.MUNDO:
 					r.append([projeto.modelos[k]["nome"], k])
+		"comportamento":
+			var vc := {}
+			for mt: Dictionary in projeto.mentes.values():
+				for bn: String in CowMente.nomes_comportamentos(mt):
+					if bn != "" and not vc.has(bn):
+						vc[bn] = true
+						r.append(["%s   (%s)" % [bn, mt.get("nome", "")], bn])
+		"assunto", "grupo", "relacao":
+			var vistos2 := {}
+			var campo2 := "tipo" if dica == "relacao" else dica
+			if dica == "relacao":
+				for t0 in ["amizade", "medo", "respeito"]:
+					vistos2[t0] = true
+					r.append([t0, t0])
+			for g: CowGrafo in projeto.regras.values() + projeto.caixinhas.values():
+				for no: Dictionary in g.nos.values():
+					if not str(no["op"]).begins_with("ia."):
+						continue
+					var x2: Variant = no["v"].get(campo2)
+					if x2 is String and x2 != "" and not vistos2.has(x2):
+						vistos2[x2] = true
+						r.append([x2, x2])
+			if dica == "assunto":
+				for mt2: Dictionary in projeto.mentes.values():
+					for b2: Dictionary in mt2.get("comportamentos", []):
+						for c2: Dictionary in b2.get("consideracoes", []):
+							var a2 := str(c2.get("assunto", ""))
+							if c2.get("entrada") == "lembranca" and a2 != "" and not vistos2.has(a2):
+								vistos2[a2] = true
+								r.append([a2, a2])
 		"evento", "estado":
 			var vistos := {}
 			var campo := "evento" if dica == "evento" else "estado"
@@ -423,6 +453,12 @@ func _sugestoes(dica: String) -> Array:
 					if x is String and x != "" and not vistos.has(x):
 						vistos[x] = true
 						r.append([x, x])
+			if dica == "estado":  # os comportamentos das mentes viram estados
+				for mt3: Dictionary in projeto.mentes.values():
+					for bn3: String in CowMente.nomes_comportamentos(mt3):
+						if bn3 != "" and not vistos.has(bn3):
+							vistos[bn3] = true
+							r.append(["%s   (mente %s)" % [bn3, mt3.get("nome", "")], bn3])
 		"tecla":
 			for t in ["E", "F", "Q", "R", "ESPAÇO", "1", "2", "3", "SHIFT", "ENTER", "TAB"]:
 				r.append([t, t])

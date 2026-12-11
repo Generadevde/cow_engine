@@ -64,6 +64,9 @@ var marcas: Array = []  ## {"tipo": "area"|"rastro"|"numero", ..., "ate": tempo}
 ## Animação: quem tem animação tocando (para tirar as que acabaram e aplicar faixas de propriedades)
 ## e quem tem movimentos automáticos no modelo (andar quando anda, parado quando para...).
 var _animados := {}
+var _mentes := {}  ## id -> entidade com mente (veja CowIA)
+var _mente_cache := {}  ## modelo -> mente
+var grupos := {}  ## nome do grupo -> {id: entidade}
 var _auto := {}
 var _movs_cache := {}
 ## Simulação por distância: modelos que rodam mais devagar (ou param) longe do jogador.
@@ -85,6 +88,8 @@ var _chaves: Array[int] = []  ## os milissegundos com algo marcado, em monte (o 
 var _geracao := 0
 var _passos := 0
 var _espaco := {}  ## Vector3i -> {id: ent}
+var _solidos := {}  ## id -> [entidade, casa]: paredes, portas, coisas "solido" (veja _ver_solido)
+var _esp_solidos := {}  ## Vector3i -> {id: ent}: o índice de espaço só dos sólidos (bater e ver ficam rápidos)
 var _desc_cache := {}
 var _pool: Array[CowPasso] = []
 const _NADA := {}
@@ -146,6 +151,11 @@ func _nova_entidade(modelo: String, props: Dictionary, nome := "") -> CowEntidad
 		e.props[pr["nome"]] = CowTipos.para(pr.get("tipo", "qualquer"), v) if v != null else null
 		if v is Array or v is Dictionary:
 			e.props[pr["nome"]] = v.duplicate(true)
+	if e.id != 0:
+		var mt := mente_do_modelo(modelo)
+		if not mt.is_empty():
+			CowIA.nascer(self, e, mt, props)
+			_mentes[e.id] = e
 	for k in props:
 		e.props[k] = props[k]
 	if e.id != 0:
@@ -166,6 +176,8 @@ func _nova_entidade(modelo: String, props: Dictionary, nome := "") -> CowEntidad
 			for nm: String in CowRegiao.em(regioes, Vector2(e.props["posicao"].x, e.props["posicao"].z)):
 				d[Catalogo.simples(nm)] = true
 			_dentro[e.id] = d
+	if e.id != 0:
+		_ver_solido(e)
 	return e
 
 
@@ -203,6 +215,12 @@ func destruir(e: CowEntidade) -> void:
 	mudados[e.id] = true
 	_animados.erase(e.id)
 	_auto.erase(e.id)
+	_mentes.erase(e.id)
+	if _solidos.has(e.id):
+		_ver_solido(e)
+	if not e.ia.is_empty():
+		for g: String in (e.ia["grupos"] as Dictionary).keys():
+			CowIA.sair_grupo(self, e, g)
 	if _por_modelo.has(e.modelo):
 		_por_modelo[e.modelo].erase(e.id)
 	_espaco_tirar(e)
@@ -274,6 +292,8 @@ func mudar(e: CowEntidade, nome: String, valor: Variant) -> void:
 			_moveis.erase(e.id)
 	if depurar and (valor is float) and (antes is float) and nome != "posicao" and e.props.get("posicao") is Vector3:
 		marcas.append({"tipo": "numero", "onde": e.props["posicao"], "texto": "%s %+.0f" % [nome, valor - antes] if absf(valor - antes) >= 1.0 else "%s %+.2f" % [nome, valor - antes], "ate": tempo + 1.2, "ent": e.id})
+	if nome == "solido" or nome == "aparencia":
+		_ver_solido(e)
 	if nome == "posicao" and valor is Vector3:
 		_espaco_por(e)
 		if not regioes.is_empty():
@@ -347,6 +367,12 @@ func _chave(no: Dictionary) -> String:
 			return "_fim_anim"
 		"ev.fim_cena":
 			return "_fim_cena"
+		"ev.perceber":
+			return "_perceber"
+		"ev.perder":
+			return "_perder"
+		"ev.saber":
+			return "_saber"
 	return ""
 
 
@@ -529,9 +555,7 @@ func livre(quem: CowEntidade, pos: Vector3, raio := 0.3) -> bool:
 ## O sólido em que uma coisa de raio "raio" bateria neste ponto (parede, porta fechada, coisa "solido"), ou null.
 func bloqueio(quem: CowEntidade, pos: Vector3, raio := 0.3, y := NAN) -> CowEntidade:
 	var pt := Vector2(pos.x, pos.z)
-	for o: CowEntidade in perto(pos, 12.0, "", quem):
-		if not _solido(o):
-			continue
+	for o: CowEntidade in perto_solidos(pos, 12.0, quem):
 		if CowConstrucao.bate(o.props, aparencia_de(o), pt, raio, (pos.y + 0.5) if is_nan(y) else y):
 			return o
 	return null
@@ -539,6 +563,48 @@ func bloqueio(quem: CowEntidade, pos: Vector3, raio := 0.3, y := NAN) -> CowEnti
 
 func _solido(o: CowEntidade) -> bool:
 	return aparencia_de(o).begins_with("@") or bool(o.props.get("solido", false))
+
+
+## Põe ou tira a entidade do índice dos sólidos (quando nasce, morre, muda de casa ou de "solido").
+func _ver_solido(e: CowEntidade) -> void:
+	if _solidos.has(e.id):
+		var c: Vector3i = _solidos[e.id][1]
+		if _esp_solidos.has(c):
+			_esp_solidos[c].erase(e.id)
+			if _esp_solidos[c].is_empty():
+				_esp_solidos.erase(c)
+		_solidos.erase(e.id)
+	if e.viva and e.id != 0 and e.props.get("posicao") is Vector3 and _solido(e):
+		var c2 := _casa(e.props["posicao"])
+		if not _esp_solidos.has(c2):
+			_esp_solidos[c2] = {}
+		_esp_solidos[c2][e.id] = e
+		_solidos[e.id] = [e, c2]
+
+
+## Os sólidos a até "raio" metros (como perto(), mas só olhando os sólidos).
+func perto_solidos(centro: Vector3, raio: float, menos: CowEntidade = null) -> Array:
+	var r: Array = []
+	if _solidos.is_empty():
+		return r
+	var a := _casa(centro - Vector3(raio, 0, raio))
+	var b := _casa(centro + Vector3(raio, 0, raio))
+	if (b.x - a.x + 1) * (b.z - a.z + 1) > _esp_solidos.size() * 2:  # poucos sólidos: olha todos
+		for par: Array in _solidos.values():
+			var o: CowEntidade = par[0]
+			var p: Vector3 = o.props["posicao"]
+			if o != menos and Vector2(p.x - centro.x, p.z - centro.z).length() <= raio:
+				r.append(o)
+		return r
+	for x in range(a.x, b.x + 1):
+		for z in range(a.z, b.z + 1):
+			var cel: Dictionary = _esp_solidos.get(Vector3i(x, 0, z), {})
+			for id in cel:
+				var o2: CowEntidade = cel[id]
+				var p2: Vector3 = o2.props["posicao"]
+				if o2 != menos and Vector2(p2.x - centro.x, p2.z - centro.z).length() <= raio:
+					r.append(o2)
+	return r
 
 
 ## Um caminho em volta das paredes e coisas sólidas (A* numa grade de meio metro). Devolve os pontos
@@ -728,6 +794,8 @@ func avancar(dt: float) -> void:
 	tempo = fim
 	_fisica(dt)
 	_passo_animacoes(dt)
+	if not _mentes.is_empty():
+		CowIA.passo(self)
 	_passo_cena()
 	if _globais.has("_quadro"):
 		_fila.append(["_quadro", {"dt": dt}, null, 0])
@@ -904,6 +972,8 @@ func _espaco_por(e: CowEntidade) -> void:
 		_espaco[c] = {}
 	_espaco[c][e.id] = e
 	e.cel = c
+	if _solidos.has(e.id):
+		_ver_solido(e)
 
 
 func _espaco_tirar(e: CowEntidade) -> void:
@@ -1261,6 +1331,18 @@ func _quadro_perto(o: Array, saidas: Dictionary) -> bool:
 	e.set_meta("_dt_acum_soma", 0.0)
 	e.set_meta("_dt_acum", acum)
 	return true
+
+
+# --- mentes ------------------------------------------------------------------------
+
+func mente_do_modelo(modelo: String) -> Dictionary:
+	if not _mente_cache.has(modelo):
+		_mente_cache[modelo] = projeto.mente_de(modelo)
+	return _mente_cache[modelo]
+
+
+func mente_do(e: CowEntidade) -> Dictionary:
+	return mente_do_modelo(e.modelo)
 
 
 # --- cenas -------------------------------------------------------------------------

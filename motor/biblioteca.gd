@@ -7,16 +7,16 @@ class_name CowBiblioteca
 ## Um pacote: {"formato": 1, "nome", "descricao", "itens": [[tipo, id]] (os escolhidos),
 ##             "recursos": {tipo: {id: dados}}}
 ## Tipos: modelo, regra, caixinha, peca, esqueleto, animacao, som, musica, efeito, tela, conversa,
-##        pincel, carimbo, material.
+##        pincel, carimbo, material, mente, cena.
 
-const TIPOS := ["modelo", "peca", "animacao", "som", "musica", "efeito", "tela", "conversa", "pincel", "carimbo", "caixinha", "regra", "material"]
+const TIPOS := ["modelo", "mente", "peca", "animacao", "som", "musica", "efeito", "tela", "conversa", "cena", "pincel", "carimbo", "caixinha", "regra", "material"]
 const NOMES := {"modelo": "Modelos (com regras e tudo)", "peca": "Peças", "animacao": "Animações", "som": "Sons", "musica": "Músicas",
 	"efeito": "Efeitos", "tela": "Telas", "conversa": "Conversas", "pincel": "Pincéis", "carimbo": "Carimbos",
-	"caixinha": "Caixinhas", "regra": "Regras", "material": "Materiais", "esqueleto": "Esqueletos"}
+	"caixinha": "Caixinhas", "regra": "Regras", "material": "Materiais", "esqueleto": "Esqueletos", "mente": "Mentes (IA)", "cena": "Cenas"}
 const CONTAGEM := {"modelo": ["modelo", "modelos"], "regra": ["regra", "regras"], "caixinha": ["caixinha", "caixinhas"], "peca": ["peça", "peças"],
 	"esqueleto": ["esqueleto", "esqueletos"], "animacao": ["animação", "animações"], "som": ["som", "sons"], "musica": ["música", "músicas"],
 	"efeito": ["efeito", "efeitos"], "tela": ["tela", "telas"], "conversa": ["conversa", "conversas"], "pincel": ["pincel", "pincéis"],
-	"carimbo": ["carimbo", "carimbos"], "material": ["material", "materiais"]}
+	"carimbo": ["carimbo", "carimbos"], "material": ["material", "materiais"], "mente": ["mente", "mentes"], "cena": ["cena", "cenas"]}
 
 
 ## "3 regras, 1 peça..." do que tem num pacote.
@@ -31,7 +31,7 @@ static func resumo(pac: Dictionary) -> String:
 
 ## Entradas de caixinha que apontam para outros recursos (pela dica delas).
 const DICAS := {"modelo": "modelo", "animacao": "animacao", "som": "som", "musica": "musica", "efeito": "efeito",
-	"tela": "tela", "conversa": "conversa", "pincel": "pincel", "carimbo": "carimbo", "peca": "peca"}
+	"tela": "tela", "conversa": "conversa", "pincel": "pincel", "carimbo": "carimbo", "peca": "peca", "cena": "cena"}
 
 
 ## O que existe no projeto de um tipo: [[id, nome]], em ordem de nome.
@@ -82,6 +82,10 @@ static func _dic(projeto: CowProjeto, tipo: String) -> Dictionary:
 			return projeto.carimbos
 		"esqueleto":
 			return projeto.esqueletos
+		"mente":
+			return projeto.mentes
+		"cena":
+			return projeto.cenas
 	return {}
 
 
@@ -176,6 +180,7 @@ static func _dependencias(projeto: CowProjeto, tipo: String, id: String) -> Arra
 			for rid: String in m.get("regras", []):
 				r.append(["regra", rid])
 			r.append(["peca", str(m.get("aparencia", ""))])
+			r.append(["mente", achar(projeto, "mente", str(m.get("mente", "")))])
 			for mv: Dictionary in m.get("movimentos", []):
 				r.append(["animacao", achar(projeto, "animacao", str(mv.get("animacao", "")))])
 			for pr: Dictionary in m.get("propriedades", []):
@@ -222,6 +227,17 @@ static func _dependencias(projeto: CowProjeto, tipo: String, id: String) -> Arra
 			for el2: Dictionary in pc.get("elementos", []):
 				r.append(["modelo", projeto.resolver_modelo(str(el2.get("modelo", "")))])
 			r.append(["caixinha", str(pc.get("caixinha", ""))])
+		"mente":
+			for b: Dictionary in projeto.mentes[id].get("comportamentos", []):
+				for c: Dictionary in b.get("consideracoes", []):
+					if str(c.get("entrada", "")) == "caixinha":
+						r.append(["caixinha", CowIA._caixinha_em(projeto, str(c.get("caixinha", "")))])
+		"cena":
+			for a: Dictionary in projeto.cenas[id].get("acoes", []):
+				for par: Array in [["animacao", "animacao"], ["som", "som"], ["musica", "musica"], ["efeito", "efeito"], ["conversa", "conversa"]]:
+					var v: String = str(a.get(par[1], "")) if a.get("tipo") == par[0] or (par[0] == "animacao" and a.get("tipo") == "andar") else ""
+					if v != "":
+						r.append([par[0], achar(projeto, par[0], v)])
 		"carimbo":
 			for e2: Dictionary in projeto.carimbos[id].get("entidades", []):
 				r.append(["modelo", projeto.resolver_modelo(str(e2.get("modelo", "")))])

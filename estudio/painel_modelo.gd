@@ -125,6 +125,29 @@ static func montar(dir: VBoxContainer, lg: CowLogica, id: String) -> void:
 		hb.add_child(ab)
 		dir.add_child(hb)
 	if not mundo:
+		dir.add_child(CowTema.titulo("Mente (IA)"))
+		var hmn := _linha()
+		var omn := OptionButton.new()
+		omn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var ids_m: Array = [""]
+		omn.add_item("(nenhuma: só as regras)")
+		for km: String in p.mentes:
+			ids_m.append(km)
+			omn.add_item(str(p.mentes[km].get("nome", km)))
+		omn.select(maxi(ids_m.find(str(m.get("mente", ""))), 0))
+		omn.tooltip_text = "Com uma mente, as entidades deste modelo escolhem sozinhas o que fazer (espaço IA). Os filhos herdam."
+		omn.item_selected.connect(func(i: int) -> void:
+			if ids_m[i] == "":
+				m.erase("mente")
+			else:
+				m["mente"] = ids_m[i]
+			lg.mudou.emit())
+		hmn.add_child(omn)
+		dir.add_child(hmn)
+		var herd := p.mente_de(str(m.get("id", "")))
+		if str(m.get("mente", "")) == "" and not herd.is_empty():
+			dir.add_child(CowTema.explica("Herda a mente \"%s\"." % herd.get("nome", "")))
+	if not mundo:
 		var dl: Array = CowTema.dobravel("Longe do jogador (mundos grandes)", m.get("longe", {}).get("modo", "igual") != "igual")
 		dir.add_child(dl[0])
 		var cx: VBoxContainer = dl[1]

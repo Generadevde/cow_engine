@@ -88,6 +88,8 @@ func _draw() -> void:
 		draw_string(fonte, _mouse + Vector2(-22, 10), ic, HORIZONTAL_ALIGNMENT_CENTER, 44, 26, CowTema.AMBAR)
 	if previa:
 		return
+	if sim.depurar and not sim._mentes.is_empty():
+		_depurar_mentes(fonte)
 	_baloes(fonte)
 	_avisos(fonte, k)
 	_cena(fonte, k)
@@ -253,6 +255,36 @@ func _avisos(fonte: Font, k: float) -> void:
 		draw_rect(r, Color(0.95, 0.72, 0.29, alfa), false, 2.0)
 		draw_string(fonte, r.position + Vector2(24 * k, 31 * k), str(a["texto"]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(24 * k), Color(1, 1, 1, alfa))
 		y += 56 * k
+
+
+## F3: em cima de cada um com mente, o que está fazendo e as três maiores notas.
+func _depurar_mentes(fonte: Font) -> void:
+	if vista == null:
+		return
+	var centro := vista.alvo
+	var n := 0
+	for e: CowEntidade in sim._mentes.values():
+		var p: Variant = e.props.get("posicao")
+		if not (p is Vector3) or Vector2(p.x - centro.x, p.z - centro.z).length() > 40.0:
+			continue
+		var y := vista.terreno.altura_em(p.x, p.z) if vista.terreno else 0.0
+		var sp := vista.posicao_na_tela(Vector3(p.x, y + p.y + 2.4, p.z))
+		if sp.x < -100 or sp.y < -60 or sp.x > size.x + 100 or sp.y > size.y + 60:
+			continue
+		var pts: Dictionary = e.ia.get("pts", {})
+		var ordem: Array = pts.keys()
+		ordem.sort_custom(func(a: String, b: String) -> bool: return float(pts[a]) > float(pts[b]))
+		var linhas: Array = ["▶ " + str(e.props.get("estado", "")) + ("" if bool(e.ia.get("ligada", true)) else "  (mente desligada)")]
+		for k: String in ordem.slice(0, 3):
+			linhas.append("%s %.2f" % [k, float(pts[k])])
+		var w := 150.0
+		var r := Rect2(sp - Vector2(w * 0.5, 16.0 * linhas.size() + 6), Vector2(w, 16.0 * linhas.size() + 4))
+		draw_rect(r, Color(0, 0, 0, 0.6))
+		for i in linhas.size():
+			draw_string(fonte, r.position + Vector2(6, 14 + i * 16), str(linhas[i]), HORIZONTAL_ALIGNMENT_LEFT, w - 8, 12, Color(1, 0.82, 0.4) if i == 0 else Color(0.85, 0.88, 0.85))
+		n += 1
+		if n >= 40:
+			break
 
 
 ## Numa cena: faixas pretas em cima e embaixo, a legenda e a transição (escurecer ou clarear).

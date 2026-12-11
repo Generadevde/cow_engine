@@ -35,7 +35,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Mundos | Edição manual, pincéis, carimbos, construção, geração por caixinhas e regiões, mundos grandes (0.5.2–0.12.0) |
 | Entidades | Modelos com propriedades, herança, estados e regras (0.2.0) |
 | Interfaces | HUD, menus, inventários, telas no mundo e arrastar itens (0.8.0, 0.13.0) |
-| Inteligência artificial | Não existe |
+| Inteligência artificial | Mentes: necessidades, traços, emoções, percepção, decisão por pontuação, memória, relações, grupos, bando, aprendizado (0.16.0) |
 | Narrativas e cinemáticas | Conversas ramificadas (0.8.0) e cenas com linha do tempo (0.15.0). Missões: não |
 | Física e controles | Colisão e força nas caixinhas de poderes (0.7.1). Mapa de controles e controle de videogame: não |
 | Dados e salvamento | Projeto inteiro salvo e exportado (0.9.0). Salvar o jogo em espaços (save): não |
@@ -531,6 +531,46 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   no meio faz a cena esperar a escolha. "Ver no jogo" joga e toca a cena.
 - Conserto: desde a 0.13.0 os balões, avisos e a caixa de conversa do jogo só apareciam quando havia uma
   tela no mundo (e repetiam uma vez por entidade). Voltaram ao lugar certo.
+
+### Inteligência artificial (0.16.0)
+
+- Espaço **IA** (aba nova). Uma **mente** é um recurso do projeto, dado a um modelo (os filhos herdam);
+  nada vem pronto, ele inventa tudo:
+  - **Necessidades** que sobem ou descem por hora do jogo (fome, sono, tédio...), com mínimo e máximo.
+  - **Personalidade**: traços sorteados no nascimento entre "de" e "até" (o escrito na entidade vale mais).
+  - **Emoções** que as regras sobem e que voltam sozinhas ao repouso.
+  - **Percepção**: vê na frente (distância, ângulo, paredes tapam ou não), ouve perto de qualquer lado,
+    e escolhe quais modelos percebe (nenhum marcado = quem tem mente e o jogador).
+  - **Comportamentos** com **considerações**: uma medida (propriedade, distância até um modelo, quantos
+    há por perto, quantos ela percebe, hora do dia, relação, lembrança, tempo no comportamento, uma
+    caixinha de cálculo dele, sorte) levada para 0..1 por uma curva (sobe, desce, devagar, rápido,
+    meio, pontas, degrau, dentro, fora). A nota é o produto (com compensação para quem tem muitas)
+    vezes o peso; "teimosia" dá vantagem ao comportamento atual e "sorte" varia a escolha.
+- O comportamento que ganha vira o **estado** da entidade: as regras dizem o que cada um faz com
+  "Ao entrar no estado". Assim tudo continua na Lógica (diretriz: tudo integrado ao Estúdio de Lógica).
+- **Laboratório da mente** (à direita): sliders para cada medida e as notas em barras, com quem ganha e
+  o que mais pesou. No jogo, **F3** mostra em cima de cada um o que está fazendo e as três maiores notas.
+- Caixinhas (grupo IA): Decidir agora, O que está fazendo, Nota de um comportamento, Ligar ou desligar a
+  mente, Percebe?, Quem percebe, Lembrar, Lembrança, Esquecer, Contar para quem está perto, Relação,
+  Mudar relação (mútua), Quem mais (ou menos) sente, Entrar e sair do grupo, Membros, Está no grupo?,
+  Andar em bando, Fugir de, Aprender e O que aprendeu. Eventos: Ao perceber alguém, Ao perder de vista
+  e Ao ficar sabendo.
+- No modelo (Lógica), a escolha "Mente (IA)". A biblioteca leva a mente junto com o modelo (e as
+  caixinhas que as considerações usam), e agora também leva **cenas** (com conversas, animações, sons,
+  músicas e efeitos delas), que tinham ficado de fora na 0.15.0.
+- O que mapeia para a diretriz: objetivos e prioridades = comportamentos e pesos; rotinas = hora do dia
+  numa consideração; máquinas de estados = os estados; árvores de comportamento = as regras de cada
+  estado (sequência, condição, escolher); navegação = "Ir até (contornando)", "Fugir de", "Andar em
+  bando"; comunicação = "Contar" e eventos; aprendizado por regras = "Aprender". Não existe um editor
+  gráfico de árvore de comportamento separado.
+- Desempenho (medido aqui, `testes/medir_ia.gd`; cada mente pensa a cada 0,5 s, 4 comportamentos com
+  distância, percepção de 12 m com paredes): 200 mentes 1,2 ms por quadro, 1000 mentes 7,4 ms, 3000
+  mentes 24 ms. Para muitas, "Pensa a cada" maior ou "Longe do jogador" (longe e parado, a mente não
+  roda). Para chegar nisso: as medidas iguais usadas por vários comportamentos são medidas uma vez por
+  decisão, e os sólidos (paredes, portas, coisas "solido") ganharam um índice de espaço só deles, que
+  também deixa mais rápido todo andar que não atravessa paredes. Antes: 6,0 ms com 200 mentes.
+- Escolhas feitas por Claude: os atores de uma cena tocando não decidem sozinhos (a cena manda neles);
+  a mente desligada continua sentindo e percebendo; o F3 não mostra os "+0" das necessidades subindo.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

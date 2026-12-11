@@ -13,6 +13,8 @@ var feitos := {}  ## marcas de "só uma vez"
 var cel := Vector3i(0x7fffffff, 0, 0)  ## em que casa do índice de espaço ela está
 ## As animações tocando nela e as partes mexidas pela lógica (veja CowAnimacao). Vazio = parada.
 var anim := {}
+## A mente dela no jogo: memórias, relações, quem percebe, grupos, notas (veja CowIA). Vazio = nada.
+var ia := {}
 
 
 func rotulo() -> String:
