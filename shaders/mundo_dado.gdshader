@@ -25,7 +25,8 @@ uniform float nevoa_fim = 90.0;
 uniform float realce = 0.0;
 uniform bool altura_no_g = false;
 uniform float transparencia[64];  // material que deixa ver através (com luz de verdade)
-uniform int tinta_troca = -1;  // >= 0: a parte inteira com esta tinta (animação, esqueleto no editor)
+uniform int tinta_troca = -1;
+uniform int troca_tinta[64];  // cores trocadas nesta entidade (a tinta + 1; 0 = não troca): cabelo, roupa, pele  // >= 0: a parte inteira com esta tinta (animação, esqueleto no editor)
 uniform int troca[64];  // materiais trocados nesta entidade (0 = não troca)  // com luz de verdade, o verde guarda a altura (de -8 a 24 m)  // > 0 deixa este objeto mais claro (escolhido no editor)
 uniform vec4 dentro_a[8];  // tetos escondidos (o jogador entrou): xy = meio (x, z), zw = meia largura e meio fundo
 uniform vec4 dentro_b[8];  // xy = direção do giro, z = altura do teto
@@ -94,6 +95,9 @@ void fragment() {
 		discard;
 	}
 	float t = floor(UV.y + 0.5);
+	if (troca_tinta[clamp(int(t), 0, 63)] > 0) {
+		t = float(troca_tinta[clamp(int(t), 0, 63)] - 1);
+	}
 	if (tinta_troca >= 0) {
 		t = float(tinta_troca);
 	}

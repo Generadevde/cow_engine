@@ -63,6 +63,7 @@ const PRONTAS := [
 	["Isométrica", "A de sempre: de cima e de lado, sem perspectiva, seguindo o jogador", {}],
 	["Vista superior", "De cima, como um mapa", {"inclinacao": 89.0, "giro": 0.0, "zoom": 20.0}],
 	["Terceira pessoa", "Atrás e acima do personagem, com perspectiva; o mouse (botão direito) gira", {"projecao": "perspectiva", "inclinacao": 16.0, "distancia": 5.0, "altura": 1.6, "fov": 60.0, "deslocamento_x": 0.5, "suavidade": 0.4, "mouse_girar": true, "colisao": "aproximar", "obstaculos": "transparente", "zoom_min": 2.0, "zoom_max": 12.0}],
+	["Retrato", "De frente e de perto, com perspectiva: para ver o personagem (criação de personagem, inventário)", {"projecao": "perspectiva", "inclinacao": 8.0, "distancia": 4.6, "altura": 1.2, "fov": 36.0, "giro": 0.0, "suavidade": 0.0, "giro_segue": true, "roda_zoom": false}],
 	["Primeira pessoa", "Nos olhos do personagem; o mouse olha em volta", {"projecao": "perspectiva", "inclinacao": 2.0, "distancia": 0.0, "altura": 1.65, "fov": 75.0, "primeira_pessoa": true, "suavidade": 0.0, "mouse_girar": true, "prender_mouse": true, "roda_zoom": false}],
 	["Lateral", "De lado, como num jogo de plataforma", {"inclinacao": 6.0, "giro": 0.0, "zoom": 14.0}],
 	["Estratégica", "Bem alta e afastada, com perspectiva leve; a roda aproxima e afasta muito", {"projecao": "perspectiva", "inclinacao": 55.0, "fov": 38.0, "zoom": 50.0, "zoom_min": 15.0, "zoom_max": 160.0, "suavidade": 0.8, "mouse_girar": true}],

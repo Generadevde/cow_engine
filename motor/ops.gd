@@ -172,6 +172,19 @@ func _montar() -> void:
 	_op("jog.girar_camera", "Jogador", "Girar a câmera", "Vira a câmera em volta: \"somar\" graus ao giro de agora, ou ir \"para\" um ângulo.", [["modo", "opcao", "somar", {"opcoes": ["somar", "para"]}], ["graus", "num", 90.0]], [], ">então", f_girar_camera)
 	_op("jog.zoom", "Jogador", "Zoom da câmera", "Aproxima ou afasta a câmera. \"modo\": ver (a tela passa a mostrar tantos metros), aproximar ou afastar (tantas vezes). Respeita os limites de \"Letras e zoom\".", [["modo", "opcao", "ver", {"opcoes": ["ver", "aproximar", "afastar"]}], ["valor", "num", 16.0]], [], ">então", f_zoom)
 	_op("jog.zoom_agora", "Jogador", "Zoom agora", "Quantos metros a tela mostra agora (o zoom pedido).", [], [["metros", "num"]], "", func(p: CowPasso) -> Variant: return float(p.sim.camera.get("zoom", 16.0)))
+	_op("jog.tinta", "Jogador", "Trocar cor", "Na aparência desta entidade, uma cor (tinta) vira outra: cabelo, pele, roupa, olhos, escudo do time. Para desfazer, troque pela mesma. Os números são os das tintas (espaço Materiais › Cores).", [["entidade", "entidade", null], ["de", "num", 1.0], ["para", "num", 1.0]], [], ">então", func(p: CowPasso) -> String:
+		var e: CowEntidade = p.e("entidade")
+		if e == null:
+			return "então"
+		var t: Dictionary = (e.props.get("troca_tinta", {}) as Dictionary).duplicate() if e.props.get("troca_tinta") is Dictionary else {}
+		var de := int(p.n("de"))
+		var para := int(p.n("para"))
+		if de == para:
+			t.erase(str(de))
+		else:
+			t[str(de)] = para
+		p.sim.mudar(e, "troca_tinta", t)
+		return "então")
 	_op("jog.material", "Jogador", "Trocar material", "Na aparência desta entidade, um material passa a ser desenhado como outro (ex.: Pedra vira Pedra quente). Para desfazer, troque pelo mesmo.", [["entidade", "entidade", null], ["de", "texto", "", MAT], ["para", "texto", "", MAT]], [], ">então", f_trocar_material)
 	var EF := {"dica": "efeito"}
 	_op("fx.mostrar", "Visual", "Mostrar efeito", "Solta um efeito (do espaço Efeitos) uma vez. Ligue uma entidade para ele nascer nela, ou um ponto. \"seguir\": o efeito anda junto com a entidade. Duração 0 = a do efeito.", [["efeito", "texto", "", EF], ["entidade", "entidade", null], ["ponto", "ponto", null], ["seguir", "sim_nao", false], ["duração", "num", 0.0]], [], ">então", f_mostrar_efeito)

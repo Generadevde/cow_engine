@@ -45,6 +45,7 @@ var _cabecalhos: Array = []  ## [caixa, chave da tabela, campo]: clicar ordena
 var _tabelas: Array = []  ## [caixa, chave da tabela, linhas, cabem]: a roda rola
 var _tab := {}  ## chave da tabela -> {"ordem": campo, "desc": sim/não, "inicio": linha}
 var _mapas := {}  ## chave do mapa -> {"chave", "tex", "quando"}
+var _campo_foco := ""  ## o campo de texto que recebe as letras (chave do elemento)
 var _vistas_cam := {}  ## chave do elemento "Visão de câmera" -> {"no": CowVistaMundo, "visto", "sync", "ter"}
 const MAX_VISOES := 4
 
@@ -484,6 +485,8 @@ func _desenhar_el(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Diction
 			_visao_camera(el, r, k, fonte, borda, tela)
 		"turnos":
 			_ordem_turnos(el, r, k, fonte, fs, fundo, borda, cor)
+		"seletor", "contador", "campo":
+			_criacao(el, r, k, fonte, fs, fundo, borda, cor, tela)
 		"letras":
 			var y := r.position.y + fs
 			var al_l: HorizontalAlignment = {"esquerda": HORIZONTAL_ALIGNMENT_LEFT, "meio": HORIZONTAL_ALIGNMENT_CENTER, "direita": HORIZONTAL_ALIGNMENT_RIGHT}.get(str(el.get("alinhar", "esquerda")), HORIZONTAL_ALIGNMENT_LEFT)
@@ -968,6 +971,7 @@ func _gui_input(ev: InputEvent) -> void:
 			return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 		var ap := _alvo_em(ev.position)
+		_campo_foco = ""  # clicar fora do campo de texto solta ele (clicar nele prende de novo)
 		if ev.double_click and _fazer(ap, "clique_duplo"):
 			accept_event()
 			return
@@ -1144,6 +1148,17 @@ func _rolar(p: Vector2, passos: float) -> bool:
 func tecla(ev: InputEvent) -> bool:
 	if previa or sim == null:
 		return false
+	# um campo de texto escolhido recebe as letras (Enter ou Esc solta)
+	if _campo_foco != "" and ev is InputEventKey and (ev as InputEventKey).pressed:
+		var kv := ev as InputEventKey
+		if kv.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE, KEY_TAB]:
+			_campo_foco = ""
+			return true
+		var a := _alvo_por_campo(_campo_foco)
+		if not a.is_empty():
+			CowCriacao.escrever(sim, CowTela.quem(a[2], sim), a[2], kv)
+			return true
+		_campo_foco = ""
 	var apertou: bool = (ev is InputEventKey and ev.pressed and not ev.echo) or (ev is InputEventJoypadButton and ev.pressed)
 	if not apertou:
 		return false
@@ -1250,6 +1265,12 @@ func _acao(clique: Dictionary, el: Dictionary, tela: Dictionary, slot: int, item
 	match str(clique.get("acao", "")):
 		"_conversa":
 			CowConversa.escolher(sim, int(clique["alvo"]))
+		"_seletor":
+			CowCriacao.escolher(sim, CowTela.quem(el, sim), el, int(clique["alvo"]))
+		"_contador":
+			CowCriacao.contar(sim, CowTela.quem(el, sim), el, int(clique["alvo"]))
+		"_campo":
+			_campo_foco = str(clique["alvo"])
 		"evento":
 			var info := {"tela": tela.get("nome", ""), "elemento": el.get("id", ""), "posição": float(slot + 1), "item": item}
 			if inst != "":
@@ -1387,6 +1408,8 @@ func _visao_camera(el: Dictionary, r: Rect2, k: float, fonte: Font, borda: Color
 	v.primeira_pessoa = pp1
 	v.distancia_cam = float(c.get("distancia", 0.0)) if persp and not pp1 else 0.0
 	v.giro = float(c.get("giro", 45.0)) if not bool(c.get("giro_segue", false)) or e == null else float(e.props.get("giro", 0.0)) + 180.0
+	if float(el.get("girar", 0.0)) != 0.0:
+		v.giro += fposmod(agora * float(el["girar"]), 360.0)
 	v.ocultar_chave = e.id if (pp1 and e) else null
 	v.pular_zoom(float(el.get("zoom", c.get("zoom", 16.0))) if float(el.get("zoom", 0.0)) > 0.0 else float(c.get("zoom", 16.0)))
 	# as coisas perto do que ela olha (só de alguns modelos, se escolheu), poucas vezes por segundo; com
@@ -1459,3 +1482,106 @@ func _ordem_turnos(el: Dictionary, r: Rect2, k: float, fonte: Font, fs: int, fun
 			_g.draw_rect(caixa, dest, false, maxf(1.5, 2.0 * k))
 		_g.draw_string(fonte, caixa.position + Vector2(8 * k, fs + 2 * k), str(nomes[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, dest if ativos.has(i) else cor)
 		x += w + 6 * k
+
+
+func _alvo_por_campo(ch: String) -> Array:
+	for a: Array in _alvos:
+		if (a[1] as Dictionary).get("acao", "") == "_campo" and str((a[1] as Dictionary).get("alvo", "")) == ch:
+			return a
+	return []
+
+
+## Seletor, contador de pontos e campo de texto (CowCriacao): desenha e marca onde clicar.
+func _criacao(el: Dictionary, r: Rect2, k: float, fonte: Font, fs: int, fundo: Color, borda: Color, cor: Color, tela: Dictionary) -> void:
+	if fundo.a > 0.0:
+		_g.draw_rect(r, fundo)
+	if borda.a > 0.0:
+		_g.draw_rect(r, borda, false, maxf(1.0, k))
+	var dest := _cor(el.get("destaque"), Color(0.95, 0.72, 0.3))
+	dest.a *= _alfa
+	var e: CowEntidade = CowTela.quem(el, sim) if sim else null
+	var tipo := str(el.get("tipo", ""))
+	var rot := str(el.get("texto", ""))
+	var pequeno := maxi(int(fs * 0.75), 6)
+	var pad := 8.0 * k
+	var corpo := Rect2(r.position + Vector2(pad, 0), r.size - Vector2(pad * 2, 0))
+	if rot != "" and tipo != "contador":
+		_g.draw_string(fonte, r.position + Vector2(pad, pequeno + 4 * k), rot, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - pad * 2, pequeno, Color(cor.r, cor.g, cor.b, cor.a * 0.75))
+		corpo = Rect2(r.position + Vector2(pad, pequeno + 8 * k), Vector2(r.size.x - pad * 2, r.size.y - pequeno - 12 * k))
+	match tipo:
+		"seletor":
+			var ops := CowCriacao.opcoes(el)
+			if ops.is_empty():
+				return
+			var i := CowCriacao.atual(e, el) % ops.size()
+			match str(el.get("modo", "setas")):
+				"setas":
+					var lado := corpo.size.y
+					var esq := Rect2(corpo.position, Vector2(lado, lado))
+					var dir := Rect2(Vector2(corpo.end.x - lado, corpo.position.y), Vector2(lado, lado))
+					_g.draw_string(fonte, esq.position + Vector2(0, lado * 0.72), "◀", HORIZONTAL_ALIGNMENT_CENTER, lado, fs, dest)
+					_g.draw_string(fonte, dir.position + Vector2(0, lado * 0.72), "▶", HORIZONTAL_ALIGNMENT_CENTER, lado, fs, dest)
+					_g.draw_string(fonte, Vector2(esq.end.x, corpo.position.y + lado * 0.72), str(ops[i][0]), HORIZONTAL_ALIGNMENT_CENTER, corpo.size.x - lado * 2, fs, cor)
+					if not previa:
+						_alvos.append([_g.no_corte(esq), {"acao": "_seletor", "alvo": i - 1}, el, tela, -1, null, _ctx_inst])
+						_alvos.append([_g.no_corte(dir), {"acao": "_seletor", "alvo": i + 1}, el, tela, -1, null, _ctx_inst])
+				"cores":
+					var lado2 := minf(corpo.size.y, 34.0 * k)
+					var x := corpo.position.x
+					for j in ops.size():
+						var q := Rect2(Vector2(x, corpo.position.y), Vector2(lado2, lado2))
+						var tinta := Catalogo.tinta(int(float(str(ops[j][1]))))
+						var c: Color = tinta.get("cor", Color.MAGENTA)
+						_g.draw_rect(q, Color(c.r, c.g, c.b, _alfa))
+						_g.draw_rect(q, dest if j == i else Color(0, 0, 0, 0.6 * _alfa), false, maxf(2.0, 3.0 * k) if j == i else 1.0)
+						if not previa:
+							_alvos.append([_g.no_corte(q), {"acao": "_seletor", "alvo": j}, el, tela, -1, null, _ctx_inst])
+						x += lado2 + 6 * k
+						if x + lado2 > corpo.end.x:
+							break
+				_:
+					var x2 := corpo.position.x
+					for j2 in ops.size():
+						var w := fonte.get_string_size(str(ops[j2][0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 18 * k
+						var q2 := Rect2(Vector2(x2, corpo.position.y), Vector2(w, corpo.size.y))
+						if j2 == i:
+							_g.draw_rect(q2, Color(dest.r, dest.g, dest.b, 0.28 * _alfa))
+						_g.draw_rect(q2, dest if j2 == i else Color(cor.r, cor.g, cor.b, 0.35 * cor.a), false, maxf(1.0, 1.5 * k))
+						_g.draw_string(fonte, q2.position + Vector2(9 * k, corpo.size.y * 0.5 + fs * 0.35), str(ops[j2][0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, dest if j2 == i else cor)
+						if not previa:
+							_alvos.append([_g.no_corte(q2), {"acao": "_seletor", "alvo": j2}, el, tela, -1, null, _ctx_inst])
+						x2 += w + 6 * k
+						if x2 > corpo.end.x:
+							break
+		"contador":
+			var prop := str(el.get("alvo", "forca"))
+			var v: Variant = sim.ler(e, prop) if (sim and e) else null
+			var val := float(v) if v is float else float(el.get("minimo", 0.0))
+			var lado3 := r.size.y - 8 * k
+			_g.draw_string(fonte, r.position + Vector2(pad, r.size.y * 0.5 + fs * 0.35), rot, HORIZONTAL_ALIGNMENT_LEFT, r.size.x * 0.45, fs, cor)
+			var menos := Rect2(Vector2(r.position.x + r.size.x * 0.5, r.position.y + 4 * k), Vector2(lado3, lado3))
+			var mais := Rect2(Vector2(r.end.x - pad - lado3, r.position.y + 4 * k), Vector2(lado3, lado3))
+			_g.draw_rect(menos, Color(dest.r, dest.g, dest.b, 0.8 * _alfa), false, maxf(1.0, 1.5 * k))
+			_g.draw_rect(mais, Color(dest.r, dest.g, dest.b, 0.8 * _alfa), false, maxf(1.0, 1.5 * k))
+			_g.draw_string(fonte, menos.position + Vector2(0, lado3 * 0.72), "−", HORIZONTAL_ALIGNMENT_CENTER, lado3, fs, dest)
+			_g.draw_string(fonte, mais.position + Vector2(0, lado3 * 0.72), "+", HORIZONTAL_ALIGNMENT_CENTER, lado3, fs, dest)
+			_g.draw_string(fonte, Vector2(menos.end.x, r.position.y + r.size.y * 0.5 + fs * 0.35), str(int(val)), HORIZONTAL_ALIGNMENT_CENTER, mais.position.x - menos.end.x, fs, cor)
+			if not previa:
+				_alvos.append([_g.no_corte(menos), {"acao": "_contador", "alvo": -1}, el, tela, -1, null, _ctx_inst])
+				_alvos.append([_g.no_corte(mais), {"acao": "_contador", "alvo": 1}, el, tela, -1, null, _ctx_inst])
+		"campo":
+			var ch := "%s/%s/%s" % [str(tela.get("id", "")), _ctx_inst, str(el.get("id", ""))]
+			var prop2 := str(el.get("alvo", "nome"))
+			var t := ""
+			if e and prop2 == "nome":
+				t = e.nome
+			elif e and sim.ler(e, prop2) != null:
+				t = str(sim.ler(e, prop2))
+			var foco := _campo_foco == ch
+			var caixa := corpo.grow(-2 * k)
+			_g.draw_rect(caixa, Color(1, 1, 1, 0.06 * _alfa))
+			_g.draw_rect(caixa, dest if foco else Color(cor.r, cor.g, cor.b, 0.35 * cor.a), false, maxf(1.0, 1.5 * k))
+			var cursor := "|" if foco and int(Time.get_ticks_msec() / 500) % 2 == 0 else ""
+			_g.draw_string(fonte, caixa.position + Vector2(8 * k, caixa.size.y * 0.5 + fs * 0.35), t + cursor if t != "" or foco else "(clique e escreva)", HORIZONTAL_ALIGNMENT_LEFT, caixa.size.x - 16 * k, fs, cor if (t != "" or foco) else Color(cor.r, cor.g, cor.b, cor.a * 0.45))
+			if not previa:
+				_alvos.append([_g.no_corte(caixa), {"acao": "_campo", "alvo": ch}, el, tela, -1, null, _ctx_inst])

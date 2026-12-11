@@ -1398,10 +1398,99 @@ func _teste_representacao() -> void:
 	_teste_pendencias_visuais()
 	_teste_cameras_interiores()
 	_teste_o_que_faltava()
+	_teste_criacao()
 
 
 ## O que faltava da revisão (2.3.0): região sozinha, fontes, caminhos, ligações, turnos, criação de
 ## personagem e árvore de comportamento.
+## Criação de personagem: seletor (cada jeito de mudar), atributos com pontos, campo de texto, a tela
+## pronta e a demonstração.
+func _teste_criacao() -> void:
+	var p := CowProjeto.new()
+	var m := CowProjeto.novo_modelo_vazio("heroi", "Herói")
+	m["aparencia"] = "corpo_a"
+	m["propriedades"] = [{"nome": "pontos_livres", "tipo": "num", "inicial": 2.0}, {"nome": "forca", "tipo": "num", "inicial": 1.0}, {"nome": "classe", "tipo": "texto", "inicial": ""}]
+	p.modelos["heroi"] = m
+	p.mundos["m"] = {"id": "m", "nome": "M", "entidades": []}
+	p.mundo_inicial = "m"
+	var s := CowSim.new(p, 1)
+	s.iniciar("m")
+	var h := s.criar("heroi", {"posicao": Vector3.ZERO})
+	s.camera["seguir"] = h
+	var el := CowTela.elemento("seletor", "classe")
+	_ok(CowCriacao.opcoes(el).size() == 3 and CowCriacao.opcoes({"opcoes": "Anão = anao\n\nElfo"}) == [["Anão", "anao"], ["Elfo", "Elfo"]], "seletor: opções \"Nome = valor\", uma por linha")
+	CowCriacao.escolher(s, CowTela.quem(el, s), el, 1)
+	_ok(s.ler(h, "classe") == "Mago" and CowCriacao.atual(h, el) == 1, "seletor muda a propriedade e lembra a escolha")
+	CowCriacao.escolher(s, h, el, -1)
+	_ok(s.ler(h, "classe") == "Ladino", "seletor dá a volta (antes do primeiro vem o último)")
+	var ap := {"id": "corpo", "aplica": "aparencia", "opcoes": "A = corpo_a\nB = corpo_b"}
+	CowCriacao.escolher(s, h, ap, 1)
+	_ok(str(h.props.get("aparencia")) == "corpo_b", "seletor troca o corpo (aparência)")
+	var cor := {"id": "cabelo", "aplica": "cor", "alvo": "16", "opcoes": "Vinho = 16\nAmarelo = 7"}
+	CowCriacao.escolher(s, h, cor, 1)
+	_ok(h.props.get("troca_tinta") == {"16": 7}, "seletor de cor troca a tinta (só nesta entidade)")
+	CowCriacao.escolher(s, h, cor, 0)
+	_ok((h.props.get("troca_tinta") as Dictionary).is_empty(), "voltar à cor de antes tira a troca")
+	var eq := {"id": "chapeu", "aplica": "equipar", "alvo": "cabeça", "opcoes": "Nada = nada\nChapéu = chapeu"}
+	CowCriacao.escolher(s, h, eq, 1)
+	var tem_chapeu: bool = h.props.get("equipar") == {"cabeça": "chapeu"}
+	CowCriacao.escolher(s, h, eq, 0)
+	_ok(tem_chapeu and (h.props.get("equipar") as Dictionary).is_empty(), "seletor de equipamento põe e tira (\"Nada\")")
+	var pd := {"id": "poder", "aplica": "poder", "alvo": "poderes", "opcoes": "Fogo\nGelo"}
+	CowCriacao.escolher(s, h, pd, 0)
+	CowCriacao.escolher(s, h, pd, 1)
+	_ok(s.ler(h, "poderes") == ["Gelo"], "seletor de poder troca o poder na lista (não acumula)")
+	CowCriacao.escolher(s, h, {"id": "ev", "aplica": "evento", "alvo": "escolheu_raca", "opcoes": "Elfo = 3"}, 0)
+	s.avancar(0.05)
+	_ok(not s.avisos.size() > 0, "seletor que avisa evento não dá erro")
+	var ct := {"id": "f", "alvo": "forca", "minimo": 1.0, "maximo": 3.0, "pontos": "pontos_livres"}
+	for i in 4:
+		CowCriacao.contar(s, h, ct, 1)
+	_ok(s.ler(h, "forca") == 3.0 and s.ler(h, "pontos_livres") == 0.0, "atributo: + gasta pontos e para no máximo (força 3, pontos 0)")
+	CowCriacao.contar(s, h, ct, -1)
+	CowCriacao.contar(s, h, ct, -1)
+	CowCriacao.contar(s, h, ct, -1)
+	_ok(s.ler(h, "forca") == 1.0 and s.ler(h, "pontos_livres") == 2.0, "atributo: − devolve pontos e para no mínimo")
+	var ct2 := {"id": "g", "alvo": "sorte", "minimo": 0.0, "maximo": 5.0, "pontos": "nao_tem"}
+	CowCriacao.contar(s, h, ct2, 1)
+	_ok(s.ler(h, "sorte") == 1.0 and s.ler(h, "nao_tem") == null, "sem a propriedade dos pontos: sem limite (e não cria ela)")
+	var cp := {"id": "nome", "alvo": "nome", "maximo": 4.0}
+	h.nome = ""
+	for ch in "Borin":
+		var k := InputEventKey.new()
+		k.unicode = ch.unicode_at(0)
+		CowCriacao.escrever(s, h, cp, k)
+	var bk := InputEventKey.new()
+	bk.keycode = KEY_BACKSPACE
+	CowCriacao.escrever(s, h, cp, bk)
+	_ok(h.nome == "Bor", "campo de texto: escreve até o máximo (4) e o Backspace apaga: \"%s\"" % h.nome)
+	var t := CowCriacao.tela_pronta("c", [["A", "corpo_a"]], [["Cabelo", 16, [16, 7]]], [["Nada", "nada"]], "cabeça", "Herói")
+	var tipos := (t["elementos"] as Array).map(func(e: Dictionary) -> String: return str(e["tipo"]))
+	_ok(tipos.has("camera") and tipos.has("campo") and tipos.count("seletor") == 6 and tipos.count("contador") == 4 and tipos.has("botao"), "tela pronta: retrato, nome, 6 seletores, 4 atributos e botão")
+	_ok(CowCamera.PRONTAS.any(func(x: Array) -> bool: return str(x[0]) == "Retrato"), "câmera pronta \"Retrato\"")
+	# a demonstração
+	var pd2 := CowDemos.instalar("criacao", OS.get_temp_dir().path_join("cow_teste_demo_criacao"), true)
+	var pj := CowProjeto.abrir(pd2) if pd2 != "" else null
+	_ok(pj != null and pj.pecas.has("anao") and pj.pecas.has("gigante") and pj.pecas.has("coroa") and pj.telas.has("criacao"), "demonstração: corpos, chapéus e a tela")
+	if pj:
+		var alt := func(pc: String) -> int:
+			var mm := Modelo.abrir(str(pj.pecas[pc]))
+			var top := 0
+			for c: Vector3i in mm.cubos:
+				top = maxi(top, c.y)
+			return top
+		_ok(alt.call("anao") < alt.call("guerreiro") and alt.call("gigante") > alt.call("guerreiro"), "anão mais baixo e gigante mais alto que o humano (%d, %d, %d)" % [alt.call("anao"), alt.call("guerreiro"), alt.call("gigante")])
+		_ok(["guerreiro", "anao", "gigante"].all(func(pc: String) -> bool: return pj.esqueletos.has(pc) and not CowEsqueleto.encaixe(pj.esqueletos[pc], "cabeça").is_empty()), "os três corpos têm o encaixe \"cabeça\"")
+		var sd := CowSim.new(pj, 2)
+		sd.iniciar(pj.mundo_inicial)
+		sd.avancar(0.2)
+		var hd: Variant = sd.camera.get("seguir")
+		var parado: bool = hd is CowEntidade and sd.pausados.has((hd as CowEntidade).id)
+		sd.emitir("comecar_aventura")
+		sd.avancar(0.2)
+		_ok(parado and not sd.pausados.has((hd as CowEntidade).id) and not sd.telas_abertas.has("criacao") and sd.avisos.is_empty(), "demonstração: o herói espera parado e \"Começar\" solta ele e fecha a tela; avisos %s" % str(sd.avisos))
+
+
 func _teste_o_que_faltava() -> void:
 	# testar só uma região: o que está fora sai sem "Ao ser destruído"; quem a câmera segue vai para dentro
 	var p := CowProjeto.new()

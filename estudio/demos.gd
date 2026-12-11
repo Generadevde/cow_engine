@@ -32,6 +32,8 @@ static func instalar(id: String, pasta_projetos: String, do_zero := false) -> St
 			_mecanismos(p)
 		"turnos":
 			_turnos(p)
+		"criacao":
+			_criacao(p)
 	p.salvar()
 	return destino
 
@@ -740,3 +742,139 @@ static func _cair_se_acabou(g: CowGrafo, depois: String, alvo: String, pos: Vect
 	g.ligar(some, "então", junta, ">")
 	g.ligar(se, "não", junta, ">")
 	return junta
+
+
+# --- criação de personagem ----------------------------------------------------------------------
+
+## A tela de criação (a "Tela pronta" do espaço Telas) com três corpos feitos a partir do guerreiro
+## (humano, anão de barba, gigante), três coisas para a cabeça, cores de cabelo, pele e roupa, e uma
+## regra no herói que o deixa parado até apertar "Começar".
+static func _criacao(p: CowProjeto) -> void:
+	var base := Modelo.abrir(str(p.pecas.get("guerreiro", "")))
+	if base == null:
+		return
+	_peca(p, "anao", _esticar(base, 6, 18, 0.5, true))
+	_peca(p, "gigante", _esticar(base, 6, 18, 1.6, false))
+	for pc: String in ["guerreiro", "anao", "gigante"]:
+		var m := Modelo.abrir(str(p.pecas[pc]))
+		var topo := -999
+		for c: Vector3i in m.cubos:
+			topo = maxi(topo, c.y)
+		var esq: Dictionary = p.esqueletos.get(pc, CowEsqueleto.novo(m.cubos))
+		if CowEsqueleto.encaixe(esq, "cabeça").is_empty():
+			CowEsqueleto.adicionar_encaixe(esq, "cabeça", CowEsqueleto.RAIZ, Vector3(0.0, float(topo), -0.5))
+		p.esqueletos[pc] = esq
+	_peca(p, "chapeu_palha", _chapeu("palha"))
+	_peca(p, "chapeu_mago", _chapeu("mago"))
+	_peca(p, "coroa", _chapeu("coroa"))
+	# o herói ganha o que a tela mexe (tudo pode ser apagado ou mudado)
+	var heroi: Dictionary = p.modelos.get("heroi", {})
+	var props: Array = heroi.get("propriedades", [])
+	for pr: Dictionary in [_pr("pontos_livres", "num", 6.0), _pr("forca", "num", 3.0), _pr("agilidade", "num", 3.0), _pr("inteligencia", "num", 3.0), _pr("vigor", "num", 3.0),
+			_pr("classe", "texto", "Guerreiro"), _pr("origem", "texto", "Vila"), _pr("poderes", "lista", ["Bola de fogo"])]:
+		props.append(pr)
+	# a regra: parado até começar
+	var g := CowGrafo.new()
+	g.id = "criacao_heroi"
+	g.nome = "Esperar a criação"
+	var nasce := g.novo_no("ev.nascer", {}, Vector2(40, 40))
+	var para := g.novo_no("tur.pausar", {"pausar": true}, Vector2(280, 40))
+	var eu := g.novo_no("ent.eu", {}, Vector2(40, 160))
+	g.ligar(nasce, "então", para, ">")
+	g.ligar(eu, "eu", para, "entidade ou lista")
+	var ouve := g.novo_no("ev.receber", {"evento": "comecar_aventura"}, Vector2(40, 280))
+	var solta := g.novo_no("tur.pausar", {"pausar": false}, Vector2(280, 280))
+	var eu2 := g.novo_no("ent.eu", {}, Vector2(40, 400))
+	var fecha := g.novo_no("ui.fechar", {"tela": "Criação de personagem"}, Vector2(520, 280))
+	g.ligar(ouve, "então", solta, ">")
+	g.ligar(eu2, "eu", solta, "entidade ou lista")
+	g.ligar(solta, "então", fecha, ">")
+	p.regras["criacao_heroi"] = g
+	(heroi.get("regras", []) as Array).append("criacao_heroi")
+	var t := CowCriacao.tela_pronta("criacao", [["Humano", "guerreiro"], ["Anão", "anao"], ["Gigante", "gigante"]],
+		[["Cabelo", 16, [16, 4, 20, 7, 0, 14]], ["Pele", 11, [11, 10, 12, 22, 24]], ["Roupa", 15, [15, 26, 22, 27, 7, 2]]],
+		[["Nada", "nada"], ["Chapéu de palha", "chapeu_palha"], ["Chapéu de mago", "chapeu_mago"], ["Coroa", "coroa"]], "cabeça", str(heroi.get("nome", "Herói")))
+	for el: Dictionary in t["elementos"]:
+		if str(el["id"]) == "comecar":
+			el["clique"] = {"acao": "evento", "alvo": "comecar_aventura"}
+	p.telas["criacao"] = t
+
+
+## Uma cópia da peça com a faixa de alturas [de, ate) encolhida ou esticada (fator), e barba opcional
+## (da cor do cabelo, a tinta 16).
+static func _esticar(m: Modelo, de: int, ate: int, fator: float, barba: bool) -> Modelo:
+	var cubos := m.cubos.duplicate()
+	if barba:
+		var frente := {}
+		for c: Vector3i in cubos:
+			if c.y >= 32:
+				var k := Vector2i(c.x, c.y)
+				frente[k] = maxi(int(frente.get(k, -999)), c.z)
+		for y in range(31, 40):
+			var meia := 1 + (y - 31) / 2
+			for x in range(-meia - 1, meia + 1):
+				var fz: int = frente.get(Vector2i(x, y), frente.get(Vector2i(x, 39), 2))
+				for dz in 2:
+					cubos[Vector3i(x, y, fz + 1 + dz)] = Modelo.valor(2, 16)
+	var n := Modelo.new()
+	n.nome = m.nome
+	n.vox = m.vox
+	var extra := int(round((ate - de) * fator)) - (ate - de)
+	for c: Vector3i in cubos:
+		var v: int = cubos[c]
+		if c.y < de:
+			n.cubos[c] = v
+		elif c.y >= ate:
+			n.cubos[Vector3i(c.x, c.y + extra, c.z)] = v
+		else:
+			var y0 := de + int(floor((c.y - de) * fator))
+			var y1 := maxi(de + int(floor((c.y - de + 1) * fator)), y0 + 1)
+			for y in range(y0, y1):
+				n.cubos[Vector3i(c.x, y, c.z)] = v
+	return n
+
+
+## Coisas para a cabeça, de cubinhos (o pé da peça fica no encaixe).
+static func _chapeu(qual: String) -> Modelo:
+	var m := Modelo.new()
+	match qual:
+		"palha":
+			for x in range(-9, 9):
+				for z in range(-9, 9):
+					if Vector2(x + 0.5, z + 0.5).length() < 9.2:
+						m.cubos[Vector3i(x, 0, z)] = Modelo.valor(5, 7 if (x + z) % 3 != 0 else 8)
+			for y in range(1, 6):
+				for x in range(-5, 5):
+					for z in range(-5, 5):
+						if Vector2(x + 0.5, z + 0.5).length() < 5.4 - y * 0.25:
+							m.cubos[Vector3i(x, y, z)] = Modelo.valor(5, 19 if y == 1 else 7)
+		"mago":
+			for x in range(-8, 8):
+				for z in range(-8, 8):
+					if Vector2(x + 0.5, z + 0.5).length() < 8.0:
+						m.cubos[Vector3i(x, 0, z)] = Modelo.valor(2, 27)
+			for y in range(1, 20):
+				var r := 5.6 * (1.0 - y / 21.0) + 0.6
+				var dx := int(round(pow(y / 19.0, 2.0) * -4.0))
+				for x in range(-6, 6):
+					for z in range(-6, 6):
+						if Vector2(x + 0.5 - dx, z + 0.5).length() < r:
+							m.cubos[Vector3i(x, y, z)] = Modelo.valor(2, 7 if y == 2 else 27)
+		"coroa":
+			for x in range(-5, 5):
+				for z in range(-5, 5):
+					var borda := x == -5 or x == 4 or z == -5 or z == 4
+					if not borda:
+						continue
+					for y in 3:
+						m.cubos[Vector3i(x, y, z)] = Modelo.valor(1, 6)
+					if (x + z) % 2 == 0:
+						m.cubos[Vector3i(x, 3, z)] = Modelo.valor(1, 6)
+						m.cubos[Vector3i(x, 4, z)] = Modelo.valor(1, 6)
+					if y_joia(x, z):
+						m.cubos[Vector3i(x, 1, z)] = Modelo.valor(1, 14)
+	return m
+
+
+static func y_joia(x: int, z: int) -> bool:
+	return (x == -1 or x == 0) and (z == -5 or z == 4) or (z == -1 or z == 0) and (x == -5 or x == 4)

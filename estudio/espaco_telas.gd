@@ -848,6 +848,56 @@ func _botao_fontes() -> void:
 		_ver_fontes = true
 		_painel_tela())
 	_dir.add_child(b)
+	var bc := CowTema.botao("Tela pronta: criação de personagem", "Uma tela nova com retrato que gira, nome, seletores (corpo, cores, cabeça, classe, origem, poder), atributos com pontos e botão de começar. Tudo nela se muda ou apaga.")
+	bc.pressed.connect(criacao_pronta)
+	_dir.add_child(bc)
+
+
+## O modelo que a câmera segue (o do jogador): o que tem uma caixinha "Câmera seguir" nas regras.
+func _modelo_do_jogador() -> String:
+	for k: String in projeto.modelos:
+		for r: Variant in projeto.modelos[k].get("regras", []):
+			var g: Variant = projeto.regras.get(str(r))
+			if g is CowGrafo:
+				for n: Variant in (g as CowGrafo).nos.values():
+					if n is Dictionary and str((n as Dictionary).get("op", "")) == "jog.camera":
+						return k
+	return ""
+
+
+## Faz a tela pronta de criação de personagem, com o que o projeto já tem: o corpo e as cores da peça do
+## jogador e o primeiro encaixe do esqueleto dela.
+func criacao_pronta() -> void:
+	var mj := _modelo_do_jogador()
+	var peca := str(projeto.modelos.get(mj, {}).get("aparencia", "")) if mj != "" else ""
+	var corpos := [["Corpo 1", peca]] if peca != "" else []
+	var cores := []
+	var m := Modelo.abrir(str(projeto.pecas.get(peca, ""))) if peca != "" else null
+	if m:
+		var conta := {}
+		for c: Vector3i in m.cubos:
+			var ti: int = m.cubos[c] % 64
+			conta[ti] = int(conta.get(ti, 0)) + 1
+		var ordem := conta.keys()
+		ordem.sort_custom(func(a: int, b: int) -> bool: return conta[a] > conta[b])
+		for ti: int in ordem.slice(0, 3):
+			var ops := [ti]
+			for o: int in [4, 0, 15, 25, 22, 19]:
+				if o != ti and ops.size() < 6:
+					ops.append(o)
+			cores.append(["Cor %d" % (cores.size() + 1), ti, ops])
+	var enc := ""
+	if peca != "" and projeto.esqueletos.has(peca):
+		var es: Array = CowEsqueleto.encaixes(projeto.esqueletos[peca])
+		if not es.is_empty():
+			enc = str(es[0].get("nome", ""))
+	var id := CowProjeto.id_de("Criacao", projeto.telas)
+	var t := CowCriacao.tela_pronta(id, corpos, cores, [["Nada", "nada"]] if enc != "" else [], enc, str(projeto.modelos.get(mj, {}).get("nome", "")) if mj != "" else "")
+	t["nome"] = "Criação de personagem"
+	projeto.telas[id] = t
+	mudou.emit()
+	escolher_recurso("telas", id)
+	recado.emit("Tela de criação posta. Nada nela é obrigatório: apague o que não quiser e mude as opções no inspetor. Os atributos gastam a propriedade \"pontos_livres\" do jogador (se ele não tiver, não há limite).")
 
 
 func _painel_tela() -> void:
@@ -996,7 +1046,7 @@ func _painel_tela_conteudo() -> void:
 			mudou.emit())
 		_dir.add_child(cr)
 		_dir.add_child(CowTema.explica("Um efeito do espaço Efeitos dentro da tela: brilho num item raro, fogo num retrato, estrelas ao subir de nível. Junto com \"Recortado pela caixa de\", fica dentro de um painel."))
-	if tipo not in ["componente", "efeito", "mapa", "tabela", "camera", "turnos"]:
+	if tipo not in ["componente", "efeito", "mapa", "tabela", "camera", "turnos", "campo"]:
 		var dica_txt := "Use {propriedade} para mostrar valores: \"Vida: {vida}/{vida_max}\", \"Ouro: {ouro}\". Em Letras, várias linhas formam um desenho."
 		var te := TextEdit.new()
 		te.text = str(el.get("texto", ""))
@@ -1058,6 +1108,31 @@ func _painel_tela_conteudo() -> void:
 			_campo("Vê (m)", str(el.get("visao", 15.0)), func(x: String) -> void: el["visao"] = x.to_float(), "Até onde o jogador descobre o mapa em volta dele")
 		_campo("Marcas", str(el.get("marcas", "")), func(x: String) -> void: el["marcas"] = x, "Modelo=letra[:cor], separadas por vírgula: Lobo=L:#ff4040, Vila=V:#ffd060, Baú=B")
 		_dir.add_child(CowTema.explica("O mapa se desenha sozinho do chão do mundo (cor de cada tipo de chão, mais claro no alto), com \"@\" em quem ele segue (De quem) e as marcas dos modelos que você escolher."))
+	if tipo == "seletor":
+		_opcoes("Muda", CowCriacao.APLICA.map(func(x: Array) -> String: return str(x[1])), CowCriacao.APLICA.map(func(x: Array) -> String: return str(x[0])), str(el.get("aplica", "propriedade")), func(x: String) -> void:
+			el["aplica"] = x
+			_painel_tela.call_deferred())
+		var rotulo_alvo: String = {"propriedade": "Propriedade", "cor": "Cor de (tinta nº)", "equipar": "Encaixe", "material": "Material de", "poder": "Lista", "evento": "Evento", "aparencia": ""}.get(str(el.get("aplica", "propriedade")), "Propriedade")
+		if rotulo_alvo != "":
+			_campo(rotulo_alvo, str(el.get("alvo", "")), func(x: String) -> void: el["alvo"] = x, "Propriedade: classe, origem, raca... · Cor: o número da tinta que muda (as opções são as tintas novas) · Encaixe: o do esqueleto (cabeça, mão) · Material: o que muda · Lista: onde os poderes ficam")
+		_opcoes("Jeito", CowCriacao.MODOS.map(func(x: Array) -> String: return str(x[1])), CowCriacao.MODOS.map(func(x: Array) -> String: return str(x[0])), str(el.get("modo", "setas")), func(x: String) -> void: el["modo"] = x)
+		_dir.add_child(CowTema.rotulo("Opções (uma por linha: Nome = valor)", 13, CowTema.APAGADO))
+		var te := TextEdit.new()
+		te.text = str(el.get("opcoes", ""))
+		te.custom_minimum_size.y = 96
+		te.tooltip_text = "Uma opção por linha. \"Nome = valor\": o nome aparece, o valor vai para a entidade (uma peça, uma tinta, um número, um texto). Sem \"=\", o nome é o valor."
+		te.text_changed.connect(func() -> void:
+			el["opcoes"] = te.text
+			mudou.emit())
+		_dir.add_child(te)
+	if tipo == "contador":
+		_campo("Propriedade", str(el.get("alvo", "forca")), func(x: String) -> void: el["alvo"] = x)
+		_campo("Mínimo", str(el.get("minimo", 1.0)), func(x: String) -> void: el["minimo"] = x.to_float())
+		_campo("Máximo", str(el.get("maximo", 10.0)), func(x: String) -> void: el["maximo"] = x.to_float())
+		_campo("Pontos de", str(el.get("pontos", "pontos_livres")), func(x: String) -> void: el["pontos"] = x, "A propriedade com os pontos para distribuir (+ gasta, − devolve); vazio = sem limite")
+	if tipo == "campo":
+		_campo("Propriedade", str(el.get("alvo", "nome")), func(x: String) -> void: el["alvo"] = x, "\"nome\" muda o nome da entidade; outra palavra guarda numa propriedade")
+		_campo("Máximo de letras", str(el.get("maximo", 20.0)), func(x: String) -> void: el["maximo"] = x.to_float())
 	if tipo == "turnos":
 		_campo("Fila", str(el.get("fila", "Combate")), func(x: String) -> void: el["fila"] = x, "O nome da fila de turnos (Criar fila de turnos)")
 		_cor("Destaque", el, "destaque")
@@ -1071,6 +1146,7 @@ func _painel_tela_conteudo() -> void:
 		_campo("Quadros", str(el.get("quadros", 6.0)), func(x: String) -> void: el["quadros"] = x.to_float(), "Quantas vezes por segundo ela se refaz (de 1 a 60). Poucas = mais leve: 4 a 8 servem para câmera de segurança e espelho")
 		_campo("Raio (m)", str(el.get("raio", 30.0)), func(x: String) -> void: el["raio"] = x.to_float(), "Só as coisas até esta distância do que ela olha aparecem nela (mais leve)")
 		_campo("Resolução", str(el.get("resolucao", 1.0)), func(x: String) -> void: el["resolucao"] = x.to_float(), "De 0,25 a 1: menos = letras maiores e mais leve")
+		_campo("Girar (°/s)", str(el.get("girar", 0.0)), func(x: String) -> void: el["girar"] = x.to_float(), "A câmera dá voltas em quem ela segue (vitrine, retrato na criação de personagem); 0 = parada")
 		_campo("Só estes modelos", str(el.get("so_modelos", "")), func(x: String) -> void: el["so_modelos"] = x, "Só as coisas destes modelos aparecem nela (separados por vírgula: Herói, Inimigo); vazio = tudo. Bom para radar e retrato")
 		var cq := CheckBox.new()
 		cq.text = "Só se refaz quando algo muda"

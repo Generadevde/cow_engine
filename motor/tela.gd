@@ -39,6 +39,9 @@ const TIPOS := {
 	"mapa": {"nome": "Mapa (se desenha sozinho)", "tam": [240, 240], "texto": ""},
 	"camera": {"nome": "Visão de câmera (outra câmera)", "tam": [320, 200], "texto": ""},
 	"turnos": {"nome": "Ordem dos turnos", "tam": [560, 64], "texto": ""},
+	"seletor": {"nome": "Seletor (escolher: corpo, raça, cor, classe...)", "tam": [420, 70], "texto": "Classe"},
+	"contador": {"nome": "Atributo com pontos (− valor +)", "tam": [380, 44], "texto": "Força"},
+	"campo": {"nome": "Campo de texto (nome)", "tam": [420, 50], "texto": "Nome"},
 	"tabela": {"nome": "Tabela (colunas)", "tam": [560, 300], "texto": ""},
 }
 ## De onde uma tabela tira as linhas.
@@ -141,6 +144,32 @@ static func elemento(tipo: String, id: String) -> Dictionary:
 			e["cor"] = "#d9d9cc"
 			e["destaque"] = "#f2b84b"
 			e["continuar"] = "continuar ▸"
+		"seletor":
+			e["aplica"] = "propriedade"
+			e["alvo"] = "classe"
+			e["modo"] = "setas"
+			e["opcoes"] = "Guerreiro\nMago\nLadino"
+			e["cor"] = "#d9d9cc"
+			e["destaque"] = "#f2b84b"
+			e["fundo"] = "#00000088"
+			e["fonte"] = 20.0
+		"contador":
+			e["alvo"] = "forca"
+			e["minimo"] = 1.0
+			e["maximo"] = 10.0
+			e["pontos"] = "pontos_livres"
+			e["cor"] = "#d9d9cc"
+			e["destaque"] = "#f2b84b"
+			e["fundo"] = "#00000088"
+			e["fonte"] = 20.0
+		"campo":
+			e["alvo"] = "nome"
+			e["maximo"] = 20.0
+			e["cor"] = "#ffffff"
+			e["destaque"] = "#f2b84b"
+			e["fundo"] = "#000000aa"
+			e["borda"] = "#ffffff55"
+			e["fonte"] = 22.0
 		"turnos":
 			e["fila"] = "Combate"
 			e["cor"] = "#d9d9cc"

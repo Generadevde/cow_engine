@@ -17,7 +17,8 @@ uniform bool com_liquidos = false;
 uniform vec4 ondulacoes[16];  // quem anda na água: xy = onde (x, z), z = quando começou, w = força
 uniform int n_ondulacoes = 0;
 uniform float agora_s = 0.0;  // materiais trocados nesta entidade (0 = não troca)
-uniform int tinta_troca = -1;  // >= 0: a parte inteira com esta tinta (animação, esqueleto no editor)
+uniform int tinta_troca = -1;
+uniform int troca_tinta[64];  // cores trocadas nesta entidade (veja mundo_dado)  // >= 0: a parte inteira com esta tinta (animação, esqueleto no editor)
 uniform float realce = 0.0;
 uniform vec3 centro = vec3(0.0);
 uniform float nevoa_ini = 40.0;
@@ -100,6 +101,9 @@ void fragment() {
 		m = clamp(troca[m], 0, 63);
 	}
 	int t = clamp(int(floor(UV.y + 0.5)), 0, 63);
+	if (troca_tinta[t] > 0) {
+		t = clamp(troca_tinta[t] - 1, 0, 63);
+	}
 	if (tinta_troca >= 0) {
 		t = clamp(tinta_troca, 0, 63);
 	}

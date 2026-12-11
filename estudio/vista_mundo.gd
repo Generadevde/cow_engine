@@ -569,7 +569,8 @@ func _aplicar(x: Variant) -> void:
 	var esc := float(props.get("tamanho", 1.0)) if props.get("tamanho") is float else 1.0
 	var g := deg_to_rad((float(props.get("giro", 0.0)) if props.get("giro") is float else 0.0) + giro_extra)
 	var troca: Variant = props.get("troca_material")
-	var com_troca := troca is Dictionary and not (troca as Dictionary).is_empty()
+	var troca_t: Variant = props.get("troca_tinta")
+	var com_troca := (troca is Dictionary and not (troca as Dictionary).is_empty()) or (troca_t is Dictionary and not (troca_t as Dictionary).is_empty())
 	var animado := false
 	if x is CowEntidade:
 		animado = not (x as CowEntidade).anim.is_empty()
@@ -628,12 +629,15 @@ func _aplicar(x: Variant) -> void:
 			mv.set_shader_parameter("transp_obj", transp)
 			mv.set_shader_parameter("contorno_obj", contorno)
 	# materiais trocados nesta entidade (caixinha "Trocar material")
-	var chave_troca := str(troca) if com_troca else ""
+	var chave_troca := (str(troca) + "|" + str(troca_t)) if com_troca else ""
 	if o.get("troca", "") != chave_troca:
 		o["troca"] = chave_troca
 		o["troca_arr"] = _troca_de(troca)
+		o["troca_t_arr"] = _troca_de(troca_t, 1)
 		o["mat"].set_shader_parameter("troca", o["troca_arr"])
 		o["mat_luz"].set_shader_parameter("troca", o["troca_arr"])
+		o["mat"].set_shader_parameter("troca_tinta", o["troca_t_arr"])
+		o["mat_luz"].set_shader_parameter("troca_tinta", o["troca_t_arr"])
 		for k: String in o["partes_mat"]:
 			o["partes_feitas"][k] = "?"
 	if not o["juntas"].is_empty():
@@ -978,14 +982,14 @@ func _malhas_em(no: Node3D, malha: ArrayMesh, o: Dictionary, parte: String) -> v
 		o["mi"][parte] = [d, l]
 
 
-func _troca_de(troca: Variant) -> PackedInt32Array:
+func _troca_de(troca: Variant, mais := 0) -> PackedInt32Array:
 	var arr := PackedInt32Array()
 	arr.resize(64)
 	if troca is Dictionary:
 		for k: Variant in troca:
 			var de := int(str(k))
-			if de > 0 and de < 64:
-				arr[de] = int(troca[k])
+			if de >= (1 - mais) and de < 64:
+				arr[de] = int(troca[k]) + mais
 	return arr
 
 
@@ -1034,6 +1038,8 @@ func _posar(o: Dictionary, pose: Dictionary, pintar: Dictionary, realce_parte: S
 		for m: ShaderMaterial in par:
 			m.set_shader_parameter("troca", arr)
 			m.set_shader_parameter("tinta_troca", cor)
+			if o.has("troca_t_arr"):
+				m.set_shader_parameter("troca_tinta", o["troca_t_arr"])
 		par[0].set_shader_parameter("realce", maxf(rl, o["realce"]))
 		par[1].set_shader_parameter("realce", maxf(rl, o["realce"]) * 0.7)
 

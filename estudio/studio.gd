@@ -1545,6 +1545,12 @@ func _rodar_teste() -> void:
 		"demo_turnos":
 			if _quadro == 10:
 				_teste_demo_turnos()
+		"demo_criacao":
+			if _quadro == 10:
+				_teste_demo_criacao()
+		"criacao_editor":
+			if _quadro == 10:
+				_teste_criacao_editor()
 		"laboratorio_visual":
 			if _quadro == 10:
 				_teste_laboratorio_visual()
@@ -3553,6 +3559,95 @@ func _teste_demo_turnos() -> void:
 		await get_tree().process_frame
 	print("CHECAGEM turnos: rodada %s, acabou %s" % [str(s.filas.get("Combate", {}).get("rodada")), str(not bool(s.filas.get("Combate", {}).get("ativa", true)))])
 	_foto("turnos_fim")
+	get_tree().quit()
+
+
+## O botão "Tela pronta: criação de personagem" num projeto temporário (COW_ESTUDIO_TESTE=criacao_editor).
+func _teste_criacao_editor() -> void:
+	_projeto_temporario("cow_teste_criacao")
+	ir_para("Telas")
+	for i in 10:
+		await get_tree().process_frame
+	telas.criacao_pronta()
+	for i in 10:
+		await get_tree().process_frame
+	var t: Dictionary = telas._tela()
+	print("CHECAGEM pronta: %s, %d elementos, tipos %s" % [str(t.get("nome")), (t.get("elementos", []) as Array).size(), str((t.get("elementos", []) as Array).map(func(e: Dictionary) -> String: return str(e["tipo"])))])
+	_foto("criacao_editor")
+	for i in (t["elementos"] as Array).size():
+		if str(t["elementos"][i]["tipo"]) == "seletor":
+			telas.escolhido = i
+			telas._painel_tela()
+			break
+	for i in 10:
+		await get_tree().process_frame
+	_foto("criacao_editor_seletor")
+	get_tree().quit()
+
+
+## A demonstração da criação de personagem, com cliques de verdade (COW_ESTUDIO_TESTE=demo_criacao).
+func _teste_demo_criacao() -> void:
+	var pasta := CowDemos.instalar("criacao", OS.get_temp_dir().path_join("cow_demo_criacao"), true)
+	var antes := _ler_ultimo()
+	abrir(pasta)
+	_gravar_ultimo(antes)
+	testar()
+	var s := jogar.sim
+	var tj := jogar.telas
+	var espera := func(n: int) -> void:
+		for i in n:
+			await get_tree().process_frame
+	var clicar := func(el_id: String, n: int) -> void:
+		var achados := []
+		for a: Array in tj._alvos:
+			if str((a[2] as Dictionary).get("id", "")) == el_id:
+				achados.append(a)
+		if n >= achados.size():
+			print("CHECAGEM sem alvo: %s %d" % [el_id, n])
+			return
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = true
+		ev.position = (achados[n][0] as Rect2).get_center()
+		tj._gui_input(ev)
+		await get_tree().process_frame
+	await espera.call(40)
+	var h: CowEntidade = s.camera.get("seguir")
+	var p0: Vector3 = h.props.get("posicao", Vector3.ZERO)
+	_foto("criacao_comeco")
+	await clicar.call("corpo", 1)
+	await clicar.call("cor_16", 3)
+	await clicar.call("cor_15", 1)
+	await clicar.call("na_cabeca", 1)
+	await clicar.call("na_cabeca", 1)
+	await clicar.call("classe", 1)
+	await clicar.call("origem", 1)
+	await clicar.call("poder", 1)
+	for i in 3:
+		await clicar.call("attr_forca", 1)
+	await clicar.call("attr_vigor", 1)
+	await clicar.call("attr_agilidade", 0)
+	await clicar.call("nome", 0)
+	for ch in "\b\b\b\b\bBorin":
+		var k := InputEventKey.new()
+		k.pressed = true
+		k.unicode = ch.unicode_at(0) if ch != "\b" else 0
+		k.keycode = OS.find_keycode_from_string(ch) if ch != "\b" else KEY_BACKSPACE
+		tj.tecla(k)
+	await espera.call(40)
+	print("CHECAGEM criação: aparência %s, nome %s, classe %s, origem %s, poderes %s, força %s, vigor %s, agilidade %s, pontos %s, tinta %s, equipar %s, parado %s" % [
+		str(h.props.get("aparencia")), h.nome, str(s.ler(h, "classe")), str(s.ler(h, "origem")), str(s.ler(h, "poderes")), str(s.ler(h, "forca")), str(s.ler(h, "vigor")),
+		str(s.ler(h, "agilidade")), str(s.ler(h, "pontos_livres")), str(h.props.get("troca_tinta")), str(h.props.get("equipar")), str(s.pausados.has(h.id))])
+	_foto("criacao_escolhas")
+	await clicar.call("corpo", 1)
+	await clicar.call("na_cabeca", 1)
+	await clicar.call("cor_11", 3)
+	await espera.call(30)
+	_foto("criacao_gigante")
+	await clicar.call("comecar", 0)
+	await espera.call(30)
+	print("CHECAGEM começar: tela aberta %s, parado %s, andou %s" % [str(s.telas_abertas.has("criacao")), str(s.pausados.has(h.id)), str((h.props.get("posicao", Vector3.ZERO) as Vector3).distance_to(p0))])
+	_foto("criacao_jogo")
 	get_tree().quit()
 
 
