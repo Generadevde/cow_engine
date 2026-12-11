@@ -570,6 +570,9 @@ func _rodar_teste() -> void:
 		"mundo2":
 			if _quadro == 10:
 				_teste_mundo2()
+		"pincel":
+			if _quadro == 10:
+				_teste_pincel()
 		"materiais":
 			match _quadro:
 				10:
@@ -782,4 +785,49 @@ func _teste_mundo2() -> void:
 	for i in 8:
 		await get_tree().process_frame
 	_foto("mundo2_colado")
+	get_tree().quit()
+
+
+## Fotos do pincel de coisas e do carimbo (COW_ESTUDIO_TESTE=pincel).
+func _teste_pincel() -> void:
+	ir_para("Mundo")
+	var v := mundo.vista
+	v.pular_zoom(34.0)
+	mundo.escolher_ferramenta(CowEspacoMundo.F.PINCEL)
+	var id := "floresta"
+	var pc := CowPincel.novo(id, "Floresta mista")
+	pc["elementos"] = [CowPincel.elemento("pinheiro"), CowPincel.elemento("arvore"), CowPincel.elemento("pedra")]
+	pc["elementos"][2]["chance"] = 0.3
+	pc["densidade"] = 0.12
+	pc["espaco"] = 2.2
+	pc["chao"] = 5
+	projeto.pinceis[id] = pc
+	mundo.pincel_id = id
+	mundo.pincel = 7.0
+	mundo.escolher_ferramenta(CowEspacoMundo.F.PINCEL)
+	mundo._lembrar()
+	mundo._botao = MOUSE_BUTTON_LEFT
+	mundo._passar_pincel(Vector3(14, 0, -14))
+	mundo._terminar()
+	mundo._mouse_chao = Vector3(-14, 0, 14)
+	mundo._previa_onde = Vector3(INF, 0, INF)
+	for i in 8:
+		await get_tree().process_frame
+	_foto("pincel_floresta")
+	mundo.escolher_ferramenta(CowEspacoMundo.F.AREA)
+	mundo._area_a = Vector2(-10, -14)
+	mundo._area_b = Vector2(-2, -4)
+	mundo._copiar_area(true)
+	var cid := "casa"
+	projeto.carimbos[cid] = CowCarimbo.novo(cid, "Casa com quintal", mundo._area_copia["entidades"], mundo._area_copia["tam"], mundo._area_copia["terreno"])
+	mundo.carimbo_id = cid
+	mundo.carimbo_giro = 90.0
+	mundo.escolher_ferramenta(CowEspacoMundo.F.CARIMBO)
+	mundo._lembrar()
+	mundo._por_carimbo(Vector3(12, 0, 12))
+	mundo._mouse_chao = Vector3(-15, 0, 10)
+	mundo._previa_onde = Vector3(INF, 0, INF)
+	for i in 8:
+		await get_tree().process_frame
+	_foto("pincel_carimbo")
 	get_tree().quit()

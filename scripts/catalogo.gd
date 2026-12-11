@@ -101,14 +101,14 @@ static func ids() -> Array:
 
 ## O id de um material pelo nome (sem ligar para maiúsculas e acentos), ou 0.
 static func id_de(nome: String) -> int:
-	var a := _simples(nome)
+	var a := simples(nome)
 	for id in ids():
-		if _simples(str(material(id)["nome"])) == a:
+		if simples(str(material(id)["nome"])) == a:
 			return id
 	return int(nome) if nome.is_valid_int() else 0
 
 
-static func _simples(t: String) -> String:
+static func simples(t: String) -> String:
 	var r := t.strip_edges().to_lower()
 	for par in [["á", "a"], ["à", "a"], ["ã", "a"], ["â", "a"], ["é", "e"], ["ê", "e"], ["í", "i"], ["ó", "o"], ["õ", "o"], ["ô", "o"], ["ú", "u"], ["ç", "c"]]:
 		r = r.replace(par[0], par[1])

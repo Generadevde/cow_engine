@@ -26,6 +26,7 @@ func _init() -> void:
 	_teste_materiais()
 	_teste_efeitos()
 	_teste_terreno()
+	_teste_pincel_e_carimbo()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
 		var pasta := ProjectSettings.globalize_path("res://projetos/exemplo")
@@ -604,3 +605,69 @@ func _teste_terreno() -> void:
 	_ok(absf(a.altura_em(8, 8) - a.altura_em(-8, -8)) < 0.05 and a.tipo_em(8, 8) == 3, "copiar e colar uma região leva alturas e chão")
 	a.elevar_regiao(Vector2(-2, -2), Vector2(2, 2), 1.0, 1.0)
 	_ok(is_equal_approx(a.altura_em(0, 0), 1.0) and a.altura_em(4, 4) == 0.0, "subir uma área inteira")
+
+
+func _teste_pincel_e_carimbo() -> void:
+	var p := CowProjeto.new()
+	for k in ["arvore", "pedra"]:
+		p.modelos[k] = CowProjeto.novo_modelo_vazio(k, k.capitalize())
+	var t := CowTerreno.novo(40, 1.0)
+	var pc := CowPincel.novo("floresta", "Floresta")
+	pc["elementos"] = [CowPincel.elemento("arvore"), CowPincel.elemento("pedra")]
+	pc["elementos"][1]["chance"] = 0.25
+	pc["densidade"] = 0.3
+	pc["espaco"] = 1.5
+	var ents := []
+	var novos := CowPincel.planejar(p, pc, t, ents, Vector3.ZERO, 8.0)
+	_ok(novos.size() > 20, "o pincel espalha coisas: %d" % novos.size())
+	var arv := novos.filter(func(e: Dictionary) -> bool: return e["modelo"] == "arvore").size()
+	_ok(arv > novos.size() * 0.6, "a chance pesa: %d árvores de %d" % [arv, novos.size()])
+	var perto := 0
+	for i in novos.size():
+		for j in range(i + 1, novos.size()):
+			if (novos[i]["props"]["posicao"] as Vector3).distance_to(novos[j]["props"]["posicao"]) < 1.49:
+				perto += 1
+	_ok(perto == 0, "respeita a distância mínima")
+	ents.append_array(novos)
+	_ok(CowPincel.planejar(p, pc, t, ents, Vector3.ZERO, 8.0).is_empty(), "passar de novo no mesmo lugar não empilha")
+	t.pintar_pincel(Vector3(10, 0, 10), 4.0, 3)
+	pc["so_chao"] = [3]
+	var so := CowPincel.planejar(p, pc, t, [], Vector3(10, 0, 10), 8.0)
+	_ok(not so.is_empty() and so.all(func(e: Dictionary) -> bool: return t.tipo_em(e["props"]["posicao"].x, e["props"]["posicao"].z) == 3), "só põe no chão escolhido")
+	pc["so_chao"] = []
+	_ok(CowPincel.apagar(p, pc, ents, Vector3.ZERO, 3.0) > 0, "botão direito tira as coisas do pincel")
+	# a caixinha decide: só onde a altura passa de 0,5
+	var cx := CowGrafo.new()
+	cx.id = "alto"
+	cx.nome = "Só no alto"
+	cx.tipo = "caixinha"
+	cx.fluxo = false
+	cx.fluxo_saidas = []
+	cx.entradas = [{"nome": "altura", "tipo": "num", "padrao": 0.0}]
+	cx.saidas = [{"nome": "colocar", "tipo": "sim_nao"}]
+	var ce := cx.novo_no("cx.entrada")
+	var cc := cx.novo_no("log.comparar", {"comparação": ">", "b": 0.5})
+	var cs := cx.novo_no("cx.saida")
+	cx.ligar(ce, "altura", cc, "a")
+	cx.ligar(cc, "sim", cs, "colocar")
+	p.caixinhas["alto"] = cx
+	t.esculpir("subir", Vector3(-10, 0, -10), 4.0, 2.0, "redondo", 0.0)
+	pc["caixinha"] = "alto"
+	pc["inclinacao_max"] = 5.0
+	var sim := CowSim.new(p, 1)
+	var alto := CowPincel.planejar(p, pc, t, [], Vector3(-10, 0, -10), 9.0, sim)
+	_ok(not alto.is_empty() and alto.all(func(e: Dictionary) -> bool: return t.altura_em(e["props"]["posicao"].x, e["props"]["posicao"].z) > 0.5), "a caixinha do pincel decide ponto por ponto: %d" % alto.size())
+	# carimbo: girar 90 graus leva o que estava a leste para o norte
+	var c := CowCarimbo.novo("cabana", "Cabana", [{"modelo": "pedra", "nome": "", "props": {"posicao": Vector3(4, 0, 2), "giro": 10.0}}], Vector2(4, 4))
+	var pos: Vector3 = CowCarimbo.planejar(c, Vector2(10, 10), 0.0)[0]["props"]["posicao"]
+	_ok(pos.is_equal_approx(Vector3(12, 0, 10)), "carimbo no lugar: %s" % pos)
+	var g90: Dictionary = CowCarimbo.planejar(c, Vector2(10, 10), 90.0)[0]
+	_ok((g90["props"]["posicao"] as Vector3).is_equal_approx(Vector3(10, 0, 8)) and is_equal_approx(g90["props"]["giro"], 100.0), "carimbo girado 90: %s" % g90["props"])
+	c["variar"]["faltar"] = 1.0
+	_ok(CowCarimbo.planejar(c, Vector2.ZERO, 0.0).is_empty(), "variação: coisas podem faltar")
+	p.pinceis["floresta"] = pc
+	p.carimbos["cabana"] = c
+	var pasta := OS.get_temp_dir().path_join("cow_teste_pinceis")
+	p.salvar(pasta)
+	var p2 := CowProjeto.abrir(pasta)
+	_ok(p2 != null and p2.pinceis.has("floresta") and p2.carimbos["cabana"]["entidades"][0]["props"]["posicao"] is Vector3, "pincéis e carimbos salvos e reabertos")

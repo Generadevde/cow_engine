@@ -218,8 +218,8 @@ func colar_regiao(d: Dictionary, canto: Vector2, com_chao := true, com_alturas :
 	var i0 := int(round((canto.x + meio()) / cel))
 	var j0 := int(round((canto.y + meio()) / cel))
 	var base := altura_em(canto.x, canto.y)
-	var al: PackedFloat32Array = d["alturas"]
-	var ch: PackedByteArray = d["chao"]
+	var al := PackedFloat32Array(d["alturas"])
+	var ch := PackedByteArray(d["chao"])
 	for j in h + 1:
 		for i in w + 1:
 			var ii := i0 + i

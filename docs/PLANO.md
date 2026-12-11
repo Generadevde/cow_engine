@@ -278,6 +278,21 @@ Depois disso volta o Estúdio de Mundos, na ordem de prioridade da diretriz de M
 - Limite que continua: o chão é um mapa de alturas (sem cavernas nem saliências). Cavernas, túneis e
   pontes entram pela construção modular (peças de cubinhos encaixadas), não pelo chão.
 
+### Mundos — fábrica de pincéis e carimbos (0.6.0)
+
+- Ferramenta "Pincel de coisas": cada pincel é seu. Diz o que espalha (vários elementos, cada um com chance,
+  tamanho menor e maior e giro ao acaso), quanto (densidade por m²) e com que distância mínima, onde pode
+  (inclinação máxima, altura mínima e máxima, só em certos chãos, na água ou não), se pinta o chão junto, e
+  uma semente para sortear outro arranjo. Botão direito tira as coisas do pincel.
+- Os pontos vêm de uma grade presa ao mundo com sorteio fixo por casa: passar duas vezes não empilha, e a
+  prévia (pontinhos verdes) mostra exatamente onde as coisas vão cair.
+- Pincel ligado à lógica: uma caixinha de cálculo sua pode decidir ponto por ponto. Ela recebe ponto, altura,
+  inclinação e chão e devolve colocar (sim/não), modelo, tamanho e giro.
+- Carimbos: Selecionar área › "Virar carimbo" guarda as coisas (e o chão) da área. A ferramenta "Carimbos"
+  põe com giro, tamanho, com ou sem o chão, e variações (girar todo ao acaso, coisas que faltam, tamanhos
+  diferentes) para cada carimbada sair diferente. Contorno e prévia antes de clicar.
+- Pincéis e carimbos ficam no projeto. A biblioteca pessoal para levar a outros projetos fica para depois.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

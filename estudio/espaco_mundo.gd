@@ -6,8 +6,8 @@ extends HBoxContainer
 signal mudou
 signal recado(texto: String)
 
-enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA }
-const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr coisas", "Apagar", "Selecionar área"]
+enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO }
+const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos"]
 const DICAS := [
 	"Clique numa coisa para escolher. Arraste para mudar de lugar. Delete apaga. R gira.",
 	"Clique e arraste para pintar o chão do tipo escolhido.",
@@ -15,9 +15,11 @@ const DICAS := [
 	"Clique para pôr uma entidade do modelo escolhido. Ela gira um pouco ao acaso, para ficar natural.",
 	"Clique numa coisa para tirar ela do mundo.",
 	"Arraste para marcar uma área. Depois: copiar, mover, apagar, subir, pintar ou trocar o que tem dentro.",
+	"Arraste para espalhar as coisas do pincel (os pontinhos mostram onde vão cair). Botão direito tira.",
+	"Clique para pôr o carimbo. R gira 90 graus. O contorno mostra onde ele fica.",
 ]
 ## As ferramentas agrupadas pelo que se quer fazer.
-const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR]], ["Apagar", [F.APAGAR]]]
+const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR, F.PINCEL, F.CARIMBO]], ["Apagar", [F.APAGAR]]]
 const MODOS := [["subir", "Subir"], ["descer", "Descer"], ["alisar", "Alisar"], ["nivelar", "Nivelar"], ["ruido", "Ruído"], ["erosao", "Erosão"]]
 const CAMADAS_PADRAO := ["Terreno", "Vegetação", "Construções", "Objetos", "Criaturas", "Efeitos", "Regiões"]
 
@@ -42,6 +44,15 @@ var _area_filtro := ""  ## só um modelo, ou "" = tudo
 var _area_copia: Dictionary = {}  ## o que foi copiado: {"entidades", "terreno", "tam"}
 var _colando := false
 var _caixa_camadas: VBoxContainer
+var pincel_id := ""
+var carimbo_id := ""
+var carimbo_giro := 0.0
+var carimbo_escala := 1.0
+var carimbo_chao := false
+var _semente_carimbo := 1
+var _previa: Array = []  ## o que o pincel ou o carimbo poria onde o mouse está
+var _previa_onde := Vector3(INF, 0, INF)
+var _sim_pincel: CowSim
 var _semente := 1
 var suave_pintar := 0.0
 
@@ -294,6 +305,38 @@ func escolher_ferramenta(f: int) -> void:
 					escolher_ferramenta(F.TERRENO))
 				gm.add_child(b)
 			_controle_pincel()
+		F.PINCEL:
+			_lista_recursos(projeto.pinceis, pincel_id, "+ Pincel novo", func(id: String) -> void:
+				pincel_id = id
+				escolher_ferramenta(F.PINCEL), func() -> void:
+				var id := CowProjeto.id_de("Pincel", projeto.pinceis)
+				projeto.pinceis[id] = CowPincel.novo(id, "Pincel %d" % (projeto.pinceis.size() + 1))
+				projeto.pinceis[id]["elementos"][0]["modelo"] = modelo_carimbo if modelo_carimbo != "" else _primeiro_modelo()
+				pincel_id = id
+				mudou.emit()
+				escolher_ferramenta(F.PINCEL))
+			_deslizante(_esq_extra, "Tamanho", "Tamanho do pincel, em metros ( [ e ] também mudam)", pincel, 0.5, 30.0, 0.5, func(v: float) -> void:
+				pincel = v
+				_previa_onde = Vector3(INF, 0, INF))
+		F.CARIMBO:
+			_lista_recursos(projeto.carimbos, carimbo_id, "", func(id: String) -> void:
+				carimbo_id = id
+				escolher_ferramenta(F.CARIMBO), Callable())
+			if projeto.carimbos.is_empty():
+				_esq_extra.add_child(CowTema.explica("Ainda não há carimbos. Marque uma área com \"Selecionar área\" e aperte \"Virar carimbo\"."))
+			_deslizante(_esq_extra, "Giro", "Para que lado o carimbo fica (R gira 90 graus)", carimbo_giro, 0.0, 345.0, 15.0, func(v: float) -> void:
+				carimbo_giro = v
+				_previa_onde = Vector3(INF, 0, INF))
+			_deslizante(_esq_extra, "Tamanho", "1 = como foi guardado", carimbo_escala, 0.25, 4.0, 0.05, func(v: float) -> void:
+				carimbo_escala = v
+				_previa_onde = Vector3(INF, 0, INF))
+			var cc := CheckBox.new()
+			cc.text = "Levar o chão junto"
+			cc.tooltip_text = "Cola também as alturas e o chão guardados (só sem giro e no tamanho 1)"
+			cc.button_pressed = carimbo_chao
+			cc.toggled.connect(func(on: bool) -> void: carimbo_chao = on)
+			_esq_extra.add_child(cc)
+		F.CARIMBAR:
 			_girar_ao_acaso = CheckBox.new()
 			_girar_ao_acaso.text = "Girar ao acaso"
 			_girar_ao_acaso.button_pressed = true
@@ -357,7 +400,7 @@ func _mouse(ev: InputEvent) -> void:
 		if ev.button_index == MOUSE_BUTTON_MIDDLE:
 			_panando = ev.pressed
 			return
-		if ev.pressed and (ev.button_index == MOUSE_BUTTON_LEFT or (ev.button_index == MOUSE_BUTTON_RIGHT and ferramenta == F.TERRENO)):
+		if ev.pressed and (ev.button_index == MOUSE_BUTTON_LEFT or (ev.button_index == MOUSE_BUTTON_RIGHT and (ferramenta == F.TERRENO or ferramenta == F.PINCEL))):
 			_botao = ev.button_index
 			_arrastando = true
 			_comecar(ev.position)
@@ -413,7 +456,11 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 				_mostrar_dir()
 				mudou.emit()
 		KEY_R:
-			if _escolhido >= 0:
+			if ferramenta == F.CARIMBO:
+				carimbo_giro = fposmod(carimbo_giro + 90.0, 360.0)
+				_previa_onde = Vector3(INF, 0, INF)
+				escolher_ferramenta(F.CARIMBO)
+			elif _escolhido >= 0:
 				_lembrar()
 				var pr: Dictionary = _entidades()[_escolhido]["props"]
 				pr["giro"] = fposmod(float(pr.get("giro", 0.0)) + 45.0, 360.0)
@@ -441,6 +488,11 @@ func _comecar(pos: Vector2) -> void:
 		_arrastando = false
 		return
 	match ferramenta:
+		F.CARIMBO:
+			if no_chao == null:
+				return
+			_por_carimbo(no_chao)
+			return
 		F.AREA:
 			if no_chao == null:
 				return
@@ -498,6 +550,8 @@ func _continuar(pos: Vector2) -> void:
 		F.PINTAR:
 			_terreno.pintar_pincel(p, pincel, tipo_chao, formato, suave_pintar, _semente)
 			_malha_suja = true
+		F.PINCEL:
+			_passar_pincel(p)
 		F.TERRENO:
 			var md := modo_esculpir
 			if Input.is_key_pressed(KEY_SHIFT):
@@ -593,6 +647,12 @@ func _mostrar_dir() -> void:
 	var w: Dictionary = projeto.mundos[mundo_id]
 	if ferramenta == F.AREA:
 		_painel_area()
+		return
+	if ferramenta == F.PINCEL:
+		_painel_pincel()
+		return
+	if ferramenta == F.CARIMBO:
+		_painel_carimbo()
 		return
 	if ferramenta == F.CARIMBAR:
 		_dir.add_child(CowTema.titulo("O que carimbar"))
@@ -969,6 +1029,14 @@ func _painel_area() -> void:
 		_terminar())
 	hp.add_child(bp)
 	_dir.add_child(hp)
+	_botao_dir("Virar carimbo", "Guarda o que tem na área (e o chão) como um carimbo para pôr de novo em qualquer lugar", func() -> void:
+		_copiar_area(true)
+		var id := CowProjeto.id_de("Carimbo", projeto.carimbos)
+		projeto.carimbos[id] = CowCarimbo.novo(id, "Carimbo %d" % (projeto.carimbos.size() + 1), _area_copia["entidades"], _area_copia["tam"], _area_copia["terreno"])
+		carimbo_id = id
+		mudou.emit()
+		escolher_ferramenta(F.CARIMBO)
+		recado.emit("Carimbo criado. Clique no mundo para pôr; dê um nome a ele no painel da direita."))
 	_botao_dir("Tirar a marca", "", func() -> void:
 		_area_a = null
 		_area_b = null
@@ -1000,6 +1068,29 @@ func _desenhar_sobre() -> void:
 				o = Vector2(cos(a), sin(a)) / m * pincel
 			pts.append(vista.posicao_na_tela(Vector3(c.x + o.x, _terreno.altura_em(c.x + o.x, c.z + o.y) + 0.05, c.z + o.y)))
 		_sobre.draw_polyline(pts, cor, 1.5, true)
+	if (ferramenta == F.PINCEL or ferramenta == F.CARIMBO) and _mouse_chao is Vector3:
+		_atualizar_previa()
+		if ferramenta == F.PINCEL:
+			var c2: Vector3 = _mouse_chao
+			var pts3 := PackedVector2Array()
+			for k in 49:
+				var a3 := k / 48.0 * TAU
+				var o3 := Vector2(cos(a3), sin(a3)) * pincel
+				pts3.append(vista.posicao_na_tela(Vector3(c2.x + o3.x, _terreno.altura_em(c2.x + o3.x, c2.z + o3.y) + 0.05, c2.z + o3.y)))
+			_sobre.draw_polyline(pts3, cor, 1.5, true)
+		elif projeto.carimbos.has(carimbo_id):
+			var cs := CowCarimbo.cantos(projeto.carimbos[carimbo_id], Vector2(_mouse_chao.x, _mouse_chao.z), carimbo_giro, carimbo_escala)
+			cs.append(cs[0])
+			var pts4 := PackedVector2Array()
+			for k in 4:
+				for t2 in 9:
+					var q2: Vector2 = (cs[k] as Vector2).lerp(cs[k + 1], t2 / 8.0)
+					pts4.append(vista.posicao_na_tela(Vector3(q2.x, _terreno.altura_em(q2.x, q2.y) + 0.05, q2.y)))
+			_sobre.draw_polyline(pts4, Color(CowTema.VERDE, 0.9), 2.0, true)
+		for e: Dictionary in _previa:
+			var pp: Vector3 = e["props"]["posicao"]
+			var sp := vista.posicao_na_tela(Vector3(pp.x, _terreno.altura_em(pp.x, pp.z) + pp.y + 0.05, pp.z))
+			_sobre.draw_circle(sp, 3.0, Color(CowTema.VERDE, 0.95))
 	if ferramenta == F.AREA:
 		var ret := _area_rect()
 		if _colando and _mouse_chao is Vector3 and not _area_copia.is_empty():
@@ -1016,3 +1107,287 @@ func _desenhar_sobre() -> void:
 					var q := a.lerp(b, t / 12.0)
 					pts2.append(vista.posicao_na_tela(Vector3(q.x, _terreno.altura_em(q.x, q.y) + 0.05, q.y)))
 			_sobre.draw_polyline(pts2, cor, 2.0, true)
+
+
+
+# --- pincéis e carimbos -----------------------------------------------------------------
+
+func _primeiro_modelo() -> String:
+	for k: String in projeto.modelos:
+		if k != CowProjeto.MUNDO and str(vista._herdado(k, "aparencia")) != "":
+			return k
+	return ""
+
+
+## Uma lista de botões (pincéis ou carimbos) no painel da esquerda.
+func _lista_recursos(d: Dictionary, atual: String, texto_novo: String, ao_escolher: Callable, ao_criar: Callable) -> void:
+	for k: String in d:
+		var b := CowTema.botao(("● " if k == atual else "") + str(d[k].get("nome", k)), str(d[k].get("descricao", "")))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(func() -> void: ao_escolher.call(k))
+		_esq_extra.add_child(b)
+	if texto_novo != "":
+		var bn := CowTema.botao(texto_novo, "Cria um pincel seu: o que ele espalha, quanto, onde e como")
+		bn.pressed.connect(ao_criar)
+		_esq_extra.add_child(bn)
+
+
+## Calcula o que o pincel (ou o carimbo) poria onde o mouse está, para mostrar antes.
+func _atualizar_previa() -> void:
+	var m: Vector3 = _mouse_chao
+	if m.distance_to(_previa_onde) < 0.25:
+		return
+	_previa_onde = m
+	_previa = []
+	if ferramenta == F.PINCEL and projeto.pinceis.has(pincel_id):
+		_previa = CowPincel.planejar(projeto, projeto.pinceis[pincel_id], _terreno, _entidades(), m, pincel, _sim_do_pincel())
+	elif ferramenta == F.CARIMBO and projeto.carimbos.has(carimbo_id):
+		_previa = CowCarimbo.planejar(projeto.carimbos[carimbo_id], Vector2(m.x, m.z), carimbo_giro, carimbo_escala, _semente_carimbo)
+
+
+func _sim_do_pincel() -> CowSim:
+	var p: Dictionary = projeto.pinceis.get(pincel_id, {})
+	if str(p.get("caixinha", "")) == "" or not projeto.caixinhas.has(str(p["caixinha"])):
+		return null
+	if _sim_pincel == null or _sim_pincel.projeto != projeto:
+		_sim_pincel = CowSim.new(projeto, 1)
+	return _sim_pincel
+
+
+func _passar_pincel(p: Vector3) -> void:
+	if not projeto.pinceis.has(pincel_id):
+		recado.emit("Crie ou escolha um pincel à esquerda.")
+		return
+	var pc: Dictionary = projeto.pinceis[pincel_id]
+	if _botao == MOUSE_BUTTON_RIGHT:
+		if CowPincel.apagar(projeto, pc, _entidades(), p, pincel) > 0:
+			_sincronizar()
+		return
+	var novos := CowPincel.planejar(projeto, pc, _terreno, _entidades(), p, pincel, _sim_do_pincel())
+	if novos.size() > 400:
+		novos = novos.slice(0, 400)
+		recado.emit("Muita coisa de uma vez: pus 400 nesta passada.")
+	for e: Dictionary in novos:
+		_entidades().append(e)
+	var chao := int(pc.get("chao", -1))
+	if chao >= 0 and not _camada_info("Terreno").get("travada", false):
+		_terreno.pintar_pincel(p, pincel, chao, "redondo", float(pc.get("chao_mistura", 0.5)), int(pc.get("semente", 1)))
+		_malha_suja = true
+	if not novos.is_empty():
+		_sincronizar()
+	_previa_onde = Vector3(INF, 0, INF)
+
+
+func _por_carimbo(p: Vector3) -> void:
+	if not projeto.carimbos.has(carimbo_id):
+		recado.emit("Escolha um carimbo à esquerda (ou crie um em Selecionar área › Virar carimbo).")
+		return
+	var c: Dictionary = projeto.carimbos[carimbo_id]
+	var centro := Vector2(p.x, p.z)
+	if carimbo_chao and not (c.get("terreno", {}) as Dictionary).is_empty():
+		if is_zero_approx(carimbo_giro) and is_equal_approx(carimbo_escala, 1.0):
+			var t: Array = c["tam"]
+			_terreno.colar_regiao(c["terreno"], centro - Vector2(float(t[0]), float(t[1])) * 0.5)
+			_malha_suja = true
+		else:
+			recado.emit("O chão só vai junto sem giro e no tamanho 1. As coisas foram postas.")
+	for e: Dictionary in CowCarimbo.planejar(c, centro, carimbo_giro, carimbo_escala, _semente_carimbo):
+		_entidades().append(e)
+	_semente_carimbo = randi()
+	_previa_onde = Vector3(INF, 0, INF)
+	_terminar()
+
+
+func _painel_pincel() -> void:
+	if not projeto.pinceis.has(pincel_id):
+		_dir.add_child(CowTema.titulo("Pincel de coisas"))
+		_dir.add_child(CowTema.explica("Um pincel espalha coisas do jeito que você quiser: uma floresta com árvores de tamanhos diferentes, pedras e flores; um pântano; ruínas. Crie um à esquerda."))
+		return
+	var p: Dictionary = projeto.pinceis[pincel_id]
+	var mexeu := func() -> void:
+		_previa_onde = Vector3(INF, 0, INF)
+		mudou.emit()
+	_dir.add_child(CowTema.titulo("Pincel"))
+	_dir.add_child(CowPainelModelo._campo_texto(str(p.get("nome", "")), func(t: String) -> void:
+		if t.strip_edges() != "":
+			p["nome"] = t.strip_edges()
+			mudou.emit(), 200, "Nome do pincel"))
+	_dir.add_child(CowTema.rotulo("O que ele espalha", 13, CowTema.AMBAR))
+	var els: Array = p.get("elementos", [])
+	var mods := []
+	for k: String in projeto.modelos:
+		if k != CowProjeto.MUNDO:
+			mods.append(k)
+	for i in els.size():
+		var el: Dictionary = els[i]
+		var caixa := VBoxContainer.new()
+		_dir.add_child(caixa)
+		var h := HBoxContainer.new()
+		caixa.add_child(h)
+		var om := OptionButton.new()
+		om.clip_text = true
+		om.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for k: String in mods:
+			om.add_item(projeto.modelos[k]["nome"])
+		om.select(mods.find(projeto.resolver_modelo(str(el.get("modelo", "")))))
+		om.item_selected.connect(func(k: int) -> void:
+			el["modelo"] = mods[k]
+			mexeu.call())
+		h.add_child(om)
+		var bx := CowTema.botao("✕", "Tirar este elemento")
+		bx.pressed.connect(func() -> void:
+			els.remove_at(i)
+			mexeu.call()
+			_mostrar_dir())
+		h.add_child(bx)
+		_deslizante(caixa, "Chance", "Peso deste elemento: 2 sai duas vezes mais que 1", float(el.get("chance", 1.0)), 0.0, 10.0, 0.1, func(v: float) -> void:
+			el["chance"] = v
+			mexeu.call())
+		_deslizante(caixa, "Menor", "Tamanho mínimo (1 = normal)", float(el.get("tamanho_min", 1.0)), 0.1, 4.0, 0.05, func(v: float) -> void:
+			el["tamanho_min"] = v
+			mexeu.call())
+		_deslizante(caixa, "Maior", "Tamanho máximo", float(el.get("tamanho_max", 1.0)), 0.1, 4.0, 0.05, func(v: float) -> void:
+			el["tamanho_max"] = v
+			mexeu.call())
+		var cg := CheckBox.new()
+		cg.text = "Girar ao acaso"
+		cg.button_pressed = bool(el.get("girar", true))
+		cg.toggled.connect(func(on: bool) -> void:
+			el["girar"] = on
+			mexeu.call())
+		caixa.add_child(cg)
+		caixa.add_child(HSeparator.new())
+	_botao_dir("+ Elemento", "Mais um tipo de coisa para este pincel espalhar", func() -> void:
+		els.append(CowPincel.elemento(_primeiro_modelo()))
+		p["elementos"] = els
+		mexeu.call()
+		_mostrar_dir())
+	_dir.add_child(CowTema.rotulo("Quanto e com que espaço", 13, CowTema.AMBAR))
+	_deslizante(_dir, "Densidade", "Quantas coisas por metro quadrado (0,1 = uma a cada 10 m²)", float(p.get("densidade", 0.25)), 0.01, 3.0, 0.01, func(v: float) -> void:
+		p["densidade"] = v
+		mexeu.call())
+	_deslizante(_dir, "Distância", "Distância mínima entre as coisas, em metros (evita uma em cima da outra)", float(p.get("espaco", 1.5)), 0.0, 10.0, 0.1, func(v: float) -> void:
+		p["espaco"] = v
+		mexeu.call())
+	_botao_dir("Sortear outro arranjo", "Muda a semente: as coisas caem em outros lugares", func() -> void:
+		p["semente"] = randi() % 100000
+		mexeu.call())
+	_dir.add_child(CowTema.rotulo("Onde pode", 13, CowTema.AMBAR))
+	_deslizante(_dir, "Inclinação", "Inclinação máxima do chão (1 = 45 graus)", float(p.get("inclinacao_max", 0.7)), 0.0, 3.0, 0.05, func(v: float) -> void:
+		p["inclinacao_max"] = v
+		mexeu.call())
+	_deslizante(_dir, "Altura mín.", "Só põe acima desta altura", float(p.get("altura_min", -100.0)), -20.0, 40.0, 0.5, func(v: float) -> void:
+		p["altura_min"] = v
+		mexeu.call())
+	_deslizante(_dir, "Altura máx.", "Só põe abaixo desta altura", float(p.get("altura_max", 100.0)), -20.0, 100.0, 0.5, func(v: float) -> void:
+		p["altura_max"] = v
+		mexeu.call())
+	_dir.add_child(CowTema.explica("Só nestes chãos (nenhum marcado = qualquer um):"))
+	var gc := GridContainer.new()
+	gc.columns = 2
+	_dir.add_child(gc)
+	var so: Array = p.get("so_chao", [])
+	for i in CowTerreno.TIPOS.size():
+		var cb := CheckBox.new()
+		cb.text = CowTerreno.TIPOS[i]["nome"]
+		cb.button_pressed = so.has(i) or so.has(float(i))
+		cb.toggled.connect(func(on: bool) -> void:
+			so.erase(i)
+			so.erase(float(i))
+			if on:
+				so.append(i)
+			p["so_chao"] = so
+			mexeu.call())
+		gc.add_child(cb)
+	var ca := CheckBox.new()
+	ca.text = "Pode pôr na água"
+	ca.button_pressed = bool(p.get("na_agua", false))
+	ca.toggled.connect(func(on: bool) -> void:
+		p["na_agua"] = on
+		mexeu.call())
+	_dir.add_child(ca)
+	_dir.add_child(CowTema.rotulo("Pintar o chão junto", 13, CowTema.AMBAR))
+	var oc := OptionButton.new()
+	oc.add_item("Não pinta")
+	for tp: Dictionary in CowTerreno.TIPOS:
+		oc.add_item(tp["nome"])
+	oc.select(int(p.get("chao", -1)) + 1)
+	oc.item_selected.connect(func(k: int) -> void:
+		p["chao"] = k - 1
+		mexeu.call())
+	_dir.add_child(oc)
+	var dob := CowTema.dobravel("Caixinha (avançado)")
+	_dir.add_child(dob[0])
+	var av: VBoxContainer = dob[1]
+	av.add_child(CowTema.explica("Uma caixinha sua pode decidir ponto por ponto. Ela pode receber: ponto, altura, inclinação, chão. E devolver: colocar (sim/não), modelo (texto), tamanho (número) e giro."))
+	var ox := OptionButton.new()
+	ox.add_item("Nenhuma")
+	var cxs := []
+	for k: String in projeto.caixinhas:
+		var g: CowGrafo = projeto.caixinhas[k]
+		if not g.fluxo:
+			cxs.append(k)
+			ox.add_item(g.nome)
+	ox.select(cxs.find(str(p.get("caixinha", ""))) + 1)
+	ox.item_selected.connect(func(k: int) -> void:
+		p["caixinha"] = "" if k == 0 else cxs[k - 1]
+		mexeu.call())
+	av.add_child(ox)
+	var hb := HBoxContainer.new()
+	_dir.add_child(hb)
+	var bd := CowTema.botao("Duplicar", "")
+	bd.pressed.connect(func() -> void:
+		var id := CowProjeto.id_de(str(p["nome"]) + " cópia", projeto.pinceis)
+		var c: Dictionary = p.duplicate(true)
+		c["id"] = id
+		c["nome"] = str(p["nome"]) + " (cópia)"
+		projeto.pinceis[id] = c
+		pincel_id = id
+		mudou.emit()
+		escolher_ferramenta(F.PINCEL))
+	hb.add_child(bd)
+	var ba := CowTema.botao("Apagar pincel", "")
+	ba.pressed.connect(func() -> void:
+		projeto.pinceis.erase(pincel_id)
+		pincel_id = ""
+		mudou.emit()
+		escolher_ferramenta(F.PINCEL))
+	hb.add_child(ba)
+
+
+func _painel_carimbo() -> void:
+	_dir.add_child(CowTema.titulo("Carimbo"))
+	if not projeto.carimbos.has(carimbo_id):
+		_dir.add_child(CowTema.explica("Um carimbo põe de uma vez um conjunto de coisas: uma casa mobiliada, uma vila, um acampamento. Para criar: Selecionar área › marque › Virar carimbo."))
+		return
+	var c: Dictionary = projeto.carimbos[carimbo_id]
+	_dir.add_child(CowPainelModelo._campo_texto(str(c.get("nome", "")), func(t: String) -> void:
+		if t.strip_edges() != "":
+			c["nome"] = t.strip_edges()
+			mudou.emit(), 200, "Nome do carimbo"))
+	var t: Array = c.get("tam", [1, 1])
+	_dir.add_child(CowTema.explica("%.0f × %.0f m · %d coisas%s." % [float(t[0]), float(t[1]), (c.get("entidades", []) as Array).size(), " · com o chão" if not (c.get("terreno", {}) as Dictionary).is_empty() else ""]))
+	_dir.add_child(CowTema.rotulo("Cada vez diferente", 13, CowTema.AMBAR))
+	var var_: Dictionary = c.get("variar", {})
+	c["variar"] = var_
+	var cg := CheckBox.new()
+	cg.text = "Girar o carimbo todo ao acaso"
+	cg.button_pressed = bool(var_.get("girar_tudo", false))
+	cg.toggled.connect(func(on: bool) -> void:
+		var_["girar_tudo"] = on
+		_previa_onde = Vector3(INF, 0, INF)
+		mudou.emit())
+	_dir.add_child(cg)
+	_deslizante(_dir, "Faltar", "Chance de cada coisa não aparecer (0,2 = falta 1 de cada 5)", float(var_.get("faltar", 0.0)), 0.0, 0.9, 0.05, func(v: float) -> void:
+		var_["faltar"] = v
+		_previa_onde = Vector3(INF, 0, INF)
+		mudou.emit())
+	_deslizante(_dir, "Tamanhos", "Quanto o tamanho de cada coisa varia", float(var_.get("tamanho", 0.0)), 0.0, 0.8, 0.05, func(v: float) -> void:
+		var_["tamanho"] = v
+		_previa_onde = Vector3(INF, 0, INF)
+		mudou.emit())
+	_botao_dir("Apagar carimbo", "", func() -> void:
+		projeto.carimbos.erase(carimbo_id)
+		carimbo_id = ""
+		mudou.emit()
+		escolher_ferramenta(F.CARIMBO))
