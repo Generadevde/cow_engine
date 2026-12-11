@@ -37,10 +37,10 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Cow Studio (0.4.3)
+## Cow Studio (0.5.0)
 
 Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio, com os espaços **Peças** (cubinhos),
-**Mundo** (chão e coisas no lugar) e **Lógica** (regras com caixinhas e laboratório). **▶ Testar**
+**Materiais** (quais letras e como reagem à luz, e as cores), **Mundo** (chão e coisas no lugar) e **Lógica** (regras com caixinhas e laboratório). **▶ Testar**
 joga o mundo aberto em letras, isométrico (W A S D andam, E interage, Esc para). Na primeira vez ele copia o projeto de exemplo para
 `Documentos/Cow Studio/projetos/exemplo`. Aperte **? Primeiros passos** para o tutorial.
 
@@ -62,6 +62,9 @@ godot --headless --path . -s testes/rodar.gd
 - `docs/DIRETRIZ_DESCOBERTA.md`: criação intuitiva e descoberta de possibilidades (buscar pela intenção, regra como frase, desafios).
 - `docs/DIRETRIZ_MUNDOS.md`: Estúdio de Mundos com liberdade total (manual, procedural e misto; fábrica de pincéis; carimbos; biomas; camadas; regiões).
 - `docs/DIRETRIZ_INTERFACES.md`: Estúdio de Interfaces e sistemas de jogo (HUD, inventários, itens, crafting, menus, ligação visual com a lógica).
+- `docs/DIRETRIZ_CONSTRUCAO.md`: construção arquitetônica (livre, modular e procedural).
+- `docs/DIRETRIZ_DIALOGOS.md`: diálogos personalizados com ramificações, sem IA.
+- `docs/DIRETRIZ_PODERES.md`: poderes, habilidades, combate e efeitos visuais feitos com ferramentas fundamentais.
 - `docs/DIRETRIZ_RENDERIZACAO.md`: renderização ASCII 3D de alta fidelidade (materiais, água, iluminação, qualidade e desempenho).
 - `docs/PLANO.md`: o que existe hoje, o que falta e a ordem das etapas.
 

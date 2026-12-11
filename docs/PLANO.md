@@ -229,13 +229,38 @@ Feito depois (0.4.3):
   de uma coisa a "a" metros de altura aparece 2a abaixo do pé dela). O reflexo usa as letras do próprio
   material refletido, mais escuras e azuladas; ondas tremem o reflexo e trocam letras; espuma na beira.
 
+Estúdio de Materiais (0.5.0):
+- Espaço novo "Materiais": criar materiais (até 27 por projeto) e cores (até 31), ou mudar os prontos.
+  Cada material tem nome, 7 letras da sombra para a luz (com conjuntos prontos para começar), liso ↔ áspero,
+  metálico, brilha sozinho, transparente e força das letras. Prévia na hora (bola, cubo e coluna em letras).
+- Tudo vale nas peças (os botões de material e tinta do espaço Peças leem o catálogo do projeto), no mundo e no jogo.
+- Transparente: no passo de luz a cor mistura com o que está atrás; no passo de dados uma parte dos pontos some
+  e as letras de trás aparecem no meio.
+- Caixinha "Trocar material": na aparência de uma entidade, um material passa a ser desenhado como outro
+  (pedra que esquenta, armadura que brilha). Guarda na propriedade "troca_material" da entidade.
+- Salvo no projeto (projeto.cow.json: "materiais" e "cores").
+
 Próximos passos do renderizador, nesta ordem:
-1. Estúdio de Materiais: conjunto de letras, cor, brilho, rugosidade, metal, transparência e emissão; ligado à lógica.
 2. Capim e vegetação densa em traços.
 3. Peças mais finas e personagens com partes e equipamentos (Arte ampliada).
 4. Medir no Ryzen 7 7735HS / Radeon 680M e acertar as três qualidades.
 
 Depois disso volta o Estúdio de Mundos, na ordem de prioridade da diretriz de Mundos.
+
+### Ordem de trabalho depois das diretrizes de dez/2026
+
+Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).
+Regra dele: Claude faz a engine e o Studio (ferramentas); o jogo é ele quem faz.
+
+1. Efeitos visuais (emissores de letras em camadas), porque poderes, biomas e interfaces usam.
+2. Mundos: edição manual (prioridade 1 da diretriz de Mundos).
+3. Mundos: fábrica de pincéis e carimbos (prioridades 2 e 3).
+4. Construção: pisos, paredes, portas, janelas, telhados, andares; peças modulares com encaixe.
+5. Mundos: geração por caixinhas e regiões (prioridades 4 e 5).
+6. Poderes e combate: caixinhas fundamentais (projétil, área, força, colisão, alterações temporárias,
+   recarga, efeito na hora) e um laboratório para testar habilidades isoladas.
+7. Interfaces e diálogos: HUD ligado a propriedades, telas, inventários; conversas ramificadas.
+8. Escala: chunks, níveis de detalhe e de simulação.
 
 ## 6. Limites que continuam
 

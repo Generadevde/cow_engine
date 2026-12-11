@@ -514,3 +514,9 @@ func _raio(p: Vector2, cubos: Dictionary) -> Dictionary:
 			res["cel"] = casa
 			res["plano"] = true
 	return res
+
+
+## Lê de novo as letras e as cores do catálogo (o projeto mudou materiais ou cores).
+func atualizar_letras() -> void:
+	_m_letras.set_shader_parameter("paleta", Catalogo.paleta())
+	_m_letras.set_shader_parameter("rampas", Catalogo.rampas())

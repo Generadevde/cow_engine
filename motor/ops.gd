@@ -69,6 +69,7 @@ static func comparar(a: Variant, op: String, b: Variant) -> bool:
 
 func _montar() -> void:
 	var PROP := {"dica": "prop"}
+	var MAT := {"dica": "material"}
 	var EVT := {"dica": "evento"}
 	var MOD := {"dica": "modelo"}
 	var EST := {"dica": "estado"}
@@ -133,6 +134,7 @@ func _montar() -> void:
 	_op("jog.direcao", "Jogador", "Direção do teclado", "Para onde o jogador está mandando ir com W A S D ou as setas, já do jeito que a câmera vê. \"andando\" é sim se alguma está apertada.", [], [["direção", "ponto"], ["andando", "sim_nao"]], "", f_direcao_teclado)
 	_op("jog.zoom", "Jogador", "Zoom da câmera", "Aproxima ou afasta a câmera. \"modo\": ver (a tela passa a mostrar tantos metros), aproximar ou afastar (tantas vezes). Respeita os limites de \"Letras e zoom\".", [["modo", "opcao", "ver", {"opcoes": ["ver", "aproximar", "afastar"]}], ["valor", "num", 16.0]], [], ">então", f_zoom)
 	_op("jog.zoom_agora", "Jogador", "Zoom agora", "Quantos metros a tela mostra agora (o zoom pedido).", [], [["metros", "num"]], "", func(p: CowPasso) -> Variant: return float(p.sim.camera.get("zoom", 16.0)))
+	_op("jog.material", "Jogador", "Trocar material", "Na aparência desta entidade, um material passa a ser desenhado como outro (ex.: Pedra vira Pedra quente). Para desfazer, troque pelo mesmo.", [["entidade", "entidade", null], ["de", "texto", "", MAT], ["para", "texto", "", MAT]], [], ">então", f_trocar_material)
 	_op("jog.camera", "Jogador", "Câmera seguir", "A câmera passa a acompanhar esta entidade.", [["entidade", "entidade", null], ["zoom", "num", 14.0]], [], ">então", func(p: CowPasso) -> String: p.sim.camera["seguir"] = p.e("entidade"); p.sim.camera["zoom"] = p.n("zoom"); return "então")
 	_op("jog.aparencia", "Jogador", "Mudar aparência", "Troca a peça de cubinhos que desenha a entidade (ex.: árvore vira toco). Vazio volta para a do modelo.", [["entidade", "entidade", null], ["peça", "texto", "", {"dica": "peca"}]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "aparencia", p.t("peça")); return "então")
 
@@ -217,6 +219,22 @@ func _montar() -> void:
 
 
 # --- implementações maiores --------------------------------------------------------
+
+func f_trocar_material(p: CowPasso) -> String:
+	var e: CowEntidade = p.e("entidade")
+	var de := Catalogo.id_de(p.t("de"))
+	var para := Catalogo.id_de(p.t("para"))
+	if e == null or de == 0 or para == 0:
+		p.avisar("Trocar material: não achei o material \"%s\"." % (p.t("de") if de == 0 else p.t("para")))
+		return "então"
+	var t: Dictionary = (e.props.get("troca_material", {}) as Dictionary).duplicate() if e.props.get("troca_material") is Dictionary else {}
+	if de == para:
+		t.erase(str(de))
+	else:
+		t[str(de)] = para
+	p.sim.mudar(e, "troca_material", t)
+	return "então"
+
 
 func f_zoom(p: CowPasso) -> String:
 	var z := float(p.sim.camera.get("zoom", 16.0))

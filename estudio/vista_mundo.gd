@@ -6,11 +6,6 @@ extends Control
 const DADO := preload("res://shaders/mundo_dado.gdshader")
 const LETRAS := preload("res://shaders/mundo_letras.gdshader")
 const LUZ := preload("res://shaders/mundo_luz.gdshader")
-## Como cada material reage à luz: rugosidade, metal, emissão (o índice é o material + 1).
-const MATERIAL_LUZ := {1: [0.28, 0.9, 0.0], 2: [0.9, 0.0, 0.0], 3: [0.6, 0.0, 0.0], 4: [0.7, 0.0, 0.0], 5: [0.8, 0.0, 0.0],
-	6: [0.9, 0.0, 0.0], 7: [0.85, 0.0, 0.0], 8: [0.5, 0.0, 0.0], 9: [0.4, 0.2, 0.0], 10: [0.9, 0.0, 0.0], 11: [0.75, 0.0, 0.0],
-	12: [0.6, 0.0, 0.0], 13: [0.9, 0.0, 3.2], 14: [0.04, 0.0, 0.0], 15: [0.7, 0.0, 0.0], 16: [0.9, 0.0, 0.0], 17: [0.5, 0.0, 4.0],
-	29: [0.95, 0.0, 0.0], 30: [0.9, 0.0, 0.0]}
 const INCLINACAO := -35.264  ## o ângulo clássico do isométrico
 
 var projeto: CowProjeto
@@ -84,6 +79,8 @@ func _ready() -> void:
 	_m_letras.set_shader_parameter("glifos", glifos())
 	_m_letras.set_shader_parameter("paleta", Catalogo.paleta())
 	_m_letras.set_shader_parameter("rampas", Catalogo.rampas())
+	_m_letras.set_shader_parameter("brilho_mat", Catalogo.campo("brilho", 1.0))
+	_m_dado.set_shader_parameter("transparencia", Catalogo.campo("transparencia", 0.0))
 	quadro.material = _m_letras
 	add_child(quadro)
 	resized.connect(_ajustar)
@@ -132,22 +129,33 @@ func _montar_luz() -> void:
 		_omnis.append(o)
 	_m_luz = ShaderMaterial.new()
 	_m_luz.shader = LUZ
-	_m_luz.set_shader_parameter("paleta", Catalogo.paleta())
-	var rug := PackedFloat32Array()
-	var met := PackedFloat32Array()
-	var emi := PackedFloat32Array()
-	for i in 32:
-		var v: Array = MATERIAL_LUZ.get(i, [0.85, 0.0, 0.0])
-		rug.append(v[0])
-		met.append(v[1])
-		emi.append(v[2])
-	_m_luz.set_shader_parameter("rugosidade", rug)
-	_m_luz.set_shader_parameter("metal", met)
-	_m_luz.set_shader_parameter("emissao", emi)
+	_materiais_em(_m_luz)
 	_chao_luz = MeshInstance3D.new()
 	_chao_luz.material_override = _m_luz
 	_chao_luz.layers = 2
 	_tela.add_child(_chao_luz)
+
+
+## Põe os materiais e as cores do catálogo num material do passo de luz.
+func _materiais_em(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("paleta", Catalogo.paleta())
+	m.set_shader_parameter("rugosidade", Catalogo.campo("rugosidade", 0.85))
+	m.set_shader_parameter("metal", Catalogo.campo("metal", 0.0))
+	m.set_shader_parameter("emissao", Catalogo.campo("emissao", 0.0))
+	m.set_shader_parameter("transparencia", Catalogo.campo("transparencia", 0.0))
+
+
+## Chamado quando o projeto muda materiais ou cores: tudo passa a usar o catálogo novo.
+func atualizar_materiais() -> void:
+	_m_letras.set_shader_parameter("paleta", Catalogo.paleta())
+	_m_letras.set_shader_parameter("rampas", Catalogo.rampas())
+	_m_letras.set_shader_parameter("brilho_mat", Catalogo.campo("brilho", 1.0))
+	var tr := Catalogo.campo("transparencia", 0.0)
+	_m_dado.set_shader_parameter("transparencia", tr)
+	_materiais_em(_m_luz)
+	for o: Dictionary in _objs.values():
+		o["mat"].set_shader_parameter("transparencia", tr)
+		_materiais_em(o["mat_luz"])
 
 
 func _ajustar() -> void:
@@ -245,9 +253,11 @@ func sincronizar(lista: Array) -> void:
 			props = x["props"]
 		if not (props.get("posicao") is Vector3):
 			continue
-		var m: Dictionary = projeto.modelos.get(modelo, {})
+		var malha_direta: ArrayMesh = x.get("malha") if x is Dictionary and x.get("malha") is ArrayMesh else null
 		var peca: String = str(props.get("aparencia", ""))
-		if peca == "":
+		if malha_direta:
+			peca = "malha:%d" % malha_direta.get_instance_id()
+		elif peca == "":
 			peca = str(_herdado(modelo, "aparencia"))
 		var pos: Vector3 = props["posicao"]
 		var y := terreno.altura_em(pos.x, pos.z) if terreno else 0.0
@@ -263,7 +273,7 @@ func sincronizar(lista: Array) -> void:
 			if not o.is_empty():
 				o["no"].queue_free()
 				o["luz"].queue_free()
-			var mm := CowMalhas.da_peca(projeto, peca)
+			var mm := [malha_direta, malha_direta.get_aabb()] if malha_direta else CowMalhas.da_peca(projeto, peca)
 			if mm.is_empty():
 				continue
 			var no := MeshInstance3D.new()
@@ -290,6 +300,20 @@ func sincronizar(lista: Array) -> void:
 		var nl2: MeshInstance3D = o["luz"]
 		nl2.transform = no2.transform
 		o["mat"].set_shader_parameter("realce", 0.35 if chave == escolhido else 0.0)
+		# materiais trocados nesta entidade (caixinha "Trocar material")
+		var troca: Variant = props.get("troca_material", {})
+		var chave_troca := str(troca) if troca is Dictionary else ""
+		if o.get("troca", "") != chave_troca:
+			o["troca"] = chave_troca
+			var arr := PackedInt32Array()
+			arr.resize(32)
+			if troca is Dictionary:
+				for k: Variant in troca:
+					var de := int(str(k))
+					if de > 0 and de < 32:
+						arr[de] = int(troca[k])
+			o["mat"].set_shader_parameter("troca", arr)
+			o["mat_luz"].set_shader_parameter("troca", arr)
 		o["mat_luz"].set_shader_parameter("realce", 0.25 if chave == escolhido else 0.0)
 		if _sombras.size() < 64:
 			_sombras.append(Vector4(onde.x, onde.z, o["raio"] * esc, 0.5))
@@ -311,6 +335,12 @@ func _herdado(modelo: String, campo: String) -> Variant:
 func _process(delta: float) -> void:
 	if _camera == null:
 		return
+	# escondida (outro espaço aberto): não desenha nada, para não gastar a placa de vídeo
+	if not is_visible_in_tree():
+		_tela.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_luz.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	_tela.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	var g := deg_to_rad(giro)
 	# zoom suave: anda pela escala (log) até o alvo; o ponto do mouse fica parado
 	zoom_alvo = limitar(zoom_alvo)

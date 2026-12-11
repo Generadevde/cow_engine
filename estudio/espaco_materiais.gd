@@ -1,0 +1,375 @@
+class_name CowMateriais
+extends HBoxContainer
+## O espaço Materiais: criar e mudar materiais (quais letras e como reagem à luz) e cores.
+## Tudo aparece na hora numa prévia em letras, e vale nas peças, no mundo e no jogo.
+
+signal mudou
+signal recado(texto: String)
+
+const PRONTAS := [["Metal", ".-=+#HM"], ["Pedra", ".:oc08@"], ["Tecido", ".,;~~x%"], ["Madeira", ".:i||!H"],
+	["Cristal", ".'*+o0@"], ["Energia", "'*+=#%@"], ["Escama", ".:xzx%&"], ["Folha", ".,;*&%@"], ["Blocos", "░░▒▒▓▓█"]]
+
+var projeto: CowProjeto
+var vista: CowVistaMundo
+var escolhido := 10  ## id do material
+var tinta := 2  ## a cor usada na prévia (e a cor sendo editada, quando "editando_cor")
+var editando_cor := false
+var _lista: VBoxContainer
+var _cores: GridContainer
+var _dir: VBoxContainer
+var _formas: Array = []  ## [nome, cubos]
+
+
+func _ready() -> void:
+	add_theme_constant_override("separation", 10)
+	var esq := PanelContainer.new()
+	esq.custom_minimum_size.x = 250
+	add_child(esq)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	esq.add_child(sc)
+	var ev := VBoxContainer.new()
+	ev.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(ev)
+	ev.add_child(CowTema.titulo("Materiais"))
+	ev.add_child(CowTema.explica("Material = quais letras e como reage à luz. A cor vem da tinta."))
+	_lista = VBoxContainer.new()
+	ev.add_child(_lista)
+	var bn := CowTema.botao("+ Material novo", "Cria um material seu, começando como pedra")
+	bn.pressed.connect(_novo_material)
+	ev.add_child(bn)
+	ev.add_child(CowTema.titulo("Cores"))
+	_cores = GridContainer.new()
+	_cores.columns = 6
+	_cores.add_theme_constant_override("h_separation", 4)
+	_cores.add_theme_constant_override("v_separation", 4)
+	ev.add_child(_cores)
+	var bc := CowTema.botao("+ Cor nova", "Cria uma cor sua")
+	bc.pressed.connect(_nova_cor)
+	ev.add_child(bc)
+
+	var meio := VBoxContainer.new()
+	meio.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_child(meio)
+	vista = CowVistaMundo.new()
+	vista.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vista.gui_input.connect(_mouse)
+	meio.add_child(vista)
+	var hb := HBoxContainer.new()
+	meio.add_child(hb)
+	hb.add_child(CowTema.rotulo("Hora", 13, CowTema.APAGADO))
+	var sh := HSlider.new()
+	sh.min_value = 0
+	sh.max_value = 24
+	sh.step = 0.25
+	sh.value = 15
+	sh.custom_minimum_size.x = 220
+	sh.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sh.value_changed.connect(func(x: float) -> void: vista.hora = x)
+	hb.add_child(sh)
+	var bl := CowTema.botao("Letras / Formas", "Ver com letras ou só as formas com luz")
+	bl.pressed.connect(func() -> void: vista.letras = not vista.letras)
+	hb.add_child(bl)
+	hb.add_child(CowTema.rotulo("   roda do mouse aproxima · Q/E giram", 13, CowTema.APAGADO))
+
+	var sd := ScrollContainer.new()
+	sd.custom_minimum_size.x = 320
+	sd.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var pd := PanelContainer.new()
+	pd.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pd.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sd.add_child(pd)
+	_dir = VBoxContainer.new()
+	_dir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pd.add_child(_dir)
+	add_child(sd)
+
+
+func usar_projeto(p: CowProjeto) -> void:
+	projeto = p
+	vista.projeto = p
+	vista.config = p.letras
+	vista.usar_terreno(CowTerreno.novo(14, 1.0))
+	vista.alvo = Vector3(0, 0.6, 0)
+	vista.pular_zoom(5.5)
+	vista.hora = 15.0
+	_montar_lista()
+	escolher(escolhido)
+
+
+func _mouse(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.pressed:
+		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
+			vista.aproximar(0.88)
+		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			vista.aproximar(1.0 / 0.88)
+
+
+func _unhandled_key_input(ev: InputEvent) -> void:
+	if not is_visible_in_tree() or not (ev is InputEventKey and ev.pressed and not ev.echo):
+		return
+	if get_viewport().gui_get_focus_owner() is LineEdit:
+		return
+	if ev.keycode == KEY_Q:
+		vista.giro = fposmod(vista.giro - 45.0, 360.0)
+	elif ev.keycode == KEY_E:
+		vista.giro = fposmod(vista.giro + 45.0, 360.0)
+
+
+# --- listas -------------------------------------------------------------------------
+
+func _montar_lista() -> void:
+	for c in _lista.get_children():
+		c.queue_free()
+	for id: int in Catalogo.ids():
+		var m := Catalogo.material(id)
+		var marca := "" if m.get("pronto", false) and not projeto.materiais.has(id) else ("  •" if m.get("pronto", false) else "  ★")
+		var b := CowTema.botao("%s%s     %s" % [m["nome"], marca, m["rampa"]], "Pronto" if marca == "" else ("Pronto, mudado neste projeto" if marca == "  •" else "Criado neste projeto"))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.toggle_mode = true
+		b.button_pressed = id == escolhido and not editando_cor
+		b.pressed.connect(func() -> void: escolher(id))
+		_lista.add_child(b)
+	for c in _cores.get_children():
+		c.queue_free()
+	for i: int in Catalogo.indices_tintas():
+		var tt := Catalogo.tinta(i)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(32, 28)
+		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = tt["nome"]
+		var cor: Color = tt["cor"]
+		var marcado := i == tinta
+		var st := CowTema.caixa(cor, CowTema.AMBAR if marcado else cor.darkened(0.4), 4, 2, 3 if marcado else 1)
+		for nome in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(nome, st)
+		b.pressed.connect(func() -> void: escolher_cor(i))
+		_cores.add_child(b)
+
+
+func escolher(id: int) -> void:
+	escolhido = id
+	editando_cor = false
+	_montar_lista()
+	_montar_prevista()
+	_painel_material()
+
+
+func escolher_cor(i: int) -> void:
+	tinta = i
+	editando_cor = true
+	_montar_lista()
+	_montar_prevista()
+	_painel_cor()
+
+
+func _novo_material() -> void:
+	for id in range(Catalogo.MATERIAIS.size() + 1, Catalogo.ULTIMO_MATERIAL + 1):
+		if not projeto.materiais.has(id):
+			projeto.materiais[id] = {"nome": "Material %d" % id, "rampa": ".:oc08@", "rugosidade": 0.8, "metal": 0.0, "emissao": 0.0, "transparencia": 0.0, "brilho": 1.0}
+			_refletir()
+			escolher(id)
+			recado.emit("Material novo criado. Ele já aparece no espaço Peças para pintar cubinhos.")
+			return
+	recado.emit("Este projeto já tem todos os %d materiais que cabem. Mude um dos que existem." % Catalogo.ULTIMO_MATERIAL)
+
+
+func _nova_cor() -> void:
+	for i in range(Catalogo.PRIMEIRA_COR_LIVRE, 31):
+		if not projeto.cores.has(i):
+			projeto.cores[i] = {"nome": "Cor %d" % i, "cor": Color(0.85, 0.35, 0.2)}
+			_refletir()
+			escolher_cor(i)
+			return
+	recado.emit("Já existem todas as cores que cabem (31). Mude uma das cores que você criou.")
+
+
+# --- painel da direita ----------------------------------------------------------------
+
+func _limpar() -> void:
+	for c in _dir.get_children():
+		c.queue_free()
+
+
+func _campo(id: int, chave: String, valor: Variant) -> void:
+	var m: Dictionary = projeto.materiais.get(id, {})
+	m[chave] = valor
+	projeto.materiais[id] = m
+	if chave == "nome":
+		mudou.emit()
+		return
+	_refletir()
+
+
+func _painel_material() -> void:
+	_limpar()
+	var id := escolhido
+	var m := Catalogo.material(id)
+	_dir.add_child(CowTema.titulo("Material"))
+	var nome := LineEdit.new()
+	nome.text = m["nome"]
+	nome.text_changed.connect(func(t: String) -> void:
+		if t.strip_edges() != "":
+			_campo(id, "nome", t.strip_edges()))
+	nome.text_submitted.connect(func(_t: String) -> void: _montar_lista())
+	_dir.add_child(nome)
+	_dir.add_child(CowTema.rotulo("Letras, da sombra para a luz", 13))
+	var letras := LineEdit.new()
+	letras.text = m["rampa"]
+	letras.max_length = 7
+	letras.add_theme_font_size_override("font_size", 20)
+	_dir.add_child(letras)
+	var aviso := CowTema.rotulo("", 12, CowTema.AMBAR)
+	aviso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dir.add_child(aviso)
+	var por_letras := func(t: String) -> void:
+		var faltam := ""
+		for ch in t:
+			if Catalogo.GLIFOS.find(ch) < 0 and not faltam.contains(ch):
+				faltam += ch
+		aviso.text = ("Estas não existem na folha de letras e viram espaço: " + faltam) if faltam != "" else ("Use 7 letras." if t.length() < 7 else "")
+		_campo(id, "rampa", t.rpad(7, t.right(1) if t != "" else " "))
+		_montar_lista()
+	letras.text_changed.connect(por_letras)
+	var pr := HFlowContainer.new()
+	_dir.add_child(pr)
+	for par: Array in PRONTAS:
+		var b := CowTema.botao(par[0], par[1])
+		b.pressed.connect(func() -> void:
+			letras.text = par[1]
+			por_letras.call(par[1]))
+		pr.add_child(b)
+	_dir.add_child(CowTema.explica("Todas as letras que existem:  " + Catalogo.GLIFOS))
+	_slider("Liso ↔ áspero", "Áspero espalha a luz; liso mostra o brilho do sol e reflexos.", id, "rugosidade", 0.0, 1.0, 0.05)
+	_slider("Metálico", "Metal reflete o ambiente com a cor dele.", id, "metal", 0.0, 1.0, 0.05)
+	_slider("Brilha sozinho", "Emite luz própria (fogo, cristal mágico, lava). Brilha também no escuro.", id, "emissao", 0.0, 6.0, 0.1)
+	_slider("Transparente", "Dá para ver através (vidro, gelo, fantasma). As letras de trás aparecem no meio.", id, "transparencia", 0.0, 0.9, 0.05)
+	_slider("Força das letras", "Deixa as letras deste material mais fortes ou mais fracas.", id, "brilho", 0.3, 2.0, 0.05)
+	_dir.add_child(CowTema.explica("\nPara mudar o material durante o jogo (pedra que esquenta, armadura que brilha), use a caixinha \"Trocar material\" no espaço Lógica."))
+	if m.get("pronto", false):
+		if projeto.materiais.has(id):
+			var bv := CowTema.botao("Voltar ao original", "Desfaz o que este projeto mudou neste material")
+			bv.pressed.connect(func() -> void:
+				projeto.materiais.erase(id)
+				_refletir()
+				escolher(id))
+			_dir.add_child(bv)
+	else:
+		var ba := CowTema.botao("Apagar material", "Cubinhos pintados com ele ficam vazios")
+		ba.pressed.connect(func() -> void:
+			var d := ConfirmationDialog.new()
+			d.dialog_text = "Apagar \"%s\"? Cubinhos das peças pintados com ele ficam vazios." % Catalogo.material(id)["nome"]
+			d.ok_button_text = "Apagar"
+			d.cancel_button_text = "Voltar"
+			add_child(d)
+			d.confirmed.connect(func() -> void:
+				projeto.materiais.erase(id)
+				_refletir()
+				escolher(10)
+				d.queue_free())
+			d.canceled.connect(d.queue_free)
+			d.popup_centered())
+		_dir.add_child(ba)
+
+
+func _slider(nome: String, dica: String, id: int, chave: String, de: float, ate: float, passo: float) -> void:
+	var h := HBoxContainer.new()
+	h.tooltip_text = dica
+	_dir.add_child(h)
+	var r := CowTema.rotulo(nome, 13)
+	r.custom_minimum_size.x = 120
+	r.tooltip_text = dica
+	r.mouse_filter = Control.MOUSE_FILTER_PASS
+	h.add_child(r)
+	var s := HSlider.new()
+	s.min_value = de
+	s.max_value = ate
+	s.step = passo
+	s.value = float(Catalogo.material(id).get(chave, 0.0))
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.tooltip_text = dica
+	h.add_child(s)
+	var v := CowTema.rotulo("%.2f" % s.value, 13, CowTema.APAGADO)
+	v.custom_minimum_size.x = 40
+	h.add_child(v)
+	s.value_changed.connect(func(x: float) -> void:
+		v.text = "%.2f" % x
+		_campo(id, chave, x))
+
+
+func _painel_cor() -> void:
+	_limpar()
+	var i := tinta
+	var tt := Catalogo.tinta(i)
+	var propria := i >= Catalogo.TINTAS.size()
+	_dir.add_child(CowTema.titulo("Cor"))
+	var nome := LineEdit.new()
+	nome.text = tt["nome"]
+	nome.text_changed.connect(func(t: String) -> void:
+		if t.strip_edges() != "":
+			projeto.cores[i] = {"nome": t.strip_edges(), "cor": Catalogo.tinta(i)["cor"]}
+			mudou.emit())
+	_dir.add_child(nome)
+	var pick := ColorPicker.new()
+	pick.color = tt["cor"]
+	pick.edit_alpha = false
+	pick.presets_visible = false
+	pick.sampler_visible = false
+	pick.color_changed.connect(func(c: Color) -> void: _mudar_cor(i, nome.text.strip_edges(), c))
+	_dir.add_child(pick)
+	_dir.add_child(CowTema.explica("A cor vale em todas as peças pintadas com ela, no mundo e no jogo."))
+	if propria:
+		var ba := CowTema.botao("Apagar cor", "Cubinhos com esta cor ficam pretos")
+		ba.pressed.connect(func() -> void:
+			projeto.cores.erase(i)
+			_refletir()
+			escolher(escolhido))
+		_dir.add_child(ba)
+	elif projeto.cores.has(i):
+		var bv := CowTema.botao("Voltar ao original", "Desfaz a mudança desta cor")
+		bv.pressed.connect(func() -> void:
+			projeto.cores.erase(i)
+			_refletir()
+			escolher_cor(i))
+		_dir.add_child(bv)
+
+
+func _mudar_cor(i: int, nome: String, c: Color) -> void:
+	projeto.cores[i] = {"nome": nome if nome != "" else "Cor %d" % i, "cor": c}
+	_refletir()
+	_montar_lista()
+
+
+# --- prévia --------------------------------------------------------------------------
+
+## Uma bola, um cubo e uma coluna feitos com o material escolhido, na cor escolhida.
+func _montar_prevista() -> void:
+	var v := escolhido * 64 + tinta
+	var bola := {}
+	var cubo := {}
+	var coluna := {}
+	for x in range(-7, 8):
+		for y in range(0, 15):
+			for z in range(-7, 8):
+				if Vector3(x, y - 7, z).length() <= 7.2:
+					bola[Vector3i(x, y, z)] = v
+				if absi(x) <= 5 and y <= 10 and absi(z) <= 5:
+					cubo[Vector3i(x, y, z)] = v
+				if Vector2(x, z).length() <= 3.6:
+					coluna[Vector3i(x, y, z)] = v
+	var lista := []
+	var pos := [Vector3(-1.9, 0, 0.6), Vector3(0, 0, 0), Vector3(1.9, 0, -0.6)]
+	var i := 0
+	for c: Dictionary in [cubo, bola, coluna]:
+		lista.append({"chave": "prev%d" % i, "modelo": "", "malha": CowMalhas.de_cubos(c, 0.1), "props": {"posicao": pos[i]}})
+		i += 1
+	lista.append({"chave": "luz", "modelo": "", "props": {"posicao": Vector3(0, 1.6, 2.2), "luz": 0.0}})
+	vista.sincronizar(lista)
+
+
+## O catálogo mudou: prévia, e quem mais usa (o Studio repassa para peças, mundo e jogo).
+func _refletir() -> void:
+	vista.atualizar_materiais()
+	_montar_prevista()
+	mudou.emit()

@@ -17,6 +17,7 @@ uniform bool filtro = true;
 uniform float altura_glifo = 24.0;
 uniform vec3 paleta[32];
 uniform int rampas[224];
+uniform float brilho_mat[32];  // força das letras de cada material (Estúdio de Materiais)
 uniform float dia = 1.0;  // 1 = dia claro, 0 = noite
 uniform int modo = 1;
 uniform float px_por_metro = 50.0;  // quantos pixels da tela tem um metro (para o reflexo na água)
@@ -192,6 +193,9 @@ vec3 celula(vec2 pix, vec2 grade) {
 	cheio = mix(cheio, 0.55, longe);
 	float lod = filtro ? max(log2(altura_glifo / grade.y), 0.0) : 0.0;
 	float a = textureLod(glifos, vec3(dentro, float(g)), lod).r;
+	if (m < 28) {
+		cor *= brilho_mat[m];
+	}
 	return cor * a * 1.75 + cor * cheio;
 }
 

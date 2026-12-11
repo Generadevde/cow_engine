@@ -426,6 +426,10 @@ func _sugestoes(dica: String) -> Array:
 		"tecla":
 			for t in ["E", "F", "Q", "R", "ESPAÇO", "1", "2", "3", "SHIFT", "ENTER", "TAB"]:
 				r.append([t, t])
+		"material":
+			for id: int in Catalogo.ids():
+				var nm: String = Catalogo.material(id)["nome"]
+				r.append([nm, nm])
 		"peca":
 			var ids := projeto.pecas.keys()
 			ids.sort()

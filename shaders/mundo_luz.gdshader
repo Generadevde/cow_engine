@@ -6,6 +6,8 @@ uniform vec3 paleta[32];
 uniform float rugosidade[32];
 uniform float metal[32];
 uniform float emissao[32];
+uniform float transparencia[32];
+uniform int troca[32];  // materiais trocados nesta entidade (0 = não troca)
 uniform float realce = 0.0;
 uniform vec3 centro = vec3(0.0);
 uniform float nevoa_ini = 40.0;
@@ -27,6 +29,9 @@ void vertex() {
 
 void fragment() {
 	int m = clamp(int(floor(UV.x + 0.5)), 0, 31);
+	if (troca[m] > 0) {
+		m = clamp(troca[m], 0, 31);
+	}
 	int t = clamp(int(floor(UV.y + 0.5)), 0, 31);
 	vec3 cor = pow(paleta[t], vec3(2.2));
 	float nv = 1.0 - 0.8 * smoothstep(nevoa_ini, nevoa_fim, length(pm.xz - centro.xz));
@@ -50,4 +55,8 @@ void fragment() {
 		EMISSION = cor * e * tremor * nv;
 	}
 	EMISSION += vec3(realce);
+	if (transparencia[m] > 0.0) {
+		ALPHA = 1.0 - transparencia[m];
+		ALPHA_HASH_SCALE = 1.0;
+	}
 }

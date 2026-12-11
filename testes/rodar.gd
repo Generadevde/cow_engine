@@ -23,6 +23,7 @@ func _init() -> void:
 	_teste_clareira()
 	_teste_frase()
 	_teste_zoom()
+	_teste_materiais()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
 		var pasta := ProjectSettings.globalize_path("res://projetos/exemplo")
@@ -498,3 +499,38 @@ func _teste_zoom() -> void:
 	p.salvar(pasta)
 	var p2 := CowProjeto.abrir(pasta)
 	_ok(p2 != null and p2.letras["densidade"] == 5.5 and p2.letras["rodinha"] == false and p2.letras["longe"] == 40.0, "letras e zoom salvos e reabertos")
+
+
+func _teste_materiais() -> void:
+	var p := CowProjeto.new()
+	p.materiais[18] = {"nome": "Pedra quente", "rampa": "*+#@@@@", "emissao": 2.0, "brilho": 1.3}
+	p.materiais[10] = {"rugosidade": 0.2}
+	p.cores[28] = {"nome": "Lava", "cor": Color(1.0, 0.3, 0.0)}
+	p.aplicar_catalogo()
+	_ok(Catalogo.id_de("pedra QUENTE") == 18 and Catalogo.id_de("Água") == 14, "acha material pelo nome, sem ligar para acento")
+	_ok(Catalogo.rampas()[18 * 7] == Catalogo.GLIFOS.find("*"), "as letras do material novo vão para o shader")
+	_ok(Catalogo.paleta()[28].is_equal_approx(Vector3(1.0, 0.3, 0.0)), "a cor nova vai para a paleta")
+	_ok(Catalogo.material(10)["nome"] == "Pedra" and is_equal_approx(Catalogo.material(10)["rugosidade"], 0.2), "mudar um material pronto guarda o resto dele")
+	_ok(is_equal_approx(Catalogo.campo("emissao", 0.0)[18], 2.0) and is_equal_approx(Catalogo.campo("brilho", 1.0)[18], 1.3), "emissão e brilho do material novo")
+	var m := CowProjeto.novo_modelo_vazio("pedra", "Pedra")
+	m["regras"] = ["pedra"]
+	p.modelos["pedra"] = m
+	var g := CowGrafo.new()
+	g.id = "pedra"
+	var nasce := g.novo_no("ev.nascer")
+	var troca := g.novo_no("jog.material", {"de": "pedra", "para": "Pedra quente"})
+	g.ligar(nasce, "então", troca, ">")
+	p.regras["pedra"] = g
+	var s := CowSim.new(p)
+	var e := s.criar("pedra")
+	s.avancar(0.1)
+	_ok(e.props.get("troca_material") == {"10": 18}, "Trocar material guarda a troca na entidade: %s" % str(e.props.get("troca_material")))
+	_ok(p.checar(g).is_empty(), "regra de material sem problemas")
+	var pasta := OS.get_temp_dir().path_join("cow_teste_materiais")
+	p.salvar(pasta)
+	Catalogo.do_projeto = {}
+	Catalogo.cores_do_projeto = {}
+	var p2 := CowProjeto.abrir(pasta)
+	_ok(p2 != null and Catalogo.id_de("Pedra quente") == 18 and Catalogo.tinta(28)["nome"] == "Lava", "materiais e cores salvos e reabertos")
+	Catalogo.do_projeto = {}
+	Catalogo.cores_do_projeto = {}

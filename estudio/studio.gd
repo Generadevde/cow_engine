@@ -8,6 +8,7 @@ const INTERVALO_SALVAR := 20.0
 const INTERVALO_COPIA := 300.0
 const MAX_COPIAS := 15
 
+var materiais: CowMateriais
 var projeto: CowProjeto
 var logica: CowLogica
 var mundo: CowEspacoMundo
@@ -70,6 +71,14 @@ func _ready() -> void:
 	logica.mudou.connect(func() -> void: _sujo = true)
 	logica.recado.connect(avisar)
 	_conteudo.add_child(logica)
+	materiais = CowMateriais.new()
+	materiais.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	materiais.visible = false
+	materiais.mudou.connect(func() -> void:
+		_sujo = true
+		_materiais_mudaram())
+	materiais.recado.connect(avisar)
+	_conteudo.add_child(materiais)
 	mundo = CowEspacoMundo.new()
 	mundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mundo.mudou.connect(func() -> void: _sujo = true)
@@ -107,13 +116,14 @@ func _barra() -> Control:
 	fundo_nav.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.FUNDO, Color.TRANSPARENT, 10, 2))
 	fundo_nav.add_child(nav)
 	hb.add_child(fundo_nav)
-	for nome in ["Peças", "Mundo", "Lógica"]:
+	for nome in ["Peças", "Materiais", "Mundo", "Lógica"]:
 		var b := Button.new()
 		b.text = nome
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(88, 36)
 		b.tooltip_text = {"Peças": "Montar peças com cubinhos: personagens, árvores, casas, objetos.",
+			"Materiais": "Criar materiais (quais letras e como reagem à luz) e cores.",
 			"Mundo": "Pintar o chão, levantar morros e pôr as coisas no lugar.",
 			"Lógica": "As regras do jogo com caixinhas, e o laboratório para testar."}[nome]
 		b.add_theme_stylebox_override("normal", CowTema.caixa(Color.TRANSPARENT, Color.TRANSPARENT, 8, 8))
@@ -189,6 +199,7 @@ func ir_para(nome: String) -> void:
 		b.add_theme_stylebox_override("normal", CowTema.caixa(CowTema.AMBAR if k == nome else Color.TRANSPARENT, Color.TRANSPARENT, 8, 8))
 	logica.visible = nome == "Lógica"
 	mundo.visible = nome == "Mundo"
+	materiais.visible = nome == "Materiais"
 	jogar.visible = nome == "Jogar"
 	if nome == "Mundo":
 		mundo.vista.sincronizar([])
@@ -201,6 +212,8 @@ func ir_para(nome: String) -> void:
 			pecas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		if pecas.get_parent() == null:
 			_conteudo.add_child(pecas)
+			if pecas.is_node_ready():
+				pecas.atualizar_materiais()
 	elif pecas and pecas.get_parent():
 		_conteudo.remove_child(pecas)
 
@@ -216,12 +229,23 @@ func abrir(pasta: String) -> void:
 	_nome_proj.text = "· " + p.nome
 	_gravar_ultimo(pasta)
 	mundo.usar_projeto(p)
+	materiais.usar_projeto(p)
+	_materiais_mudaram()
 	logica.mundo_id = mundo.mundo_id
 	logica.usar_projeto(p)
 	if pecas:
 		pecas.pasta_pecas = p.pasta.path_join("pecas")
 	_sujo = false
 	avisar("Projeto aberto: " + p.pasta)
+
+
+## Materiais ou cores mudaram: quem desenha relê o catálogo.
+func _materiais_mudaram() -> void:
+	mundo.vista.atualizar_materiais()
+	if jogar.vista:
+		jogar.vista.atualizar_materiais()
+	if pecas and pecas.is_inside_tree():
+		pecas.atualizar_materiais()
 
 
 func salvar() -> void:
@@ -530,6 +554,27 @@ func _rodar_teste() -> void:
 		"agua":
 			if _quadro == 10:
 				_teste_agua()
+		"materiais":
+			match _quadro:
+				10:
+					ir_para("Materiais")
+				30:
+					_foto("materiais_pedra")
+					materiais.escolher(1)
+				50:
+					_foto("materiais_aco")
+					materiais._novo_material()
+					var id: int = materiais.escolhido
+					projeto.materiais[id].merge({"nome": "Cristal mágico", "rampa": ".'*+o0@", "emissao": 2.5, "rugosidade": 0.1, "transparencia": 0.4}, true)
+					materiais.escolher_cor(26)
+					materiais.escolher(id)
+					materiais._refletir()
+				80:
+					_foto("materiais_cristal")
+					ir_para("Peças")
+				100:
+					_foto("materiais_pecas")
+					get_tree().quit()
 		"tutorial":
 			match _quadro:
 				10:

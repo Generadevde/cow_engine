@@ -23,6 +23,8 @@ var _nome: LineEdit
 var _b_ferr: Array[Button] = []
 var _b_mat: Array[Button] = []
 var _b_tinta: Array[Button] = []
+var _caixa_mat: VBoxContainer
+var _grade_tintas: GridContainer
 var _b_letras: Button
 var _b_formas: Button
 var _b_palco: Button
@@ -75,7 +77,7 @@ func _ready() -> void:
 	vista.pegou.connect(func(m: int, t: int) -> void:
 		_escolher_material(m)
 		_escolher_tinta(t)
-		_avisar("Pegou %s, %s" % [Catalogo.MATERIAIS[m - 1]["nome"], Catalogo.TINTAS[t]["nome"]]))
+		_avisar("Pegou %s, %s" % [Catalogo.material(m).get("nome", "?"), Catalogo.tinta(t).get("nome", "?")]))
 	vista.alterou.connect(_atualizar)
 	vista.apontou.connect(func(t: String) -> void: _onde = t)
 	_fazer_dialogos()
@@ -325,28 +327,49 @@ func _painel_direito() -> Control:
 	var pv := _painel(250)
 	var v: VBoxContainer = pv[1]
 	v.add_child(_titulo("MATERIAL  (quais letras)"))
-	for i in Catalogo.MATERIAIS.size():
-		var m: Dictionary = Catalogo.MATERIAIS[i]
+	_caixa_mat = VBoxContainer.new()
+	v.add_child(_caixa_mat)
+	v.add_child(_titulo("TINTA  (qual cor)"))
+	_grade_tintas = GridContainer.new()
+	_grade_tintas.columns = 6
+	_grade_tintas.add_theme_constant_override("h_separation", 4)
+	_grade_tintas.add_theme_constant_override("v_separation", 4)
+	v.add_child(_grade_tintas)
+	_montar_materiais()
+	return pv[0]
+
+
+## Os botões de material e de tinta, do catálogo (com o que o projeto criou ou mudou).
+func _montar_materiais() -> void:
+	for b in _b_mat + _b_tinta:
+		b.queue_free()
+	_b_mat.clear()
+	_b_tinta.clear()
+	for id: int in Catalogo.ids():
+		var m := Catalogo.material(id)
 		var b := _botao("%-8s  %s" % [m["nome"], m["rampa"]], "", true)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.pressed.connect(_escolher_material.bind(i + 1))
-		v.add_child(b)
+		b.set_meta("id", id)
+		b.pressed.connect(_escolher_material.bind(id))
+		_caixa_mat.add_child(b)
 		_b_mat.append(b)
-	v.add_child(_titulo("TINTA  (qual cor)"))
-	var g := GridContainer.new()
-	g.columns = 6
-	g.add_theme_constant_override("h_separation", 4)
-	g.add_theme_constant_override("v_separation", 4)
-	v.add_child(g)
-	for i in Catalogo.TINTAS.size():
+	for i: int in Catalogo.indices_tintas():
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(33, 30)
 		b.focus_mode = Control.FOCUS_NONE
-		b.tooltip_text = Catalogo.TINTAS[i]["nome"]
+		b.tooltip_text = Catalogo.tinta(i)["nome"]
+		b.set_meta("id", i)
 		b.pressed.connect(_escolher_tinta.bind(i))
-		g.add_child(b)
+		_grade_tintas.add_child(b)
 		_b_tinta.append(b)
-	return pv[0]
+
+
+## Chamado pelo Studio quando o projeto muda materiais ou cores.
+func atualizar_materiais() -> void:
+	_montar_materiais()
+	vista.atualizar_letras()
+	_escolher_material(vista.mat)
+	_escolher_tinta(vista.tinta)
 
 
 func _barra_de_baixo() -> Control:
@@ -432,17 +455,18 @@ func _escolher_ferramenta(i: int) -> void:
 
 func _escolher_material(m: int) -> void:
 	vista.mat = m
-	for k in _b_mat.size():
-		_b_mat[k].button_pressed = k == m - 1
+	for b in _b_mat:
+		b.button_pressed = int(b.get_meta("id")) == m
 
 
 func _escolher_tinta(t: int) -> void:
 	vista.tinta = t
-	for k in _b_tinta.size():
-		var cor: Color = Catalogo.TINTAS[k]["cor"]
+	for b in _b_tinta:
+		var k := int(b.get_meta("id"))
+		var cor: Color = Catalogo.tinta(k)["cor"]
 		var s := _caixa(cor, OURO if k == t else cor.darkened(0.4), 3 if k == t else 1)
 		for nome in ["normal", "hover", "pressed"]:
-			_b_tinta[k].add_theme_stylebox_override(nome, s)
+			b.add_theme_stylebox_override(nome, s)
 
 
 func _ver_letras(sim: bool) -> void:

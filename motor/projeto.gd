@@ -23,6 +23,9 @@ var mundo_inicial := ""
 ## (simples = luz calculada no passo de dados; media = luz de verdade com sombras; alta = também oclusão e reflexos).
 const LETRAS_PADRAO := {"densidade": 3.5, "menor": 2.5, "maior": 44.0, "perto": 7.0, "longe": 120.0, "suave": 0.5, "rodinha": true, "filtro": true, "qualidade": "alta"}
 var letras := LETRAS_PADRAO.duplicate()
+## Materiais e cores do projeto (por cima dos prontos do catálogo). id -> campos; índice -> {"nome", "cor"}.
+var materiais := {}
+var cores := {}
 var modelos := {}  ## id -> Dictionary
 var regras := {}  ## id -> CowGrafo
 var caixinhas := {}  ## id -> CowGrafo
@@ -347,6 +350,7 @@ func salvar(destino := "") -> bool:
 	for sub in ["modelos", "regras", "caixinhas", "mundos", "pecas"]:
 		DirAccess.make_dir_recursive_absolute(pasta.path_join(sub))
 	var cab := {"formato": 1, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial, "letras": letras,
+		"materiais": _materiais_json(), "cores": _cores_json(),
 		"mundo": CowTipos.para_json(modelos[MUNDO])}
 	if not _gravar(pasta.path_join("projeto.cow.json"), cab):
 		return false
@@ -376,6 +380,13 @@ static func abrir(origem: String) -> CowProjeto:
 	p.calendario.merge(cab.get("calendario", {}), true)
 	p.mundo_inicial = str(cab.get("mundo_inicial", ""))
 	p.letras.merge(cab.get("letras", {}), true)
+	for k: String in cab.get("materiais", {}):
+		p.materiais[int(k)] = cab["materiais"][k]
+	for k: String in cab.get("cores", {}):
+		var c: Dictionary = cab["cores"][k]
+		var rgb: Array = c.get("cor", [1, 1, 1])
+		p.cores[int(k)] = {"nome": str(c.get("nome", "Cor")), "cor": Color(rgb[0], rgb[1], rgb[2])}
+	p.aplicar_catalogo()
 	if cab.has("mundo"):
 		p.modelos[MUNDO] = _modelo_limpo(CowTipos.de_json(cab["mundo"]))
 		p.modelos[MUNDO]["id"] = MUNDO
@@ -485,3 +496,24 @@ static func _limpar(caminho: String, ficam: Array, fim: String) -> void:
 	for f in dir.get_files():
 		if f.ends_with(fim) and not f.ends_with(".cow.json") and not ficam.has(f.trim_suffix(fim)):
 			dir.remove(f)
+
+
+## Põe os materiais e as cores deste projeto no catálogo (peças, mundo e jogo passam a usar).
+func aplicar_catalogo() -> void:
+	Catalogo.do_projeto = materiais
+	Catalogo.cores_do_projeto = cores
+
+
+func _materiais_json() -> Dictionary:
+	var r := {}
+	for k: int in materiais:
+		r[str(k)] = materiais[k]
+	return r
+
+
+func _cores_json() -> Dictionary:
+	var r := {}
+	for k: int in cores:
+		var c: Color = cores[k]["cor"]
+		r[str(k)] = {"nome": cores[k]["nome"], "cor": [c.r, c.g, c.b]}
+	return r
