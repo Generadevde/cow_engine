@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="Cow Studio"
-config/version="0.4.1"
+config/version="0.4.2"
 run/main_scene="res://studio.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
@@ -12,6 +12,7 @@ window/size/viewport_height=900
 window/stretch/mode="disabled"
 
 [rendering]
-renderer/rendering_method="gl_compatibility"
+renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="gl_compatibility"
+rendering_device/fallback_to_opengl3=true
 environment/defaults/default_clear_color=Color(0.047, 0.043, 0.039, 1)

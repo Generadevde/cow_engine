@@ -1,0 +1,53 @@
+shader_type spatial;
+// Passo de luz: o mundo com iluminação de verdade (sol e lua com sombras, luzes das coisas,
+// oclusão, reflexos, brilho). O passo das letras lê a cor daqui; o material e as bordas vêm
+// do passo de dados. Cada ponto traz no UV o material (x) e a tinta (y), como no passo de dados.
+uniform vec3 paleta[32];
+uniform float rugosidade[32];
+uniform float metal[32];
+uniform float emissao[32];
+uniform float realce = 0.0;
+uniform vec3 centro = vec3(0.0);
+uniform float nevoa_ini = 40.0;
+uniform float nevoa_fim = 90.0;
+varying vec3 pm;
+
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float ruido(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), u.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), u.x), u.y);
+}
+float ondas(vec2 p) {
+	return ruido(p * vec2(1.6, 4.0) + vec2(TIME * 0.4, TIME * 0.2)) * 0.7 + ruido(p * vec2(5.0, 9.0) - vec2(TIME * 0.6, 0.0)) * 0.3;
+}
+
+void vertex() {
+	pm = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	int m = clamp(int(floor(UV.x + 0.5)), 0, 31);
+	int t = clamp(int(floor(UV.y + 0.5)), 0, 31);
+	vec3 cor = pow(paleta[t], vec3(2.2));
+	float nv = 1.0 - 0.8 * smoothstep(nevoa_ini, nevoa_fim, length(pm.xz - centro.xz));
+	ALBEDO = cor * nv;
+	ROUGHNESS = rugosidade[m];
+	METALLIC = metal[m];
+	SPECULAR = 0.5;
+	float e = emissao[m];
+	if (m == 14) {
+		// água: as ondas mexem a normal, e o reflexo do céu e das coisas aparece mexendo junto
+		float a = ondas(pm.xz);
+		float dx = ondas(pm.xz + vec2(0.08, 0.0)) - a;
+		float dz = ondas(pm.xz + vec2(0.0, 0.08)) - a;
+		vec3 nw = normalize(vec3(-dx * 6.0, 1.0, -dz * 6.0));
+		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+		SPECULAR = 0.9;
+		ALBEDO = cor * nv * (0.55 + 0.6 * a);
+	}
+	if (e > 0.0) {
+		float tremor = 0.75 + 0.25 * h(floor(pm.xy * 14.0) + floor(TIME * 8.0));
+		EMISSION = cor * e * tremor * nv;
+	}
+	EMISSION += vec3(realce);
+}

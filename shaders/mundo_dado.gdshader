@@ -22,7 +22,12 @@ float ruido(vec2 p) {
 	return mix(mix(h(i), h(i + vec2(1, 0)), u.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), u.x), u.y);
 }
 vec3 sai(float m, float t, float g, float f) {
-	return vec3((64.0 + m * 6.0 + 3.0) / 255.0, clamp(g, 0.0, 1.0), (64.0 + t * 6.0 + 1.0 + floor(clamp(f, 0.0, 0.999) * 4.0)) / 255.0);
+	vec3 v = vec3((64.0 + m * 6.0 + 3.0) / 255.0, clamp(g, 0.0, 1.0), (64.0 + t * 6.0 + 1.0 + floor(clamp(f, 0.0, 0.999) * 4.0)) / 255.0);
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	// Forward+ converte a saída para sRGB: desconverter antes, para os números chegarem exatos
+	v = mix(pow((v + 0.055) / 1.055, vec3(2.4)), v / 12.92, vec3(lessThan(v, vec3(0.04045))));
+#endif
+	return v;
 }
 void vertex() {
 	pm = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;

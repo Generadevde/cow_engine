@@ -19,8 +19,9 @@ var calendario := {"segundos_por_hora": 25.0, "horas_por_dia": 24, "dias_por_est
 var mundo_inicial := ""
 ## Letras e zoom: "densidade" letras por metro, "menor"/"maior" altura das letras em pixels,
 ## "perto"/"longe" quantos metros a tela mostra no máximo de perto e de longe, "suave" (0 a 1),
-## "rodinha" (a roda do mouse aproxima no jogo) e "filtro" (contra cintilação).
-const LETRAS_PADRAO := {"densidade": 3.5, "menor": 2.5, "maior": 44.0, "perto": 7.0, "longe": 120.0, "suave": 0.5, "rodinha": true, "filtro": true}
+## "rodinha" (a roda do mouse aproxima no jogo), "filtro" (contra cintilação) e "qualidade"
+## (simples = luz calculada no passo de dados; media = luz de verdade com sombras; alta = também oclusão e reflexos).
+const LETRAS_PADRAO := {"densidade": 3.5, "menor": 2.5, "maior": 44.0, "perto": 7.0, "longe": 120.0, "suave": 0.5, "rodinha": true, "filtro": true, "qualidade": "alta"}
 var letras := LETRAS_PADRAO.duplicate()
 var modelos := {}  ## id -> Dictionary
 var regras := {}  ## id -> CowGrafo

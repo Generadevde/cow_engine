@@ -5,6 +5,12 @@ extends Control
 
 const DADO := preload("res://shaders/mundo_dado.gdshader")
 const LETRAS := preload("res://shaders/mundo_letras.gdshader")
+const LUZ := preload("res://shaders/mundo_luz.gdshader")
+## Como cada material reage à luz: rugosidade, metal, emissão (o índice é o material + 1).
+const MATERIAL_LUZ := {1: [0.28, 0.9, 0.0], 2: [0.9, 0.0, 0.0], 3: [0.6, 0.0, 0.0], 4: [0.7, 0.0, 0.0], 5: [0.8, 0.0, 0.0],
+	6: [0.9, 0.0, 0.0], 7: [0.85, 0.0, 0.0], 8: [0.5, 0.0, 0.0], 9: [0.4, 0.2, 0.0], 10: [0.9, 0.0, 0.0], 11: [0.75, 0.0, 0.0],
+	12: [0.6, 0.0, 0.0], 13: [0.9, 0.0, 3.2], 14: [0.04, 0.0, 0.0], 15: [0.7, 0.0, 0.0], 16: [0.9, 0.0, 0.0], 17: [0.5, 0.0, 4.0],
+	29: [0.95, 0.0, 0.0], 30: [0.9, 0.0, 0.0]}
 const INCLINACAO := -35.264  ## o ângulo clássico do isométrico
 
 var projeto: CowProjeto
@@ -18,6 +24,9 @@ var celula_px := 14.0  ## altura das letras agora, em pixels (para mostrar na in
 var giro := 45.0  ## de que lado a câmera olha, em graus
 var hora := 10.0  ## 0 a 24
 var letras := true
+## "simples": a luz é calculada no próprio passo de dados (leve, como na 0.4).
+## "media": luz de verdade com sombras. "alta": também oclusão, reflexos e mais sombras.
+var qualidade := "alta"
 var escolhido: Variant = null  ## a chave da entidade realçada
 
 var _tela: SubViewport
@@ -26,37 +35,52 @@ var _chao: MeshInstance3D
 var _m_dado: ShaderMaterial
 var _m_letras: ShaderMaterial
 var _objs := {}  ## chave -> {"no": MeshInstance3D, "peca": id, "mat": ShaderMaterial}
+var _mundo3d: World3D
+var _luz: SubViewport
+var _cam_luz: Camera3D
+var _sol: DirectionalLight3D
+var _omnis: Array[OmniLight3D] = []
+var _env_luz: Environment
+var _m_luz: ShaderMaterial
+var _chao_luz: MeshInstance3D
 var _luzes := PackedVector4Array()
 var _sombras := PackedVector4Array()
 
 
 func _ready() -> void:
 	clip_contents = true
+	# dois passos sobre o mesmo mundo: dados (camada 1: material, tinta, bordas) e luz (camada 2)
+	_mundo3d = World3D.new()
 	_tela = SubViewport.new()
-	_tela.own_world_3d = true
+	_tela.world_3d = _mundo3d
 	_tela.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_tela)
-	var amb := WorldEnvironment.new()
-	amb.environment = Environment.new()
-	amb.environment.background_mode = Environment.BG_COLOR
-	amb.environment.background_color = Color.BLACK
-	_tela.add_child(amb)
+	var env_dado := Environment.new()
+	env_dado.background_mode = Environment.BG_COLOR
+	env_dado.background_color = Color.BLACK
+	env_dado.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	_camera = Camera3D.new()
 	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_camera.near = 0.1
-	_camera.far = 500.0
+	_camera.far = 400.0
+	_camera.cull_mask = 1
+	_camera.environment = env_dado
 	_tela.add_child(_camera)
 	_m_dado = ShaderMaterial.new()
 	_m_dado.shader = DADO
 	_chao = MeshInstance3D.new()
 	_chao.material_override = _m_dado
+	_chao.layers = 1
+	_chao.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_tela.add_child(_chao)
+	_montar_luz()
 	var quadro := ColorRect.new()
 	quadro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	quadro.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_m_letras = ShaderMaterial.new()
 	_m_letras.shader = LETRAS
 	_m_letras.set_shader_parameter("dados", _tela.get_texture())
+	_m_letras.set_shader_parameter("cor_luz", _luz.get_texture())
 	_m_letras.set_shader_parameter("glifos", glifos())
 	_m_letras.set_shader_parameter("paleta", Catalogo.paleta())
 	_m_letras.set_shader_parameter("rampas", Catalogo.rampas())
@@ -66,9 +90,70 @@ func _ready() -> void:
 	_ajustar()
 
 
+func _montar_luz() -> void:
+	_luz = SubViewport.new()
+	_luz.world_3d = _mundo3d
+	_luz.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_luz)
+	_env_luz = Environment.new()
+	_env_luz.background_mode = Environment.BG_COLOR
+	_env_luz.background_color = Color.BLACK
+	_env_luz.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env_luz.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_env_luz.tonemap_exposure = 1.1
+	_env_luz.glow_enabled = true
+	_env_luz.glow_intensity = 0.9
+	_env_luz.glow_bloom = 0.04
+	_env_luz.glow_hdr_threshold = 0.9
+	_env_luz.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	_env_luz.ssao_radius = 1.4
+	_env_luz.ssao_intensity = 2.2
+	_env_luz.ssr_max_steps = 48
+	_cam_luz = Camera3D.new()
+	_cam_luz.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_cam_luz.near = 0.1
+	_cam_luz.far = 400.0
+	_cam_luz.cull_mask = 2
+	_cam_luz.environment = _env_luz
+	_luz.add_child(_cam_luz)
+	_sol = DirectionalLight3D.new()
+	_sol.light_cull_mask = 2
+	_sol.shadow_enabled = true
+	_sol.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	_sol.shadow_bias = 0.04
+	_sol.shadow_normal_bias = 1.2
+	_luz.add_child(_sol)
+	for i in 8:
+		var o := OmniLight3D.new()
+		o.light_cull_mask = 2
+		o.light_color = Color(1.0, 0.68, 0.38)
+		o.visible = false
+		_luz.add_child(o)
+		_omnis.append(o)
+	_m_luz = ShaderMaterial.new()
+	_m_luz.shader = LUZ
+	_m_luz.set_shader_parameter("paleta", Catalogo.paleta())
+	var rug := PackedFloat32Array()
+	var met := PackedFloat32Array()
+	var emi := PackedFloat32Array()
+	for i in 32:
+		var v: Array = MATERIAL_LUZ.get(i, [0.85, 0.0, 0.0])
+		rug.append(v[0])
+		met.append(v[1])
+		emi.append(v[2])
+	_m_luz.set_shader_parameter("rugosidade", rug)
+	_m_luz.set_shader_parameter("metal", met)
+	_m_luz.set_shader_parameter("emissao", emi)
+	_chao_luz = MeshInstance3D.new()
+	_chao_luz.material_override = _m_luz
+	_chao_luz.layers = 2
+	_tela.add_child(_chao_luz)
+
+
 func _ajustar() -> void:
 	var t := Vector2i(maxi(int(size.x), 64), maxi(int(size.y), 64))
 	_tela.size = t
+	_luz.size = t
 	_m_letras.set_shader_parameter("tam", Vector2(t))
 
 
@@ -138,6 +223,7 @@ func pular_zoom(z: float) -> void:
 func usar_terreno(t: CowTerreno) -> void:
 	terreno = t
 	_chao.mesh = t.malha()
+	_chao_luz.mesh = _chao.mesh
 
 
 ## Põe no mundo o que existe: CowEntidade (jogando) ou {"chave", "modelo", "props"} (editando).
@@ -176,6 +262,7 @@ func sincronizar(lista: Array) -> void:
 		if o.is_empty() or o["peca"] != peca:
 			if not o.is_empty():
 				o["no"].queue_free()
+				o["luz"].queue_free()
 			var mm := CowMalhas.da_peca(projeto, peca)
 			if mm.is_empty():
 				continue
@@ -183,21 +270,33 @@ func sincronizar(lista: Array) -> void:
 			no.mesh = mm[0]
 			var mat := _m_dado.duplicate() as ShaderMaterial
 			no.material_override = mat
+			no.layers = 1
+			no.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_tela.add_child(no)
+			var nl := MeshInstance3D.new()
+			nl.mesh = mm[0]
+			var ml := _m_luz.duplicate() as ShaderMaterial
+			nl.material_override = ml
+			nl.layers = 2
+			_tela.add_child(nl)
 			var caixa: AABB = mm[1]
-			o = {"no": no, "peca": peca, "mat": mat, "raio": maxf(caixa.size.x, caixa.size.z) * 0.45}
+			o = {"no": no, "luz": nl, "peca": peca, "mat": mat, "mat_luz": ml, "raio": maxf(caixa.size.x, caixa.size.z) * 0.45}
 			_objs[chave] = o
 		var esc := float(props.get("tamanho", 1.0)) if props.get("tamanho") is float else 1.0
 		var no2: MeshInstance3D = o["no"]
 		no2.position = onde
 		no2.rotation.y = deg_to_rad(float(props.get("giro", 0.0)) if props.get("giro") is float else 0.0)
 		no2.scale = Vector3.ONE * esc
+		var nl2: MeshInstance3D = o["luz"]
+		nl2.transform = no2.transform
 		o["mat"].set_shader_parameter("realce", 0.35 if chave == escolhido else 0.0)
+		o["mat_luz"].set_shader_parameter("realce", 0.25 if chave == escolhido else 0.0)
 		if _sombras.size() < 64:
 			_sombras.append(Vector4(onde.x, onde.z, o["raio"] * esc, 0.5))
 	for k in _objs.keys():
 		if not vistos.has(k):
 			_objs[k]["no"].queue_free()
+			_objs[k]["luz"].queue_free()
 			_objs.erase(k)
 
 
@@ -233,7 +332,7 @@ func _process(delta: float) -> void:
 	var inc := deg_to_rad(-INCLINACAO)
 	var dir := Vector3(sin(g) * cos(inc), sin(inc), cos(g) * cos(inc))
 	_camera.size = zoom
-	_camera.look_at_from_position(alvo + dir * 150.0, alvo)
+	_camera.look_at_from_position(alvo + dir * 120.0, alvo)
 	# a luz do céu muda com a hora
 	var sol_ang := (hora - 6.0) / 12.0 * PI  # 0 de manhã, PI no fim da tarde
 	var de_dia := hora >= 6.0 and hora <= 18.0
@@ -252,6 +351,7 @@ func _process(delta: float) -> void:
 		m.set_shader_parameter("nevoa_ini", zoom * 1.6)
 		m.set_shader_parameter("nevoa_fim", zoom * 3.2)
 	_m_letras.set_shader_parameter("dia", dia)
+	_luz_de_verdade(dir_sol, dia, de_dia)
 	# a grade de letras, presa ao mundo
 	var nv := niveis(size.y / maxf(zoom, 0.01), config)
 	var asp := 0.5  # as letras têm o dobro de altura da largura
@@ -262,6 +362,44 @@ func _process(delta: float) -> void:
 	_m_letras.set_shader_parameter("filtro", bool(config.get("filtro", true)))
 	celula_px = nv["a"] if nv["w"] < 0.5 else nv["b"]
 	_m_letras.set_shader_parameter("modo", 1 if letras else 0)
+
+
+## O passo de luz: câmera igual, sol ou lua, luzes das coisas, ambiente e qualidade.
+func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
+	qualidade = str(config.get("qualidade", "alta"))
+	var com := qualidade != "simples"
+	_m_letras.set_shader_parameter("com_luz", com)
+	_luz.render_target_update_mode = SubViewport.UPDATE_ALWAYS if com else SubViewport.UPDATE_DISABLED
+	if not com:
+		return
+	_cam_luz.global_transform = _camera.global_transform
+	_cam_luz.size = zoom
+	var alta := qualidade == "alta"
+	_sol.global_transform = Transform3D(Basis.looking_at(-dir_sol), Vector3.ZERO)
+	_sol.light_energy = lerpf(0.22, 1.5, dia)
+	_sol.light_color = Color(1.0, 0.95, 0.86).lerp(Color(0.55, 0.65, 1.0), 1.0 - dia) if de_dia else Color(0.55, 0.65, 1.0)
+	_sol.light_angular_distance = 1.5 if alta else 0.0
+	_sol.directional_shadow_max_distance = 120.0 + zoom * 1.6
+	_env_luz.ambient_light_color = Color(0.16, 0.2, 0.34).lerp(Color(0.62, 0.7, 0.85), dia)
+	_env_luz.ambient_light_energy = lerpf(0.55, 0.75, dia)
+	_env_luz.ssao_enabled = alta
+	_env_luz.ssr_enabled = alta
+	for i in _omnis.size():
+		var o := _omnis[i]
+		if i < _luzes.size():
+			var l := _luzes[i]
+			o.visible = true
+			o.position = Vector3(l.x, l.y, l.z)
+			var tremor := 0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.009 + i * 3.7) * sin(Time.get_ticks_msec() * 0.0053 + i)
+			o.light_energy = l.w * 0.9 * tremor
+			o.omni_range = 3.0 + l.w * 2.6
+			o.shadow_enabled = alta and i < 2
+		else:
+			o.visible = false
+	for m: ShaderMaterial in [_m_luz] + _objs.values().map(func(x: Dictionary) -> ShaderMaterial: return x["mat_luz"]):
+		m.set_shader_parameter("centro", alvo)
+		m.set_shader_parameter("nevoa_ini", zoom * 1.6)
+		m.set_shader_parameter("nevoa_fim", zoom * 3.2)
 
 
 func _completar(a: PackedVector4Array, n: int) -> PackedVector4Array:

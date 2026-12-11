@@ -10,6 +10,8 @@ var _agora: Label
 var _sliders := {}  ## chave -> [HSlider, Label do valor, formato]
 var _caixas := {}  ## chave -> CheckBox
 var _mexendo := false
+var _qualidade: OptionButton
+const QUALIDADES := ["simples", "media", "alta"]
 
 
 func _ready() -> void:
@@ -55,6 +57,22 @@ func _ready() -> void:
 	_slider(mais, "suave", "Suavidade", 0.0, 1.0, 0.05, "%.2f", "0 = o zoom pula na hora. 1 = desliza bem devagar.")
 	_caixa(mais, "rodinha", "No jogo, a roda do mouse aproxima", "Desligue se o seu jogo usa a roda para outra coisa. As caixinhas \"Zoom da câmera\" continuam valendo.")
 	_caixa(mais, "filtro", "Filtro contra cintilação", "Letras pequenas viram a média delas mesmas, sem piscar nem serrilhar.")
+	var hq := HBoxContainer.new()
+	mais.add_child(hq)
+	var rq := CowTema.rotulo("Qualidade", 13)
+	rq.custom_minimum_size.x = 110
+	hq.add_child(rq)
+	_qualidade = OptionButton.new()
+	_qualidade.tooltip_text = "Simples: leve, a luz é calculada de um jeito rápido. Média: luz de verdade com sombras. Alta: também sombras suaves, oclusão nos cantos e reflexos."
+	for q: String in QUALIDADES:
+		_qualidade.add_item({"simples": "Simples", "media": "Média", "alta": "Alta"}[q])
+	_qualidade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_qualidade.item_selected.connect(func(i: int) -> void:
+		if _mexendo or vista == null:
+			return
+		vista.config["qualidade"] = QUALIDADES[i]
+		mudou.emit())
+	hq.add_child(_qualidade)
 	var pad := CowTema.botao("Voltar ao padrão", "Põe todos os valores como vieram")
 	pad.pressed.connect(func() -> void:
 		if vista:
@@ -135,6 +153,7 @@ func atualizar() -> void:
 		_sliders[k][1].text = _sliders[k][2] % s.value
 	for k: String in _caixas:
 		_caixas[k].button_pressed = bool(vista.config.get(k, true))
+	_qualidade.select(maxi(QUALIDADES.find(str(vista.config.get("qualidade", "alta"))), 0))
 	_mexendo = false
 
 

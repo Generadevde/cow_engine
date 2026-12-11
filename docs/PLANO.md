@@ -190,6 +190,49 @@ estúdios existirem (não há tela vazia para eles).
   placa de vídeo isso costuma ser bem menor, mas precisa ser medido no Ryzen 7 7735HS / Radeon 680M.
 - Jogos exportados: o Exportar ainda não existe. O jogo exportado vai usar esta mesma vista, então o zoom vai junto.
 
+### Análise do renderizador (pela diretriz de renderização, dez/2026)
+
+Referências que ele mandou (capturas de um MMORPG em ASCII de outra pessoa; não ficam no repositório).
+O que elas mostram: modelos 3D lisos e bem detalhados (armadura, capuz, capa); letras escolhidas pela luz,
+pelo material e pela direção da superfície (`/ \ | ( ) ~`); água que reflete o personagem e a lua, com
+traços que seguem as ondas; capim denso feito de traços; fundo preto, só as letras com cor.
+
+Como era: um passo 3D escrevia dados (material, tinta e uma luz feita à mão) e outro passo trocava por
+letras. A luz feita à mão não tinha sombras de verdade (só manchas redondas), reflexo nem oclusão.
+
+Caminhos possíveis:
+1. Cena 3D convertida em letras na tela (o que já existia). Custo fixo por pixel, aproveita tudo que a
+   placa de vídeo faz.
+2. Letras como objetos soltos no espaço 3D. Milhões de objetos, pisca ao girar, não cresce bem. Descartado.
+3. Híbrido: cena 3D com luz de verdade, um passo de dados para material e bordas, e a grade de letras
+   presa ao mundo. **Escolhido**: guarda o que já funciona e tira o limite da luz feita à mão.
+
+Feito agora (0.4.2):
+- Passo de luz de verdade sobre o mesmo mundo: sol e lua com sombras, luzes das coisas (a fogueira vira
+  luz de verdade), oclusão nos cantos, reflexos na água, brilho em volta do que emite luz.
+- As letras pegam a cor e a força da luz desse passo; o material e as bordas continuam do passo de dados.
+  No escuro as letras guardam um pouco da cor do material, para não sumirem.
+- Qualidade Simples (a luz antiga, leve), Média (sombras) e Alta (sombras suaves, oclusão, reflexos), em
+  "Letras e zoom… › Mais".
+- O projeto passou a usar o Forward+ (Vulkan), com volta automática para OpenGL se faltar Vulkan.
+- Aqui só há Vulkan por software: cerca de 0,6 s por quadro, número que não diz nada sobre a Radeon 680M.
+  Precisa medir lá.
+
+Limites fundamentais encontrados:
+- O detalhe vem da peça. Personagem como o da referência precisa de peças bem mais finas ou de formas lisas
+  (Arte ampliada).
+- As bordas só aparecem entre materiais; falta a direção da superfície.
+
+Próximos passos do renderizador, nesta ordem:
+1. Letras pela direção da superfície (normais no passo de dados → `| / - \ ( )`).
+2. Água com reflexo de espelho (personagem, árvores e lua refletidos), ondas, espuma e correnteza.
+3. Estúdio de Materiais: conjunto de letras, cor, brilho, rugosidade, metal, transparência e emissão; ligado à lógica.
+4. Capim e vegetação densa em traços.
+5. Peças mais finas e personagens com partes e equipamentos (Arte ampliada).
+6. Medir no Ryzen 7 7735HS / Radeon 680M e acertar as três qualidades.
+
+Depois disso volta o Estúdio de Mundos, na ordem de prioridade da diretriz de Mundos.
+
 ## 6. Limites que continuam
 
 - Sem código não quer dizer sem raciocínio: montar uma crise política exige pensar a lógica.

@@ -37,7 +37,7 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Cow Studio (0.4.1)
+## Cow Studio (0.4.2)
 
 Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio, com os espaços **Peças** (cubinhos),
 **Mundo** (chão e coisas no lugar) e **Lógica** (regras com caixinhas e laboratório). **▶ Testar**
@@ -46,7 +46,7 @@ joga o mundo aberto em letras, isométrico (W A S D andam, E interage, Esc para)
 
 A roda do mouse aproxima e afasta: de longe as letras ficam miúdas e o mundo parece um desenho; de perto
 elas crescem. **Letras e zoom…** (no espaço Mundo) regula quantas letras por metro, a menor e a maior
-letra e até onde dá para aproximar e afastar. Vale igual no jogo; a caixinha **Zoom da câmera** mexe no zoom pelas regras.
+letra, até onde dá para aproximar e afastar, e a qualidade da luz (Simples, Média, Alta). Vale igual no jogo; a caixinha **Zoom da câmera** mexe no zoom pelas regras.
 
 O motor das caixinhas fica em `motor/`, a tela do Studio em `estudio/`. Para conferir o motor, rode os testes:
 
