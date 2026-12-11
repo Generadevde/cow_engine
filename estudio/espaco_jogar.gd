@@ -336,6 +336,15 @@ func _process(delta: float) -> void:
 		var ca: Vector3 = cam_cena["alvo"]
 		vista.alvo = Vector3(ca.x, (vista.terreno.altura_em(ca.x, ca.z) if vista.terreno else 0.0) + ca.y, ca.z)
 		_alvo_base = vista.alvo
+	for dz: Dictionary in sim.distorcoes:
+		if dz.has("parar"):
+			vista.parar_distorcao(dz["parar"])
+			continue
+		var onde: Vector3 = dz["ponto"] if dz["ponto"] is Vector3 else Vector3.ZERO
+		if dz["ponto"] is Vector3 and vista.terreno:
+			onde.y += vista.terreno.altura_em(onde.x, onde.z)
+		vista.distorcer(str(dz["tipo"]), onde, float(dz["raio"]), float(dz["forca"]), float(dz["segundos"]), dz["entidade"])
+	sim.distorcoes.clear()
 	var tr: Variant = sim.camera.get("tremor")
 	if tr is Array and sim.tempo < float(tr[1]):
 		var forca := float(tr[0]) * clampf((float(tr[1]) - sim.tempo) / 0.4, 0.0, 1.0)

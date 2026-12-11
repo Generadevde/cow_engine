@@ -196,6 +196,30 @@ func _painel() -> void:
 	_dir.add_child(nome)
 	_num(_dir, ef, "duracao", "Dura (s)", 0.0, 20.0, 0.1, "0 = não acaba (fogo de tocha). Com tempo: explosões, golpes.")
 	_num(_dir, ef, "luz", "Luz em volta", 0.0, 8.0, 0.1, "Ilumina o que está perto, como uma fogueira.")
+	if not (ef.get("distorcao") is Dictionary):
+		ef["distorcao"] = {"tipo": "", "raio": 2.0, "forca": 1.0}
+	var dz: Dictionary = ef["distorcao"]
+	var hd := HBoxContainer.new()
+	var rd := CowTema.rotulo("Distorce a tela", 13)
+	rd.custom_minimum_size.x = 104
+	hd.add_child(rd)
+	var od := OptionButton.new()
+	od.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	od.tooltip_text = "As letras em volta do efeito vêm de outro lugar: calor em cima do fogo, redemoinho no portal, onda de choque na explosão."
+	var tipos: Array = [""] + CowVistaMundo.TIPOS_DISTORCAO
+	od.add_item("(não distorce)")
+	for t: String in CowVistaMundo.TIPOS_DISTORCAO:
+		od.add_item(t)
+	od.select(maxi(tipos.find(str(dz.get("tipo", ""))), 0))
+	od.item_selected.connect(func(x: int) -> void:
+		dz["tipo"] = tipos[x]
+		_mexeu()
+		_painel.call_deferred())
+	hd.add_child(od)
+	_dir.add_child(hd)
+	if str(dz.get("tipo", "")) != "":
+		_num(_dir, dz, "raio", "Raio (m)", 0.2, 12.0, 0.1, "Até onde a distorção chega.")
+		_num(_dir, dz, "forca", "Força", 0.0, 3.0, 0.05, "Quanto as letras se mexem.")
 	var linha := HBoxContainer.new()
 	_dir.add_child(linha)
 	var bd := CowTema.botao("Duplicar", "Faz uma cópia para variar")
@@ -286,6 +310,47 @@ func _camada(camadas: Array, i: int) -> void:
 	_vec(v, c, "velocidade", 0, "Vento", -10.0, 10.0, 0.1, "Empurra para o lado.")
 	_num(v, c, "espalhar", "Espalha", 0.0, 12.0, 0.05, "Quanto cada letra sai numa direção diferente.")
 	_num(v, c, "gravidade", "Peso", -10.0, 20.0, 0.1, "Puxa para baixo com o tempo (negativo puxa para cima).")
+	var hbc := HBoxContainer.new()
+	var rb := CowTema.rotulo("No chão", 13)
+	rb.custom_minimum_size.x = 104
+	hbc.add_child(rb)
+	var ob := OptionButton.new()
+	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ob.tooltip_text = "O que a letra faz quando bate no chão ou no alto de uma peça (ponte, telhado): chuva que some e respinga, faísca que quica, sangue que fica."
+	for b: String in CowEfeito.BATER:
+		ob.add_item(CowEfeito.NOMES_BATER[b])
+	ob.select(maxi(CowEfeito.BATER.find(str(c.get("bate", "nao"))), 0))
+	ob.item_selected.connect(func(x: int) -> void:
+		c["bate"] = CowEfeito.BATER[x]
+		_mexeu()
+		_painel.call_deferred())
+	hbc.add_child(ob)
+	v.add_child(hbc)
+	if str(c.get("bate", "nao")) != "nao":
+		if str(c.get("bate", "")) == "quica":
+			_num(v, c, "quique", "Quique", 0.0, 1.0, 0.05, "0 não sobe; 1 sobe tudo de novo.")
+		var hr := HBoxContainer.new()
+		var rr := CowTema.rotulo("Ao bater, solta", 13)
+		rr.custom_minimum_size.x = 104
+		hr.add_child(rr)
+		var orr := OptionButton.new()
+		orr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		orr.tooltip_text = "Letras de outra camada deste efeito nascem onde esta bateu (o respingo da chuva). Ponha \"Por segundo\" 0 nela."
+		var nomes: Array = [""]
+		orr.add_item("(nada)")
+		for c2: Dictionary in _ef().get("camadas", []):
+			if c2 != c:
+				nomes.append(str(c2.get("nome", "")))
+				orr.add_item(str(c2.get("nome", "")))
+		orr.select(maxi(nomes.find(str(c.get("respingo", ""))), 0))
+		orr.item_selected.connect(func(x: int) -> void:
+			c["respingo"] = nomes[x]
+			_mexeu()
+			_painel.call_deferred())
+		hr.add_child(orr)
+		v.add_child(hr)
+		if str(c.get("respingo", "")) != "":
+			_num(v, c, "respingo_n", "Quantas", 1.0, 20.0, 1.0, "Quantas letras do respingo nascem a cada batida.")
 	var mais := CowTema.dobravel("Mais")
 	v.add_child(mais[0])
 	var m: VBoxContainer = mais[1]

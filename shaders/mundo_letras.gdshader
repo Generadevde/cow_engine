@@ -31,6 +31,12 @@ uniform bool com_liquidos = false;
 uniform int modo = 1;
 uniform float px_por_metro = 50.0;  // quantos pixels da tela tem um metro (para o reflexo na água)
 uniform float contorno = 0.13;  // quanto a luz precisa mudar entre vizinhas para virar contorno
+// distorções da tela (onda de choque, calor, redemoinho, lente, tremor): o que cada letra mostra vem de
+// outro lugar perto dela. a: xy = centro (0 a 1 na tela), z = raio em pixels, w = força;
+// b: x = tipo (0 onda de choque, 1 calor, 2 redemoinho, 3 lente, 4 tremor), y = idade (s), z = duração (0 = sem fim)
+uniform vec4 dist_a[8];
+uniform vec4 dist_b[8];
+uniform int n_dist = 0;
 const float N_GLIFOS = 64.0;
 const int CAPIM[6] = {3, 2, 20, 21, 4, 5};
 const int TERRA[6] = {1, 2, 6, 1, 5, 7};
@@ -74,12 +80,56 @@ vec3 tom(int t, float luz, float fogo, vec3 col) {
 	// no escuro as letras não somem: guardam um pouco da cor do material (luar)
 	return com_luz ? col * 1.3 + paleta[t] * (0.07 + 0.06 * (1.0 - dia)) : pintar(t, luz, fogo);
 }
+vec2 distorcer(vec2 uv) {
+	vec2 p = uv * tam;
+	vec2 off = vec2(0.0);
+	for (int i = 0; i < n_dist; i++) {
+		vec2 d = p - dist_a[i].xy * tam;
+		float dist = length(d);
+		float r = max(dist_a[i].z, 1.0);
+		float f = dist_a[i].w;
+		float idade = dist_b[i].y;
+		float dur = dist_b[i].z;
+		float some = dur > 0.0 ? 1.0 - smoothstep(dur * 0.55, dur, idade) : 1.0;
+		int tipo = int(dist_b[i].x + 0.5);
+		vec2 o = vec2(0.0);
+		if (tipo == 0) {
+			// anel que se abre do centro até o raio, empurrando o que passa
+			float frente = r * clamp(idade / max(dur, 0.05), 0.0, 1.0);
+			float k = exp(-pow((dist - frente) / (r * 0.16 + 4.0), 2.0));
+			o = (dist > 0.01 ? d / dist : vec2(0.0)) * k * f * 22.0;
+		} else if (tipo == 1) {
+			// ar quente: tremula subindo
+			float s = 1.0 - smoothstep(r * 0.4, r, dist);
+			o = vec2(sin(p.y * 0.09 + TIME * 7.0) * 5.0, sin(p.x * 0.05 + TIME * 4.0) * 2.0) * f * s;
+		} else if (tipo == 2) {
+			// redemoinho: gira mais perto do meio (portal)
+			float s = 1.0 - smoothstep(0.0, r, dist);
+			float a = f * s * s * 3.0 + TIME * 0.0;
+			o = vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)) - d;
+		} else if (tipo == 3) {
+			// lente: aumenta o que está no meio (bolha, gota, tempo parado)
+			float s = 1.0 - smoothstep(0.0, r, dist);
+			o = -d * s * clamp(f, -1.0, 1.0) * 0.5;
+		} else {
+			// tremor: tudo treme dentro do raio
+			float s = 1.0 - smoothstep(r * 0.7, r, dist);
+			o = vec2(sin(TIME * 41.0 + float(i) * 3.0), cos(TIME * 37.0 + float(i))) * f * 4.0 * s;
+		}
+		off += o * some;
+	}
+	return (p + off) / tam;
+}
+
 vec3 celula(vec2 pix, vec2 grade) {
 	vec2 rel = (pix - ancora) / grade;
 	vec2 cel = floor(rel);
 	vec2 dentro = rel - cel;
 	vec2 passo = grade / tam;
 	vec2 uvc = (ancora + (cel + 0.5) * grade) / tam;
+	if (n_dist > 0) {
+		uvc = distorcer(uvc);
+	}
 	int m; int t; float luz; float fogo;
 	ler(uvc, m, t, luz, fogo);
 	if (m == 0) {
@@ -226,8 +276,9 @@ void fragment() {
 	vec2 pix = UV * tam;
 	if (modo == 0) {
 		int m; int t; float luz; float fogo;
-		ler(UV, m, t, luz, fogo);
-		COLOR = vec4(com_ar(com_luz ? texture(cor_luz, UV).rgb : (m == 0 ? vec3(0.0) : pintar(t, luz, fogo) * 1.3), UV), 1.0);
+		vec2 uvd = n_dist > 0 ? distorcer(UV) : UV;
+		ler(uvd, m, t, luz, fogo);
+		COLOR = vec4(com_ar(com_luz ? texture(cor_luz, uvd).rgb : (m == 0 ? vec3(0.0) : pintar(t, luz, fogo) * 1.3), uvd), 1.0);
 	} else {
 		vec3 c = celula(pix, cel_a);
 		if (mistura > 0.002) {

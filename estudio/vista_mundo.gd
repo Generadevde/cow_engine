@@ -48,6 +48,10 @@ var _tela: SubViewport
 var _camera: Camera3D
 var _m_dado: ShaderMaterial
 var _m_letras: ShaderMaterial
+## Distorções da tela: [{"tipo" (0 a 4), "onde": Vector3 do mundo, "seguir": entidade ou null, "raio" (m),
+## "forca", "dur" (s; 0 = sem fim), "t" (idade)}]. Veja distorcer().
+var distorcoes: Array = []
+const TIPOS_DISTORCAO := ["onda de choque", "calor", "redemoinho", "lente", "tremor"]
 var _objs := {}  ## chave -> {"no": Node3D (raiz), "peca", "mat", "mat_luz", "juntas", ...} (veja _montar_obj)
 ## O relógio das animações: quem joga põe aqui o tempo do jogo a cada quadro.
 var tempo_anim := 0.0
@@ -471,7 +475,7 @@ func _aplicar(x: Variant) -> void:
 	var volume := malha_direta == null and CowVolume.e_volume(peca, _com_padroes(modelo, props))
 	if (not esq or so_raiz) and not animado and not com_troca and chave != escolhido and not volume:
 		_tirar_obj(chave)
-		var tr := Transform3D(Basis(Vector3.UP, g).scaled(Vector3.ONE * esc), onde)
+		var tr := Transform3D(_base_giro(props, g).scaled(Vector3.ONE * esc), onde)
 		var lk := _por_no_lote(chave, peca, malha_direta, tr)
 		_estado[chave] = {"onde": onde, "raio": _raio_de(peca, malha_direta) * esc, "lote": lk}
 		return
@@ -494,8 +498,11 @@ func _aplicar(x: Variant) -> void:
 	var raiz: Node3D = o["no"]
 	if raiz.position != onde:
 		raiz.position = onde
-	if raiz.rotation.y != g:
-		raiz.rotation.y = g
+	var tb: Variant = props.get("tombo")
+	if tb is Vector3 and (tb as Vector3).length() > 0.01:
+		raiz.basis = _base_giro(props, g)
+	elif raiz.rotation.y != g or raiz.rotation.x != 0.0 or raiz.rotation.z != 0.0:
+		raiz.rotation = Vector3(0, g, 0)
 	if raiz.scale.x != esc:
 		raiz.scale = Vector3.ONE * esc
 	var realce := 0.35 if chave == escolhido else 0.0
@@ -1017,13 +1024,40 @@ func _efeito_preso(chave: Variant, nome: String, onde: Vector3) -> void:
 
 func _novo_fx(ef: Dictionary, dur: float) -> CowParticulas:
 	var fx := CowParticulas.new()
+	fx.chao = chao_particula
 	fx.montar(ef, dur)
+	# o efeito pode distorcer a tela em volta dele (calor do fogo, portal, onda da explosão)
+	var dz: Variant = ef.get("distorcao")
+	if dz is Dictionary and str(dz.get("tipo", "")) != "" and distorcoes.size() < 8:
+		var dd := fx.duracao if fx.duracao > 0.0 else 0.0
+		distorcoes.append({"tipo": maxi(TIPOS_DISTORCAO.find(str(dz["tipo"])), 0), "onde": Vector3.ZERO, "seguir": fx, "raio": float(dz.get("raio", 2.0)),
+			"forca": float(dz.get("forca", 1.0)), "dur": dd, "t": 0.0, "altura": float(ef.get("luz_altura", 0.6))})
 	for c in fx.get_children():
 		if c is GeometryInstance3D:
 			c.layers = 1
 			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_tela.add_child(fx)
 	return fx
+
+
+## O giro da coisa (em pé) e o "tombo" (deitada, rolando: graus em x, y, z no mundo).
+func _base_giro(props: Dictionary, g: float) -> Basis:
+	var tb: Variant = props.get("tombo")
+	if tb is Vector3 and (tb as Vector3).length() > 0.01:
+		return Basis(Quaternion.from_euler((tb as Vector3) * PI / 180.0)) * Basis(Vector3.UP, g)
+	return Basis(Vector3.UP, g)
+
+
+## O chão para as letras dos efeitos que batem: o terreno, ou o alto de uma peça com forma sólida
+## (ponte, telhado de cubinhos, piso) que está embaixo de quem cai.
+func chao_particula(x: float, z: float, y: float) -> float:
+	var g := terreno.altura_em(x, z) if terreno else 0.0
+	if _sim_visto and not _sim_visto._volumes.is_empty():
+		for f: PackedFloat32Array in _sim_visto.faixas_em(x, z):
+			for j in range(1, f.size(), 2):
+				if f[j] <= y and f[j] > g:
+					g = f[j]
+	return g
 
 
 ## Solta um efeito uma vez num ponto do mundo (ou seguindo uma entidade).
@@ -1088,6 +1122,49 @@ func _herdado(modelo: String, campo: String) -> Variant:
 	return r
 
 
+## Distorce a tela em volta de um ponto do mundo (ou de uma entidade): onda de choque, calor, redemoinho,
+## lente, tremor. "dur" 0 = até parar_distorcao.
+func distorcer(tipo: Variant, onde: Vector3, raio := 3.0, forca := 1.0, dur := 0.6, seguir: Variant = null) -> void:
+	var t := int(tipo) if (tipo is int or tipo is float) else maxi(TIPOS_DISTORCAO.find(str(tipo)), 0)
+	if distorcoes.size() >= 8:
+		distorcoes.pop_front()
+	distorcoes.append({"tipo": t, "onde": onde, "seguir": seguir, "raio": raio, "forca": forca, "dur": dur, "t": 0.0})
+
+
+## Tira as distorções sem fim (de uma entidade, ou todas).
+func parar_distorcao(seguir: Variant = null) -> void:
+	distorcoes = distorcoes.filter(func(d: Dictionary) -> bool: return not (float(d["dur"]) <= 0.0 and (seguir == null or d["seguir"] == seguir)))
+
+
+func _passo_distorcoes(delta: float) -> void:
+	var a := PackedVector4Array()
+	var b := PackedVector4Array()
+	var vivas: Array = []
+	for d: Dictionary in distorcoes:
+		d["t"] = float(d["t"]) + delta
+		if float(d["dur"]) > 0.0 and float(d["t"]) >= float(d["dur"]):
+			continue
+		var seg: Variant = d["seguir"]
+		if seg is CowEntidade:
+			if not (seg as CowEntidade).viva:
+				continue
+			var sp: Vector3 = (seg as CowEntidade).props.get("posicao", Vector3.ZERO)
+			d["onde"] = Vector3(sp.x, (terreno.altura_em(sp.x, sp.z) if terreno else 0.0) + sp.y + 0.8, sp.z)
+		elif seg != null:
+			if not is_instance_valid(seg) or (seg as Node).is_queued_for_deletion():
+				continue
+			d["onde"] = (seg as Node3D).position + Vector3(0, float(d.get("altura", 0.6)), 0)
+		vivas.append(d)
+		var na_tela := posicao_na_tela(d["onde"]) / Vector2(maxf(size.x, 1.0), maxf(size.y, 1.0))
+		var px_m := size.y / maxf(zoom, 0.01)
+		a.append(Vector4(na_tela.x, na_tela.y, float(d["raio"]) * px_m, float(d["forca"])))
+		b.append(Vector4(float(d["tipo"]), float(d["t"]), float(d["dur"]), 0.0))
+	distorcoes = vivas
+	_m_letras.set_shader_parameter("dist_a", _completar(a, 8))
+	_m_letras.set_shader_parameter("dist_b", _completar(b, 8))
+	_m_letras.set_shader_parameter("n_dist", a.size())
+
+
 func _process(delta: float) -> void:
 	if _camera == null:
 		return
@@ -1097,6 +1174,7 @@ func _process(delta: float) -> void:
 		_luz.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 	_tela.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_passo_distorcoes(minf(delta, 0.1))
 	_passo_efeitos(delta)
 	_usar_liquidos()
 	_usar_ondulacoes()

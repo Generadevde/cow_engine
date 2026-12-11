@@ -346,6 +346,25 @@ func _montar() -> void:
 	_op("cmb.pronto", "Combate", "Recarga pronta?", "Uma habilidade só pode ser usada de tantos em tantos segundos. Segue por \"pode\" (e começa a recarga) ou \"ainda não\".", [["entidade", "entidade", null], ["habilidade", "texto", "golpe"], ["recarga", "num", 1.0]], [["falta", "num"]], ">pode,ainda não", f_pronto)
 	_op("cmb.interromper", "Combate", "Interromper", "Cancela o que esta entidade estava esperando para fazer (golpe que ia sair, magia sendo carregada).", [["entidade", "entidade", null]], [], ">então", func(p: CowPasso) -> String: p.sim.interromper(p.e("entidade")); return "então")
 	_op("cmb.olhando", "Combate", "Para onde olha", "A direção para onde a entidade está virada.", [["entidade", "entidade", null]], [["direção", "ponto"]], "", func(p: CowPasso) -> Variant: return _frente(p.e("entidade")))
+	_op("fis.girar", "Física", "Fazer girar", "Faz o corpo girar em pé (graus por segundo; negativo gira para o outro lado). O atrito vai parando. \"tombar\": deita a coisa de lado (barril caído, caixa virada), com o giro em graus.", [["entidade", "entidade", null], ["graus por segundo", "num", 360.0], ["tombar", "num", 0.0]], [], ">então", func(p: CowPasso) -> String:
+		var e := p.e("entidade")
+		if e:
+			p.sim.mudar(e, "giro_vel", p.sim._np(e, "giro_vel", 0.0) + p.n("graus por segundo"))
+			if p.n("tombar") != 0.0:
+				p.sim.mudar(e, "tombo", Vector3(0, 0, p.n("tombar")))
+			if not p.sim._moveis.has(e.id):
+				p.sim.mudar(e, "velocidade", Vector3(0, -0.01 if p.sim._np(e, "gravidade", 0.0) > 0.0 else 0.0, 0.001))
+		return "então")
+	var DIST := {"opcoes": ["onda de choque", "calor", "redemoinho", "lente", "tremor"]}
+	_op("fx.distorcer", "Visual", "Distorcer a tela", "Faz as letras em volta de um ponto ou de uma entidade virem de outro lugar: onda de choque (explosão, pisão), calor (fogo, deserto), redemoinho (portal), lente (bolha, tempo parado) ou tremor. Raio em metros. Com \"segundos\" 0 fica até \"Parar distorção\" (segue a entidade).", [["tipo", "opcao", "onda de choque", DIST], ["entidade", "entidade", null], ["ponto", "ponto", null], ["raio", "num", 3.0], ["força", "num", 1.0], ["segundos", "num", 0.6]], [], ">então", func(p: CowPasso) -> String:
+		var e: Variant = p.v("entidade")
+		var pt: Variant = p.v("ponto")
+		p.sim.distorcoes.append({"tipo": p.t("tipo"), "ponto": pt if pt is Vector3 else null, "entidade": e if e is CowEntidade else (null if pt is Vector3 else p.e("entidade")), "raio": p.n("raio"), "forca": p.n("força"), "segundos": p.n("segundos")})
+		return "então")
+	_op("fx.parar_distorcao", "Visual", "Parar distorção", "Tira as distorções sem fim desta entidade (ou todas, sem entidade).", [["entidade", "entidade", null]], [], ">então", func(p: CowPasso) -> String:
+		var e2: Variant = p.v("entidade")
+		p.sim.distorcoes.append({"parar": e2 if e2 is CowEntidade else null})
+		return "então")
 	_op("jog.tremer", "Jogador", "Tremer a câmera", "Treme a tela (golpe forte, explosão, terremoto).", [["força", "num", 0.4], ["segundos", "num", 0.4]], [], ">então", func(p: CowPasso) -> String: p.sim.camera["tremor"] = [p.n("força"), p.sim.tempo + p.n("segundos")]; return "então")
 	var TELA := {"dica": "tela"}
 	_op("ui.abrir", "Interface", "Abrir tela", "Mostra uma tela do Estúdio de Interfaces (inventário, menu, janela).", [["tela", "texto", "", TELA]], [], ">então", func(p: CowPasso) -> String: p.sim.telas_abertas[_id_tela(p)] = true; return "então")

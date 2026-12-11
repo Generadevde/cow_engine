@@ -12,6 +12,9 @@ var duracao := 0.0  ## 0 = a do efeito
 var parar := false  ## para de soltar (as que existem terminam a vida)
 var _camadas: Array = []
 var _rng := RandomNumberGenerator.new()
+## Onde fica o chão (altura do mundo) em x, z, para quem está na altura y: as camadas que "batem no chão"
+## usam. Vazio = sem chão (efeito dentro de uma tela).
+var chao: Callable
 static var _material: ShaderMaterial
 
 
@@ -42,7 +45,7 @@ func montar(efeito: Dictionary, dur := 0.0) -> void:
 		mi.extra_cull_margin = 50.0
 		add_child(mi)
 		_camadas.append({"c": c, "mm": mm, "max": mx, "p": PackedVector3Array(), "v": PackedVector3Array(), "idade": PackedFloat32Array(), "vida": PackedFloat32Array(),
-			"acum": 0.0, "letras": CowEfeito.indices_de_letras(str(c.get("letras", "*")))})
+			"acum": 0.0, "letras": CowEfeito.indices_de_letras(str(c.get("letras", "*"))), "bateu": PackedByteArray()})
 
 
 ## Quanto de luz o efeito dá agora (cresce com as camadas que estão soltando).
@@ -98,6 +101,11 @@ func _camada(k: Dictionary, dt: float) -> void:
 	var v: PackedVector3Array = k["v"]
 	var idade: PackedFloat32Array = k["idade"]
 	var vida: PackedFloat32Array = k["vida"]
+	var bateu: PackedByteArray = k["bateu"]
+	var bate := str(c.get("bate", "nao"))
+	var com_chao := bate != "nao" and chao.is_valid()
+	var quique := clampf(float(c.get("quique", 0.4)), 0.0, 1.0)
+	var respingos: Array = []  ## [ponto local] onde soltar o respingo depois do laço
 	var i := 0
 	while i < p.size():
 		idade[i] += dt
@@ -107,10 +115,12 @@ func _camada(k: Dictionary, dt: float) -> void:
 			v[i] = v[u]
 			idade[i] = idade[u]
 			vida[i] = vida[u]
+			bateu[i] = bateu[u]
 			p.resize(u)
 			v.resize(u)
 			idade.resize(u)
 			vida.resize(u)
+			bateu.resize(u)
 			continue
 		v[i] += Vector3(0, -grav, 0) * dt
 		if puxar != 0.0:
@@ -121,12 +131,33 @@ func _camada(k: Dictionary, dt: float) -> void:
 			var rel2 := np - origem
 			var a := giro * dt
 			np = origem + Vector3(rel2.x * cos(a) - rel2.z * sin(a), rel2.y, rel2.x * sin(a) + rel2.z * cos(a))
+		if com_chao:
+			var w := position + np
+			var g: float = chao.call(w.x, w.z, position.y + p[i].y + 0.05)
+			if w.y <= g:
+				np.y = g - position.y
+				var forte := v[i].length() > 0.8
+				if bateu[i] == 0 and forte and str(c.get("respingo", "")) != "":
+					respingos.append(np)
+				bateu[i] = 1
+				match bate:
+					"para":
+						v[i] = Vector3.ZERO
+					"quica":
+						v[i] = Vector3(v[i].x * 0.7, -v[i].y * quique, v[i].z * 0.7)
+						if absf(v[i].y) < 0.3:
+							v[i].y = 0.0
+					"some":
+						idade[i] = vida[i]
 		p[i] = np
 		i += 1
 	k["p"] = p
 	k["v"] = v
 	k["idade"] = idade
 	k["vida"] = vida
+	k["bateu"] = bateu
+	if not respingos.is_empty():
+		_respingar(str(c.get("respingo", "")), respingos, int(c.get("respingo_n", 3.0)))
 	# desenhar
 	var mm: MultiMesh = k["mm"]
 	var letras: PackedInt32Array = k["letras"]
@@ -147,9 +178,21 @@ func _camada(k: Dictionary, dt: float) -> void:
 		mm.set_instance_custom_data(j, Color(gl / 63.0, cor / 63.0, lerpf(b0, b1, f), 1.0))
 
 
-func _nascer(k: Dictionary, c: Dictionary) -> void:
+## Solta letras de outra camada (pelo nome) onde estas bateram: respingo da chuva, faísca no chão.
+func _respingar(nome: String, onde: Array, n: int) -> void:
+	for k2: Dictionary in _camadas:
+		if str(k2["c"].get("nome", "")) == nome:
+			for pt: Vector3 in onde:
+				for j in clampi(n, 0, 20):
+					if k2["p"].size() >= k2["max"]:
+						return
+					_nascer(k2, k2["c"], pt)
+			return
+
+
+func _nascer(k: Dictionary, c: Dictionary, base: Variant = null) -> void:
 	var o: Array = c.get("origem", [0, 0, 0])
-	var pos := Vector3(o[0], o[1], o[2])
+	var pos: Vector3 = Vector3(o[0], o[1], o[2]) if not (base is Vector3) else base
 	var r := float(c.get("raio", 0.2))
 	match str(c.get("forma", "ponto")):
 		"disco":
@@ -170,6 +213,7 @@ func _nascer(k: Dictionary, c: Dictionary) -> void:
 	k["v"].append(v)
 	k["idade"].append(0.0)
 	k["vida"].append(vida)
+	k["bateu"].append(0)
 
 
 func _aleatoria() -> Vector3:

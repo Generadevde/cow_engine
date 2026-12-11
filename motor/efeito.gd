@@ -12,7 +12,11 @@ const CAMADA := {
 	"letras": "*+.", "cores": [7, 17, 14], "brilho": 1.0, "brilho_fim": 0.6,
 	"velocidade": [0.0, 1.0, 0.0], "espalhar": 0.3, "gravidade": 0.0, "giro": 0.0, "puxar": 0.0,
 	"tamanho": 0.28, "tamanho_fim": 0.2,
+	"bate": "nao", "quique": 0.4, "respingo": "", "respingo_n": 3.0,
 }
+## O que a letra faz quando bate no chão (ou no alto de uma peça com forma sólida).
+const BATER := ["nao", "para", "quica", "some"]
+const NOMES_BATER := {"nao": "Atravessa o chão", "para": "Para no chão (fica lá até sumir)", "quica": "Quica", "some": "Some ao bater"}
 const FORMAS := ["ponto", "disco", "anel", "esfera", "quadrado"]
 const NOMES_FORMAS := {"ponto": "Um ponto", "disco": "Um disco no chão", "anel": "Um anel", "esfera": "Uma bola", "quadrado": "Uma área quadrada (chuva, neve)"}
 
@@ -66,12 +70,16 @@ static func novo(id: String, nome: String, pronto := "Vazio") -> Dictionary:
 				camada({"nome": "Brilho do meio", "forma": "esfera", "raio": 0.15, "origem": [0.0, 0.9, 0.0], "quantidade": 15.0, "vida": 0.6,
 				"letras": "@*.", "cores": [0, 24], "velocidade": [0.0, 0.2, 0.0], "espalhar": 0.6, "tamanho": 0.3})]
 		"Chuva":
-			e["descricao"] = "Chuva caindo numa área de 16 por 16 metros."
-			e["camadas"] = [camada({"nome": "Gotas", "forma": "quadrado", "raio": 8.0, "origem": [0.0, 7.0, 0.0], "quantidade": 160.0, "max": 400.0, "vida": 1.1, "vida_var": 0.1,
-				"letras": "|", "cores": [24, 25], "brilho": 0.7, "brilho_fim": 0.5, "velocidade": [0.6, -7.0, 0.0], "espalhar": 0.1, "tamanho": 0.25, "tamanho_fim": 0.25})]
+			e["descricao"] = "Chuva caindo numa área de 16 por 16 metros; as gotas respingam no chão."
+			e["camadas"] = [camada({"nome": "Gotas", "forma": "quadrado", "raio": 8.0, "origem": [0.0, 7.0, 0.0], "quantidade": 160.0, "max": 400.0, "vida": 1.6, "vida_var": 0.1,
+				"letras": "|", "cores": [24, 25], "brilho": 0.7, "brilho_fim": 0.5, "velocidade": [0.6, -7.0, 0.0], "espalhar": 0.1, "tamanho": 0.25, "tamanho_fim": 0.25,
+				"bate": "some", "respingo": "Respingo", "respingo_n": 2.0}),
+				camada({"nome": "Respingo", "quantidade": 0.0, "max": 300.0, "vida": 0.25, "vida_var": 0.3, "letras": "'.", "cores": [24],
+				"brilho": 0.6, "brilho_fim": 0.3, "velocidade": [0.0, 1.2, 0.0], "espalhar": 1.0, "gravidade": 8.0, "tamanho": 0.16, "tamanho_fim": 0.1})]
 		"Explosão":
 			e["descricao"] = "Um estouro rápido. Use com \"Mostrar efeito\"."
 			e["duracao"] = 1.6
+			e["distorcao"] = {"tipo": "onda de choque", "raio": 4.0, "forca": 1.0}
 			e["luz"] = 6.0
 			e["camadas"] = [camada({"nome": "Estouro", "forma": "esfera", "raio": 0.15, "origem": [0.0, 0.6, 0.0], "fim": 0.12, "quantidade": 1500.0, "max": 220.0, "vida": 0.6,
 				"letras": "@#*+.", "cores": [0, 7, 17, 14, 3], "brilho": 1.0, "brilho_fim": 0.3, "velocidade": [0.0, 0.5, 0.0], "espalhar": 6.0, "gravidade": 3.0, "tamanho": 0.34, "tamanho_fim": 0.18}),

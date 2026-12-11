@@ -35,6 +35,8 @@ func _init() -> void:
 	_teste_demos()
 	_teste_exportar_portatil()
 	_teste_atualizar()
+	_teste_particulas_chao()
+	_teste_corpos()
 	_teste_geracao_e_regioes()
 	_teste_combate()
 	_teste_telas_e_conversas()
@@ -1160,6 +1162,90 @@ func _teste_atualizar() -> void:
 	_ok(CowAtualizar.voltar(app, copia) == "" and FileAccess.get_file_as_string(app.path_join("motor/sim.gd")) == "velho" and FileAccess.file_exists(app.path_join("motor/sumiu.gd")) and not FileAccess.file_exists(app.path_join("motor/novo.gd")), "voltar põe a anterior de volta")
 	var ruim := CowAtualizar.aplicar_zip("não é zip".to_utf8_buffer(), app, copia)
 	_ok(str(ruim.get("erro", "")) != "" and FileAccess.get_file_as_string(app.path_join("motor/sim.gd")) == "velho", "download estragado não troca nada")
+
+
+## Letras de efeito que batem no chão: param, quicam, somem e respingam; sem chão, atravessam.
+func _teste_particulas_chao() -> void:
+	var resultados := {}
+	for bate: String in ["nao", "para", "quica", "some"]:
+		var ef := {"id": "t", "nome": "t", "duracao": 0.0, "luz": 0.0, "camadas": [
+			CowEfeito.camada({"nome": "Cai", "origem": [0.0, 2.0, 0.0], "quantidade": 40.0, "vida": 3.0, "vida_var": 0.0, "velocidade": [0.0, -1.0, 0.0], "espalhar": 0.0, "gravidade": 9.8, "bate": bate, "quique": 0.5, "respingo": "Pinga", "respingo_n": 2.0}),
+			CowEfeito.camada({"nome": "Pinga", "quantidade": 0.0, "vida": 0.3, "velocidade": [0.0, 1.0, 0.0], "espalhar": 0.5})]}
+		var fx := CowParticulas.new()
+		fx.chao = func(_x: float, _z: float, _y: float) -> float: return 0.0
+		fx.montar(ef)
+		var menor := INF
+		var subiu := false
+		var antes := {}
+		for i in 90:
+			fx.passo(1.0 / 30.0)
+			var k: Dictionary = fx._camadas[0]
+			for j in (k["p"] as PackedVector3Array).size():
+				menor = minf(menor, k["p"][j].y)
+				if (k["v"] as PackedVector3Array)[j].y > 0.2:
+					subiu = true
+		resultados[bate] = {"menor": menor, "subiu": subiu, "vivas": (fx._camadas[0]["p"] as PackedVector3Array).size(), "respingos": (fx._camadas[1]["p"] as PackedVector3Array).size()}
+		fx.free()
+	_ok(float(resultados["nao"]["menor"]) < -1.0, "sem bater, atravessa o chão (%.2f)" % resultados["nao"]["menor"])
+	_ok(float(resultados["para"]["menor"]) >= -0.001 and int(resultados["para"]["vivas"]) > 30, "\"para\": ficam no chão (%s)" % str(resultados["para"]))
+	_ok(float(resultados["quica"]["menor"]) >= -0.001 and resultados["quica"]["subiu"], "\"quica\": sobem de novo depois de bater")
+	_ok(int(resultados["some"]["vivas"]) < int(resultados["para"]["vivas"]) - 20 and int(resultados["some"]["respingos"]) > 0, "\"some\": somem ao bater e respingam (%s)" % str(resultados["some"]))
+	var chuva := CowEfeito.novo("c", "Chuva", "Chuva")
+	_ok((chuva["camadas"] as Array).size() == 2 and chuva["camadas"][0]["bate"] == "some", "a chuva pronta respinga no chão")
+
+
+## Corpos: caixas com forma sólida que se empilham e desmoronam quando tiram a de baixo; barris que
+## rolam e empurram uns aos outros; girar.
+func _teste_corpos() -> void:
+	var p := CowProjeto.new()
+	var cx := Modelo.new()
+	cx.vox = 0.1
+	for x in 10:
+		for y in 10:
+			for z in 10:
+				cx.cubos[Vector3i(x, y, z)] = 70
+	var cam := OS.get_user_data_dir().path_join("teste_corpos/caixa.cubos")
+	DirAccess.make_dir_recursive_absolute(cam.get_base_dir())
+	cx.salvar(cam)
+	p.pecas["caixa"] = cam
+	var mc := CowProjeto.novo_modelo_vazio("caixa", "Caixa")
+	mc["aparencia"] = "caixa"
+	mc["propriedades"] = [{"nome": "forma_solida", "tipo": "sim_nao", "inicial": true}, {"nome": "massa", "tipo": "num", "inicial": 1.0},
+		{"nome": "gravidade", "tipo": "num", "inicial": 20.0}, {"nome": "atrito", "tipo": "num", "inicial": 4.0}]
+	p.modelos["caixa"] = mc
+	var mb := CowProjeto.novo_modelo_vazio("barril", "Barril")
+	mb["propriedades"] = [{"nome": "massa", "tipo": "num", "inicial": 1.0}, {"nome": "gravidade", "tipo": "num", "inicial": 20.0},
+		{"nome": "atrito", "tipo": "num", "inicial": 1.0}, {"nome": "raio", "tipo": "num", "inicial": 0.4}, {"nome": "rola", "tipo": "sim_nao", "inicial": true}]
+	p.modelos["barril"] = mb
+	var s := CowSim.new(p, 1)
+	s.terreno = CowTerreno.novo(48, 1.0)
+	var a := s.criar("caixa", {"posicao": Vector3(0, 0, 0)})
+	var b := s.criar("caixa", {"posicao": Vector3(0.1, 3, 0), "velocidade": Vector3(0, -0.01, 0)})
+	var c := s.criar("caixa", {"posicao": Vector3(-0.1, 6, 0.1), "velocidade": Vector3(0, -0.01, 0)})
+	s.avancar(2.0)
+	_ok(absf(float(b.props["posicao"].y) - 1.0) < 0.05 and absf(float(c.props["posicao"].y) - 2.0) < 0.05, "as caixas caem e se empilham (%.2f, %.2f)" % [b.props["posicao"].y, c.props["posicao"].y])
+	s.destruir(a)
+	s.avancar(1.5)
+	_ok(absf(float(b.props["posicao"].y)) < 0.05 and absf(float(c.props["posicao"].y) - 1.0) < 0.05, "tirando a de baixo, a pilha desce (%.2f, %.2f)" % [b.props["posicao"].y, c.props["posicao"].y])
+	var b1 := s.criar("barril", {"posicao": Vector3(6, 0, 0), "velocidade": Vector3(5, 0, 0)})
+	var b2 := s.criar("barril", {"posicao": Vector3(8, 0, 0)})
+	s.avancar(1.0)
+	_ok(b2.props["posicao"].x > 8.3, "um barril empurra o outro ao bater (x = %.2f)" % b2.props["posicao"].x)
+	_ok(b1.props["posicao"].x < b2.props["posicao"].x - 0.7, "e não se atravessam")
+	_ok(b1.props.get("tombo") is Vector3 and (b1.props["tombo"] as Vector3).length() > 5.0, "o barril rola (tombo %s)" % str(b1.props.get("tombo")))
+	var g := CowGrafo.new()
+	var ng := g.novo_no("fis.girar", {"graus por segundo": 400.0})
+	var giro0 := float(b2.props.get("giro", 0.0))
+	s._correr(CowQuadro.new(g, b2), ng)
+	s.avancar(0.3)
+	_ok(absf(float(b2.props.get("giro", 0.0)) - giro0) > 30.0, "\"Fazer girar\" gira o corpo (%.0f → %.0f)" % [giro0, float(b2.props.get("giro", 0.0))])
+	s.avancar(6.0)
+	_ok(absf(s._np(b2, "giro_vel", 0.0)) < 1.0, "e o atrito vai parando")
+	var gd := CowGrafo.new()
+	var nd := gd.novo_no("fx.distorcer", {"tipo": "redemoinho", "raio": 2.0, "segundos": 0.0})
+	s._correr(CowQuadro.new(gd, b2), nd)
+	_ok(s.distorcoes.size() == 1 and s.distorcoes[0]["entidade"] == b2 and s.distorcoes[0]["tipo"] == "redemoinho", "\"Distorcer a tela\" pede a distorção para a vista")
+	_ok(s.avisos.is_empty(), "sem avisos: %s" % str(s.avisos))
 
 
 func _teste_geracao_e_regioes() -> void:

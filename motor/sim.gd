@@ -28,6 +28,8 @@ var historico_teclas: Array = []  ## [[nome em maiúsculas, tempo]] das últimas
 var eixos := {"andar": Vector2.ZERO, "mirar": Vector2.ZERO}  ## os analógicos do controle (-1 a 1)
 var mouse := {"mundo": null, "esquerdo": false, "direito": false}  ## onde o mouse aponta no chão
 var vibrar := {}  ## pedido para o controle tremer: {"fraca", "forte", "segundos"}
+## Pedidos de distorção da tela para a vista: {"tipo", "ponto", "entidade", "raio", "forca", "segundos"} ou {"parar": entidade}
+var distorcoes: Array = []
 var _mapa_ctl: Variant = null
 var camera := {"seguir": null, "zoom": 14.0, "giro": 45.0}
 ## Pedidos para a tela (efeitos para mostrar uma vez). Quem desenha lê e esvazia.
@@ -479,9 +481,14 @@ func destruir(e: CowEntidade) -> void:
 		return
 	for o: Array in e.ouvintes.get("_morrer", []):
 		_disparar(e, o[0], o[1], {})
+	var era_volume := _volumes.has(e.id)
 	e.viva = false
 	entidades.erase(e.id)
 	mudados[e.id] = true
+	if era_volume:
+		_volumes.erase(e.id)
+		_volumes_grandes.erase(e.id)
+		_acordar_em_cima(e)
 	_animados.erase(e.id)
 	_auto.erase(e.id)
 	_mentes.erase(e.id)
@@ -565,6 +572,8 @@ func mudar(e: CowEntidade, nome: String, valor: Variant) -> void:
 		_ver_solido(e)
 	if nome == "posicao" and valor is Vector3:
 		_espaco_por(e)
+		if _volumes.has(e.id) and antes is Vector3 and (antes as Vector3).distance_to(valor) > 0.001:
+			_acordar_em_cima(e)
 		if not regioes.is_empty():
 			_checar_regioes(e, valor)
 		if e.ouvintes.has("_bioma") and terreno != null:
@@ -740,6 +749,10 @@ func _fisica(dt: float) -> void:
 					novo = pos + v * h
 				var quer := novo
 				novo = mover_sem_atravessar(e, pos, novo)
+				if _np(e, "massa", 0.0) > 0.0:
+					var cb := _corpos_batem(e, novo, v)
+					novo = cb[0]
+					v = cb[1]
 				var quica := clampf(_np(e, "quica", 0.0), 0.0, 1.0)
 				var bx := absf(novo.x - quer.x) > 0.0001
 				var bz := absf(novo.z - quer.z) > 0.0001
@@ -779,7 +792,20 @@ func _fisica(dt: float) -> void:
 					var hz := Vector2(v.x, v.z) * maxf(1.0 - freio * h, 0.0)
 					v.x = hz.x
 					v.z = hz.y
-				var parado := no_chao and v.length() <= 0.05 and not com_forca and (novo.y <= chao + 0.001 or sem_gravidade)
+				# girar (batidas, "Fazer girar") e rolar (barril, bola) com o caminho andado
+				var gv := _np(e, "giro_vel", 0.0)
+				if absf(gv) > 0.5:
+					mudar(e, "giro", fposmod(_np(e, "giro", 0.0) + gv * h, 360.0))
+					mudar(e, "giro_vel", gv * maxf(1.0 - ((2.0 + freio) if no_chao else 0.3) * h, 0.0))
+				elif gv != 0.0:
+					mudar(e, "giro_vel", 0.0)
+				if bool(e.props.get("rola", false)) and no_chao:
+					var andou := Vector3(novo.x - pos.x, 0, novo.z - pos.z)
+					if andou.length() > 0.0005:
+						var tb: Vector3 = e.props.get("tombo", Vector3.ZERO) if e.props.get("tombo") is Vector3 else Vector3.ZERO
+						var q := Quaternion(Vector3.UP.cross(andou.normalized()), andou.length() / maxf(_np(e, "raio", 0.5), 0.05)) * Quaternion.from_euler(tb * PI / 180.0)
+						mudar(e, "tombo", q.get_euler() * 180.0 / PI)
+				var parado := no_chao and v.length() <= 0.05 and not com_forca and (novo.y <= chao + 0.001 or sem_gravidade) and absf(_np(e, "giro_vel", 0.0)) <= 0.5
 				if parado and e.has_meta("_contatos"):
 					e.remove_meta("_contatos")
 				mudar(e, "velocidade", Vector3.ZERO if parado else v)
@@ -981,6 +1007,63 @@ func faixas_em(x: float, z: float, menos: CowEntidade = null) -> Array:
 		if not f.is_empty():
 			r.append(f)
 	return r
+
+
+## Um volume saiu ou se mexeu: os corpos com gravidade que estavam em cima dele acordam (caem se ficaram
+## sem apoio: a pilha de caixas desmorona quando tiram a de baixo).
+func _acordar_em_cima(o: CowEntidade) -> void:
+	var p: Variant = o.props.get("posicao")
+	if not (p is Vector3):
+		return
+	var r := CowVolume.raio_de(projeto, aparencia_de(o), o.props) + 0.6
+	for x: CowEntidade in perto(p, r):
+		if x == o or _moveis.has(x.id) or _np(x, "gravidade", 0.0) <= 0.0:
+			continue
+		var xp: Vector3 = x.props.get("posicao", Vector3.ZERO)
+		if xp.y > float((p as Vector3).y) - 0.05:
+			mudar(x, "velocidade", Vector3(0, -0.01, 0))
+
+
+## Corpos com massa se empurram (não se atravessam) e trocam velocidade quando batem (o quanto quicam
+## vem de "quica"). Devolve a posição nova do corpo "e" depois de sair de dentro dos outros.
+func _corpos_batem(e: CowEntidade, novo: Vector3, v: Vector3) -> Array:
+	var r1 := _np(e, "raio", 0.5)
+	var m1 := maxf(_np(e, "massa", 1.0), 0.01)
+	var a1 := _np(e, "altura_corpo", 1.0)
+	for o: CowEntidade in perto(novo, r1 + 2.0, "", e):
+		if _np(o, "massa", 0.0) <= 0.0 or o.props.get("acerta", false) or _volumes.has(o.id):
+			continue
+		var op: Vector3 = o.props["posicao"]
+		var r2 := _np(o, "raio", 0.5)
+		if novo.y > op.y + _np(o, "altura_corpo", 1.0) or op.y > novo.y + a1:
+			continue
+		var d := Vector2(novo.x - op.x, novo.z - op.z)
+		var dist := d.length()
+		if dist >= r1 + r2:
+			continue
+		var n := d / dist if dist > 0.0001 else Vector2(1, 0)
+		var m2 := maxf(_np(o, "massa", 1.0), 0.01)
+		var dentro := r1 + r2 - dist
+		# cada um sai uma parte, pelo peso
+		var parte1 := m2 / (m1 + m2)
+		novo += Vector3(n.x, 0, n.y) * dentro * parte1
+		var op2 := op - Vector3(n.x, 0, n.y) * dentro * (1.0 - parte1)
+		var vo: Vector3 = o.props.get("velocidade", Vector3.ZERO)
+		var rel := Vector2(v.x - vo.x, v.z - vo.z).dot(n)
+		if rel < 0.0:
+			var e_ := clampf((_np(e, "quica", 0.0) + _np(o, "quica", 0.0)) * 0.5, 0.0, 1.0)
+			var j := -(1.0 + e_) * rel / (1.0 / m1 + 1.0 / m2)
+			v += Vector3(n.x, 0, n.y) * j / m1
+			vo -= Vector3(n.x, 0, n.y) * j / m2
+			# batida de lado faz girar um pouco
+			var lado := Vector2(-n.y, n.x).dot(Vector2(v.x - vo.x, v.z - vo.z))
+			if absf(lado) > 0.2:
+				mudar(e, "giro_vel", _np(e, "giro_vel", 0.0) + lado * 25.0 / m1)
+				mudar(o, "giro_vel", _np(o, "giro_vel", 0.0) - lado * 25.0 / m2)
+		if livre(o, op2):
+			mudar(o, "posicao", op2)
+		mudar(o, "velocidade", vo if vo.length() > 0.0001 else Vector3(0, -0.01, 0) if _np(o, "gravidade", 0.0) > 0.0 else vo)
+	return [novo, v]
 
 
 ## Onde se fica de pé no ponto (x, z), partindo dos pés em "pes" (altura acima do chão do terreno, como
