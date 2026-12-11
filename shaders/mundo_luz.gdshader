@@ -8,6 +8,7 @@ uniform float metal[32];
 uniform float emissao[32];
 uniform float transparencia[32];
 uniform int troca[32];  // materiais trocados nesta entidade (0 = não troca)
+uniform int tinta_troca = -1;  // >= 0: a parte inteira com esta tinta (animação, esqueleto no editor)
 uniform float realce = 0.0;
 uniform vec3 centro = vec3(0.0);
 uniform float nevoa_ini = 40.0;
@@ -33,6 +34,9 @@ void fragment() {
 		m = clamp(troca[m], 0, 31);
 	}
 	int t = clamp(int(floor(UV.y + 0.5)), 0, 31);
+	if (tinta_troca >= 0) {
+		t = clamp(tinta_troca, 0, 31);
+	}
 	vec3 cor = pow(paleta[t], vec3(2.2));
 	float nv = 1.0 - 0.8 * smoothstep(nevoa_ini, nevoa_fim, length(pm.xz - centro.xz));
 	ALBEDO = cor * nv;

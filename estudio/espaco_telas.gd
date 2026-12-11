@@ -433,6 +433,10 @@ func _painel_tela() -> void:
 			mudou.emit())
 		_dir.add_child(cb)
 		_campo("Camada", str(t.get("camada", 0.0)), func(x: String) -> void: t["camada"] = x.to_float(), "Telas de camada maior ficam na frente (HUD 0, menus 10, avisos 20...)")
+		_opcoes("Ao abrir", CowTela.ENTRADAS, CowTela.ENTRADAS, str(t.get("entrada", "nenhuma")), func(x: String) -> void:
+			t["entrada"] = x
+			mudou.emit())
+		_campo("Entrada (s)", str(t.get("entrada_s", 0.25)), func(x: String) -> void: t["entrada_s"] = maxf(x.to_float(), 0.01), "Quanto tempo a tela leva para entrar")
 		_dir.add_child(CowTema.explica("Clique num elemento para mudar. Arraste para mover; o quadradinho do canto muda o tamanho. Delete apaga; Ctrl+Z desfaz."))
 		_laboratorio()
 		var ba := CowTema.botao("Apagar tela", "")
@@ -497,6 +501,29 @@ func _painel_tela() -> void:
 			_painel_tela())
 		if str(cl.get("acao", "")) != "":
 			_campo("Qual", str(cl.get("alvo", "")), func(x: String) -> void: cl["alvo"] = x, "O nome do evento (as regras usam \"Ao receber evento\"; numa grade vem o item e a posição) ou da tela")
+	_dir.add_child(CowTema.rotulo("Movimento", 13, CowTema.AMBAR))
+	if not el.has("mov"):
+		el["mov"] = {"tipo": "nenhum", "forca": 1.0, "vel": 1.0, "quando": {"modo": "sempre", "propriedade": "", "comparacao": ">", "valor": 0.0, "segundos": 1.0}}
+	var mv: Dictionary = el["mov"]
+	_opcoes("Mexe", CowTela.MOVIMENTOS, CowTela.MOVIMENTOS, str(mv.get("tipo", "nenhum")), func(x: String) -> void:
+		mv["tipo"] = x
+		mudou.emit()
+		_painel_tela())
+	if str(mv.get("tipo", "nenhum")) != "nenhum":
+		var mq: Dictionary = mv["quando"]
+		_opcoes("Quando", ["Sempre", "Quando a propriedade muda", "Quando a propriedade compara"], ["sempre", "mudou", "compara"], str(mq.get("modo", "sempre")), func(x: String) -> void:
+			mq["modo"] = x
+			mudou.emit()
+			_painel_tela())
+		if str(mq.get("modo")) != "sempre":
+			_opcoes("Propriedade", props.map(func(x: String) -> String: return x if x != "" else "(nenhuma)"), props, str(mq.get("propriedade", "")), func(x: String) -> void: mq["propriedade"] = x)
+			if str(mq.get("modo")) == "mudou":
+				_campo("Por (s)", str(mq.get("segundos", 1.0)), func(x: String) -> void: mq["segundos"] = x.to_float(), "Mexe este tempo depois de o valor mudar (a vida que treme ao levar dano)")
+			else:
+				_opcoes("Comparação", CowOps.COMPARA, CowOps.COMPARA, str(mq.get("comparacao", ">")), func(x: String) -> void: mq["comparacao"] = x)
+				_campo("Valor", CowTipos.texto(mq.get("valor", 0.0)), func(x: String) -> void: mq["valor"] = x.to_float() if x.is_valid_float() else x, "Ex.: pulsar quando \"recarga\" = 0 (a habilidade está pronta)")
+		_campo("Força", str(mv.get("forca", 1.0)), func(x: String) -> void: mv["forca"] = x.to_float())
+		_campo("Rapidez", str(mv.get("vel", 1.0)), func(x: String) -> void: mv["vel"] = x.to_float())
 	var dob := CowTema.dobravel("Aparência e lugar")
 	_dir.add_child(dob[0])
 	var m: VBoxContainer = dob[1]

@@ -32,6 +32,8 @@ func _init() -> void:
 	_teste_combate()
 	_teste_telas_e_conversas()
 	_teste_caminho()
+	_teste_animacao()
+	_teste_esqueleto()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -621,6 +623,7 @@ func _teste_pincel_e_carimbo() -> void:
 	var pc := CowPincel.novo("floresta", "Floresta")
 	pc["elementos"] = [CowPincel.elemento("arvore"), CowPincel.elemento("pedra")]
 	pc["elementos"][1]["chance"] = 0.25
+	pc["semente"] = 4242  # a semente de um pincel novo é sorteada: fixa aqui para o teste não variar
 	pc["densidade"] = 0.3
 	pc["espaco"] = 1.5
 	var ents := []
@@ -1008,6 +1011,252 @@ func _teste_caminho() -> void:
 
 
 ## Todos os scripts das telas compilam (um erro num deles impede o Studio de abrir).
+func _perto(a: Variant, b: Variant, tol := 0.01) -> bool:
+	if a is Vector3 and b is Vector3:
+		return (a as Vector3).distance_to(b) <= tol
+	return absf(float(a) - float(b)) <= tol
+
+
+## Animação: curvas, faixas, camadas, transição, marcas e fim viram eventos, velocidade,
+## movimentos automáticos, mexer parte pela lógica e faixas de propriedade.
+func _teste_animacao() -> void:
+	# curvas: começam em 0 e terminam em 1
+	for c: String in CowAnimacao.CURVAS:
+		_ok(_perto(CowAnimacao.curva(c, 0.0), 0.0) and _perto(CowAnimacao.curva(c, 1.0), 1.0), "curva %s vai de 0 a 1" % c)
+	_ok(CowAnimacao.curva("elástico", 0.3) > 1.0 or CowAnimacao.curva("elástico", 0.2) > 1.0, "elástico passa do ponto e volta")
+	_ok(_perto(CowAnimacao.curva("salto", 0.99), 0.0), "salto segura até a próxima chave")
+	var a := CowAnimacao.nova("andar", "Andar")
+	a["duracao"] = 1.0
+	var f := CowAnimacao.faixa(a, "parte", "perna_d", "giro", true)
+	CowAnimacao.por_chave(f, 0.0, Vector3(30, 0, 0), "linear")
+	CowAnimacao.por_chave(f, 0.5, Vector3(-30, 0, 0), "linear")
+	_ok(_perto(CowAnimacao.amostrar(a, 0.25)["partes"]["perna_d"]["giro"], Vector3.ZERO), "no meio do caminho entre as chaves")
+	# repetindo, depois da última chave ela volta para a primeira (laço sem emenda)
+	_ok(_perto(CowAnimacao.amostrar(a, 0.75)["partes"]["perna_d"]["giro"], Vector3.ZERO), "o laço volta para a primeira chave")
+	a["repetir"] = false
+	_ok(_perto(CowAnimacao.amostrar(a, 0.75)["partes"]["perna_d"]["giro"], Vector3(-30, 0, 0)), "sem repetir, fica na última chave")
+	a["repetir"] = true
+	# onda
+	var fo := CowAnimacao.faixa(a, "parte", "cauda", "giro", true)
+	fo["tipo"] = "onda"
+	fo["onda"] = {"base": [0, 0, 0], "amplitude": [0, 20, 0], "ciclos": 1.0, "fase": 0.0}
+	_ok(_perto(CowAnimacao.amostrar(a, 0.25)["partes"]["cauda"]["giro"], Vector3(0, 20, 0)), "onda no pico em 1/4")
+	# por_chave no mesmo instante troca
+	CowAnimacao.por_chave(f, 0.5, Vector3(-40, 0, 0))
+	_ok((f["chaves"] as Array).size() == 2, "chave no mesmo instante é trocada, não duplicada")
+	# discreto: material muda de uma vez
+	var fm := CowAnimacao.faixa(a, "parte", "olho", "material", true)
+	CowAnimacao.por_chave(fm, 0.0, 0)
+	CowAnimacao.por_chave(fm, 0.4, 5)
+	_ok(int(CowAnimacao.amostrar(a, 0.3)["partes"]["olho"]["material"]) == 0 and int(CowAnimacao.amostrar(a, 0.45)["partes"]["olho"]["material"]) == 5, "material troca de uma vez")
+	# camadas: um aceno por cima da caminhada só mexe o braço
+	var anims := {"andar": a}
+	var acenar := CowAnimacao.nova("acenar", "Acenar")
+	acenar["camada"] = 1
+	acenar["transicao"] = 0.0
+	CowAnimacao.por_chave(CowAnimacao.faixa(acenar, "parte", "braco_d", "giro", true), 0.0, Vector3(0, 0, 90))
+	anims["acenar"] = acenar
+	var est := {}
+	CowAnimacao.tocar(est, a, 0.0, -1.0, null, 0.0)
+	CowAnimacao.tocar(est, acenar, 0.0)
+	var po := CowAnimacao.pose(anims, est, 0.25)
+	_ok(po["partes"].has("perna_d") and _perto(po["partes"]["braco_d"]["giro"], Vector3(0, 0, 90)), "duas camadas juntas: perna andando e braço acenando")
+	# transição: na mesma camada, a nova entra aos poucos
+	var parado := CowAnimacao.nova("parado", "Parado")
+	parado["transicao"] = 0.4
+	CowAnimacao.por_chave(CowAnimacao.faixa(parado, "parte", "perna_d", "giro", true), 0.0, Vector3(0, 0, 0))
+	anims["parado"] = parado
+	var est2 := {}
+	CowAnimacao.tocar(est2, a, 0.0, -1.0, null, 0.0)
+	CowAnimacao.tocar(est2, parado, 0.0)
+	var meio: Vector3 = CowAnimacao.pose(anims, est2, 0.2)["partes"]["perna_d"]["giro"]
+	var antes_: Vector3 = CowAnimacao.amostrar(a, 0.2)["partes"]["perna_d"]["giro"]
+	_ok(meio.x > 0.1 and meio.x < antes_.x - 0.1, "transição: no meio, entre a anterior e a nova (%.1f)" % meio.x)
+	CowAnimacao.limpar(est2, 0.5)
+	_ok((est2["tocando"] as Array).size() == 1, "depois da transição a anterior sai da lista")
+	# modo somar
+	var resp := CowAnimacao.nova("respirar", "Respirar")
+	resp["camada"] = 2
+	resp["modo"] = "somar"
+	resp["transicao"] = 0.0
+	CowAnimacao.por_chave(CowAnimacao.faixa(resp, "parte", "perna_d", "giro", true), 0.0, Vector3(5, 0, 0))
+	anims["respirar"] = resp
+	CowAnimacao.tocar(est2, resp, 0.5)
+	_ok(_perto(CowAnimacao.pose(anims, est2, 1.0)["partes"]["perna_d"]["giro"], Vector3(5, 0, 0)), "modo somar soma por cima")
+
+	# --- no sim: marcas e fim viram eventos; velocidade; mexer parte ---------------------
+	var p := CowProjeto.new()
+	p.modelos["bicho"] = CowProjeto.novo_modelo_vazio("bicho", "Bicho")
+	p.modelos["bicho"]["propriedades"] = [{"nome": "passos", "tipo": "num", "inicial": 0.0}, {"nome": "fins", "tipo": "num", "inicial": 0.0}, {"nome": "brilho", "tipo": "num", "inicial": 0.0}]
+	p.modelos["bicho"]["regras"] = ["pisar"]
+	var g := CowGrafo.new()
+	g.id = "pisar"
+	var em := g.novo_no("ev.marca", {"marca": "Pisa"})
+	g.ligar(em, "então", g.novo_no("dado.somar", {"propriedade": "passos", "quanto": 1.0}), ">")
+	var ef := g.novo_no("ev.fim_animacao")
+	g.ligar(ef, "então", g.novo_no("dado.somar", {"propriedade": "fins", "quanto": 1.0}), ">")
+	p.regras["pisar"] = g
+	var cam := CowAnimacao.nova("caminhar", "Caminhar")
+	cam["duracao"] = 1.0
+	cam["marcas"] = [{"t": 0.25, "nome": "pisa"}, {"t": 0.75, "nome": "pisa"}]
+	p.animacoes["caminhar"] = cam
+	var golpe := CowAnimacao.nova("golpe", "Golpe")
+	golpe["repetir"] = false
+	golpe["duracao"] = 0.5
+	golpe["marcas"] = [{"t": 0.2, "nome": "pisa"}]
+	p.animacoes["golpe"] = golpe
+	var pisca := CowAnimacao.nova("pisca", "Pisca")
+	pisca["camada"] = 3
+	var fb := CowAnimacao.faixa(pisca, "prop", "brilho", "valor", true)
+	CowAnimacao.por_chave(fb, 0.0, 0.0, "linear")
+	CowAnimacao.por_chave(fb, 0.5, 10.0, "linear")
+	p.animacoes["pisca"] = pisca
+	var s := CowSim.new(p)
+	var b := s.criar("bicho", {"posicao": Vector3.ZERO})
+	s.avancar(0.0)
+	_ok(s.tocar_animacao(b, "Caminhar"), "tocar pelo nome")
+	s.avancar(2.1)
+	_ok(int(b.props["passos"]) == 4, "duas voltas, duas marcas cada: %s passos" % b.props["passos"])
+	# velocidade em dobro: 2 voltas em 1 s
+	s.velocidade_animacao(b, "caminhar", 2.0)
+	var antes := int(b.props["passos"])
+	s.avancar(1.0)
+	_ok(int(b.props["passos"]) - antes == 4, "em dobro, quatro marcas em 1 s (%d)" % (int(b.props["passos"]) - antes))
+	# trocar por um golpe: as marcas da caminhada param, a do golpe acontece, e o fim vira evento
+	s.tocar_animacao(b, "golpe")
+	antes = int(b.props["passos"])
+	s.avancar(1.0)
+	_ok(int(b.props["passos"]) - antes == 1 and int(b.props["fins"]) == 1, "golpe: uma marca e Ao terminar (%d, %s)" % [int(b.props["passos"]) - antes, b.props["fins"]])
+	_ok(CowAnimacao.tocando(b.anim, "golpe").is_empty(), "o golpe terminou e não conta mais como tocando")
+	# faixa de propriedade muda a entidade de verdade
+	s.tocar_animacao(b, "pisca")
+	s.avancar(0.25)
+	_ok(float(b.props["brilho"]) > 3.0 and float(b.props["brilho"]) < 7.0, "faixa de propriedade: brilho %.1f" % float(b.props["brilho"]))
+	# parar
+	s.parar_animacao(b, "")
+	s.avancar(0.5)
+	_ok((b.anim.get("tocando", []) as Array).is_empty(), "parar todas")
+	# caixinhas: Tocar, Tocando?, Mexer parte
+	var q := CowQuadro.new(CowGrafo.new(), b)
+	var nt := q.grafo.novo_no("anim.tocar", {"animação": "caminhar", "velocidade": 0.0, "repetir": "não"})
+	s._correr(q, nt)
+	var tc := q.grafo.novo_no("anim.tocando", {"animação": "Caminhar"})
+	_ok(s._calcular(q, tc, s.meta(q.grafo, tc))["sim"] == true, "Tocando animação? = sim")
+	var nmx := q.grafo.novo_no("anim.mexer", {"parte": "Cabeça", "o que": "giro", "y": 40.0, "segundos": 0.0})
+	s._correr(q, nmx)
+	_ok(_perto(CowAnimacao.pose(p.animacoes, b.anim, s.tempo)["partes"]["cabeca"]["giro"], Vector3(0, 40, 0)), "Mexer parte gira a cabeça por cima")
+	s.avancar(1.5)
+	_ok(not s._calcular(q, tc, s.meta(q.grafo, tc))["sim"], "com repetir = não, para sozinha")
+	_sem_avisos(s, "animação no sim")
+	s.tocar_animacao(b, "nao_existe")
+	_ok(not s.avisos.is_empty(), "animação que não existe avisa")
+
+	# --- movimentos automáticos: andando / parado -------------------------------------------
+	var p2 := CowProjeto.new()
+	p2.modelos["gente"] = CowProjeto.novo_modelo_vazio("gente", "Gente")
+	p2.modelos["gente"]["movimentos"] = [{"animacao": "Andar", "quando": "andando"}, {"animacao": "Parado", "quando": "parado"}]
+	var an2 := CowAnimacao.nova("andar", "Andar")
+	var pa2 := CowAnimacao.nova("parado", "Parado")
+	p2.animacoes["andar"] = an2
+	p2.animacoes["parado"] = pa2
+	var s2 := CowSim.new(p2)
+	var gte := s2.criar("gente", {"posicao": Vector3.ZERO})
+	s2.avancar(0.1)
+	_ok(not CowAnimacao.tocando(gte.anim, "parado").is_empty(), "parada: toca Parado sozinha")
+	for i in 20:
+		s2.mudar(gte, "posicao", Vector3(0.1 * (i + 1), 0, 0))
+		s2.avancar(0.05)
+	_ok(not CowAnimacao.tocando(gte.anim, "andar").is_empty(), "andando: troca para Andar sozinha")
+	for i in 20:
+		s2.avancar(0.05)
+	_ok(not CowAnimacao.tocando(gte.anim, "parado").is_empty(), "parou: volta para Parado")
+	# um golpe da lógica na mesma camada não é atropelado pelo automático
+	var gp := CowAnimacao.nova("golpe", "Golpe")
+	gp["repetir"] = false
+	gp["duracao"] = 0.6
+	p2.animacoes["golpe"] = gp
+	s2.tocar_animacao(gte, "golpe")
+	s2.avancar(0.3)
+	_ok(not CowAnimacao.tocando(gte.anim, "golpe").is_empty(), "o golpe continua mesmo com o automático")
+	s2.avancar(0.6)
+	_ok(not CowAnimacao.tocando(gte.anim, "parado").is_empty(), "depois do golpe, volta para Parado")
+	# salvar e abrir o projeto guarda animações e movimentos
+	var pasta := OS.get_user_data_dir().path_join("teste_animacao")
+	_ok(p2.salvar(pasta), "salvar projeto com animações")
+	var p3 := CowProjeto.abrir(pasta)
+	_ok(p3.animacoes.has("andar") and (p3.modelos["gente"]["movimentos"] as Array).size() == 2, "animações e movimentos voltam ao abrir")
+
+	# movimento de interface: a habilidade pronta pulsa (recarga = 0), senão fica parada
+	p2.modelos["gente"]["propriedades"] = [{"nome": "recarga", "tipo": "num", "inicial": 2.0}]
+	var s3 := CowSim.new(p2)
+	var jog := s3.criar("gente", {"posicao": Vector3.ZERO}, "heroi")
+	var el := CowTela.elemento("texto", "habilidade")
+	el["liga"] = {"quem": "nome", "nome": "heroi", "propriedade": "", "maximo": "100"}
+	el["mov"] = {"tipo": "pulsar", "forca": 1.0, "vel": 1.0, "quando": {"modo": "compara", "propriedade": "recarga", "comparacao": "=", "valor": 0.0}}
+	var mem := {}
+	var parado_ := true
+	for i in 10:
+		parado_ = parado_ and float(CowTela.movimento(el, s3, mem, i * 0.13)["esc"]) == 1.0
+	_ok(parado_, "com recarga, o botão não pulsa")
+	s3.mudar(jog, "recarga", 0.0)
+	var mexeu_ := false
+	for i in 10:
+		mexeu_ = mexeu_ or float(CowTela.movimento(el, s3, mem, i * 0.13)["esc"]) > 1.01
+	_ok(mexeu_, "habilidade pronta: pulsa")
+
+
+## Esqueleto: partes, pai, ponto de giro, pintar cubinhos, espelhar, e as malhas separadas por parte.
+func _teste_esqueleto() -> void:
+	var cubos := {}
+	for y in 10:
+		cubos[Vector3i(0, y, 0)] = Modelo.valor(1, 0)
+	for x in range(1, 5):
+		cubos[Vector3i(x, 8, 0)] = Modelo.valor(1, 0)
+		cubos[Vector3i(-x, 8, 0)] = Modelo.valor(2, 0)
+	var esq := CowEsqueleto.novo(cubos)
+	_ok(CowEsqueleto.nomes(esq) == ["corpo"], "esqueleto novo só tem o corpo")
+	var bd := CowEsqueleto.adicionar(esq, "braço", "corpo", Vector3(1, 8.5, 0.5))
+	_ok(bd == "braço", "parte nova")
+	_ok(CowEsqueleto.adicionar(esq, "braço") == "braço 2", "nome repetido ganha número")
+	CowEsqueleto.apagar(esq, "braço 2")
+	var mao := CowEsqueleto.adicionar(esq, "mão", "braço", Vector3(3, 8.5, 0.5))
+	_ok(not CowEsqueleto.mudar_pai(esq, "braço", "mão"), "não deixa uma parte ser filha da própria filha")
+	_ok(CowEsqueleto.ordem(esq) == ["corpo", "braço", "mão"], "ordem: pai antes do filho")
+	var m := {}
+	for x in range(1, 3):
+		m[Vector3i(x, 8, 0)] = "braço"
+	for x in range(3, 5):
+		m[Vector3i(x, 8, 0)] = mao
+	CowEsqueleto.gravar_mapa(esq, m)
+	_ok(CowEsqueleto.mapa(esq).size() == 4, "pintar 4 cubinhos")
+	# ligados: o braço do outro lado (material 2), a partir de uma ponta
+	_ok(CowEsqueleto.ligados(cubos, CowEsqueleto.mapa(esq), Vector3i(-4, 8, 0)).size() == 4, "encher os ligados da mesma cor")
+	_ok(CowEsqueleto.bola(cubos, Vector3i(0, 5, 0), 1.0).size() == 3, "pincel em bola")
+	var outro := CowEsqueleto.espelhar(esq, cubos, "braço", "braço esquerdo")
+	var mp := CowEsqueleto.mapa(esq)
+	_ok(outro != "" and mp.get(Vector3i(-2, 8, 0), "") == outro and mp.get(Vector3i(-1, 8, 0), "") == outro, "espelhar copia a parte para o outro lado")
+	_ok(_perto(CowEsqueleto.pivo(esq, outro), Vector3(0, 8.5, 0.5)), "o ponto de giro espelhado: %s" % CowEsqueleto.pivo(esq, outro))
+	_ok(CowEsqueleto.renomear(esq, "braço", "braço direito") and CowEsqueleto.parte(esq, "mão")["pai"] == "braço direito", "renomear leva os filhos junto")
+	# malhas por parte: cada uma em volta do ponto de giro dela
+	var sep := CowMalhas.separar(cubos, 0.1, esq)
+	var nomes_sep: Array = sep["partes"].map(func(x: Dictionary) -> String: return x["nome"])
+	_ok(nomes_sep.size() == 4 and nomes_sep[0] == "corpo", "uma malha por parte: %s" % str(nomes_sep))
+	var total := 0
+	for x: Dictionary in sep["partes"]:
+		total += (x["casas"] as Dictionary).size()
+	_ok(total == cubos.size(), "nenhum cubinho some ou repete ao separar")
+	var bm: Dictionary = sep["partes"].filter(func(x: Dictionary) -> bool: return x["nome"] == "braço direito")[0]
+	var aabb: AABB = (bm["malha"] as ArrayMesh).get_aabb()
+	_ok(aabb.position.x >= -0.01 and aabb.position.x < 0.05, "a malha do braço começa no ponto de giro (ombro): %.3f" % aabb.position.x)
+	# no projeto: salvar e abrir
+	var p := CowProjeto.new()
+	p.esqueletos["boneco"] = esq
+	var pasta := OS.get_user_data_dir().path_join("teste_esqueleto")
+	_ok(p.salvar(pasta), "salvar com esqueleto")
+	var p2 := CowProjeto.abrir(pasta)
+	_ok(CowEsqueleto.mapa(p2.esqueletos["boneco"]).size() == CowEsqueleto.mapa(esq).size(), "o esqueleto volta igual")
+
+
 func _teste_scripts_do_studio() -> void:
 	var ruins := []
 	for pasta in ["res://estudio", "res://motor", "res://scripts"]:

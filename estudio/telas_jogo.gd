@@ -13,6 +13,8 @@ var telas_previa: Array = []  ## ids das telas para mostrar na prévia
 var _memoria := {}
 var _alvos: Array = []  ## [Rect2, acao] montado ao desenhar, para os cliques
 var _mouse := Vector2(-1, -1)
+var _abriu := {}  ## id da tela -> quando abriu (para o movimento de entrada)
+var _alfa := 1.0  ## transparência do elemento sendo desenhado (movimentos)
 
 
 func _ready() -> void:
@@ -49,12 +51,44 @@ func _draw() -> void:
 		if projeto.telas.has(id):
 			telas.append(projeto.telas[id])
 	telas.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.get("camada", 0.0)) < float(b.get("camada", 0.0)))
+	var agora := sim.tempo if sim else Time.get_ticks_msec() / 1000.0
+	var relogio := Time.get_ticks_msec() / 1000.0  # os movimentos andam mesmo com o jogo pausado
+	for id: String in _abriu.keys():
+		if not ids.has(id):
+			_abriu.erase(id)
 	for t: Dictionary in telas:
+		var tid := str(t.get("id", ""))
+		if not _abriu.has(tid):
+			_abriu[tid] = relogio
+		# entrada da tela ao abrir
+		var u := clampf((relogio - float(_abriu[tid])) / maxf(float(t.get("entrada_s", 0.25)), 0.01), 0.0, 1.0)
+		u = 1.0 - (1.0 - u) * (1.0 - u)
+		var entrada := str(t.get("entrada", "nenhuma"))
 		for el: Dictionary in t.get("elementos", []):
 			if not previa and not CowTela.visivel(el, sim, _memoria):
 				continue
 			var r := Rect2(CowTela.posicao(el, tam_base) * k, Vector2(float(el["tam"][0]), float(el["tam"][1])) * k)
+			var mv := CowTela.movimento(el, sim, _memoria, relogio if previa else agora)
+			var esc: float = mv["esc"]
+			var desl: Vector2 = mv["desl"]
+			_alfa = mv["alfa"]
+			match entrada:
+				"surgir":
+					_alfa *= u
+				"deslizar":
+					_alfa *= u
+					desl.y += (1.0 - u) * 60.0
+				"crescer":
+					_alfa *= u
+					esc *= lerpf(0.8, 1.0, u)
+			var mexe := esc != 1.0 or desl != Vector2.ZERO or float(mv["giro"]) != 0.0
+			if mexe:
+				var c := r.get_center()
+				draw_set_transform_matrix(Transform2D(float(mv["giro"]), Vector2(esc, esc), 0.0, c + desl * k) * Transform2D(0.0, -c))
 			_desenhar(el, r, k, fonte, t)
+			if mexe:
+				draw_set_transform_matrix(Transform2D.IDENTITY)
+	_alfa = 1.0
 	if previa:
 		return
 	_baloes(fonte)
@@ -66,6 +100,10 @@ func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary
 	var fundo := _cor(el.get("fundo"), Color(0, 0, 0, 0))
 	var borda := _cor(el.get("borda"), Color(0, 0, 0, 0))
 	var cor := _cor(el.get("cor"), Color.WHITE)
+	var branco := Color(1, 1, 1, _alfa)
+	fundo.a *= _alfa
+	borda.a *= _alfa
+	cor.a *= _alfa
 	var fs := maxi(int(float(el.get("fonte", 22.0)) * k), 6)
 	var texto := CowTela.preencher(str(el.get("texto", "")), CowTela.quem(el, sim), sim)
 	var clique: Dictionary = el.get("clique", {})
@@ -79,7 +117,7 @@ func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary
 			if borda.a > 0.0:
 				draw_rect(r, borda, false, maxf(1.0, 2.0 * k))
 			if texto != "":
-				draw_string(fonte, Vector2(r.position.x, r.get_center().y + fs * 0.35), texto, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, Color.WHITE)
+				draw_string(fonte, Vector2(r.position.x, r.get_center().y + fs * 0.35), texto, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, branco)
 		"grade":
 			draw_rect(r, fundo)
 			if borda.a > 0.0:
@@ -92,7 +130,7 @@ func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary
 				var sr := Rect2(r.position + Vector2(4 * k + (i % col) * (lado + 4 * k), 4 * k + (i / col) * (lado + 4 * k)), Vector2(lado, lado))
 				if sr.end.x > r.end.x + 1 or sr.end.y > r.end.y + 1:
 					continue
-				draw_rect(sr, Color(1, 1, 1, 0.12 if not sr.has_point(_mouse) else 0.28))
+				draw_rect(sr, Color(1, 1, 1, (0.12 if not sr.has_point(_mouse) else 0.28) * _alfa))
 				draw_rect(sr, borda, false, maxf(1.0, k))
 				if i < itens.size():
 					var it: Dictionary = itens[i]
@@ -100,7 +138,7 @@ func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary
 					draw_string(fonte, Vector2(sr.position.x, sr.get_center().y + lado * 0.18), ic, HORIZONTAL_ALIGNMENT_CENTER, lado, int(lado * 0.55), cor)
 					var q: Variant = it["qtd"]
 					if q is float and q > 1.0:
-						draw_string(fonte, sr.end - Vector2(lado, 4 * k), str(int(q)), HORIZONTAL_ALIGNMENT_RIGHT, lado - 3 * k, int(lado * 0.28), Color.WHITE)
+						draw_string(fonte, sr.end - Vector2(lado, 4 * k), str(int(q)), HORIZONTAL_ALIGNMENT_RIGHT, lado - 3 * k, int(lado * 0.28), branco)
 				if clicavel:
 					_alvos.append([sr, clique, el, tela, i, itens[i] if i < itens.size() else null])
 		"letras":

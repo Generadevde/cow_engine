@@ -15,6 +15,7 @@ uniform float nevoa_fim = 90.0;
 uniform float realce = 0.0;
 uniform bool altura_no_g = false;
 uniform float transparencia[32];  // material que deixa ver através (com luz de verdade)
+uniform int tinta_troca = -1;  // >= 0: a parte inteira com esta tinta (animação, esqueleto no editor)
 uniform int troca[32];  // materiais trocados nesta entidade (0 = não troca)  // com luz de verdade, o verde guarda a altura (de -8 a 24 m)  // > 0 deixa este objeto mais claro (escolhido no editor)
 varying vec3 pm;
 varying vec3 nm;
@@ -47,6 +48,9 @@ void fragment() {
 		discard;
 	}
 	float t = floor(UV.y + 0.5);
+	if (tinta_troca >= 0) {
+		t = float(tinta_troca);
+	}
 	vec3 n = normalize(nm);
 	vec3 L = normalize(sol);
 	float ao = 1.0;

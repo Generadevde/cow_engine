@@ -34,6 +34,11 @@ var carimbos := {}
 ## Telas (Estúdio de Interfaces) e conversas: id -> dados (veja CowTela e CowConversa).
 var telas := {}
 var conversas := {}
+## Animações (Estúdio de Animação): id -> animação (veja CowAnimacao). Esqueletos: id da peça ->
+## esqueleto (veja CowEsqueleto). versao_esqueleto muda a cada edição (para quem desenha refazer).
+var animacoes := {}
+var esqueletos := {}
+var versao_esqueleto := {}
 var modelos := {}  ## id -> Dictionary
 var regras := {}  ## id -> CowGrafo
 var caixinhas := {}  ## id -> CowGrafo
@@ -133,6 +138,16 @@ func descendentes(modelo_id: String) -> Array:
 		if herda_de(k, modelo_id):
 			r.append(k)
 	return r
+
+
+## Uma animação pelo id ou pelo nome. Vazio se não existe.
+func resolver_animacao(texto: String) -> Dictionary:
+	return CowAnimacao.achar(animacoes, texto)
+
+
+## O esqueleto mudou: quem desenha a peça refaz as partes.
+func esqueleto_mudou(peca: String) -> void:
+	versao_esqueleto[peca] = int(versao_esqueleto.get(peca, 0)) + 1
 
 
 ## Acha o modelo pelo id ou pelo nome, sem ligar para maiúsculas e acentos ("Pessoa" acha "pessoa").
@@ -372,6 +387,7 @@ func salvar(destino := "") -> bool:
 		DirAccess.make_dir_recursive_absolute(pasta.path_join(sub))
 	var cab := {"formato": 1, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial, "letras": letras,
 		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas,
+		"animacoes": animacoes, "esqueletos": esqueletos,
 		"mundo": CowTipos.para_json(modelos[MUNDO])}
 	if not _gravar(pasta.path_join("projeto.cow.json"), cab):
 		return false
@@ -415,6 +431,10 @@ static func abrir(origem: String) -> CowProjeto:
 		p.conversas[k] = cab["conversas"][k]
 	for k: String in cab.get("pinceis", {}):
 		p.pinceis[k] = cab["pinceis"][k]
+	for k: String in cab.get("animacoes", {}):
+		p.animacoes[k] = cab["animacoes"][k]
+	for k: String in cab.get("esqueletos", {}):
+		p.esqueletos[k] = cab["esqueletos"][k]
 	for k: String in cab.get("carimbos", {}):
 		p.carimbos[k] = CowTipos.de_json(cab["carimbos"][k])
 	p.aplicar_catalogo()

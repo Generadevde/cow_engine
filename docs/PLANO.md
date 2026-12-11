@@ -29,7 +29,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 |---|---|
 | Lógica (caixinhas) | Não existe |
 | Arte | Cubinhos sim. Cortar, deformar, partes, hierarquia, variações: não. Materiais e tintas fixos no código |
-| Animação | Não existe |
+| Animação | Esqueleto por peça, linha do tempo, camadas, marcas e movimentos automáticos (0.10.0) |
 | Som e música | Não existe |
 | Efeitos visuais | Não existe |
 | Mundos | Não existe |
@@ -399,6 +399,40 @@ Feito (nada de atributo, fórmula de dano ou tipo de poder fixo):
   jogo (Linux ou Windows) nessa pasta, pelos modelos "Jogo Linux" e "Jogo Windows" de export_presets.cfg.
 - Teste novo: todos os scripts do Studio compilam (a 0.8.1 tinha uma chave repetida na busca que impedia
   o Studio de abrir; corrigido aqui).
+
+### Animação (0.10.0)
+
+Espaço novo **Animação**, com duas partes:
+
+- **Esqueleto** de uma peça: as partes que se mexem (braço, perna, cabeça, cauda, roda, tampa...), cada
+  uma com nome, pai e ponto de giro. Os cubinhos de cada parte são pintados na prévia (pincel em bola ou
+  "ligados da mesma cor"); o ponto de giro é marcado clicando na peça (vai para o meio da parte ali);
+  "Espelhar para o outro lado" copia uma parte (braço direito para o esquerdo). Os cubinhos sem parte
+  ficam no "corpo". O esqueleto fica no projeto, por peça (`esqueletos`), e o espaço Peças continua igual.
+- **Movimento**: linha do tempo com quadros-chave por parte e canal (giro, posição, tamanho, material,
+  cor, visível) e por propriedade da entidade; 7 curvas (suave, linear, entrada, saída, salto, elástico,
+  quique); faixas em "onda" para movimentos repetitivos (cauda, respiração, hélice); marcas que viram o
+  evento "Ao chegar na marca"; repetir ou ficar no fim; velocidade; camadas (andar na 0 e acenar na 1);
+  modo somar; transição entre animações; copiar e colar pose; arrastar uma parte na prévia para girar.
+  "Junto com" toca outra animação ao mesmo tempo na prévia, para ver as camadas.
+- **Tocar sozinho**: num modelo de entidade, regras como "andando → Andar", "parado → Parado",
+  "no ar", "no chão" ou "propriedade compara". Uma animação pedida pela lógica na mesma camada (um
+  golpe) tem a vez até acabar.
+- Caixinhas novas (grupo Animação): Tocar animação, Parar animação, Tocando animação?, Velocidade da
+  animação, Tempo da animação, Mexer parte (por cima da animação: olhar, apontar), Soltar parte, e os
+  eventos Ao chegar na marca e Ao terminar a animação.
+- Uma animação vale para qualquer peça com partes do mesmo nome.
+- O desenho do mundo agora monta cada peça com esqueleto como juntas (uma por parte), nos dois passos
+  (dados e luz). Peças sem esqueleto ficam como antes.
+- Interfaces: elementos com movimento (pulsar, piscar, tremer, flutuar, balançar), sempre, quando um
+  valor muda ou quando uma propriedade compara (a habilidade pronta pulsando); telas com entrada ao abrir
+  (surgir, deslizar, crescer).
+- Desafio novo nos Primeiros passos: "Um personagem que anda".
+- A partida salva não guarda as animações que estavam tocando (como as esperas): os movimentos automáticos
+  voltam sozinhos.
+- Falta: animação procedural por caixinha dentro da própria faixa (hoje é pela lógica, com "Mexer parte"
+  a cada quadro, ou pelas ondas), cinemáticas com várias entidades e câmera, e o som nas marcas
+  (Estúdio de Som).
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

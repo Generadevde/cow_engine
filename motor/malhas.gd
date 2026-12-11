@@ -4,10 +4,64 @@ class_name CowMalhas
 ## desenhar cada cubinho.
 
 static var _cache := {}  ## caminho -> [data do arquivo, ArrayMesh, AABB]
+static var _cache_partes := {}  ## peça -> [data do arquivo, versão do esqueleto, resultado]
 
 
 static func esquecer() -> void:
 	_cache.clear()
+	_cache_partes.clear()
+
+
+## A peça separada nas partes do esqueleto (vazio se a peça não tem esqueleto).
+## {"partes": [{"nome", "chave", "pai", "pivo" (m, relativo à peça), "malha", "desloc", "casas"}],
+##  "caixa": AABB, "vox", "centro"}. A malha de cada parte fica em volta do ponto de giro dela.
+static func partes_da_peca(projeto: CowProjeto, peca: String) -> Dictionary:
+	var esq: Dictionary = projeto.esqueletos.get(peca, {})
+	if esq.is_empty():
+		return {}
+	if da_peca(projeto, peca).is_empty():
+		return {}
+	var caminho: String = projeto.pecas.get(peca, "")
+	var quando := FileAccess.get_modified_time(caminho)
+	var versao := int(projeto.versao_esqueleto.get(peca, 0))
+	var c: Array = _cache_partes.get(peca, [])
+	if not c.is_empty() and c[0] == quando and c[1] == versao:
+		return c[2]
+	var m := Modelo.abrir(caminho)
+	if m == null:
+		return {}
+	var r := separar(m.cubos, m.vox, esq)
+	r["caixa"] = m.caixa()
+	_cache_partes[peca] = [quando, versao, r]
+	return r
+
+
+## Separa os cubinhos nas partes do esqueleto e faz uma malha para cada uma.
+static func separar(cubos: Dictionary, vox: float, esq: Dictionary) -> Dictionary:
+	var mn := Vector3i(1 << 20, 1 << 20, 1 << 20)
+	var mx := -mn
+	for c: Vector3i in cubos:
+		mn = mn.min(c)
+		mx = mx.max(c)
+	var centro := Vector3((mn.x + mx.x + 1) * 0.5, mn.y, (mn.z + mx.z + 1) * 0.5) * vox
+	var mapa := CowEsqueleto.mapa(esq)
+	var por := {}
+	for c: Vector3i in cubos:
+		var n: String = mapa.get(c, CowEsqueleto.RAIZ)
+		if CowEsqueleto.parte(esq, n).is_empty():
+			n = CowEsqueleto.RAIZ
+		if not por.has(n):
+			por[n] = {}
+		por[n][c] = cubos[c]
+	var partes: Array = []
+	for n: String in CowEsqueleto.ordem(esq):
+		var p := CowEsqueleto.parte(esq, n)
+		var pv := CowEsqueleto.pivo(esq, n) * vox - centro
+		var desloc := centro + pv
+		var casas: Dictionary = por.get(n, {})
+		partes.append({"nome": n, "chave": Catalogo.simples(n), "pai": str(p.get("pai", "")), "pivo": pv,
+			"malha": de_cubos(casas, vox, 0.75, desloc) if not casas.is_empty() else null, "desloc": desloc, "casas": casas})
+	return {"partes": partes, "vox": vox, "centro": centro}
 
 
 ## A malha da peça (ou null). "projeto" diz onde procurar a peça pelo id.
@@ -34,7 +88,8 @@ static func da_peca(projeto: CowProjeto, peca: String) -> Array:
 
 
 ## Os cubinhos viram uma malha só (faces de fora), centrada em x e z, com o pé em y = 0.
-static func de_cubos(cubos: Dictionary, vox: float, suave := 0.75) -> ArrayMesh:
+## Com "desloc", os cubinhos são deslocados por ele em vez de centrados (partes de um esqueleto).
+static func de_cubos(cubos: Dictionary, vox: float, suave := 0.75, desloc: Variant = null) -> ArrayMesh:
 	var offs: Array[Vector3i] = []
 	for x in range(-2, 3):
 		for y in range(-2, 3):
@@ -51,6 +106,8 @@ static func de_cubos(cubos: Dictionary, vox: float, suave := 0.75) -> ArrayMesh:
 		mn = mn.min(c)
 		mx = mx.max(c)
 	var centro_xz := Vector3((mn.x + mx.x + 1) * 0.5, mn.y, (mn.z + mx.z + 1) * 0.5) * vox
+	if desloc is Vector3:
+		centro_xz = desloc
 	for c: Vector3i in cubos:
 		var livres: Array[Vector3i] = []
 		for l: Vector3i in Modelo.LADOS:

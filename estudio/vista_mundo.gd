@@ -35,7 +35,9 @@ var _camera: Camera3D
 var _chao: MeshInstance3D
 var _m_dado: ShaderMaterial
 var _m_letras: ShaderMaterial
-var _objs := {}  ## chave -> {"no": MeshInstance3D, "peca": id, "mat": ShaderMaterial}
+var _objs := {}  ## chave -> {"no": Node3D (raiz), "peca", "mat", "mat_luz", "juntas", ...} (veja _montar_obj)
+## O relógio das animações: quem joga põe aqui o tempo do jogo a cada quadro.
+var tempo_anim := 0.0
 var _mundo3d: World3D
 var _luz: SubViewport
 var _cam_luz: Camera3D
@@ -163,8 +165,10 @@ func atualizar_materiais() -> void:
 	_m_dado.set_shader_parameter("transparencia", tr)
 	_materiais_em(_m_luz)
 	for o: Dictionary in _objs.values():
-		o["mat"].set_shader_parameter("transparencia", tr)
-		_materiais_em(o["mat_luz"])
+		for m: ShaderMaterial in o["mats"]:
+			m.set_shader_parameter("transparencia", tr)
+		for m: ShaderMaterial in o["mats_luz"]:
+			_materiais_em(m)
 
 
 func _ajustar() -> void:
@@ -300,53 +304,51 @@ func sincronizar(lista: Array) -> void:
 		_efeito_preso(chave, ef_v if ef_v is String else "", onde)
 		if peca == "":
 			continue
+		# peça com esqueleto: uma junta para cada parte, que a animação mexe
+		var chave_peca := peca
+		if malha_direta == null and projeto and projeto.esqueletos.has(peca):
+			chave_peca = "esq:%s:%d" % [peca, int(projeto.versao_esqueleto.get(peca, 0))]
 		var o: Dictionary = _objs.get(chave, {})
-		if o.is_empty() or o["peca"] != peca:
+		if o.is_empty() or o["peca"] != chave_peca:
 			if not o.is_empty():
 				o["no"].queue_free()
-				o["luz"].queue_free()
-			var mm := [malha_direta, malha_direta.get_aabb()] if malha_direta else CowMalhas.da_peca(projeto, peca)
-			if mm.is_empty():
+			o = _montar_obj(peca, chave_peca, malha_direta)
+			if o.is_empty():
+				_objs.erase(chave)
 				continue
-			var no := MeshInstance3D.new()
-			no.mesh = mm[0]
-			var mat := _m_dado.duplicate() as ShaderMaterial
-			no.material_override = mat
-			no.layers = 1
-			no.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_tela.add_child(no)
-			var nl := MeshInstance3D.new()
-			nl.mesh = mm[0]
-			var ml := _m_luz.duplicate() as ShaderMaterial
-			nl.material_override = ml
-			nl.layers = 2
-			_tela.add_child(nl)
-			var caixa: AABB = mm[1]
-			o = {"no": no, "luz": nl, "peca": peca, "mat": mat, "mat_luz": ml, "raio": maxf(caixa.size.x, caixa.size.z) * 0.45}
 			_objs[chave] = o
 		var esc := float(props.get("tamanho", 1.0)) if props.get("tamanho") is float else 1.0
-		var no2: MeshInstance3D = o["no"]
-		no2.position = onde
-		no2.rotation.y = deg_to_rad((float(props.get("giro", 0.0)) if props.get("giro") is float else 0.0) + giro_extra)
-		no2.scale = Vector3.ONE * esc
-		var nl2: MeshInstance3D = o["luz"]
-		nl2.transform = no2.transform
-		o["mat"].set_shader_parameter("realce", 0.35 if chave == escolhido else 0.0)
+		var raiz: Node3D = o["no"]
+		raiz.position = onde
+		raiz.rotation.y = deg_to_rad((float(props.get("giro", 0.0)) if props.get("giro") is float else 0.0) + giro_extra)
+		raiz.scale = Vector3.ONE * esc
+		var realce := 0.35 if chave == escolhido else 0.0
+		if o["realce"] != realce:
+			o["realce"] = realce
+			o["mat"].set_shader_parameter("realce", realce)
+			o["mat_luz"].set_shader_parameter("realce", realce * 0.7)
+			for k: String in o["partes_mat"]:
+				o["partes_feitas"][k] = "?"
 		# materiais trocados nesta entidade (caixinha "Trocar material")
 		var troca: Variant = props.get("troca_material", {})
 		var chave_troca := str(troca) if troca is Dictionary else ""
 		if o.get("troca", "") != chave_troca:
 			o["troca"] = chave_troca
-			var arr := PackedInt32Array()
-			arr.resize(32)
-			if troca is Dictionary:
-				for k: Variant in troca:
-					var de := int(str(k))
-					if de > 0 and de < 32:
-						arr[de] = int(troca[k])
-			o["mat"].set_shader_parameter("troca", arr)
-			o["mat_luz"].set_shader_parameter("troca", arr)
-		o["mat_luz"].set_shader_parameter("realce", 0.25 if chave == escolhido else 0.0)
+			o["troca_arr"] = _troca_de(troca)
+			o["mat"].set_shader_parameter("troca", o["troca_arr"])
+			o["mat_luz"].set_shader_parameter("troca", o["troca_arr"])
+			for k: String in o["partes_mat"]:
+				o["partes_feitas"][k] = "?"
+		if not o["juntas"].is_empty():
+			var pose := {}
+			if x is CowEntidade:
+				if not x.anim.is_empty():
+					pose = CowAnimacao.pose(projeto.animacoes, x.anim, tempo_anim)
+			elif x.get("anim") is Dictionary:
+				pose = CowAnimacao.pose(projeto.animacoes, x["anim"], tempo_anim)
+			elif x.get("pose") is Dictionary:
+				pose = x["pose"]
+			_posar(o, pose, x.get("pintar_partes", {}) if x is Dictionary else {}, str(x.get("realce_parte", "")) if x is Dictionary else "")
 		if _sombras.size() < 64:
 			_sombras.append(Vector4(onde.x, onde.z, o["raio"] * esc, 0.5))
 	for k in _fx_presos.keys():
@@ -356,8 +358,136 @@ func sincronizar(lista: Array) -> void:
 	for k in _objs.keys():
 		if not vistos.has(k):
 			_objs[k]["no"].queue_free()
-			_objs[k]["luz"].queue_free()
 			_objs.erase(k)
+
+
+## Cria o que desenha uma entidade: uma raiz com a malha (ou as juntas das partes, cada uma com a sua).
+## Cada malha vai duas vezes: no passo de dados (camada 1) e no de luz (camada 2).
+func _montar_obj(peca: String, chave_peca: String, malha_direta: ArrayMesh) -> Dictionary:
+	var raiz := Node3D.new()
+	var mat := _m_dado.duplicate() as ShaderMaterial
+	var ml := _m_luz.duplicate() as ShaderMaterial
+	var o := {"no": raiz, "peca": chave_peca, "mat": mat, "mat_luz": ml, "mats": [mat], "mats_luz": [ml],
+		"juntas": {}, "base": {}, "mi": {}, "partes_mat": {}, "partes_feitas": {}, "realce": -1.0, "troca_arr": _troca_de(null)}
+	var caixa := AABB()
+	var partes := {}
+	if chave_peca.begins_with("esq:"):
+		partes = CowMalhas.partes_da_peca(projeto, peca)
+	if partes.is_empty():
+		var mm := [malha_direta, malha_direta.get_aabb()] if malha_direta else CowMalhas.da_peca(projeto, peca)
+		if mm.is_empty():
+			raiz.free()
+			return {}
+		_malhas_em(raiz, mm[0], o, "")
+		caixa = mm[1]
+	else:
+		var pivos := {}
+		for p: Dictionary in partes["partes"]:
+			var j := Node3D.new()
+			var pai_k := Catalogo.simples(str(p["pai"]))
+			var pai_no: Node3D = o["juntas"].get(pai_k, raiz)
+			var base: Vector3 = p["pivo"] - (pivos[pai_k] as Vector3 if pivos.has(pai_k) else Vector3.ZERO)
+			j.position = base
+			pai_no.add_child(j)
+			o["juntas"][p["chave"]] = j
+			o["base"][p["chave"]] = base
+			pivos[p["chave"]] = p["pivo"]
+			if p["malha"] != null:
+				_malhas_em(j, p["malha"], o, p["chave"])
+		caixa = partes["caixa"]
+	_tela.add_child(raiz)
+	o["raio"] = maxf(caixa.size.x, caixa.size.z) * 0.45
+	return o
+
+
+func _malhas_em(no: Node3D, malha: ArrayMesh, o: Dictionary, parte: String) -> void:
+	var d := MeshInstance3D.new()
+	d.mesh = malha
+	d.material_override = o["mat"]
+	d.layers = 1
+	d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	no.add_child(d)
+	var l := MeshInstance3D.new()
+	l.mesh = malha
+	l.material_override = o["mat_luz"]
+	l.layers = 2
+	no.add_child(l)
+	if parte != "":
+		o["mi"][parte] = [d, l]
+
+
+func _troca_de(troca: Variant) -> PackedInt32Array:
+	var arr := PackedInt32Array()
+	arr.resize(32)
+	if troca is Dictionary:
+		for k: Variant in troca:
+			var de := int(str(k))
+			if de > 0 and de < 32:
+				arr[de] = int(troca[k])
+	return arr
+
+
+## Mexe as juntas conforme a pose. Uma parte só ganha material próprio quando precisa
+## (cor ou material trocados, ou realçada no editor); as outras usam o da entidade.
+func _posar(o: Dictionary, pose: Dictionary, pintar: Dictionary, realce_parte: String) -> void:
+	var pp: Dictionary = pose.get("partes", {})
+	for k: String in o["juntas"]:
+		var j: Node3D = o["juntas"][k]
+		var q: Dictionary = pp.get(k, {})
+		var g: Vector3 = q.get("giro", Vector3.ZERO)
+		j.position = o["base"][k] + (q.get("posicao", Vector3.ZERO) as Vector3)
+		j.rotation = Vector3(deg_to_rad(g.x), deg_to_rad(g.y), deg_to_rad(g.z))
+		var t: Vector3 = q.get("tamanho", Vector3.ONE)
+		j.scale = Vector3(maxf(absf(t.x), 0.001), maxf(absf(t.y), 0.001), maxf(absf(t.z), 0.001))
+		var mis: Array = o["mi"].get(k, [])
+		if mis.is_empty():
+			continue
+		var vis := bool(q.get("visivel", true))
+		if mis[0].visible != vis:
+			mis[0].visible = vis
+			mis[1].visible = vis
+		var cor := int(pintar.get(k, q.get("cor", -1)))
+		var mat_p := int(q.get("material", 0))
+		var rl := 0.45 if realce_parte != "" and realce_parte == k else 0.0
+		var quer := "%d|%d|%.2f" % [cor, mat_p, rl]
+		if o["partes_feitas"].get(k, "-1|0|0.00") == quer:
+			continue
+		o["partes_feitas"][k] = quer
+		if not o["partes_mat"].has(k):
+			if quer == "-1|0|0.00":
+				continue
+			var md := o["mat"].duplicate() as ShaderMaterial
+			var mlz := o["mat_luz"].duplicate() as ShaderMaterial
+			o["partes_mat"][k] = [md, mlz]
+			o["mats"].append(md)
+			o["mats_luz"].append(mlz)
+			mis[0].material_override = md
+			mis[1].material_override = mlz
+		var par: Array = o["partes_mat"][k]
+		var arr: PackedInt32Array = o["troca_arr"]
+		if mat_p > 0:
+			arr = PackedInt32Array()
+			arr.resize(32)
+			arr.fill(mat_p)
+		for m: ShaderMaterial in par:
+			m.set_shader_parameter("troca", arr)
+			m.set_shader_parameter("tinta_troca", cor)
+		par[0].set_shader_parameter("realce", maxf(rl, o["realce"]))
+		par[1].set_shader_parameter("realce", maxf(rl, o["realce"]) * 0.7)
+
+
+## As juntas de uma entidade desenhada (parte -> Node3D), para o editor apontar e mexer.
+func juntas_de(chave: Variant) -> Dictionary:
+	return _objs.get(chave, {}).get("juntas", {})
+
+
+func raiz_de(chave: Variant) -> Node3D:
+	return _objs.get(chave, {}).get("no")
+
+
+## O raio da câmera que passa por um ponto da tela (origem e direção, no mundo).
+func raio_em(p: Vector2) -> Array:
+	return [_camera.project_ray_origin(p), _camera.project_ray_normal(p)]
 
 
 ## Uma propriedade da entidade; se ela não tem (editando o mundo), o valor inicial do modelo.
@@ -544,7 +674,10 @@ func _process(delta: float) -> void:
 	var dia := smoothstep(0.0, 0.35, claro)
 	var dir_sol := Vector3(-cos(sol_ang), maxf(sin(sol_ang), 0.25), 0.45).normalized() if de_dia else Vector3(-0.4, 0.7, 0.55).normalized()
 	var altura_no_g := qualidade != "simples" and letras
-	for m: ShaderMaterial in [_m_dado] + _objs.values().map(func(o: Dictionary) -> ShaderMaterial: return o["mat"]):
+	var mats: Array = [_m_dado]
+	for o: Dictionary in _objs.values():
+		mats.append_array(o["mats"])
+	for m: ShaderMaterial in mats:
 		m.set_shader_parameter("altura_no_g", altura_no_g)
 		m.set_shader_parameter("sol", dir_sol)
 		m.set_shader_parameter("sol_f", lerpf(0.32, 0.78, dia))
@@ -607,7 +740,10 @@ func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
 			o.shadow_enabled = alta and i < 2
 		else:
 			o.visible = false
-	for m: ShaderMaterial in [_m_luz] + _objs.values().map(func(x: Dictionary) -> ShaderMaterial: return x["mat_luz"]):
+	var mats_l: Array = [_m_luz]
+	for x: Dictionary in _objs.values():
+		mats_l.append_array(x["mats_luz"])
+	for m: ShaderMaterial in mats_l:
 		m.set_shader_parameter("centro", alvo)
 		m.set_shader_parameter("nevoa_ini", zoom * 1.6)
 		m.set_shader_parameter("nevoa_fim", zoom * 3.2)
@@ -632,7 +768,7 @@ func entidade_em(p: Vector2) -> Variant:
 	var melhor: Variant = null
 	var md := 28.0
 	for k in _objs:
-		var no: MeshInstance3D = _objs[k]["no"]
+		var no: Node3D = _objs[k]["no"]
 		var raio_tela := maxf(_objs[k]["raio"] / zoom * size.y, 14.0)
 		var c := _camera.unproject_position(no.position + Vector3(0, _objs[k]["raio"], 0))
 		var d := c.distance_to(p)

@@ -47,6 +47,12 @@ var _moveis := {}
 var depurar := false
 var marcas: Array = []  ## {"tipo": "area"|"rastro"|"numero", ..., "ate": tempo}  ## modelo -> aparência (para colisão com construções)
 
+## Animação: quem tem animação tocando (para tirar as que acabaram e aplicar faixas de propriedades)
+## e quem tem movimentos automáticos no modelo (andar quando anda, parado quando para...).
+var _animados := {}
+var _auto := {}
+var _movs_cache := {}
+
 ## Para o laboratório
 var rastrear := false
 var rastro: Array = []  ## [{"grafo", "no", "ent", "lidos", "saidas"}]
@@ -126,6 +132,8 @@ func _nova_entidade(modelo: String, props: Dictionary, nome := "") -> CowEntidad
 		_por_modelo[modelo] = {}
 	_por_modelo[modelo][e.id] = e
 	_ligar_ouvintes(e)
+	if e.id != 0 and not movimentos(modelo).is_empty():
+		_auto[e.id] = e
 	if e.props.get("velocidade") is Vector3 and (e.props["velocidade"] as Vector3).length() > 0.0001:
 		_moveis[e.id] = e
 	if e.props.get("posicao") is Vector3:
@@ -169,6 +177,8 @@ func destruir(e: CowEntidade) -> void:
 		_disparar(e, o[0], o[1], {})
 	e.viva = false
 	entidades.erase(e.id)
+	_animados.erase(e.id)
+	_auto.erase(e.id)
 	if _por_modelo.has(e.modelo):
 		_por_modelo[e.modelo].erase(e.id)
 	_espaco_tirar(e)
@@ -305,6 +315,10 @@ func _chave(no: Dictionary) -> String:
 			return "entra_reg:" + Catalogo.simples(str(v.get("região", "")))
 		"ev.sair_regiao":
 			return "sai_reg:" + Catalogo.simples(str(v.get("região", "")))
+		"ev.marca":
+			return "marca:" + Catalogo.simples(str(v.get("marca", "")))
+		"ev.fim_animacao":
+			return "_fim_anim"
 	return ""
 
 
@@ -682,6 +696,7 @@ func avancar(dt: float) -> void:
 			break
 	tempo = fim
 	_fisica(dt)
+	_passo_animacoes(dt)
 	if _globais.has("_quadro"):
 		_fila.append(["_quadro", {"dt": dt}, null, 0])
 	_despachar()
@@ -704,6 +719,13 @@ func _rodar_agendado(a: Array) -> void:
 			_enfileirar(a[2], a[3], a[4])
 		3:  # função marcada para depois: a2 = Callable
 			(a[2] as Callable).call()
+		4:  # animação: a2 = entidade, a3 = número da entrada, a4 = animação, a5 = marca ("" = fim do ciclo)
+			var anim: Dictionary = projeto.animacoes.get(a[4], {})
+			if not anim.is_empty():
+				if str(a[5]) != "":
+					_marca(a[2], int(a[3]), anim, str(a[5]))
+				else:
+					_fim_ciclo(a[2], int(a[3]), anim)
 
 
 ## Quando acontece a próxima coisa marcada (ou -1 se não há nada).
@@ -1140,6 +1162,196 @@ func _relogio() -> String:
 	return "dia %d, %02d h" % [dia(), hora()]
 
 
+# --- animação ----------------------------------------------------------------------
+
+## Toca uma animação na entidade. vel <= 0: a da animação; repetir null: o que a animação diz.
+## As marcas da linha do tempo viram o evento "Ao chegar na marca"; o fim, "Ao terminar a animação".
+func tocar_animacao(e: CowEntidade, nome: String, vel := -1.0, repetir: Variant = null, trans := -1.0, auto := false) -> bool:
+	if e == null or not e.viva:
+		return false
+	var anim := projeto.resolver_animacao(nome)
+	if anim.is_empty():
+		avisar("Tocar animação: não achei a animação \"%s\" (veja o espaço Animação)." % nome)
+		return false
+	var ent := CowAnimacao.tocar(e.anim, anim, tempo, vel, repetir, trans, auto)
+	_animados[e.id] = e
+	_agendar_ciclo(e, ent, anim, 0.0)
+	return true
+
+
+func parar_animacao(e: CowEntidade, nome: String, trans := 0.2) -> void:
+	if e == null or e.anim.is_empty():
+		return
+	var id := ""
+	if nome != "":
+		id = str(projeto.resolver_animacao(nome).get("id", nome))
+	CowAnimacao.parar(e.anim, id, tempo, trans)
+
+
+## Muda a velocidade de uma animação tocando, sem pular: ela continua de onde está.
+func velocidade_animacao(e: CowEntidade, nome: String, vel: float) -> void:
+	if e == null:
+		return
+	var anim := projeto.resolver_animacao(nome)
+	var ent := CowAnimacao.tocando(e.anim, str(anim.get("id", "")))
+	if ent.is_empty():
+		return
+	vel = maxf(vel, 0.01)
+	var corrido := (tempo - float(ent["inicio"])) * float(ent["vel"])
+	ent["inicio"] = tempo - corrido / vel
+	ent["vel"] = vel
+	e.anim["_n"] = int(e.anim.get("_n", 0)) + 1
+	ent["n"] = e.anim["_n"]
+	var dur := maxf(float(anim.get("duracao", 1.0)), 0.001)
+	_agendar_ciclo(e, ent, anim, CowAnimacao.tempo_de(ent, dur, tempo))
+
+
+## Marca as marcas que faltam neste ciclo (a partir do instante t_de) e o fim do ciclo.
+func _agendar_ciclo(e: CowEntidade, ent: Dictionary, anim: Dictionary, t_de: float) -> void:
+	var dur := maxf(float(anim.get("duracao", 1.0)), 0.001)
+	var vel := float(ent["vel"])
+	var n: int = ent["n"]
+	var inicio := tempo - t_de / vel
+	var ate := dur if bool(ent["repetir"]) else dur + 0.0001
+	var aid := str(anim.get("id", ""))
+	# sem funções guardadas (elas prenderiam o sim nele mesmo): tipo 4 = marca ou fim de ciclo
+	for m: Dictionary in CowAnimacao.marcas_entre(anim, t_de, ate):
+		_agendar(maxf(inicio + float(m["t"]) / vel, tempo), 4, e, n, aid, str(m["nome"]))
+	_agendar(maxf(inicio + dur / vel, tempo), 4, e, n, aid, "")
+
+
+func _entrada(e: CowEntidade, n: int) -> Dictionary:
+	for o: Dictionary in e.anim.get("tocando", []):
+		if int(o["n"]) == n and float(o["sai_em"]) < 0.0:
+			return o
+	return {}
+
+
+func _marca(e: CowEntidade, n: int, anim: Dictionary, nome: String) -> void:
+	if not e.viva or _entrada(e, n).is_empty():
+		return
+	var k := "marca:" + Catalogo.simples(nome)
+	if e.ouvintes.has(k):
+		_fila.append([k, {"animação": str(anim.get("nome", "")), "marca": nome}, e, _geracao + 1])
+
+
+func _fim_ciclo(e: CowEntidade, n: int, anim: Dictionary) -> void:
+	if not e.viva:
+		return
+	var ent := _entrada(e, n)
+	if ent.is_empty():
+		return
+	if bool(ent["repetir"]):
+		_agendar_ciclo(e, ent, anim, 0.0)
+		return
+	if not bool(anim.get("segurar", false)):
+		ent["sai_em"] = tempo + maxf(float(ent["trans"]), 0.0)
+		ent.erase("corte")
+	else:
+		ent["n"] = -1  # fica parada no último quadro, mas já não é "tocando"
+		ent["sai_em"] = -2.0
+	if e.ouvintes.has("_fim_anim"):
+		_fila.append(["_fim_anim", {"animação": str(anim.get("nome", ""))}, e, _geracao + 1])
+
+
+## Os movimentos automáticos do modelo (o mais específico na herança que tiver algum).
+func movimentos(modelo: String) -> Array:
+	if _movs_cache.has(modelo):
+		return _movs_cache[modelo]
+	var r: Array = []
+	for m: Dictionary in projeto.cadeia(modelo):
+		var l: Array = m.get("movimentos", [])
+		if not l.is_empty():
+			r = l
+	_movs_cache[modelo] = r
+	return r
+
+
+func _passo_animacoes(dt: float) -> void:
+	if gerando:
+		return
+	for e: CowEntidade in _auto.values():
+		if e.viva:
+			_movimento_automatico(e, dt)
+	for id in _animados.keys():
+		var e: CowEntidade = _animados[id]
+		if not e.viva:
+			_animados.erase(id)
+			continue
+		CowAnimacao.limpar(e.anim, tempo)
+		var lista: Array = e.anim.get("tocando", [])
+		if lista.is_empty() and e.anim.get("extra", {}).is_empty():
+			_animados.erase(id)
+			continue
+		# faixas de propriedades (luz que pisca, tamanho que pulsa): mudam a entidade de verdade
+		var com_props := false
+		for o: Dictionary in lista:
+			for f: Dictionary in projeto.animacoes.get(o["anim"], {}).get("faixas", []):
+				if str(f["alvo"]) == "prop":
+					com_props = true
+					break
+		if com_props:
+			var pr: Dictionary = CowAnimacao.pose(projeto.animacoes, e.anim, tempo)["props"]
+			for k: String in pr:
+				var v: Variant = pr[k]
+				var antes: Variant = e.props.get(k)
+				if v is float and antes is float and absf(float(v) - float(antes)) < 0.0001:
+					continue
+				mudar(e, k, v)
+
+
+func _movimento_automatico(e: CowEntidade, dt: float) -> void:
+	var pos: Variant = e.props.get("posicao")
+	var r := float(e.anim.get("_rapidez", 0.0))
+	if pos is Vector3 and dt > 0.0:
+		var antes: Variant = e.anim.get("_pos")
+		if antes is Vector3:
+			var d := Vector2(pos.x - antes.x, pos.z - antes.z).length() / dt
+			r = lerpf(r, d, 1.0 - exp(-12.0 * dt))
+		e.anim["_pos"] = pos
+	e.anim["_rapidez"] = r
+	var escolhida := ""
+	for regra: Dictionary in movimentos(e.modelo):
+		if _regra_vale(e, regra, r, pos):
+			escolhida = str(regra.get("animacao", ""))
+			break
+	var anim := projeto.resolver_animacao(escolhida)
+	var id := str(anim.get("id", ""))
+	var atual := str(e.anim.get("_auto_id", ""))
+	if id == "":
+		if atual != "":
+			CowAnimacao.parar(e.anim, atual, tempo, 0.25)
+			e.anim["_auto_id"] = ""
+		return
+	if id == atual and not CowAnimacao.tocando(e.anim, id).is_empty():
+		return
+	# a camada está ocupada por uma animação pedida pela lógica (um golpe): espera ela acabar
+	var camada := int(anim.get("camada", 0))
+	for o: Dictionary in e.anim.get("tocando", []):
+		if int(o["camada"]) == camada and not bool(o["auto"]) and float(o["sai_em"]) < 0.0:
+			return
+	if atual != "" and atual != id:
+		CowAnimacao.parar(e.anim, atual, tempo, float(anim.get("transicao", 0.2)))
+	e.anim["_auto_id"] = id
+	tocar_animacao(e, id, -1.0, null, -1.0, true)
+
+
+func _regra_vale(e: CowEntidade, regra: Dictionary, rapidez: float, pos: Variant) -> bool:
+	var lim := float(regra.get("rapidez", 0.3))
+	match str(regra.get("quando", "sempre")):
+		"andando":
+			return rapidez > lim
+		"parado":
+			return rapidez <= lim
+		"no ar":
+			return pos is Vector3 and (pos as Vector3).y > 0.05
+		"no chão":
+			return not (pos is Vector3) or (pos as Vector3).y <= 0.05
+		"propriedade":
+			return CowOps.comparar(ler(e, str(regra.get("prop", ""))), str(regra.get("comparacao", "=")), regra.get("valor", 0.0))
+	return true
+
+
 # --- salvar a partida --------------------------------------------------------------
 
 ## O estado do jogo (entidades, propriedades, tempo). Esperas em andamento não são guardadas.
@@ -1181,6 +1393,8 @@ static func carregar_estado(p: CowProjeto, d: Dictionary) -> CowSim:
 		s._ligar_ouvintes(e)
 		if e.props.get("posicao") is Vector3:
 			s._espaco_por(e)
+		if e.id != 0 and not s.movimentos(e.modelo).is_empty():
+			s._auto[e.id] = e
 	s._proximo_id = int(d.get("proximo_id", s._proximo_id))
 	s._calendario(true)
 	return s

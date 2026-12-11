@@ -10,6 +10,7 @@ const MAX_COPIAS := 15
 
 var materiais: CowMateriais
 var efeitos: CowEfeitos
+var animacao: CowEspacoAnimacao
 var telas: CowEspacoTelas
 var projeto: CowProjeto
 var logica: CowLogica
@@ -91,6 +92,12 @@ func _ready() -> void:
 	efeitos.mudou.connect(func() -> void: _sujo = true)
 	efeitos.recado.connect(avisar)
 	_conteudo.add_child(efeitos)
+	animacao = CowEspacoAnimacao.new()
+	animacao.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	animacao.visible = false
+	animacao.mudou.connect(func() -> void: _sujo = true)
+	animacao.recado.connect(avisar)
+	_conteudo.add_child(animacao)
 	telas = CowEspacoTelas.new()
 	telas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	telas.visible = false
@@ -134,7 +141,7 @@ func _barra() -> Control:
 	fundo_nav.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.FUNDO, Color.TRANSPARENT, 10, 2))
 	fundo_nav.add_child(nav)
 	hb.add_child(fundo_nav)
-	for nome in ["Peças", "Materiais", "Efeitos", "Mundo", "Lógica", "Telas"]:
+	for nome in ["Peças", "Materiais", "Efeitos", "Animação", "Mundo", "Lógica", "Telas"]:
 		var b := Button.new()
 		b.text = nome
 		b.toggle_mode = true
@@ -143,6 +150,7 @@ func _barra() -> Control:
 		b.tooltip_text = {"Peças": "Montar peças com cubinhos: personagens, árvores, casas, objetos.",
 			"Materiais": "Criar materiais (quais letras e como reagem à luz) e cores.",
 			"Efeitos": "Fogo, fumaça, magia, explosões: efeitos feitos de camadas de letras.",
+			"Animação": "Separar uma peça em partes que se mexem e criar animações com linha do tempo.",
 			"Telas": "HUD, menus, inventários e janelas, e as conversas com os personagens.",
 			"Mundo": "Pintar o chão, levantar morros e pôr as coisas no lugar.",
 			"Lógica": "As regras do jogo com caixinhas, e o laboratório para testar."}[nome]
@@ -260,6 +268,9 @@ func ir_para(nome: String) -> void:
 	mundo.visible = nome == "Mundo"
 	materiais.visible = nome == "Materiais"
 	efeitos.visible = nome == "Efeitos"
+	animacao.visible = nome == "Animação"
+	if nome == "Animação" and projeto:
+		animacao.entrar()
 	telas.visible = nome == "Telas"
 	if nome == "Telas" and projeto:
 		telas._novo_laboratorio()
@@ -294,6 +305,7 @@ func abrir(pasta: String) -> void:
 	mundo.usar_projeto(p)
 	materiais.usar_projeto(p)
 	efeitos.usar_projeto(p)
+	animacao.usar_projeto(p)
 	telas.usar_projeto(p)
 	_materiais_mudaram()
 	logica.mundo_id = mundo.mundo_id
@@ -640,6 +652,9 @@ func _rodar_teste() -> void:
 		"telas":
 			if _quadro == 10:
 				_teste_telas()
+		"animacao":
+			if _quadro == 10:
+				_teste_animacao()
 		"materiais":
 			match _quadro:
 				10:
@@ -1066,10 +1081,13 @@ func _teste_telas() -> void:
 	arte["tam"] = [200.0, 110.0]
 	arte["fonte"] = 26.0
 	arte["texto"] = " /\\_/\\\n( o.o )\n > ^ <"
+	arte["mov"] = {"tipo": "balançar", "forca": 2.0, "vel": 0.7, "quando": {"modo": "sempre"}}
+	bt["mov"] = {"tipo": "pulsar", "forca": 1.5, "vel": 1.0, "quando": {"modo": "sempre"}}
 	hud["elementos"] = [b, t, bt, arte]
 	projeto.telas["hud"] = hud
 	var mo := CowTela.nova("mochila", "Mochila")
 	mo["comeca_aberta"] = false
+	mo["entrada"] = "crescer"
 	var pn := CowTela.elemento("painel", "fundo")
 	pn["ancora"] = "meio"
 	pn["pos"] = [0.0, 0.0]
@@ -1124,4 +1142,143 @@ func _teste_telas() -> void:
 	for i in 10:
 		await get_tree().process_frame
 	_foto("telas_jogo")
+	get_tree().quit()
+
+
+## Fotos do espaço Animação e do guerreiro andando no jogo (COW_ESTUDIO_TESTE=animacao).
+## O esqueleto e as animações são criados só aqui, para testar a ferramenta; nada disso é salvo.
+func _teste_animacao() -> void:
+	var cubos: Dictionary = Modelo.abrir(projeto.pecas["guerreiro"]).cubos
+	var esq := CowEsqueleto.novo(cubos)
+	CowEsqueleto.adicionar(esq, "perna esquerda", "corpo", Vector3(-3.5, 8, -0.5))
+	CowEsqueleto.adicionar(esq, "perna direita", "corpo", Vector3(2.5, 8, -0.5))
+	CowEsqueleto.adicionar(esq, "braço esquerdo", "corpo", Vector3(-9.5, 33, 0))
+	CowEsqueleto.adicionar(esq, "braço direito", "corpo", Vector3(7.5, 33, 0))
+	CowEsqueleto.adicionar(esq, "cabeça", "corpo", Vector3(-0.5, 38, 0))
+	var m := {}
+	for c: Vector3i in cubos:
+		if c.y <= 7:
+			m[c] = "perna esquerda" if c.x <= -1 else "perna direita"
+		elif c.x <= -9 and c.y >= 17:
+			m[c] = "braço esquerdo"
+		elif c.x >= 6 and c.y >= 17 and c.y <= 37:
+			m[c] = "braço direito"
+		elif c.y >= 38 and c.x >= -5 and c.x <= 4:
+			m[c] = "cabeça"
+	CowEsqueleto.gravar_mapa(esq, m)
+	projeto.esqueletos["guerreiro"] = esq
+	projeto.esqueleto_mudou("guerreiro")
+	var andar := CowAnimacao.nova("andar_teste", "Andar")
+	andar["duracao"] = 0.9
+	andar["marcas"] = [{"t": 0.0, "nome": "pisa"}, {"t": 0.45, "nome": "pisa"}]
+	for par: Array in [["perna esquerda", 28.0], ["perna direita", -28.0], ["braço esquerdo", -22.0], ["braço direito", 22.0]]:
+		var f := CowAnimacao.faixa(andar, "parte", par[0], "giro", true)
+		CowAnimacao.por_chave(f, 0.0, Vector3(par[1], 0, 0))
+		CowAnimacao.por_chave(f, 0.45, Vector3(-par[1], 0, 0))
+	var fc := CowAnimacao.faixa(andar, "parte", "corpo", "posicao", true)
+	fc["tipo"] = "onda"
+	fc["onda"] = {"base": [0, 0, 0], "amplitude": [0, 0.03, 0], "ciclos": 2.0, "fase": 0.25}
+	projeto.animacoes["andar_teste"] = andar
+	var golpe := CowAnimacao.nova("golpe_teste", "Golpe")
+	golpe["repetir"] = false
+	golpe["duracao"] = 0.6
+	golpe["camada"] = 1
+	golpe["marcas"] = [{"t": 0.3, "nome": "acerta"}]
+	var fg := CowAnimacao.faixa(golpe, "parte", "braço direito", "giro", true)
+	CowAnimacao.por_chave(fg, 0.0, Vector3(0, 0, 0))
+	CowAnimacao.por_chave(fg, 0.18, Vector3(-110, 0, -20), "entrada")
+	CowAnimacao.por_chave(fg, 0.32, Vector3(60, 0, 10), "elástico")
+	CowAnimacao.por_chave(fg, 0.6, Vector3(0, 0, 0))
+	projeto.animacoes["golpe_teste"] = golpe
+	ir_para("Animação")
+	animacao.escolher_peca("guerreiro")
+	animacao.mudar_modo("esqueleto")
+	animacao.parte = "braço direito"
+	animacao._montar_direita()
+	for i in 20:
+		await get_tree().process_frame
+	_foto("animacao_esqueleto")
+	# apontar com o mouse: o cubinho no ponto de giro da cabeça tem que ser da cabeça
+	var jc: Node3D = animacao.vista.juntas_de("prev").get("cabeca")
+	var tela_cab := animacao.vista.posicao_na_tela(jc.global_position + Vector3(0, 0.12, 0))
+	var achou := animacao._pegar(tela_cab)
+	print("apontar na cabeça: ", achou)
+	# pintar uma parte nova (o escudo) e marcar o ponto de giro dela
+	animacao.parte = "braço esquerdo"
+	var antes := CowEsqueleto.mapa(esq).size()
+	animacao.parte = CowEsqueleto.adicionar(esq, "escudo", "braço esquerdo", Vector3(-11, 25, 0))
+	animacao.pincel = "ligados"
+	var jb: Node3D = animacao.vista.juntas_de("prev").get("braco esquerdo")
+	var hit := animacao._pegar(animacao.vista.posicao_na_tela(jb.global_position + Vector3(-0.08, -0.35, 0.1)))
+	print("no braço esquerdo: ", hit)
+	animacao._pintar(hit)
+	var depois_ := CowEsqueleto.mapa(esq)
+	var n_escudo := 0
+	for c: Vector3i in depois_:
+		if depois_[c] == "escudo":
+			n_escudo += 1
+	print("pintou %d cubinhos no escudo (mapa %d -> %d)" % [n_escudo, antes, depois_.size()])
+	animacao._marcar_giro(hit)
+	print("ponto de giro do escudo: ", CowEsqueleto.pivo(esq, "escudo"))
+	animacao.desfazer()
+	animacao.desfazer()
+	print("desfeito: ", CowEsqueleto.nomes(projeto.esqueletos["guerreiro"]))
+	esq = projeto.esqueletos["guerreiro"]
+	animacao.anim_id = "andar_teste"
+	animacao.parte = "perna esquerda"
+	animacao.mudar_modo("movimento")
+	animacao.ir_para(0.2)
+	for i in 12:
+		await get_tree().process_frame
+	_foto("animacao_andar")
+	animacao.anim_id = "golpe_teste"
+	animacao.parte = "braço direito"
+	animacao.junto = "andar_teste"
+	animacao.mudar_modo("movimento")
+	animacao._sel = {"f": 0, "k": 2}
+	animacao._montar_direita()
+	animacao.ir_para(0.18)
+	for i in 12:
+		await get_tree().process_frame
+	_foto("animacao_golpe")
+	# arrastar uma parte na prévia gira e marca um quadro-chave
+	animacao.ir_para(0.5)
+	var jcab: Node3D = animacao.vista.juntas_de("prev").get("cabeca")
+	var pc := animacao.vista.posicao_na_tela(jcab.global_position + Vector3(0, 0.12, 0))
+	var clique := InputEventMouseButton.new()
+	clique.button_index = MOUSE_BUTTON_LEFT
+	clique.pressed = true
+	clique.position = pc
+	animacao._mouse_vista(clique)
+	var mov := InputEventMouseMotion.new()
+	mov.position = pc + Vector2(0, 40)
+	animacao._mouse_vista(mov)
+	clique.pressed = false
+	animacao._mouse_vista(clique)
+	var fcab := CowAnimacao.faixa(golpe, "parte", "cabeça", "giro")
+	print("arrastar a cabeça: parte=", animacao.parte, " chaves=", fcab.get("chaves", []))
+	# no jogo: o herói anda sozinho com "Andar" quando se move
+	projeto.modelos["heroi"]["movimentos"] = [{"quando": "andando", "animacao": "Andar"}]
+	ir_para("Mundo")
+	testar()
+	for i in 10:
+		await get_tree().process_frame
+	var s: CowSim = jogar.sim
+	var h: CowEntidade = s.todas("heroi")[0]
+	var hp: Vector3 = h.props["posicao"]
+	# só para a foto: chegar mais perto que o limite do projeto
+	jogar.vista.config = projeto.letras.duplicate()
+	jogar.vista.config["perto"] = 2.5
+	jogar.vista.config["maior"] = 22.0
+	s.camera["zoom"] = 3.0
+	for i in 18:
+		s.mudar(h, "posicao", hp + Vector3(0, 0, 0.05 * i))
+		await get_tree().process_frame
+	var pe: Node3D = jogar.vista.juntas_de(h.id).get("perna esquerda")
+	print("perna esquerda girando: ", pe.rotation_degrees if pe else "sem junta", " tocando: ", h.anim.get("tocando", []).map(func(o: Dictionary) -> String: return o["anim"]))
+	_foto("animacao_jogo")
+	s.tocar_animacao(h, "Golpe")
+	for i in 6:
+		await get_tree().process_frame
+	_foto("animacao_jogo_golpe")
 	get_tree().quit()

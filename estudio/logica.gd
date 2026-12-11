@@ -447,6 +447,24 @@ func _sugestoes(dica: String) -> Array:
 		"carimbo":
 			for k: String in projeto.carimbos:
 				r.append([str(projeto.carimbos[k].get("nome", k)), str(projeto.carimbos[k].get("nome", k))])
+		"animacao":
+			for k: String in projeto.animacoes:
+				var na: String = projeto.animacoes[k].get("nome", k)
+				r.append([na, na])
+		"parte":
+			var vp := {}
+			for esq: Dictionary in projeto.esqueletos.values():
+				for pn: String in CowEsqueleto.nomes(esq):
+					vp[pn] = true
+			for pn: String in vp:
+				r.append([pn, pn])
+		"marca":
+			var vm := {}
+			for an: Dictionary in projeto.animacoes.values():
+				for mc: Dictionary in an.get("marcas", []):
+					vm[str(mc["nome"])] = true
+			for mn: String in vm:
+				r.append([mn, mn])
 		"efeito":
 			for k: String in projeto.efeitos:
 				var nm: String = projeto.efeitos[k].get("nome", k)

@@ -193,6 +193,25 @@ func _aparencia(nome: String) -> bool:
 	return mid != "" and str(logica.projeto.modelos[mid].get("aparencia", "")) != ""
 
 
+## "peça|parte" de uma parte (que não seja o corpo) com cubinhos pintados, ou "".
+func _parte_pintada() -> String:
+	for pc: String in logica.projeto.esqueletos:
+		var m := CowEsqueleto.mapa(logica.projeto.esqueletos[pc])
+		for c: Vector3i in m:
+			return "%s|%s" % [pc, m[c]]
+	return ""
+
+
+## O maior número de quadros-chave numa faixa de parte de alguma animação.
+func _chaves_na_animacao() -> int:
+	var n := 0
+	for a: Dictionary in logica.projeto.animacoes.values():
+		for f: Dictionary in a.get("faixas", []):
+			if str(f["alvo"]) == "parte":
+				n = maxi(n, (f.get("chaves", []) as Array).size())
+	return n
+
+
 func _jogando() -> CowSim:
 	if studio and studio.get("jogar") and studio.jogar.sim:
 		return studio.jogar.sim
@@ -268,5 +287,35 @@ func _montar_desafios() -> void:
 				["Um limite", "Na propriedade tamanho, abra \"mais\" e ponha máximo 1,5.", func() -> bool: return logica.projeto.propriedade(_modelo("arvore"), "tamanho").get("max") != null],
 				["Cresça com o tempo", "Numa regra da Árvore: \"A cada\" (1 segundo) ligado a \"Somar à propriedade\" tamanho 0,05.", func() -> bool: return _fio(_modelo("arvore"), "ev.cada", "dado.somar") and _valor(_modelo("arvore"), "dado.somar", "propriedade", "tamanho")],
 				["Veja crescer", "Aperte ▶ Testar e espere: as árvores crescem até o máximo.", func() -> bool: return _jogando() != null],
+			]},
+		{"nome": "Um personagem que anda", "conceitos": "esqueleto (partes, pai, ponto de giro), quadros-chave numa linha do tempo, e animação que toca sozinha quando a entidade anda.",
+			"fim": "Seu personagem anda balançando as pernas. Com marcas na linha do tempo (\"Ao chegar na marca\") dá para pôr som de passo, ou o dano no instante certo de um golpe.",
+			"passos": [
+				["Abra o espaço Animação", "Lá em cima, clique em Animação. Escolha a peça do personagem e aperte \"Esqueleto\" e depois \"Criar esqueleto\".", func() -> bool: return not logica.projeto.esqueletos.is_empty()],
+				["Uma perna", "Aperte \"+ Parte nova\", mude o nome para perna e pinte os cubinhos de uma perna na prévia (Pintar parte).", func() -> bool: return _parte_pintada() != ""],
+				["Onde ela gira", "Ferramenta \"◎ Ponto de giro\" e clique no quadril, em cima da perna.", func() -> bool:
+					var x := _parte_pintada()
+					if x == "":
+						return false
+					var pc := x.split("|")
+					var esq: Dictionary = logica.projeto.esqueletos[pc[0]]
+					var pai := str(CowEsqueleto.parte(esq, pc[1]).get("pai", ""))
+					return CowEsqueleto.pivo(esq, pc[1]) != CowEsqueleto.pivo(esq, pai)],
+				["Uma animação", "Aperte \"Movimento\" e \"+ Animação nova\". Escolha a perna e mexa em \"Giro x\": um quadro-chave aparece na linha do tempo.", func() -> bool: return _chaves_na_animacao() >= 1],
+				["O outro lado do passo", "Clique na régua da linha do tempo mais adiante (o tempo anda) e mexa o Giro x para o outro lado. Aperte ▶ Tocar para ver.", func() -> bool: return _chaves_na_animacao() >= 2],
+				["Tocar sozinho", "Em \"Tocar sozinho no jogo\", escolha o modelo do personagem e aperte \"+ Regra\": andando → a sua animação.", func() -> bool:
+					for m: Dictionary in logica.projeto.modelos.values():
+						for r: Dictionary in m.get("movimentos", []):
+							if not logica.projeto.resolver_animacao(str(r.get("animacao", ""))).is_empty():
+								return true
+					return false],
+				["Teste", "Aperte ▶ Testar e ande com o personagem (W A S D).", func() -> bool:
+					var s := _jogando()
+					if s == null:
+						return false
+					for e: CowEntidade in s.entidades.values():
+						if not (e.anim.get("tocando", []) as Array).is_empty():
+							return true
+					return false],
 			]},
 	]

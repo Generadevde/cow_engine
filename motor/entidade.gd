@@ -11,6 +11,8 @@ var viva := true
 var ouvintes := {}  ## chave do evento -> [[grafo, no_id], ...] (eventos só desta entidade)
 var feitos := {}  ## marcas de "só uma vez"
 var cel := Vector3i(0x7fffffff, 0, 0)  ## em que casa do índice de espaço ela está
+## As animações tocando nela e as partes mexidas pela lógica (veja CowAnimacao). Vazio = parada.
+var anim := {}
 
 
 func rotulo() -> String:

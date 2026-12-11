@@ -27,8 +27,42 @@ const QUEM := ["jogador", "mundo", "nome", "modelo"]
 const NOMES_QUEM := {"jogador": "Quem a câmera segue (o jogador)", "mundo": "O Mundo", "nome": "A entidade com o nome...", "modelo": "A primeira do modelo..."}
 
 
+## Movimentos de interface: o elemento se mexe (sempre, quando um valor muda, ou quando uma
+## propriedade compara: a habilidade pronta pulsando). A tela pode entrar com um movimento ao abrir.
+const MOVIMENTOS := ["nenhum", "pulsar", "piscar", "tremer", "flutuar", "balançar"]
+const ENTRADAS := ["nenhuma", "surgir", "deslizar", "crescer"]
+
+
 static func nova(id: String, nome: String) -> Dictionary:
-	return {"id": id, "nome": nome, "camada": 0.0, "comeca_aberta": true, "bloqueia": false, "elementos": []}
+	return {"id": id, "nome": nome, "camada": 0.0, "comeca_aberta": true, "bloqueia": false, "elementos": [],
+		"entrada": "nenhuma", "entrada_s": 0.25}
+
+
+## O movimento de um elemento agora: {"esc", "desl" (px da tela de 1920), "giro" (rad), "alfa"}.
+static func movimento(el: Dictionary, sim: CowSim, memoria: Dictionary, agora: float) -> Dictionary:
+	var r := {"esc": 1.0, "desl": Vector2.ZERO, "giro": 0.0, "alfa": 1.0}
+	var m: Dictionary = el.get("mov", {})
+	var tipo := str(m.get("tipo", "nenhum"))
+	if tipo == "nenhum" or tipo == "":
+		return r
+	# a condição usa o mesmo jeito do "Quando aparece", com uma memória separada
+	var cond := {"id": str(el.get("id", "")) + "#mov", "liga": el.get("liga", {}), "quando": m.get("quando", {"modo": "sempre"})}
+	if sim != null and not visivel(cond, sim, memoria):
+		return r
+	var f := float(m.get("forca", 1.0))
+	var x := agora * float(m.get("vel", 1.0)) * TAU
+	match tipo:
+		"pulsar":
+			r["esc"] = 1.0 + 0.08 * f * (0.5 + 0.5 * sin(x * 1.5))
+		"piscar":
+			r["alfa"] = 1.0 - 0.6 * f * (0.5 + 0.5 * sin(x * 2.0))
+		"tremer":
+			r["desl"] = Vector2(sin(agora * 53.0), cos(agora * 41.0)) * 4.0 * f
+		"flutuar":
+			r["desl"] = Vector2(0, sin(x * 0.5) * 8.0 * f)
+		"balançar":
+			r["giro"] = sin(x) * 0.08 * f
+	return r
 
 
 static func elemento(tipo: String, id: String) -> Dictionary:

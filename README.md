@@ -37,10 +37,10 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Cow Studio (0.9.0)
+## Cow Studio (0.10.0)
 
 Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio, com os espaços **Peças** (cubinhos),
-**Materiais** (quais letras e como reagem à luz, e as cores), **Efeitos** (fogo, fumaça, magia em camadas de letras), **Mundo** (chão, construção, pincéis, carimbos, regiões e geração), **Lógica** (regras com caixinhas e laboratório) e **Telas** (HUD, menus, inventários e conversas). **▶ Testar**
+**Materiais** (quais letras e como reagem à luz, e as cores), **Efeitos** (fogo, fumaça, magia em camadas de letras), **Animação** (esqueleto das peças e animações com linha do tempo), **Mundo** (chão, construção, pincéis, carimbos, regiões e geração), **Lógica** (regras com caixinhas e laboratório) e **Telas** (HUD, menus, inventários e conversas). **▶ Testar**
 joga o mundo aberto em letras, isométrico (W A S D andam, E interage, Esc para). Na primeira vez ele copia o projeto de exemplo para
 `Documentos/Cow Studio/projetos/exemplo`. Aperte **? Primeiros passos** para o tutorial.
 
@@ -57,6 +57,11 @@ O motor das caixinhas fica em `motor/`, a tela do Studio em `estudio/`. Para con
 ```
 godot --headless --path . -s testes/rodar.gd
 ```
+
+No espaço **Animação**, "Esqueleto" separa uma peça em partes que se mexem (pintando os cubinhos de cada
+parte e marcando onde ela gira) e "Movimento" cria animações com quadros-chave, curvas, ondas, camadas e
+marcas que viram eventos. "Tocar sozinho no jogo" liga uma animação a um modelo (andando, parado, no ar...);
+as caixinhas do grupo Animação tocam, param e mexem partes pelas regras.
 
 ## Direção do projeto
 
@@ -85,7 +90,7 @@ godot --headless --path . -s testes/rodar.gd
 ## Limites desta versão
 
 - Espaço de montagem: 128 cubinhos de largura, 128 de fundo e 128 de altura.
-- 12 materiais e 28 tintas prontos; ainda não dá para criar novos pelo programa.
-- O modelo é uma peça só: ainda não tem peças separadas nem animação.
+- 27 materiais e 28 tintas prontos; materiais e cores novos são criados no espaço Materiais.
+- A peça é uma só no espaço Peças; as partes que se mexem são separadas no espaço Animação (Esqueleto).
 - A foto de referência fica presa na tela; ela não gira junto com o modelo.
-- Roda pelo Godot; ainda não gera um programa separado.
+- O programa separado do jogo só sai se o Godot tiver os modelos de exportação instalados.

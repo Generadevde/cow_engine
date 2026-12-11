@@ -7,7 +7,7 @@ extends RefCounted
 ##   "entra_fluxo", "fsai": [saídas de fluxo], "pura", "evento", "f": Callable(CowPasso)}
 ## extra: {"fixo": true} (só escrito, sem fio), {"dica": "prop"|"evento"|"modelo"|"estado"|"tecla"}, {"opcoes": [...]}
 
-const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
+const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Animação", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
 const COMPARA := ["=", "≠", ">", "<", "≥", "≤"]
 
 static var _lista := {}
@@ -138,6 +138,17 @@ func _montar() -> void:
 	var EF := {"dica": "efeito"}
 	_op("fx.mostrar", "Visual", "Mostrar efeito", "Solta um efeito (do espaço Efeitos) uma vez. Ligue uma entidade para ele nascer nela, ou um ponto. \"seguir\": o efeito anda junto com a entidade. Duração 0 = a do efeito.", [["efeito", "texto", "", EF], ["entidade", "entidade", null], ["ponto", "ponto", null], ["seguir", "sim_nao", false], ["duração", "num", 0.0]], [], ">então", f_mostrar_efeito)
 	_op("fx.prender", "Visual", "Prender efeito", "A entidade passa a ter este efeito o tempo todo (fogo numa tocha, aura num herói). Vazio tira o efeito.", [["entidade", "entidade", null], ["efeito", "texto", "", EF]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "efeito", p.t("efeito")); return "então")
+	var ANIM := {"dica": "animacao"}
+	var PARTE := {"dica": "parte"}
+	_op("anim.tocar", "Animação", "Tocar animação", "Toca uma animação do espaço Animação nesta entidade (a peça dela precisa ter as partes que a animação mexe). Na mesma camada, a animação que estava some aos poucos. Velocidade 0 = a da animação.", [["entidade", "entidade", null], ["animação", "texto", "", ANIM], ["velocidade", "num", 0.0], ["repetir", "opcao", "como a animação", {"opcoes": ["como a animação", "sim", "não"]}]], [], ">então", f_tocar_animacao)
+	_op("anim.parar", "Animação", "Parar animação", "Para uma animação aos poucos (em \"segundos\"). Vazio para todas.", [["entidade", "entidade", null], ["animação", "texto", "", ANIM], ["segundos", "num", 0.2]], [], ">então", func(p: CowPasso) -> String: p.sim.parar_animacao(p.e("entidade"), p.t("animação"), p.n("segundos")); return "então")
+	_op("anim.tocando", "Animação", "Tocando animação?", "Se esta animação está tocando na entidade.", [["entidade", "entidade", null], ["animação", "texto", "", ANIM]], [["sim", "sim_nao"]], "", f_tocando_animacao)
+	_op("anim.velocidade", "Animação", "Velocidade da animação", "Deixa uma animação que está tocando mais rápida ou mais lenta (1 = normal), sem pular: ex. andar mais rápido quando corre.", [["entidade", "entidade", null], ["animação", "texto", "", ANIM], ["velocidade", "num", 1.0]], [], ">então", func(p: CowPasso) -> String: p.sim.velocidade_animacao(p.e("entidade"), p.t("animação"), p.n("velocidade")); return "então")
+	_op("anim.tempo", "Animação", "Tempo da animação", "Em que segundo a animação está agora e quanto já foi (0 a 1).", [["entidade", "entidade", null], ["animação", "texto", "", ANIM]], [["segundos", "num"], ["fração", "num"]], "", f_tempo_animacao)
+	_op("anim.mexer", "Animação", "Mexer parte", "Mexe uma parte da peça por cima da animação, chegando lá em \"segundos\": cabeça olhando para alguém, braço apontando, roda girando. Giro em graus; posição em metros; tamanho multiplica (1 = normal).", [["entidade", "entidade", null], ["parte", "texto", "", PARTE], ["o que", "opcao", "giro", {"opcoes": ["giro", "posição", "tamanho"]}], ["x", "num", 0.0], ["y", "num", 0.0], ["z", "num", 0.0], ["segundos", "num", 0.2]], [], ">então", f_mexer_parte)
+	_op("anim.soltar", "Animação", "Soltar parte", "Desfaz o que \"Mexer parte\" fez, voltando aos poucos. Vazio para todas as partes.", [["entidade", "entidade", null], ["parte", "texto", "", PARTE], ["segundos", "num", 0.2]], [], ">então", f_soltar_parte)
+	_op("ev.marca", "Eventos", "Ao chegar na marca", "Quando uma animação tocando nesta entidade passa por uma marca da linha do tempo (o pé que pisa, a espada que acerta).", [["marca", "texto", "", {"dica": "marca", "fixo": true}]], [["animação", "texto"]], "*então")
+	_op("ev.fim_animacao", "Eventos", "Ao terminar a animação", "Quando uma animação que não repete chega no fim.", [], [["animação", "texto"]], "*então")
 	var MATC := {"dica": "material"}
 	_op("con.parede", "Construção", "Construir parede", "Cria uma parede de um ponto a outro (para jogos com construção, ou geradores de casas). O jogo decide custos e regras antes de chamar.", [["de", "ponto", null], ["até", "ponto", null], ["altura", "num", 3.0], ["espessura", "num", 0.2], ["material", "texto", "Madeira", MATC], ["tinta", "num", 19.0]], [["parede", "entidade"]], ">então", f_con_parede)
 	_op("con.piso", "Construção", "Construir piso", "Cria um piso retangular com o meio no ponto.", [["meio", "ponto", null], ["largura", "num", 4.0], ["fundo", "num", 4.0], ["material", "texto", "Madeira", MATC], ["tinta", "num", 18.0]], [["piso", "entidade"]], ">então", f_con_piso)
@@ -301,6 +312,62 @@ func f_mostrar_efeito(p: CowPasso) -> String:
 	p.sim.visuais.append(pedido)
 	if p.sim.visuais.size() > 500:
 		p.sim.visuais.pop_front()
+	return "então"
+
+
+func f_tocar_animacao(p: CowPasso) -> String:
+	var r := p.t("repetir")
+	var rep: Variant = null
+	if r == "sim":
+		rep = true
+	elif r == "não":
+		rep = false
+	p.sim.tocar_animacao(p.e("entidade"), p.t("animação"), p.n("velocidade") if p.n("velocidade") > 0.0 else -1.0, rep)
+	return "então"
+
+
+func f_tocando_animacao(p: CowPasso) -> Variant:
+	var e := p.e("entidade")
+	if e == null:
+		return false
+	var id := str(p.sim.projeto.resolver_animacao(p.t("animação")).get("id", ""))
+	return not CowAnimacao.tocando(e.anim, id).is_empty()
+
+
+func f_tempo_animacao(p: CowPasso) -> Variant:
+	var e := p.e("entidade")
+	var anim := p.sim.projeto.resolver_animacao(p.t("animação"))
+	if e == null or anim.is_empty():
+		return {"segundos": 0.0, "fração": 0.0}
+	var ent := CowAnimacao.tocando(e.anim, str(anim["id"]))
+	if ent.is_empty():
+		return {"segundos": 0.0, "fração": 0.0}
+	var dur := maxf(float(anim.get("duracao", 1.0)), 0.001)
+	var t := CowAnimacao.tempo_de(ent, dur, p.sim.tempo)
+	return {"segundos": t, "fração": t / dur}
+
+
+func f_mexer_parte(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e == null:
+		return "então"
+	var canal: String = {"giro": "giro", "posição": "posicao", "tamanho": "tamanho"}.get(p.t("o que"), "giro")
+	CowAnimacao.mexer(e.anim, p.t("parte"), canal, Vector3(p.n("x"), p.n("y"), p.n("z")), p.sim.tempo, p.n("segundos"))
+	p.sim._animados[e.id] = e
+	return "então"
+
+
+func f_soltar_parte(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e == null or not e.anim.has("extra"):
+		return "então"
+	var parte := p.t("parte")
+	var ex: Dictionary = e.anim["extra"]
+	for n: String in ex:
+		if parte != "" and Catalogo.simples(n) != Catalogo.simples(parte):
+			continue
+		for canal: String in ex[n]:
+			CowAnimacao.mexer(e.anim, n, canal, Vector3.ONE if canal == "tamanho" else Vector3.ZERO, p.sim.tempo, p.n("segundos"))
 	return "então"
 
 
