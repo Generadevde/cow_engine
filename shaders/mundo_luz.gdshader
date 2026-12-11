@@ -14,6 +14,23 @@ uniform vec3 centro = vec3(0.0);
 uniform float nevoa_ini = 40.0;
 uniform float nevoa_fim = 90.0;
 varying vec3 pm;
+uniform vec4 dentro_a[8];  // tetos escondidos (o jogador entrou): xy = meio (x, z), zw = meia largura e meio fundo
+uniform vec4 dentro_b[8];  // xy = direção do giro, z = altura do teto
+uniform int n_dentro = 0;
+
+// 1 debaixo de um teto escondido (dentro de uma construção), 0 fora.
+float interior(vec3 p) {
+	float r = 0.0;
+	for (int i = 0; i < n_dentro; i++) {
+		vec2 d = p.xz - dentro_a[i].xy;
+		vec2 l = vec2(dot(d, dentro_b[i].xy), dot(d, vec2(-dentro_b[i].y, dentro_b[i].x)));
+		vec2 q = abs(l) - dentro_a[i].zw;
+		float xz = 1.0 - smoothstep(-0.95, -0.55, max(q.x, q.y));  // começa meio metro para dentro: o beiral passa das paredes, e o lado de fora delas continua no sol
+		r = max(r, xz * step(p.y, dentro_b[i].z));
+	}
+	return r;
+}
+
 
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float ruido(vec2 p) {
@@ -39,6 +56,8 @@ void fragment() {
 	}
 	vec3 cor = pow(paleta[t], vec3(2.2));
 	float nv = 1.0 - 0.8 * smoothstep(nevoa_ini, nevoa_fim, length(pm.xz - centro.xz));
+	// dentro de uma construção (teto escondido): menos luz do céu (o teto faz sombra de verdade também)
+	nv *= n_dentro > 0 ? 1.0 - 0.5 * interior(pm) : 1.0;
 	ALBEDO = cor * nv;
 	ROUGHNESS = rugosidade[m];
 	METALLIC = metal[m];

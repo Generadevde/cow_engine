@@ -17,6 +17,22 @@ uniform bool altura_no_g = false;
 uniform float transparencia[32];  // material que deixa ver através (com luz de verdade)
 uniform int tinta_troca = -1;  // >= 0: a parte inteira com esta tinta (animação, esqueleto no editor)
 uniform int troca[32];  // materiais trocados nesta entidade (0 = não troca)  // com luz de verdade, o verde guarda a altura (de -8 a 24 m)  // > 0 deixa este objeto mais claro (escolhido no editor)
+uniform vec4 dentro_a[8];  // tetos escondidos (o jogador entrou): xy = meio (x, z), zw = meia largura e meio fundo
+uniform vec4 dentro_b[8];  // xy = direção do giro, z = altura do teto
+uniform int n_dentro = 0;
+
+// 1 debaixo de um teto escondido (dentro de uma construção), 0 fora.
+float interior(vec3 p) {
+	float r = 0.0;
+	for (int i = 0; i < n_dentro; i++) {
+		vec2 d = p.xz - dentro_a[i].xy;
+		vec2 l = vec2(dot(d, dentro_b[i].xy), dot(d, vec2(-dentro_b[i].y, dentro_b[i].x)));
+		vec2 q = abs(l) - dentro_a[i].zw;
+		float xz = 1.0 - smoothstep(-0.95, -0.55, max(q.x, q.y));  // começa meio metro para dentro: o beiral passa das paredes, e o lado de fora delas continua no sol
+		r = max(r, xz * step(p.y, dentro_b[i].z));
+	}
+	return r;
+}
 varying vec3 pm;
 varying vec3 nm;
 
@@ -77,7 +93,8 @@ void fragment() {
 	} else {
 		float frente = max(dot(n, L), 0.0);
 		float ceu = 0.5 + 0.5 * n.y;
-		tot = amb * (0.55 + 0.45 * ceu) * (0.55 + 0.45 * ao) + frente * sol_f * ao + f;
+		float di = n_dentro > 0 ? interior(pm) : 0.0;
+		tot = amb * (0.55 + 0.45 * ceu) * (0.55 + 0.45 * ao) * (1.0 - 0.45 * di) + frente * sol_f * ao * (1.0 - 0.88 * di) + f;
 	}
 	tot += realce;
 	float nv = smoothstep(nevoa_ini, nevoa_fim, length(pm.xz - centro.xz));

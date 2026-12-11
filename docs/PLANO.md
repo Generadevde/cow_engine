@@ -315,7 +315,7 @@ Depois disso volta o Estúdio de Mundos, na ordem de prioridade da diretriz de M
 - NPCs acham caminho (0.8.1): caixinha "Ir até (contornando)" usa A* numa grade de meio metro em volta
   de paredes, portas fechadas e coisas sólidas (olha até 10 m além do caminho reto), anda pelo caminho e
   refaz se travar. Segue por "andando", "chegou" ou "sem caminho".
-- Falta: luz de dentro separada da de fora, mobília pronta (é só pôr coisas do projeto dentro).
+- Falta: mobília pronta (é só pôr coisas do projeto dentro). A luz de dentro separada da de fora veio na 0.22.0.
 
 ### Mundos — geração por caixinhas e regiões (0.7.0)
 
@@ -696,6 +696,21 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   do eixo de pé: flor, estrela, aranha, criatura de seis braços). Vale para pôr, tirar, pintar e balde.
 - Tudo desfaz com Ctrl + Z (uma mudança de cada vez). Deformar pergunta "de onde eu vim?" para cada
   casa nova, assim não sobram buracos.
+
+### Luz de dentro separada da de fora (0.22.0)
+
+- Quando o jogador entra numa construção, o telhado e os andares de cima somem para dar para ver dentro.
+  Antes o sol entrava cheio. Agora:
+  - a pegada de cada teto escondido vai para os shaders. Debaixo dele, a luz simples perde quase todo
+    o sol e parte do céu, e no passo de luz (Média e Alta) a cor fica mais escura;
+  - as luzes das coisas (lampião, lareira, fogueira) continuam, então dentro fica com a luz de dentro;
+  - o teto escondido continua fazendo sombra de verdade no passo de luz (só sombra, sem aparecer): a
+    casa faz sombra no chão de fora mesmo com o telhado escondido.
+- A pegada começa meio metro para dentro da beira do telhado: o beiral passa das paredes, e o lado de fora
+  delas continua no sol.
+- Conferido: com o interior forçado a preto, só o de dentro da sala apaga (paredes de fora não). Nesta
+  máquina (Vulkan por software) as sombras do sol não aparecem nem nas árvores, então a parte da sombra de
+  verdade fica para conferir no notebook dele.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

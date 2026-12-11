@@ -49,6 +49,9 @@ var _raios := {}  ## malha -> raio
 var _info_mod := {}  ## modelo -> aparência herdada
 var _luz_de := {}  ## chave -> Vector4 (as coisas que brilham)
 var _formas := {}  ## chave -> {"forma", "t"} (partes de construção)
+## Telhados e andares de cima escondidos porque o jogador entrou: continuam fazendo sombra no passo de
+## luz (sem aparecer), assim dentro fica com a luz de dentro e não com o sol de fora.
+var _sombras_ocultas := {}  ## chave -> MeshInstance3D
 var _posados := {}  ## chaves com pose aplicada (para voltar ao descanso quando a animação acaba)
 var _dentro := false
 var _t_sombras := 0.0
@@ -381,6 +384,7 @@ func _aplicar(x: Variant) -> void:
 		peca = _aparencia_modelo(modelo)
 	var giro_extra := 0.0
 	var oculto := false
+	var malha_sombra: ArrayMesh = null
 	if CowConstrucao.e_forma(peca):
 		var forma := peca
 		var todas := _com_padroes(modelo, props)
@@ -392,6 +396,7 @@ func _aplicar(x: Variant) -> void:
 			var longe := Vector2(ep.x, ep.z).distance_to(Vector2(pos.x, pos.z)) > 16.0
 			if not longe and (forma == "@telhado" or pos.y > ep.y + 1.2):
 				oculto = true
+				malha_sombra = CowConstrucao.malha(forma, todas)[0]
 		if forma == "@porta" and bool(todas.get("aberta", false)):
 			giro_extra = 90.0
 		if not oculto:
@@ -413,7 +418,12 @@ func _aplicar(x: Variant) -> void:
 	if peca == "" or oculto:
 		_tirar_desenho(chave)
 		_estado[chave] = {"onde": onde, "raio": 0.0, "lote": ""}
+		if malha_sombra:
+			var esc0 := float(props.get("tamanho", 1.0)) if props.get("tamanho") is float else 1.0
+			var g0 := deg_to_rad((float(props.get("giro", 0.0)) if props.get("giro") is float else 0.0) + giro_extra)
+			_por_sombra(chave, malha_sombra, Transform3D(Basis(Vector3.UP, g0).scaled(Vector3.ONE * esc0), onde))
 		return
+	_tirar_sombra(chave)
 	var esc := float(props.get("tamanho", 1.0)) if props.get("tamanho") is float else 1.0
 	var g := deg_to_rad((float(props.get("giro", 0.0)) if props.get("giro") is float else 0.0) + giro_extra)
 	var troca: Variant = props.get("troca_material")
@@ -487,7 +497,58 @@ func _aplicar(x: Variant) -> void:
 
 
 ## Tira uma coisa do mundo (e o que ela tinha preso: luz, efeito).
+## Luz de dentro separada da de fora: as pegadas dos tetos escondidos (o jogador entrou) vão para os
+## shaders, que tiram o sol e parte do céu de baixo deles. As luzes das coisas continuam.
+func _dentro_shaders(mats_dado: Array) -> void:
+	var a: PackedVector4Array = []
+	var b: PackedVector4Array = []
+	for mi: MeshInstance3D in _sombras_ocultas.values():
+		if a.size() >= 8 or not mi.has_meta("pegada"):
+			continue
+		var pg: Array = mi.get_meta("pegada")
+		a.append(pg[0])
+		b.append(pg[1])
+	var n := a.size()
+	var aa := _completar(a, 8)
+	var bb := _completar(b, 8)
+	var todos: Array = mats_dado.duplicate()
+	todos.append_array([_m_luz, _m_lote_luz])
+	for x: Dictionary in _objs.values():
+		todos.append_array(x["mats_luz"])
+	for m: ShaderMaterial in todos:
+		m.set_shader_parameter("dentro_a", aa)
+		m.set_shader_parameter("dentro_b", bb)
+		m.set_shader_parameter("n_dentro", n)
+
+
+## Uma parte escondida que só faz sombra (no passo de luz, sem aparecer).
+func _por_sombra(chave: Variant, malha: ArrayMesh, tr: Transform3D) -> void:
+	var mi: MeshInstance3D = _sombras_ocultas.get(chave)
+	if mi == null:
+		mi = MeshInstance3D.new()
+		mi.layers = 2
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY  # material comum: só a sombra conta
+		_tela.add_child(mi)
+		_sombras_ocultas[chave] = mi
+	mi.mesh = malha
+	mi.global_transform = tr
+	# a pegada (no chão) do teto, para os shaders deixarem o sol de fora
+	var cx := malha.get_aabb()
+	var c := tr * cx.get_center()
+	var g := tr.basis.get_euler().y
+	var esc := tr.basis.get_scale().x
+	mi.set_meta("pegada", [Vector4(c.x, c.z, cx.size.x * 0.5 * esc, cx.size.z * 0.5 * esc), Vector4(cos(g), -sin(g), (tr * cx.end).y, 0.0)])
+
+
+func _tirar_sombra(chave: Variant) -> void:
+	var mi: MeshInstance3D = _sombras_ocultas.get(chave)
+	if mi:
+		mi.queue_free()
+		_sombras_ocultas.erase(chave)
+
+
 func _tirar(chave: Variant) -> void:
+	_tirar_sombra(chave)
 	_tirar_desenho(chave)
 	_estado.erase(chave)
 	_luz_de.erase(chave)
@@ -1028,6 +1089,7 @@ func _process(delta: float) -> void:
 		m.set_shader_parameter("centro", alvo)
 		m.set_shader_parameter("nevoa_ini", zoom * 1.6)
 		m.set_shader_parameter("nevoa_fim", zoom * 3.2)
+	_dentro_shaders(mats)
 	_m_letras.set_shader_parameter("dia", dia)
 	_luz_de_verdade(dir_sol, dia, de_dia)
 	# a grade de letras, presa ao mundo
