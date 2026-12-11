@@ -302,6 +302,24 @@ func _montar() -> void:
 	_op("ter.gerar_biomas", "Terreno", "Gerar biomas", "Pinta o chão, o relevo e o bioma de cada casa da área com os seus biomas (espaço Mundo › Biomas) e põe a vegetação deles. Ligue em \"Ao gerar o mundo\" (canto_a, canto_b e semente). Sem cantos: o chão todo.", [["canto_a", "ponto", null], ["canto_b", "ponto", null], ["semente", "num", 1.0]], [["nasceram", "num"]], ">então", f_gerar_biomas)
 	_op("ter.bioma", "Terreno", "Bioma em", "O bioma num ponto (o nome), e o clima de lá (temperatura e umidade, 0 a 1).", [["ponto", "ponto", null]], [["bioma", "texto"], ["temperatura", "num"], ["umidade", "num"]], "", f_bioma_em)
 	_op("ter.valor_bioma", "Terreno", "Valor do bioma", "Uma propriedade sua do bioma num ponto (Mundo › Biomas › Propriedades): o tempo mais lento da Floresta Temporal, o frio da neve.", [["ponto", "ponto", null], ["propriedade", "texto", ""]], [["valor", "qualquer"]], "", f_valor_bioma)
+	var LIQ := {"dica": "liquido"}
+	_op("ter.liquido", "Terreno", "Líquido em", "O líquido num ponto (o nome: \"Água\" na água comum, vazio se não é água).", [["ponto", "ponto", null]], [["líquido", "texto"]], "", func(p: CowPasso) -> Variant:
+		var t := p.sim.terreno
+		var pt := p.p("ponto")
+		if t == null or t.tipo_em(pt.x, pt.z) != CowTerreno.AGUA:
+			return ""
+		var id := t.liquido_em(pt.x, pt.z)
+		return str(p.sim.projeto.liquidos.get(id, {}).get("nome", "Água")) if id != "" else "Água")
+	_op("ter.valor_liquido", "Terreno", "Valor do líquido", "Uma propriedade sua do líquido num ponto (o dano da lava, o frio do rio). Fora de um líquido, ou sem essa propriedade: 0.", [["ponto", "ponto", null], ["propriedade", "texto", "dano"]], [["valor", "qualquer"]], "", func(p: CowPasso) -> Variant:
+		var pt := p.p("ponto")
+		var id := p.sim.terreno.liquido_em(pt.x, pt.z) if p.sim.terreno else ""
+		return (p.sim.projeto.liquidos.get(id, {}).get("propriedades", {}) as Dictionary).get(p.t("propriedade"), 0.0))
+	_op("ter.pintar_liquido", "Terreno", "Pintar líquido", "Põe um líquido (e água no chão) em volta de um ponto: o rio que transborda, a lava que se espalha. Vazio = água comum.", [["ponto", "ponto", null], ["raio", "num", 3.0], ["líquido", "texto", "", LIQ]], [], ">então", func(p: CowPasso) -> String:
+		if p.sim.terreno == null:
+			return "então"
+		p.sim.terreno.pintar(p.p("ponto"), maxf(p.n("raio"), 0.1), CowTerreno.AGUA, CowLiquido.achar(p.sim.projeto, p.t("líquido")))
+		p.sim.terreno_versao += 1
+		return "então")
 	_op("ter.pintar_bioma", "Terreno", "Pintar bioma", "Muda o bioma (e o chão dele) em volta de um ponto.", [["ponto", "ponto", null], ["raio", "num", 3.0], ["bioma", "texto", "", {"dica": "bioma"}]], [], ">então", f_pintar_bioma)
 	_op("ter.cada_casa", "Terreno", "Para cada casa do chão", "Passa por todo o chão de \"passo\" em \"passo\" metros e faz o que está em \"cada casa\" com o ponto de cada uma.", [["passo", "num", 1.0]], [["ponto", "ponto"]], ">cada casa,fim", f_cada_casa)
 	_op("ter.pincel", "Terreno", "Usar pincel", "Passa um pincel de coisas do espaço Mundo neste ponto (para gerar florestas, vilas...).", [["ponto", "ponto", null], ["pincel", "texto", "", {"dica": "pincel"}], ["raio", "num", 6.0]], [["quantas", "num"]], ">então", f_usar_pincel)

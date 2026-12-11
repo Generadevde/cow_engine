@@ -23,6 +23,11 @@ uniform vec3 ar_cor = vec3(1.0);  // a cor da luz do lugar (bioma ou regras)
 uniform float ar_forca = 0.0;
 uniform vec3 nevoa_cor = vec3(0.72, 0.77, 0.8);
 uniform float nevoa = 0.0;
+uniform float liq_reflexo[32];  // líquidos (pela tinta): quanto refletem, espuma, rapidez das ondas e correnteza
+uniform float liq_espuma[32];
+uniform float liq_rapidez[32];
+uniform vec2 liq_corrente[32];
+uniform bool com_liquidos = false;
 uniform int modo = 1;
 uniform float px_por_metro = 50.0;  // quantos pixels da tela tem um metro (para o reflexo na água)
 uniform float contorno = 0.13;  // quanto a luz precisa mudar entre vizinhas para virar contorno
@@ -111,7 +116,11 @@ vec3 celula(vec2 pix, vec2 grade) {
 		// uma coisa a "a" metros de altura aparece 2a abaixo do pé dela), com ondas e espuma
 		float hw = altura(uvc);
 		float k = px_por_metro * 0.8165 / tam.y;
-		float ond = sin(TIME * 1.4 + cel.y * 0.8 + cel.x * 0.11) * 0.5 + sin(TIME * 2.3 - cel.y * 1.7) * 0.25;
+		int ti = clamp(t, 0, 31);
+		float rap = com_liquidos ? liq_rapidez[ti] : 1.0;
+		vec2 corr = com_liquidos ? liq_corrente[ti] * px_por_metro / grade : vec2(0.0);
+		vec2 celc = cel - vec2(corr.x, corr.y * 0.5) * TIME;
+		float ond = sin(TIME * 1.4 * rap + celc.y * 0.8 + celc.x * 0.11) * 0.5 + sin(TIME * 2.3 * rap - celc.y * 1.7) * 0.25;
 		vec2 tremido = vec2(ond * passo.x * 0.9, 0.0);
 		vec3 refl = vec3(0.0);
 		int mr = 0;
@@ -133,7 +142,9 @@ vec3 celula(vec2 pix, vec2 grade) {
 		int mb = mat(uvc + vec2(0.0, passo.y));
 		int mc = mat(uvc - vec2(0.0, passo.y));
 		bool beira = (md != 14 && md != 0) || (me != 14 && me != 0) || (mb != 14 && mb != 0) || (mc != 14 && mc != 0);
-		float onda = 0.5 + 0.5 * sin(TIME * 1.9 + cel.x * 0.35 - cel.y * 0.6 + rnd * 3.0);
+		if (com_liquidos && liq_espuma[ti] < 0.5) beira = false;
+		float onda = 0.5 + 0.5 * sin(TIME * 1.9 * rap + celc.x * 0.35 - celc.y * 0.6 + rnd * 3.0);
+		if (com_liquidos && h1(cel + 3.0) >= liq_reflexo[ti]) mr = 0;
 		if (mr != 0) {
 			// o reflexo usa as letras do próprio material refletido, mais escuras e azuladas
 			float lr = clamp(pow(dot(refl, vec3(0.3, 0.55, 0.15)), 0.6) * 1.1, 0.0, 0.999);

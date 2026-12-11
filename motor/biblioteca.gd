@@ -9,14 +9,14 @@ class_name CowBiblioteca
 ## Tipos: modelo, regra, caixinha, peca, esqueleto, animacao, som, musica, efeito, tela, conversa,
 ##        pincel, carimbo, material, mente, cena.
 
-const TIPOS := ["modelo", "mente", "banco", "missao", "peca", "animacao", "som", "musica", "efeito", "tela", "componente", "conversa", "cena", "pincel", "carimbo", "caixinha", "regra", "material", "bioma", "clima"]
+const TIPOS := ["modelo", "mente", "banco", "missao", "peca", "animacao", "som", "musica", "efeito", "tela", "componente", "conversa", "cena", "pincel", "carimbo", "caixinha", "regra", "material", "bioma", "clima", "liquido"]
 const NOMES := {"modelo": "Modelos (com regras e tudo)", "peca": "Peças", "animacao": "Animações", "som": "Sons", "musica": "Músicas",
 	"efeito": "Efeitos", "tela": "Telas", "componente": "Componentes de interface", "conversa": "Conversas", "pincel": "Pincéis", "carimbo": "Carimbos",
-	"caixinha": "Caixinhas", "regra": "Regras", "material": "Materiais", "esqueleto": "Esqueletos", "mente": "Mentes (IA)", "cena": "Cenas", "banco": "Bancos de dados", "missao": "Missões", "bioma": "Biomas", "clima": "Climas"}
+	"caixinha": "Caixinhas", "regra": "Regras", "material": "Materiais", "esqueleto": "Esqueletos", "mente": "Mentes (IA)", "cena": "Cenas", "banco": "Bancos de dados", "missao": "Missões", "bioma": "Biomas", "clima": "Climas", "liquido": "Líquidos"}
 const CONTAGEM := {"modelo": ["modelo", "modelos"], "regra": ["regra", "regras"], "caixinha": ["caixinha", "caixinhas"], "peca": ["peça", "peças"],
 	"esqueleto": ["esqueleto", "esqueletos"], "animacao": ["animação", "animações"], "som": ["som", "sons"], "musica": ["música", "músicas"],
 	"efeito": ["efeito", "efeitos"], "tela": ["tela", "telas"], "componente": ["componente", "componentes"], "conversa": ["conversa", "conversas"], "pincel": ["pincel", "pincéis"],
-	"carimbo": ["carimbo", "carimbos"], "material": ["material", "materiais"], "mente": ["mente", "mentes"], "cena": ["cena", "cenas"], "banco": ["banco de dados", "bancos de dados"], "missao": ["missão", "missões"], "bioma": ["bioma", "biomas"], "clima": ["clima", "climas"]}
+	"carimbo": ["carimbo", "carimbos"], "material": ["material", "materiais"], "mente": ["mente", "mentes"], "cena": ["cena", "cenas"], "banco": ["banco de dados", "bancos de dados"], "missao": ["missão", "missões"], "bioma": ["bioma", "biomas"], "clima": ["clima", "climas"], "liquido": ["líquido", "líquidos"]}
 
 
 ## "3 regras, 1 peça..." do que tem num pacote.
@@ -32,7 +32,7 @@ static func resumo(pac: Dictionary) -> String:
 ## Entradas de caixinha que apontam para outros recursos (pela dica delas).
 const DICAS := {"modelo": "modelo", "animacao": "animacao", "som": "som", "musica": "musica", "efeito": "efeito",
 	"tela": "tela", "conversa": "conversa", "pincel": "pincel", "carimbo": "carimbo", "peca": "peca", "cena": "cena", "banco": "banco", "missao": "missao",
-	"bioma": "bioma", "clima": "clima"}
+	"bioma": "bioma", "clima": "clima", "liquido": "liquido"}
 
 
 ## O que existe no projeto de um tipo: [[id, nome]], em ordem de nome.
@@ -97,6 +97,8 @@ static func _dic(projeto: CowProjeto, tipo: String) -> Dictionary:
 			return projeto.biomas
 		"clima":
 			return projeto.climas
+		"liquido":
+			return projeto.liquidos
 	return {}
 
 

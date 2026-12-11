@@ -784,6 +784,9 @@ func _rodar_teste() -> void:
 		"previa":
 			if _quadro == 10:
 				_teste_previa_construcao()
+		"liquidos":
+			if _quadro == 10:
+				_teste_liquidos()
 		"materiais":
 			match _quadro:
 				10:
@@ -2319,6 +2322,43 @@ func _teste_conexoes() -> void:
 	for i in 20:
 		await get_tree().process_frame
 	_foto("conexoes")
+	get_tree().quit()
+
+
+## Líquidos (COW_ESTUDIO_TESTE=liquidos): um mundo novo com água comum, um rio, um pântano e lava,
+## e o painel de líquidos. Só na memória.
+func _teste_liquidos() -> void:
+	for l: Dictionary in CowLiquido.exemplos():
+		projeto.liquidos[l["id"]] = l
+	ir_para("Mundo")
+	for i in 6:
+		await get_tree().process_frame
+	mundo._novo_mundo()
+	var w: Dictionary = projeto.mundos[mundo.mundo_id]
+	w["terreno"] = CowTerreno.novo(48, 1.0).para_json()
+	mundo.abrir_mundo(mundo.mundo_id)
+	var t := mundo._terreno
+	t.pintar(Vector3(-12, 0, -8), 6.0, CowTerreno.AGUA)
+	for x in range(-20, 21):
+		t.pintar(Vector3(x, 0, 6 + sin(x * 0.3) * 2.0), 2.2, CowTerreno.AGUA, "rio")
+	t.pintar(Vector3(12, 0, -10), 5.0, CowTerreno.AGUA, "pantano")
+	t.pintar(Vector3(0, 0, -14), 4.0, CowTerreno.AGUA, "lava")
+	mundo._malha_suja = true
+	mundo.tipo_chao = CowTerreno.AGUA
+	mundo.liquido_id = "lava"
+	mundo.escolher_ferramenta(mundo.F.PINTAR)
+	mundo.vista.zoom = 40.0
+	mundo.vista.zoom_alvo = 40.0
+	mundo.vista.hora = 20.0
+	for i in 40:
+		await get_tree().process_frame
+	_foto("liquidos")
+	mundo.vista.zoom = 60.0
+	mundo.vista.zoom_alvo = 60.0
+	mundo.vista.hora = 12.0
+	for i in 20:
+		await get_tree().process_frame
+	_foto("liquidos_dia")
 	get_tree().quit()
 
 

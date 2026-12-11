@@ -104,6 +104,7 @@ var _panando := false
 var ver_bloqueios := false
 var ver_ar_bioma := false
 var clima_previa := ""  ## o clima que aparece na vista (só no editor)
+var liquido_id := ""  ## o líquido que "Pintar o chão" põe na água ("" = água comum)
 
 
 func _ready() -> void:
@@ -361,7 +362,8 @@ func escolher_ferramenta(f: int) -> void:
 					b.text = "● " + tp["nome"]
 				b.pressed.connect(func() -> void:
 					tipo_chao = i
-					escolher_ferramenta(F.PINTAR))
+					escolher_ferramenta(F.PINTAR)
+					_mostrar_dir())
 				g.add_child(b)
 			_controle_pincel()
 		F.BIOMA:
@@ -693,7 +695,7 @@ func _continuar(pos: Vector2) -> void:
 				pr["posicao"] = Vector3(snappedf(p.x, 0.1), y, snappedf(p.z, 0.1))
 				_sincronizar()
 		F.PINTAR:
-			_terreno.pintar_pincel(p, pincel, tipo_chao, formato, suave_pintar, _semente)
+			_terreno.pintar_pincel(p, pincel, tipo_chao, formato, suave_pintar, _semente, liquido_id if projeto.liquidos.has(liquido_id) else "")
 			_malha_suja = true
 		F.BIOMA:
 			if projeto.biomas.has(bioma_id):
@@ -770,6 +772,145 @@ func _luz_e_ar_bioma(b: Dictionary) -> void:
 		_ar_previa())
 	_dir.add_child(cv)
 	_lista_climas(b, "climas", "Climas aqui", "Quais climas acontecem neste bioma e com que chance (\"limpo\" = sem nenhum). Com a lista vazia vale a do Mundo.")
+
+
+## Os líquidos: qual pintar (com "Água") e o editor deles (cor, ondas, correnteza, reflexo, brilho, espuma).
+func _painel_liquidos() -> void:
+	_dir.add_child(CowTema.titulo("Água e líquidos"))
+	_dir.add_child(CowTema.explica("A água que você pinta pode ser um líquido seu: rio com correnteza, pântano, lava, mar agitado. Cada líquido com uma cor sua. As regras leem com \"Líquido em\" e \"Valor do líquido\" (o dano da lava) e pintam com \"Pintar líquido\"."))
+	var hl := HFlowContainer.new()
+	var bc := CowTema.botao(("● " if liquido_id == "" else "") + "Água comum", "")
+	bc.pressed.connect(func() -> void:
+		liquido_id = ""
+		_mostrar_dir())
+	hl.add_child(bc)
+	for k: String in projeto.liquidos:
+		var l: Dictionary = projeto.liquidos[k]
+		var t: Dictionary = Catalogo.tinta(int(l.get("tinta", 25)))
+		var cor: Color = t.get("cor", Color.GRAY)
+		var b := CowTema.botao(("● " if k == liquido_id else "") + str(l.get("nome", k)), "Pintar com este líquido", cor)
+		if cor.get_luminance() < 0.45:
+			b.add_theme_color_override("font_color", Color.WHITE)
+		b.pressed.connect(func() -> void:
+			liquido_id = k
+			_mostrar_dir())
+		hl.add_child(b)
+	_dir.add_child(hl)
+	var bn := CowTema.botao("+ Líquido", "")
+	bn.pressed.connect(func() -> void:
+		var id := CowProjeto.id_de("Liquido", projeto.liquidos)
+		var novo := CowLiquido.novo(id, "Líquido %d" % (projeto.liquidos.size() + 1))
+		var usadas := projeto.liquidos.values().map(func(x: Dictionary) -> int: return int(x.get("tinta", -1)))
+		for tt: int in [24, 23, 17, 26, 27, 21, 15, 7]:
+			if not usadas.has(tt) and tt != CowLiquido.TINTA_AGUA:
+				novo["tinta"] = tt
+				break
+		projeto.liquidos[id] = novo
+		liquido_id = id
+		mudou.emit()
+		_mostrar_dir())
+	_dir.add_child(bn)
+	if projeto.liquidos.is_empty():
+		_botao_dir("Começar com 4 líquidos de exemplo", "Rio (com correnteza), Pântano, Lava (brilha; propriedade dano) e Mar agitado. Você muda tudo depois.", func() -> void:
+			for l2: Dictionary in CowLiquido.exemplos():
+				projeto.liquidos[l2["id"]] = l2
+			liquido_id = "rio"
+			mudou.emit()
+			_mostrar_dir())
+	if not projeto.liquidos.has(liquido_id):
+		return
+	var l3: Dictionary = projeto.liquidos[liquido_id]
+	_dir.add_child(HSeparator.new())
+	_dir.add_child(CowPainelModelo._campo_texto(str(l3.get("nome", "")), func(t2: String) -> void:
+		if t2.strip_edges() != "":
+			l3["nome"] = t2.strip_edges()
+			mudou.emit(), 200, "O nome do líquido (as regras usam: \"Líquido em\", \"Pintar líquido\")"))
+	var hc := HBoxContainer.new()
+	hc.add_child(CowTema.rotulo("Cor", 13, CowTema.APAGADO))
+	var oc := OptionButton.new()
+	var tintas: Array = Catalogo.indices_tintas()
+	for ti: int in tintas:
+		oc.add_item(str(Catalogo.tinta(ti).get("nome", ti)))
+	oc.select(maxi(tintas.find(int(l3.get("tinta", 24))), 0))
+	oc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	oc.tooltip_text = "Uma cor do projeto. Cada líquido com uma cor sua (o Azul é o da água comum)."
+	oc.item_selected.connect(func(j: int) -> void:
+		l3["tinta"] = tintas[j]
+		mudou.emit()
+		_mostrar_dir())
+	hc.add_child(oc)
+	_dir.add_child(hc)
+	var repetida := projeto.liquidos.values().any(func(x: Dictionary) -> bool: return x != l3 and int(x.get("tinta", -1)) == int(l3.get("tinta", -2))) or int(l3.get("tinta", -1)) == CowLiquido.TINTA_AGUA
+	if repetida:
+		_dir.add_child(CowTema.rotulo("Outro líquido (ou a água comum) já usa esta cor: os dois ficam iguais.", 12, CowTema.VERMELHO))
+	_deslizante(_dir, "Ondas", "0 = parada, 1 = normal, 2 = agitada", float(l3.get("ondas", 1.0)), 0.0, 2.0, 0.05, func(v: float) -> void:
+		l3["ondas"] = v
+		mudou.emit())
+	_deslizante(_dir, "Rapidez", "Quão rápido as ondas mexem", float(l3.get("rapidez", 1.0)), 0.0, 3.0, 0.05, func(v: float) -> void:
+		l3["rapidez"] = v
+		mudou.emit())
+	var corr: Array = l3.get("correnteza", [0.0, 0.0])
+	l3["correnteza"] = corr
+	_deslizante(_dir, "Correnteza x", "Para onde a água corre (metros por segundo), de oeste para leste", float(corr[0]), -4.0, 4.0, 0.1, func(v: float) -> void:
+		corr[0] = v
+		mudou.emit())
+	_deslizante(_dir, "Correnteza z", "De norte para sul", float(corr[1]), -4.0, 4.0, 0.1, func(v: float) -> void:
+		corr[1] = v
+		mudou.emit())
+	_deslizante(_dir, "Reflexo", "0 = não reflete (lava, lama), 1 = espelho", float(l3.get("reflexo", 1.0)), 0.0, 1.0, 0.05, func(v: float) -> void:
+		l3["reflexo"] = v
+		mudou.emit())
+	_deslizante(_dir, "Brilho", "Brilha sozinho e ilumina em volta (lava)", float(l3.get("brilho", 0.0)), 0.0, 1.0, 0.05, func(v: float) -> void:
+		l3["brilho"] = v
+		mudou.emit())
+	var ce := CheckBox.new()
+	ce.text = "Espuma na beira"
+	ce.button_pressed = bool(l3.get("espuma", true))
+	ce.toggled.connect(func(on: bool) -> void:
+		l3["espuma"] = on
+		mudou.emit())
+	_dir.add_child(ce)
+	_dir.add_child(CowTema.rotulo("Propriedades suas", 13, CowTema.AMBAR))
+	var props: Dictionary = l3.get("propriedades", {})
+	l3["propriedades"] = props
+	for pk: String in props.keys():
+		var hp := HBoxContainer.new()
+		hp.add_child(CowTema.rotulo(pk, 13))
+		var sp := SpinBox.new()
+		sp.min_value = -100000.0
+		sp.max_value = 100000.0
+		sp.step = 0.1
+		sp.value = float(props[pk]) if props[pk] is float else 0.0
+		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sp.value_changed.connect(func(x: float) -> void:
+			props[pk] = x
+			mudou.emit())
+		hp.add_child(sp)
+		var bx := CowTema.botao("×", "")
+		bx.pressed.connect(func() -> void:
+			props.erase(pk)
+			mudou.emit()
+			_mostrar_dir())
+		hp.add_child(bx)
+		_dir.add_child(hp)
+	var hnp := HBoxContainer.new()
+	var ln := LineEdit.new()
+	ln.placeholder_text = "nome da propriedade (dano, frio, cura...)"
+	ln.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hnp.add_child(ln)
+	var bnp := CowTema.botao("+", "As regras leem com \"Valor do líquido\"")
+	bnp.pressed.connect(func() -> void:
+		if ln.text.strip_edges() != "":
+			props[ln.text.strip_edges()] = 0.0
+			mudou.emit()
+			_mostrar_dir())
+	hnp.add_child(bnp)
+	_dir.add_child(hnp)
+	_botao_dir("Apagar este líquido", "A água pintada com ele volta a ser água comum", func() -> void:
+		projeto.liquidos.erase(liquido_id)
+		liquido_id = ""
+		mudou.emit()
+		_mostrar_dir())
 
 
 ## A luz e o ar que aparecem na vista do editor: o bioma escolhido (se "Ver aqui") e o clima da prévia.
@@ -1100,6 +1241,9 @@ func _mostrar_dir() -> void:
 		return
 	if ferramenta == F.BIOMA:
 		_painel_biomas()
+		return
+	if ferramenta == F.PINTAR and tipo_chao == CowTerreno.AGUA:
+		_painel_liquidos()
 		return
 	if ferramenta == F.CARIMBO:
 		_painel_carimbo()

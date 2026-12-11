@@ -32,6 +32,7 @@ var hora := 10.0  ## 0 a 24
 ## A luz e o ar do lugar (CowBioma.ar_normal): cor da luz, névoa, efeito no ar seguindo a câmera.
 var ar := {}
 var _ar_efeito := ""
+var _liq_hash := 0
 var _fx_ar: CowParticulas = null
 var letras := true
 ## "simples": a luz é calculada no próprio passo de dados (leve, como na 0.4).
@@ -1061,6 +1062,7 @@ func _process(delta: float) -> void:
 		return
 	_tela.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_passo_efeitos(delta)
+	_usar_liquidos()
 	var g := deg_to_rad(giro)
 	# zoom suave: anda pela escala (log) até o alvo; o ponto do mouse fica parado
 	zoom_alvo = limitar(zoom_alvo)
@@ -1141,6 +1143,33 @@ func _process(delta: float) -> void:
 	_m_letras.set_shader_parameter("filtro", bool(config.get("filtro", true)))
 	celula_px = nv["a"] if nv["w"] < 0.5 else nv["b"]
 	_m_letras.set_shader_parameter("modo", 1 if letras else 0)
+
+
+## Os líquidos do projeto nos shaders (ondas, rapidez, correnteza, brilho, reflexo, espuma, pela tinta)
+## e a cor deles no chão. Só refaz quando eles mudam.
+func _usar_liquidos() -> void:
+	if projeto == null:
+		return
+	var h := hash(projeto.liquidos)
+	if h == _liq_hash:
+		return
+	_liq_hash = h
+	CowLiquido.publicar(projeto)
+	var par := CowLiquido.parametros(projeto)
+	var com := not projeto.liquidos.is_empty()
+	for m: ShaderMaterial in [_m_dado, _m_lote]:
+		m.set_shader_parameter("com_liquidos", com)
+		m.set_shader_parameter("liq_ondas", par["ondas"])
+		m.set_shader_parameter("liq_rapidez", par["rapidez"])
+		m.set_shader_parameter("liq_corrente", par["correnteza"])
+		m.set_shader_parameter("liq_brilho", par["brilho"])
+	_m_letras.set_shader_parameter("com_liquidos", com)
+	_m_letras.set_shader_parameter("liq_reflexo", par["reflexo"])
+	_m_letras.set_shader_parameter("liq_espuma", par["espuma"])
+	_m_letras.set_shader_parameter("liq_rapidez", par["rapidez"])
+	_m_letras.set_shader_parameter("liq_corrente", par["correnteza"])
+	if terreno:
+		usar_terreno(terreno)  # a cor dos líquidos no chão
 
 
 ## A cor da luz, a névoa e o efeito no ar (que anda junto com a câmera).

@@ -1058,6 +1058,20 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   continuam nas suas regras ("Cabe aqui?", "Tem os ingredientes?", "Gastar ingredientes").
 - Os pontos de conexão passaram para o motor (o editor e o jogo usam o mesmo cálculo).
 
+### Líquidos (0.45.0)
+
+- Tipos de água seus: em Mundo › Pintar o chão, com "Água" escolhida, o painel "Água e líquidos" mostra a
+  água comum e os seus líquidos ("Começar com 4 líquidos de exemplo": Rio com correnteza, Pântano, Lava
+  que brilha e tem a propriedade dano, Mar agitado). Cada um: nome, cor (uma cor do projeto; cada líquido
+  com uma cor sua), ondas, rapidez, correnteza (para onde corre, em metros por segundo), reflexo (0 a 1),
+  brilho próprio (ilumina e acende com as ondas), espuma na beira e propriedades suas.
+- O líquido fica numa camada do chão (como o bioma): vai no arquivo do mundo, nos pedaços, nas regiões do
+  mundo aberto e nos saves. A água pintada sem líquido continua a água comum.
+- Caixinhas (Terreno): "Líquido em" (o nome; "Água" na comum), "Valor do líquido" (o dano da lava) e
+  "Pintar líquido". A biblioteca leva líquidos.
+- Como funciona: os shaders recebem os parâmetros pela cor da água (32 de cada), então só a água do chão
+  muda; peças com o material Água usam os parâmetros da cor delas.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

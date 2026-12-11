@@ -24,6 +24,11 @@ var canto := Vector2.ZERO
 ## O bioma de cada casa (n x n): 0 = nenhum; k = o bioma biomas[k - 1] (ids do projeto).
 var bioma := PackedByteArray()
 var biomas: Array = []
+## O líquido de cada casa de água (n x n): 0 = a água comum; k = o líquido liquidos[k - 1] (ids do projeto).
+var liquido := PackedByteArray()
+var liquidos: Array = []
+## A cor de cada líquido do projeto (id -> tinta), para desenhar (CowLiquido.publicar).
+static var tintas_liquidos := {}
 
 
 static func novo(casas := 48, tamanho := 1.0) -> CowTerreno:
@@ -37,7 +42,40 @@ static func novo(casas := 48, tamanho := 1.0) -> CowTerreno:
 	t.canto = Vector2(-t.meio(), -t.meio())
 	t.bioma.resize(casas * casas)
 	t.bioma.fill(0)
+	t.liquido.resize(casas * casas)
+	t.liquido.fill(0)
 	return t
+
+
+## O líquido (id) numa casa de água, ou "" (água comum, ou não é água).
+func liquido_em(x: float, z: float) -> String:
+	if tipo_em(x, z) != AGUA or liquido.size() != n * n:
+		return ""
+	var c := casa_de(x, z)
+	var l := liquido[clampi(c.y, 0, n - 1) * n + clampi(c.x, 0, n - 1)]
+	return str(liquidos[l - 1]) if l > 0 and l <= liquidos.size() else ""
+
+
+func codigo_liquido(id: String) -> int:
+	if id == "":
+		return 0
+	var i := liquidos.find(id)
+	if i < 0:
+		if liquidos.size() >= 255:
+			return 0
+		liquidos.append(id)
+		i = liquidos.size() - 1
+	return i + 1
+
+
+## Põe um líquido numa casa (o chão dela vira água). "" = água comum.
+func por_liquido(i: int, j: int, id: String) -> void:
+	if i >= 0 and j >= 0 and i < n and j < n:
+		if liquido.size() != n * n:
+			liquido.resize(n * n)
+			liquido.fill(0)
+		chao[j * n + i] = AGUA
+		liquido[j * n + i] = codigo_liquido(id)
 
 
 ## O bioma (id) numa casa, ou "".
@@ -118,12 +156,18 @@ func tipo_em(x: float, z: float) -> int:
 
 
 ## Pinta o chão num círculo.
-func pintar(centro: Vector3, raio: float, tipo: int) -> void:
+func pintar(centro: Vector3, raio: float, tipo: int, liq := "") -> void:
+	var cl := codigo_liquido(liq) if tipo == AGUA else 0
+	if tipo == AGUA and liquido.size() != n * n:
+		liquido.resize(n * n)
+		liquido.fill(0)
 	for j in n:
 		for i in n:
 			var p := Vector2(canto.x + (i + 0.5) * cel, canto.y + (j + 0.5) * cel)
 			if p.distance_to(Vector2(centro.x, centro.z)) <= raio:
 				chao[j * n + i] = tipo
+				if tipo == AGUA:
+					liquido[j * n + i] = cl
 
 
 ## Sobe (quanto > 0) ou desce o terreno, mais no meio do pincel e menos na beira.
@@ -228,14 +272,20 @@ func esculpir(modo: String, centro: Vector3, raio: float, forca := 0.12, formato
 
 
 ## Pinta o chão com pincel (formato e suavidade decidem a beira, com um pouco de mistura).
-func pintar_pincel(centro: Vector3, raio: float, tipo: int, formato := "redondo", suave := 0.0, semente := 1) -> void:
+func pintar_pincel(centro: Vector3, raio: float, tipo: int, formato := "redondo", suave := 0.0, semente := 1, liq := "") -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = semente
+	var cl := codigo_liquido(liq) if tipo == AGUA else 0
+	if tipo == AGUA and liquido.size() != n * n:
+		liquido.resize(n * n)
+		liquido.fill(0)
 	for j in n:
 		for i in n:
 			var w := peso_pincel(canto.x + (i + 0.5) * cel - centro.x, canto.y + (j + 0.5) * cel - centro.z, raio, formato, suave)
 			if w > 0.0 and (suave <= 0.0 or rng.randf() < w * 1.4):
 				chao[j * n + i] = tipo
+				if tipo == AGUA:
+					liquido[j * n + i] = cl
 
 
 ## A inclinação (0 = plano, 1 = 45 graus) num ponto.
@@ -386,6 +436,8 @@ func malha() -> ArrayMesh:
 		for i in n:
 			var tp: Dictionary = TIPOS[mini(chao[j * n + i], TIPOS.size() - 1)]
 			var uv := Vector2(tp["mat"], tp["tinta"])
+			if chao[j * n + i] == AGUA and liquido.size() == n * n and liquido[j * n + i] > 0 and liquido[j * n + i] <= liquidos.size():
+				uv.y = float(tintas_liquidos.get(str(liquidos[liquido[j * n + i] - 1]), tp["tinta"]))
 			var ids := [j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i]
 			var ps := []
 			for k in 4:
@@ -438,7 +490,9 @@ func hash_pedaco(i0: int, j0: int, i1: int, j1: int) -> int:
 		h = (h * 31 + hash(alturas.slice(j * w + a, j * w + b))) & 0x3fffffffffffffff
 	for j in range(j0, j1):
 		h = (h * 31 + hash(chao.slice(j * n + i0, j * n + i1))) & 0x3fffffffffffffff
-	return h
+		if liquido.size() == n * n:
+			h = (h * 31 + hash(liquido.slice(j * n + i0, j * n + i1))) & 0x3fffffffffffffff
+	return (h * 31 + hash(tintas_liquidos)) & 0x3fffffffffffffff if not tintas_liquidos.is_empty() else h
 
 
 ## A malha de um pedaço do chão (casas i0..i1-1, j0..j1-1), com a saia só onde ele toca a borda do mundo.
@@ -459,11 +513,16 @@ func malha_pedaco(i0: int, j0: int, i1: int, j1: int, saias := true) -> ArrayMes
 	for tp: Dictionary in TIPOS:
 		uv_tipo.append(Vector2(tp["mat"], tp["tinta"]))
 	var ult := TIPOS.size() - 1
+	var com_liq := liquido.size() == n * n and not liquidos.is_empty()
 	for j in range(j0, j1):
 		var z0 := canto.y + j * cel
 		var z1 := z0 + cel
 		for i in range(i0, i1):
 			var uv: Vector2 = uv_tipo[mini(chao[j * n + i], ult)]
+			if com_liq and chao[j * n + i] == AGUA:
+				var lq := liquido[j * n + i]
+				if lq > 0 and lq <= liquidos.size():
+					uv.y = float(tintas_liquidos.get(str(liquidos[lq - 1]), uv.y))
 			var x0 := canto.x + i * cel
 			var x1 := x0 + cel
 			var p00 := Vector3(x0, alturas[j * w + i], z0)
@@ -545,6 +604,9 @@ func fatia(i0: int, j0: int, tam: int) -> Dictionary:
 	var bi := PackedByteArray()
 	bi.resize(tam * tam)
 	var tem_bioma := false
+	var li := PackedByteArray()
+	li.resize(tam * tam)
+	var tem_liq := false
 	k = 0
 	for j in range(j0, j0 + tam):
 		for i in range(i0, i0 + tam):
@@ -552,11 +614,16 @@ func fatia(i0: int, j0: int, tam: int) -> Dictionary:
 			ch[k] = chao[kk]
 			bi[k] = bioma[kk] if kk < bioma.size() else 0
 			tem_bioma = tem_bioma or bi[k] > 0
+			li[k] = liquido[kk] if kk < liquido.size() else 0
+			tem_liq = tem_liq or li[k] > 0
 			k += 1
 	var d := {"alturas": hs, "chao": Marshalls.raw_to_base64(ch)}
 	if tem_bioma:
 		d["bioma"] = Marshalls.raw_to_base64(bi)
 		d["biomas"] = biomas.duplicate()
+	if tem_liq:
+		d["liquido"] = Marshalls.raw_to_base64(li)
+		d["liquidos"] = liquidos.duplicate()
 	return d
 
 
@@ -574,6 +641,17 @@ func por_fatia(d: Dictionary, i0: int, j0: int, tam: int) -> void:
 	for q in nomes.size():
 		cod[q + 1] = codigo_bioma(str(nomes[q]))
 	var tem_b := bi.size() == tam * tam
+	var li := Marshalls.base64_to_raw(str(d.get("liquido", "")))
+	var nomes_l: Array = d.get("liquidos", [])
+	var cod_l := PackedByteArray()
+	cod_l.resize(256)
+	cod_l.fill(0)
+	for q in nomes_l.size():
+		cod_l[q + 1] = codigo_liquido(str(nomes_l[q]))
+	var tem_l := li.size() == tam * tam
+	if liquido.size() != n * n:
+		liquido.resize(n * n)
+		liquido.fill(0)
 	for j in tam + 1:
 		var jj := j0 + j
 		if jj < 0 or jj > n:
@@ -593,6 +671,7 @@ func por_fatia(d: Dictionary, i0: int, j0: int, tam: int) -> void:
 				continue
 			chao[jj * n + ii] = ch[j * tam + i] if tem_c else 0
 			bioma[jj * n + ii] = cod[bi[j * tam + i]] if tem_b else 0
+			liquido[jj * n + ii] = cod_l[li[j * tam + i]] if tem_l else 0
 
 
 ## Anda a janela do chão para outro canto (em casas inteiras). O que continua dentro fica; o resto
@@ -651,6 +730,20 @@ func deslocar(novo_canto: Vector2) -> void:
 			b2.append_array(bioma.slice(jv3 * n + a3, jv3 * n + b3))
 			b2.append_array(zeros_c.slice(0, n - esq3 - (b3 - a3)))
 		bioma = b2
+	if liquido.size() == n * n:
+		var l2 := PackedByteArray()
+		for j in n:
+			var jv4 := j + dj
+			if jv4 < 0 or jv4 >= n:
+				l2.append_array(zeros_c)
+				continue
+			var a4 := clampi(di, 0, n)
+			var b4 := clampi(n + di, 0, n)
+			var esq4 := clampi(-di, 0, n)
+			l2.append_array(zeros_c.slice(0, esq4))
+			l2.append_array(liquido.slice(jv4 * n + a4, jv4 * n + b4))
+			l2.append_array(zeros_c.slice(0, n - esq4 - (b4 - a4)))
+		liquido = l2
 	canto = Vector2(canto.x + di * cel, canto.y + dj * cel)
 
 
@@ -662,6 +755,9 @@ func para_json() -> Dictionary:
 	if not biomas.is_empty() and bioma.size() == n * n:
 		d["bioma"] = Marshalls.raw_to_base64(bioma)
 		d["biomas"] = biomas.duplicate()
+	if not liquidos.is_empty() and liquido.size() == n * n:
+		d["liquido"] = Marshalls.raw_to_base64(liquido)
+		d["liquidos"] = liquidos.duplicate()
 	if not canto.is_equal_approx(Vector2(-meio(), -meio())):
 		d["canto"] = [canto.x, canto.y]
 	return d
@@ -682,6 +778,10 @@ static func de_json(d: Variant) -> CowTerreno:
 	if bi.size() == t.n * t.n:
 		t.bioma = bi
 		t.biomas = (d.get("biomas", []) as Array).duplicate()
+	var li := Marshalls.base64_to_raw(str(d.get("liquido", "")))
+	if li.size() == t.n * t.n:
+		t.liquido = li
+		t.liquidos = (d.get("liquidos", []) as Array).duplicate()
 	var ca: Variant = d.get("canto")
 	if ca is Array and (ca as Array).size() == 2:
 		t.canto = Vector2(float(ca[0]), float(ca[1]))

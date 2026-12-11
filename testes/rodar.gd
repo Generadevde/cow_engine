@@ -63,6 +63,7 @@ func _init() -> void:
 	_teste_combos()
 	_teste_conversa_entre_npcs()
 	_teste_construcao_jogador()
+	_teste_liquidos()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -3587,3 +3588,44 @@ func _teste_construcao_jogador() -> void:
 	var nv := g.novo_no("con.previa", {"modelo": ""})
 	s._correr(CowQuadro.new(g, s.mundo), nv)
 	_ok(s.previa_construcao.is_empty(), "modelo vazio tira a prévia")
+
+
+## Líquidos: a camada no chão (pintar, ler, pedaços, janela que anda, arquivo), a cor deles no chão,
+## os parâmetros dos shaders e as caixinhas.
+func _teste_liquidos() -> void:
+	var p := CowExemplos.projeto()
+	for l: Dictionary in CowLiquido.exemplos():
+		p.liquidos[l["id"]] = l
+	CowLiquido.publicar(p)
+	var t := CowTerreno.novo(40, 1.0)
+	t.pintar(Vector3(5, 0, 5), 3.0, CowTerreno.AGUA, "lava")
+	t.pintar(Vector3(-8, 0, -8), 2.0, CowTerreno.AGUA)
+	_ok(t.liquido_em(5, 5) == "lava" and t.liquido_em(-8, -8) == "" and t.tipo_em(-8, -8) == CowTerreno.AGUA and t.liquido_em(0, 0) == "", "pintar lava e água comum; fora da água não há líquido")
+	var tj := CowTerreno.de_json(t.para_json())
+	_ok(tj.liquido_em(5, 5) == "lava", "o líquido vai no arquivo do chão")
+	var pedaco := t.fatia(20, 20, 10)
+	var t2 := CowTerreno.novo(40, 1.0)
+	t2.por_fatia(pedaco, 20, 20, 10)
+	_ok(t2.liquido_em(5, 5) == "lava", "um pedaço do chão leva o líquido junto")
+	var t3 := CowTerreno.de_json(t.para_json())
+	t3.deslocar(t3.canto + Vector2(4, 0))
+	_ok(t3.liquido_em(5, 5) == "lava", "a janela do chão anda e o líquido continua no lugar")
+	var m := t.malha_pedaco(0, 0, 40, 40)
+	var uvs: PackedVector2Array = m.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+	_ok(uvs.has(Vector2(14, 17)) and uvs.has(Vector2(14, 25)), "no chão a lava tem a cor dela (laranja) e a água comum continua azul")
+	var par := CowLiquido.parametros(p)
+	_ok(_perto(par["brilho"][17], 0.9) and (par["correnteza"][24] as Vector2).is_equal_approx(Vector2(1.2, 0)) and _perto(par["reflexo"][25], 1.0), "parâmetros por cor: a lava brilha, o rio corre, a água comum fica como sempre")
+	var s := CowSim.new(p, 1)
+	s.terreno = t
+	var g := CowGrafo.new()
+	var nl := g.novo_no("ter.liquido", {"ponto": Vector3(5, 0, 5)})
+	var nv := g.novo_no("ter.valor_liquido", {"ponto": Vector3(5, 0, 5), "propriedade": "dano"})
+	var na := g.novo_no("ter.liquido", {"ponto": Vector3(-8, 0, -8)})
+	_ok(s._calcular(CowQuadro.new(g, s.mundo), nl, s.meta(g, nl)).get("líquido") == "Lava" and s._calcular(CowQuadro.new(g, s.mundo), na, s.meta(g, na)).get("líquido") == "Água", "\"Líquido em\": Lava, e Água na água comum")
+	_ok(_perto(s._calcular(CowQuadro.new(g, s.mundo), nv, s.meta(g, nv)).get("valor"), 20.0), "\"Valor do líquido\" lê o dano da lava")
+	var np := g.novo_no("ter.pintar_liquido", {"ponto": Vector3(0, 0, 0), "raio": 2.0, "líquido": "Pântano"})
+	s._correr(CowQuadro.new(g, s.mundo), np)
+	_ok(t.liquido_em(0, 0) == "pantano" and t.tipo_em(0, 0) == CowTerreno.AGUA, "\"Pintar líquido\" põe pântano (e água no chão)")
+	var pasta := ProjectSettings.globalize_path("user://teste_liquidos")
+	p.salvar(pasta)
+	_ok(CowProjeto.abrir(pasta).liquidos.size() == 4, "os líquidos vão junto com o projeto")
