@@ -661,6 +661,23 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - Escolha feita por Claude: numa condição de falha, uma entidade com o nome dado que sumiu conta como
   falha (quem você escolta morreu).
 
+### Caixa da conversa do jeito dele (0.20.0)
+
+- A caixa das conversas pode ser uma **tela dele**. Em Conversas, "Caixa de todas" vale para o projeto e
+  "Caixa desta" para uma conversa. Ela só aparece durante a conversa e entra com a animação de entrada
+  da tela.
+- Nos textos, **{falante}** e **{fala}**. Um texto com {fala} pode **digitar**: letras por segundo, com
+  um som a cada letra. Continuar mostra o texto inteiro primeiro, e as respostas aparecem quando a fala
+  termina.
+- Elemento novo **Respostas da conversa**:
+  - uma linha por resposta, com o modelo "{n}. {resposta}" ou "▸ {resposta}";
+  - cor de destaque quando o mouse passa;
+  - o texto de continuar;
+  - som do clique.
+- "De quem" ganhou **Quem está falando**: retrato em letras, barras e textos ligados a quem fala.
+- No editor de telas, a prévia mostra uma conversa de exemplo no lugar de {falante}, {fala} e das
+  respostas.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

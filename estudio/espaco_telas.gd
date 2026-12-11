@@ -658,6 +658,15 @@ func _painel_tela() -> void:
 				_campo("Valor", CowTipos.texto(mq.get("valor", 0.0)), func(x: String) -> void: mq["valor"] = x.to_float() if x.is_valid_float() else x, "Ex.: pulsar quando \"recarga\" = 0 (a habilidade está pronta)")
 		_campo("Força", str(mv.get("forca", 1.0)), func(x: String) -> void: mv["forca"] = x.to_float())
 		_campo("Rapidez", str(mv.get("vel", 1.0)), func(x: String) -> void: mv["vel"] = x.to_float())
+	var tp_el := str(el.get("tipo", ""))
+	if tp_el == "respostas":
+		_dir.add_child(CowTema.explica("No texto, {n} é o número da resposta e {resposta} o que ela diz. Use esta tela como caixa das conversas (Conversas › Caixa)."))
+		_cor("Destaque", el, "destaque")
+		_campo("Sem respostas", str(el.get("continuar", "continuar ▸")), func(x: String) -> void: el["continuar"] = x, "O que aparece para seguir quando a fala não tem respostas")
+	elif tp_el in ["texto", "botao"] and str(el.get("texto", "")).contains("{fala}"):
+		_campo("Digitar (letras/s)", str(el.get("digitar", 0.0)), func(x: String) -> void: el["digitar"] = maxf(x.to_float(), 0.0), "A fala aparece letra por letra (0 = de uma vez). Continuar mostra tudo.")
+		var sids: Array = projeto.sons.keys()
+		_opcoes("Som das letras", ["(nenhum)"] + sids.map(func(k: String) -> String: return str(projeto.sons[k].get("nome", k))), [""] + sids.map(func(k: String) -> String: return str(projeto.sons[k].get("nome", k))), str(el.get("som_letra", "")), func(x: String) -> void: el["som_letra"] = x)
 	var dob := CowTema.dobravel("Aparência e lugar")
 	_dir.add_child(dob[0])
 	var m: VBoxContainer = dob[1]
@@ -768,6 +777,11 @@ func _montar_conversa() -> void:
 	var ids: Array = (c["falas"] as Dictionary).keys()
 	_opcoes("Começa em", ids, ids, str(c.get("inicio", "")), func(x: String) -> void: c["inicio"] = x)
 	_dir.add_child(CowTema.explica("Use {nome} e {propriedade} nos textos para mostrar valores de quem fala (ou do jogador, nas respostas)."))
+	var tids: Array = projeto.telas.keys()
+	var tnomes: Array = tids.map(func(k: String) -> String: return str(projeto.telas[k].get("nome", k)))
+	_opcoes("Caixa desta", ["(a de todas)"] + tnomes, [""] + tids, str(c.get("tela", "")), func(x: String) -> void: c["tela"] = x)
+	_opcoes("Caixa de todas", ["(a padrão)"] + tnomes, [""] + tids, projeto.conversa_tela, func(x: String) -> void: projeto.conversa_tela = x)
+	_dir.add_child(CowTema.explica("A caixa da conversa pode ser uma tela sua (aba Telas): use {falante} e {fala} nos textos, o elemento \"Respostas da conversa\" e \"Quem está falando\" para ligar um retrato. Ela só aparece durante as conversas."))
 	var bt := CowTema.botao("Testar conversa", "Roda a conversa aqui, com o jogador de teste")
 	bt.pressed.connect(func() -> void:
 		CowConversa.comecar(_sim, c, _jogador, _jogador)

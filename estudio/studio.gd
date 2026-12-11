@@ -725,6 +725,9 @@ func _rodar_teste() -> void:
 		"missoes":
 			if _quadro == 10:
 				_teste_missoes()
+		"caixa":
+			if _quadro == 10:
+				_teste_caixa_conversa()
 		"materiais":
 			match _quadro:
 				10:
@@ -1733,3 +1736,61 @@ func _teste_missoes() -> void:
 		await get_tree().process_frame
 	_foto("missoes_conversa")
 	get_tree().quit()
+
+
+## Fotos de uma caixa de conversa feita com tela (COW_ESTUDIO_TESTE=caixa): no editor e no jogo,
+## digitando e com as respostas. Tudo criado só aqui, no teste.
+func _teste_caixa_conversa() -> void:
+	var tl := CowTela.nova("caixa", "Caixa de conversa")
+	tl["comeca_aberta"] = false
+	var fundo := _el_teste("painel", "baixo", [0, 40], [1100, 330])
+	fundo["fundo"] = "#1b1410ee"
+	fundo["borda"] = "#c98a4b"
+	var retrato := _el_teste("letras", "baixo", [-430, 100], [180, 220])
+	retrato["texto"] = " /^^\\\n( o.o )\n > ^ <\n /| |\\\n"
+	retrato["fonte"] = 34.0
+	var nome := _el_teste("texto", "baixo", [30, 300], [700, 50])
+	nome["texto"] = "{falante}"
+	nome["fonte"] = 30.0
+	nome["cor"] = "#f0b860"
+	var fala := _el_teste("texto", "baixo", [80, 210], [800, 80])
+	fala["texto"] = "{fala}"
+	fala["fonte"] = 26.0
+	fala["digitar"] = 22.0
+	var resp := _el_teste("respostas", "baixo", [80, 60], [800, 150])
+	resp["fonte"] = 24.0
+	resp["texto"] = "▸ {resposta}"
+	tl["elementos"] = [fundo, retrato, nome, fala, resp]
+	projeto.telas["caixa"] = tl
+	projeto.conversa_tela = "caixa"
+	var cv := CowConversa.nova("ferreira", "Ferreira")
+	cv["falas"]["f1"]["texto"] = "A forja está fria. Sem lenha não sai espada nenhuma."
+	cv["falas"]["f1"]["respostas"] = [CowConversa.resposta("Eu trago a lenha."), CowConversa.resposta("Quanto custa uma espada?"), CowConversa.resposta("Até mais.")]
+	projeto.conversas["ferreira"] = cv
+	ir_para("Telas")
+	telas.modo = "telas"
+	telas.tela_id = "caixa"
+	telas._previa.telas_previa = ["caixa"]
+	telas._montar()
+	for i in 8:
+		await get_tree().process_frame
+	_foto("caixa_editor")
+	testar()
+	for i in 6:
+		await get_tree().process_frame
+	var h: CowEntidade = jogar.sim.camera.get("seguir")
+	var ana := jogar.sim.criar("pessoa", {"posicao": h.props["posicao"] + Vector3(2, 0, -1), "aparencia": "guerreiro"}, "Ferreira")
+	CowConversa.comecar(jogar.sim, cv, ana, h)
+	await get_tree().create_timer(0.8).timeout
+	_foto("caixa_digitando")
+	await get_tree().create_timer(3.0).timeout
+	_foto("caixa_respostas")
+	get_tree().quit()
+
+
+func _el_teste(tipo: String, ancora: String, pos: Array, tam: Array) -> Dictionary:
+	var e := CowTela.elemento(tipo, tipo)
+	e["ancora"] = ancora
+	e["pos"] = [float(pos[0]), float(pos[1])]
+	e["tam"] = [float(tam[0]), float(tam[1])]
+	return e

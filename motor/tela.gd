@@ -9,6 +9,10 @@ class_name CowTela
 ##        "no_mundo": {"ligado", "modelo", "altura", "distancia", "tam": [w, h]}}
 ## Uma tela "no mundo" é desenhada em cima de cada entidade do modelo (vida em cima da cabeça, nome,
 ## ícone de missão), dentro de uma caixa do tamanho "tam"; "De quem" = "ela" lê a própria entidade.
+## A tela da conversa (projeto.conversa_tela, ou "tela" de uma conversa): uma tela comum que aparece
+## durante a conversa, com {falante} e {fala} nos textos ("digitar": letras por segundo, "som_letra"), um
+## elemento "respostas" ({n} e {resposta}; "destaque" quando o mouse está em cima) e "Quem está falando"
+## para ligar retrato e barras em quem fala.
 ## Elemento: {"id", "tipo", "ancora", "pos": [x, y], "tam": [w, h], "texto", "cor": "#rrggbb", "fundo",
 ##            "borda", "fonte", "alinhar", "liga": {"quem", "nome", "propriedade", "maximo"},
 ##            "quando": {"modo", "propriedade", "comparacao", "valor", "segundos"},
@@ -21,13 +25,16 @@ const TIPOS := {
 	"painel": {"nome": "Painel", "tam": [360, 240], "texto": ""},
 	"grade": {"nome": "Grade (slots)", "tam": [300, 120], "texto": ""},
 	"letras": {"nome": "Letras (ASCII)", "tam": [120, 60], "texto": "@"},
+	"respostas": {"nome": "Respostas da conversa", "tam": [900, 170], "texto": "{n}.  {resposta}"},
 }
 const ANCORAS := ["topo_esq", "topo", "topo_dir", "esq", "meio", "dir", "baixo_esq", "baixo", "baixo_dir"]
 const NOMES_ANCORAS := {"topo_esq": "Canto de cima, esquerda", "topo": "Em cima, no meio", "topo_dir": "Canto de cima, direita",
 	"esq": "Esquerda, no meio", "meio": "No meio da tela", "dir": "Direita, no meio", "baixo_esq": "Canto de baixo, esquerda",
 	"baixo": "Embaixo, no meio", "baixo_dir": "Canto de baixo, direita"}
-const QUEM := ["jogador", "ela", "mundo", "nome", "modelo"]
-const NOMES_QUEM := {"jogador": "Quem a câmera segue (o jogador)", "ela": "A entidade onde a tela está (tela no mundo)", "mundo": "O Mundo", "nome": "A entidade com o nome...", "modelo": "A primeira do modelo..."}
+const QUEM := ["jogador", "ela", "falante", "mundo", "nome", "modelo"]
+const NOMES_QUEM := {"jogador": "Quem a câmera segue (o jogador)", "ela": "A entidade onde a tela está (tela no mundo)", "falante": "Quem está falando (na conversa)", "mundo": "O Mundo", "nome": "A entidade com o nome...", "modelo": "A primeira do modelo..."}
+## Na tela da conversa: o que aparece no editor no lugar de {falante} e {fala} (no jogo é a conversa de verdade).
+const EXEMPLO_CONVERSA := {"falante": "Ana", "fala": "Olá, viajante! O que te traz à vila?", "respostas": ["Procuro trabalho.", "Só estou de passagem.", "Até mais."]}
 ## Desenhando uma tela no mundo: a entidade dela (para "De quem" = "ela").
 static var contexto: CowEntidade = null
 
@@ -106,6 +113,10 @@ static func elemento(tipo: String, id: String) -> Dictionary:
 		"letras":
 			e["fonte"] = 48.0
 			e["cor"] = "#f2b84b"
+		"respostas":
+			e["cor"] = "#d9d9cc"
+			e["destaque"] = "#f2b84b"
+			e["continuar"] = "continuar ▸"
 	return e
 
 
@@ -152,6 +163,9 @@ static func quem(el: Dictionary, sim: CowSim) -> CowEntidade:
 	match str(l.get("quem", "jogador")):
 		"ela":
 			return contexto if contexto != null and contexto.viva else null
+		"falante":
+			var f: Variant = CowConversa.agora(sim).get("falante") if not sim.conversa.is_empty() else null
+			return f if f is CowEntidade and (f as CowEntidade).viva else null
 		"mundo":
 			return sim.mundo
 		"nome":
@@ -188,12 +202,16 @@ static func preencher(texto: String, e: CowEntidade, sim: CowSim) -> String:
 	return saida
 
 
-## {missão}, {objetivo}, {objetivos}, {missões} e {contagem nome}: o que não é propriedade.
+## {falante}, {fala}, {missão}, {objetivo}, {objetivos}, {missões} e {contagem nome}: o que não é propriedade.
 static func _especial(nome: String, sim: CowSim) -> Variant:
 	var s := Catalogo.simples(nome)
 	if s.begins_with("contagem "):
 		return sim.contagens.get(nome.substr(9).strip_edges(), 0.0)
 	match s:
+		"falante":
+			return str(CowConversa.agora(sim).get("quem", "")) if not sim.conversa.is_empty() else ""
+		"fala":
+			return str(CowConversa.agora(sim).get("texto", "")) if not sim.conversa.is_empty() else ""
 		"missao":
 			return str(CowMissao.principal(sim).get("nome", ""))
 		"objetivo":

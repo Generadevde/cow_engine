@@ -102,11 +102,50 @@ static func respostas(sim: CowSim) -> Array:
 	return r
 
 
+## Os ids das telas que servem de caixa de conversa (elas não aparecem como telas comuns).
+static func ids_telas(projeto: CowProjeto) -> Dictionary:
+	var r := {}
+	var nomes: Array = [projeto.conversa_tela]
+	for c: Dictionary in projeto.conversas.values():
+		nomes.append(str(c.get("tela", "")))
+	for nome: String in nomes:
+		if nome == "":
+			continue
+		if projeto.telas.has(nome):
+			r[nome] = true
+			continue
+		var s := Catalogo.simples(nome)
+		for t: Dictionary in projeto.telas.values():
+			if Catalogo.simples(str(t.get("nome", ""))) == s:
+				r[str(t["id"])] = true
+	return r
+
+
+## A tela que serve de caixa para esta conversa (a dela, ou a do projeto), ou {} para a caixa padrão.
+static func tela(sim: CowSim) -> Dictionary:
+	var c := _conv(sim)
+	var nome := str(c.get("tela", "")) if str(c.get("tela", "")) != "" else sim.projeto.conversa_tela
+	if nome == "":
+		return {}
+	if sim.projeto.telas.has(nome):
+		return sim.projeto.telas[nome]
+	var s := Catalogo.simples(nome)
+	for t: Dictionary in sim.projeto.telas.values():
+		if Catalogo.simples(str(t.get("nome", ""))) == s:
+			return t
+	return {}
+
+
 ## O jogador escolheu a resposta i (das que aparecem). Sem respostas, i é ignorado e a conversa segue.
+## Se o texto ainda está aparecendo letra por letra, continuar só mostra o texto inteiro.
 static func escolher(sim: CowSim, i: int) -> void:
 	if sim.conversa.is_empty():
 		return
 	var rs := respostas(sim)
+	if bool(sim.conversa.get("digitando", false)):
+		sim.conversa["pular_digitar"] = true
+		if rs.is_empty():
+			return
 	if rs.is_empty():
 		var f: Dictionary = _conv(sim).get("falas", {}).get(str(sim.conversa.get("fala", "")), {})
 		_ir(sim, str(f.get("depois", "")))

@@ -44,6 +44,7 @@ func _init() -> void:
 	_teste_saves()
 	_teste_bancos()
 	_teste_missoes()
+	_teste_caixa_conversa()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -2296,3 +2297,42 @@ func _teste_missoes() -> void:
 	_ok(CowConversa.respostas(s).is_empty(), "com a missão já feita, a resposta some")
 	var pac := CowBiblioteca.pacote(p, [["conversa", "ana"]])
 	_ok((pac["recursos"].get("missao", {}) as Dictionary).has("lobos") and (pac["recursos"]["missao"] as Dictionary).has("volta"), "biblioteca: a conversa leva a missão, e a missão leva a próxima")
+
+
+## A caixa da conversa feita com uma tela: qual tela, {falante} e {fala}, quem fala, e continuar
+## durante a digitação só mostra o texto inteiro.
+func _teste_caixa_conversa() -> void:
+	var p := CowProjeto.new()
+	p.modelos["pessoa"] = CowProjeto.novo_modelo_vazio("pessoa", "Pessoa")
+	p.modelos["pessoa"]["propriedades"] = [{"nome": "humor", "tipo": "num", "inicial": 3.0}]
+	var tl := CowTela.nova("caixa", "Caixa de conversa")
+	p.telas["caixa"] = tl
+	var tl2 := CowTela.nova("rei", "Caixa do rei")
+	p.telas["rei"] = tl2
+	var cv := CowConversa.nova("oi", "Oi")
+	cv["falas"]["f1"]["texto"] = "Bom dia!"
+	cv["falas"]["f1"]["depois"] = "f2"
+	cv["falas"]["f2"] = CowConversa.fala("f2", "npc", "Tchau.")
+	p.conversas["oi"] = cv
+	var cr := CowConversa.nova("rei", "Rei")
+	cr["tela"] = "Caixa do rei"
+	p.conversas["rei"] = cr
+	p.conversa_tela = "caixa"
+	var s := CowSim.new(p, 1)
+	var j := s.criar("pessoa", {}, "Herói")
+	var ana := s.criar("pessoa", {"humor": 7.0}, "Ana")
+	_ok(CowConversa.ids_telas(p).has("caixa") and CowConversa.ids_telas(p).has("rei"), "as telas de conversa são conhecidas (não abrem como telas comuns)")
+	CowConversa.comecar(s, cv, ana, j)
+	_ok(CowConversa.tela(s).get("id") == "caixa", "a conversa usa a caixa de todas")
+	_ok(CowTela.preencher("{falante}: {fala}", null, s) == "Ana: Bom dia!", "{falante} e {fala}")
+	var el := {"liga": {"quem": "falante"}}
+	_ok(CowTela.quem(el, s) == ana, "\"Quem está falando\" liga em quem fala")
+	s.conversa["digitando"] = true
+	CowConversa.escolher(s, 0)
+	_ok(str(s.conversa.get("fala")) == "f1" and bool(s.conversa.get("pular_digitar", false)), "continuar enquanto digita só mostra o texto inteiro")
+	s.conversa["digitando"] = false
+	CowConversa.escolher(s, 0)
+	_ok(str(s.conversa.get("fala")) == "f2", "depois continua de verdade")
+	CowConversa.terminar(s)
+	CowConversa.comecar(s, cr, ana, j)
+	_ok(CowConversa.tela(s).get("id") == "rei", "uma conversa pode ter a caixa dela")

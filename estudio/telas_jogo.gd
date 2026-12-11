@@ -18,6 +18,11 @@ var _memoria_ent := {}  ## id da entidade -> memória dos elementos (telas no mu
 var _slots: Array = []  ## [Rect2, elemento, tela, posição, entidade, propriedade, quantos itens] (grades que arrastam)
 var _arraste := {}  ## o item sendo arrastado
 var _alfa := 1.0  ## transparência do elemento sendo desenhado (movimentos)
+var _relogio := 0.0
+var _conv_tid := ""  ## a tela que está servindo de caixa da conversa agora
+var _fala_vista := ""
+var _fala_desde := 0.0
+var _letras_tocadas := 0
 
 
 func _ready() -> void:
@@ -51,15 +56,17 @@ func _draw() -> void:
 		return
 	var ids := telas_previa if previa else sim.telas_abertas.keys()
 	var telas := []
+	var de_conversa := CowConversa.ids_telas(projeto) if not previa else {}
 	for id: String in ids:
-		if projeto.telas.has(id):
+		if projeto.telas.has(id) and not de_conversa.has(id):
 			telas.append(projeto.telas[id])
 	telas.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.get("camada", 0.0)) < float(b.get("camada", 0.0)))
 	var agora := sim.tempo if sim else Time.get_ticks_msec() / 1000.0
 	var relogio := Time.get_ticks_msec() / 1000.0  # os movimentos andam mesmo com o jogo pausado
 	_slots.clear()
+	_relogio = relogio
 	for id: String in _abriu.keys():
-		if not ids.has(id):
+		if not ids.has(id) and id != _conv_tid:
 			_abriu.erase(id)
 	# primeiro as telas no mundo (vida em cima da cabeça), embaixo das outras
 	var no_mundo := telas.filter(func(t: Dictionary) -> bool: return CowTela.caixa_mundo(t) != Vector2.ZERO)
@@ -169,7 +176,12 @@ func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary
 	borda.a *= _alfa
 	cor.a *= _alfa
 	var fs := maxi(int(float(el.get("fonte", 22.0)) * k), 6)
-	var texto := CowTela.preencher(str(el.get("texto", "")), CowTela.quem(el, sim), sim)
+	var bruto := str(el.get("texto", ""))
+	if previa:
+		bruto = bruto.replace("{falante}", CowTela.EXEMPLO_CONVERSA["falante"]).replace("{fala}", CowTela.EXEMPLO_CONVERSA["fala"])
+	elif bruto.contains("{fala}") and sim and not sim.conversa.is_empty():
+		bruto = bruto.replace("{fala}", _digitar(el))
+	var texto := CowTela.preencher(bruto, CowTela.quem(el, sim), sim)
 	var clique: Dictionary = el.get("clique", {})
 	var clicavel := str(clique.get("acao", "")) != ""
 	var em_cima := r.has_point(_mouse)
@@ -208,6 +220,8 @@ func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary
 						draw_string(fonte, sr.end - Vector2(lado, 4 * k), str(int(q)), HORIZONTAL_ALIGNMENT_RIGHT, lado - 3 * k, int(lado * 0.28), branco)
 				if clicavel:
 					_alvos.append([sr, clique, el, tela, i, itens[i] if i < itens.size() else null])
+		"respostas":
+			_respostas(el, r, k, fonte, fs, fundo, borda, cor, tela)
 		"letras":
 			var y := r.position.y + fs
 			for linha in texto.split("\n"):
@@ -317,10 +331,76 @@ func _cena(fonte: Font, k: float) -> void:
 			sim.transicao = {}
 
 
+## A fala aparecendo letra por letra ("digitar": letras por segundo), com o som de cada letra.
+func _digitar(el: Dictionary) -> String:
+	var fala := str(CowConversa.agora(sim).get("texto", ""))
+	var vel := float(el.get("digitar", 0.0))
+	if vel <= 0.0 or bool(sim.conversa.get("pular_digitar", false)):
+		return fala
+	var n := mini(int((_relogio - _fala_desde) * vel), fala.length())
+	if n < fala.length():
+		sim.conversa["digitando"] = true
+	var som := str(el.get("som_letra", ""))
+	if som != "" and n > _letras_tocadas:
+		for i in range(_letras_tocadas, n):
+			if i % 2 == 0 and fala[i] != " ":
+				sim.pedir_som(som, null, null, 0.6, randf_range(-0.5, 0.5))
+				break
+		_letras_tocadas = n
+	return fala.left(n)
+
+
+## O elemento "Respostas da conversa": uma linha por resposta ({n} e {resposta}), ou "continuar".
+func _respostas(el: Dictionary, r: Rect2, k: float, fonte: Font, fs: int, fundo: Color, borda: Color, cor: Color, tela: Dictionary) -> void:
+	draw_rect(r, fundo)
+	if borda.a > 0.0:
+		draw_rect(r, borda, false, maxf(1.0, k))
+	var destaque := _cor(el.get("destaque"), Color(0.95, 0.72, 0.29))
+	destaque.a *= _alfa
+	var som := str(el.get("clique", {}).get("som", ""))
+	var esp := fs * 1.6
+	var rs: Array = CowTela.EXEMPLO_CONVERSA["respostas"] if previa else (CowConversa.agora(sim).get("respostas", []) if sim and not sim.conversa.is_empty() else [])
+	if not previa and bool(sim.conversa.get("digitando", false)):
+		return  # as respostas aparecem quando a fala termina de aparecer
+	if rs.is_empty():
+		var rc := Rect2(Vector2(r.position.x, r.end.y - esp), Vector2(r.size.x, esp))
+		draw_string(fonte, Vector2(rc.position.x + 8 * k, rc.position.y + esp * 0.7), str(el.get("continuar", "continuar ▸")), HORIZONTAL_ALIGNMENT_RIGHT, rc.size.x - 16 * k, fs, destaque if rc.has_point(_mouse) else cor)
+		if not previa:
+			_alvos.append([rc, {"acao": "_conversa", "alvo": 0, "som": som}, el, tela, -1, null])
+		return
+	var modelo := str(el.get("texto", "{n}.  {resposta}"))
+	for i in rs.size():
+		var rr := Rect2(r.position + Vector2(0, i * esp), Vector2(r.size.x, esp))
+		if rr.end.y > r.end.y + 1:
+			break
+		var em := rr.has_point(_mouse)
+		if em:
+			draw_rect(rr, Color(destaque, 0.12 * _alfa))
+		draw_string(fonte, Vector2(rr.position.x + 8 * k, rr.position.y + esp * 0.7), modelo.replace("{n}", str(i + 1)).replace("{resposta}", str(rs[i])), HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 16 * k, fs, destaque if em else cor)
+		if not previa:
+			_alvos.append([rr, {"acao": "_conversa", "alvo": i, "som": som}, el, tela, -1, null])
+
+
 func _conversa(fonte: Font, k: float) -> void:
 	var ag := CowConversa.agora(sim)
 	if ag.is_empty():
+		_conv_tid = ""
+		_fala_vista = ""
 		return
+	var chave := "%s:%s:%s" % [sim.conversa.get("id", ""), sim.conversa.get("fala", ""), ag["texto"]]
+	if chave != _fala_vista:  # fala nova: a digitação recomeça
+		_fala_vista = chave
+		_fala_desde = _relogio
+		_letras_tocadas = 0
+		sim.conversa.erase("pular_digitar")
+	sim.conversa["digitando"] = false
+	var tl := CowConversa.tela(sim)
+	if not tl.is_empty():
+		_conv_tid = str(tl.get("id", ""))
+		_desenhar_tela(tl, size / k, Vector2.ZERO, k, fonte, _memoria, sim.tempo, _relogio)
+		_alfa = 1.0
+		return
+	_conv_tid = ""
 	var r := Rect2(Vector2(size.x * 0.5 - 760 * k, size.y - 330 * k), Vector2(1520 * k, 290 * k))
 	draw_rect(r, Color(0.05, 0.06, 0.05, 0.92))
 	draw_rect(r, Color(0.95, 0.72, 0.29, 0.8), false, 2.0)
