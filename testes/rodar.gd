@@ -65,6 +65,7 @@ func _init() -> void:
 	_teste_construcao_jogador()
 	_teste_liquidos()
 	_teste_formas_terreno()
+	_teste_toda_caixinha_tem_grupo()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -3651,3 +3652,21 @@ func _teste_formas_terreno() -> void:
 	var bola := Modelo.new()
 	bola.forma("bola", Vector3i(0, 0, 0), Vector3i(16, 16, 16), 70)
 	_ok(r1.cubos.size() == r2.cubos.size() and r1.cubos.size() != bola.cubos.size(), "rocha: irregular (diferente da bola) e sempre igual")
+
+
+## Toda caixinha aparece em algum grupo de "O que você quer fazer?" (e os grupos só citam caixinhas que existem).
+func _teste_toda_caixinha_tem_grupo() -> void:
+	var nos_grupos := {}
+	for g: Array in CowBusca.GRUPOS:
+		for op: String in g[2]:
+			nos_grupos[op] = true
+	var sem: Array = CowOps.lista().keys().filter(func(op: String) -> bool: return not nos_grupos.has(op))
+	var inventadas: Array = nos_grupos.keys().filter(func(op: String) -> bool: return not CowOps.lista().has(op))
+	_ok(sem.is_empty(), "toda caixinha tem um grupo por intenção%s" % ("" if sem.is_empty() else " (faltam: " + ", ".join(sem) + ")"))
+	_ok(inventadas.is_empty(), "os grupos só citam caixinhas que existem%s" % ("" if inventadas.is_empty() else " (" + ", ".join(inventadas) + ")"))
+	var nas_palavras: Array = []
+	for k: String in CowBusca.INTENCOES:
+		for op2: String in CowBusca.INTENCOES[k]:
+			if not CowOps.lista().has(op2):
+				nas_palavras.append(op2)
+	_ok(nas_palavras.is_empty(), "as palavras só levam a caixinhas que existem%s" % ("" if nas_palavras.is_empty() else " (" + ", ".join(nas_palavras) + ")"))
