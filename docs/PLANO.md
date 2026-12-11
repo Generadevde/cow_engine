@@ -938,6 +938,16 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - Falta: luz e efeitos de ar por bioma (a cor da luz da Floresta Temporal); dá para fazer com regras e
   "Ao entrar num bioma" por enquanto.
 
+### Vistas do editor de mundo (0.34.0)
+
+- "Vista": isométrica, de cima ou mais de lado (a câmera continua girando com Q e E).
+- F vai até a coisa escolhida (ou o meio do chão).
+- "Mostrar o que bloqueia": por cima da vista, as coisas sólidas (vermelho; paredes e portas como linhas),
+  a água (azul) e o chão muito íngreme (laranja, mais de 45 graus), em volta do meio da tela.
+- Já existiam: zoom suave, girar, andar com as setas e o botão do meio, letras ou formas, a hora (luz do
+  dia e da noite).
+- Falta: vista em perspectiva (a grade de letras foi feita para a câmera sem perspectiva) e prévia do clima.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

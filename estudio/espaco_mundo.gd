@@ -101,6 +101,7 @@ var _desfazer: Array = []
 var _refazer: Array = []
 var _girar_ao_acaso: CheckBox
 var _panando := false
+var ver_bloqueios := false
 
 
 func _ready() -> void:
@@ -180,6 +181,23 @@ func _ready() -> void:
 	sh.tooltip_text = "Só para ver como fica de dia e de noite. No jogo, a hora anda sozinha."
 	sh.value_changed.connect(func(v: float) -> void: vista.hora = v)
 	hh.add_child(sh)
+	var hv := HBoxContainer.new()
+	ev.add_child(hv)
+	hv.add_child(CowTema.rotulo("Vista", 13, CowTema.APAGADO))
+	var ov := OptionButton.new()
+	for par: Array in [["Isométrica", 35.264], ["De cima", 89.0], ["Mais de lado", 20.0]]:
+		ov.add_item(par[0])
+	ov.tooltip_text = "De onde a câmera olha enquanto você edita (Q e E giram; F vai até o escolhido)"
+	ov.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ov.item_selected.connect(func(i: int) -> void: vista.inclinacao = [35.264, 89.0, 20.0][i])
+	hv.add_child(ov)
+	var cb := CheckBox.new()
+	cb.text = "Mostrar o que bloqueia"
+	cb.tooltip_text = "Por cima: coisas sólidas (vermelho), água (azul) e chão muito íngreme (laranja), onde não dá para andar"
+	cb.toggled.connect(func(on: bool) -> void:
+		ver_bloqueios = on
+		_sobre.queue_redraw())
+	ev.add_child(cb)
 
 	var meio := VBoxContainer.new()
 	meio.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -479,7 +497,7 @@ func _mouse(ev: InputEvent) -> void:
 			var lado := Vector3(cos(g), 0, -sin(g))
 			var frente := Vector3(-sin(g), 0, -cos(g))
 			var k := vista.zoom / maxf(vista.size.y, 1.0)
-			vista.alvo -= lado * ev.relative.x * k + frente * (-ev.relative.y) * k / 0.577
+			vista.alvo -= lado * ev.relative.x * k + frente * (-ev.relative.y) * k / sin(deg_to_rad(clampf(vista.inclinacao, 10.0, 89.9)))
 			return
 		if _arrastando:
 			_continuar(ev.position)
@@ -496,6 +514,15 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 	if get_viewport().gui_get_focus_owner() is LineEdit or get_viewport().gui_get_focus_owner() is TextEdit:
 		return
 	match ev.keycode:
+		KEY_F:
+			# vai até o escolhido (ou o meio do chão)
+			if _escolhido >= 0 and _escolhido < _entidades().size():
+				var p0: Variant = _entidades()[_escolhido].get("props", {}).get("posicao")
+				if p0 is Vector3:
+					vista.alvo = Vector3(p0.x, 0, p0.z)
+					vista.zoom_alvo = minf(vista.zoom_alvo, 20.0)
+			else:
+				vista.alvo = Vector3(_terreno.centro().x, 0, _terreno.centro().y)
 		KEY_Q:
 			vista.giro = fposmod(vista.giro - 90.0, 360.0)
 		KEY_E:
@@ -656,6 +683,53 @@ func _continuar(pos: Vector2) -> void:
 				md = {"subir": "descer", "descer": "subir"}.get(md, md)
 			_terreno.esculpir(md, p, pincel, forca, formato, suave, _alvo_nivelar, _semente)
 			_malha_suja = true
+
+
+## O que bloqueia, por cima da vista: água, chão íngreme (por casa, em volta do meio da tela) e coisas sólidas.
+func _desenhar_bloqueios() -> void:
+	var c := vista.alvo
+	var raio := minf(vista.zoom * 1.2, 90.0)
+	var passo := maxf(_terreno.cel, raio / 45.0)
+	var x := c.x - raio
+	while x <= c.x + raio:
+		var z := c.z - raio
+		while z <= c.z + raio:
+			if _terreno.dentro(x, z):
+				var cor := Color(0, 0, 0, 0)
+				if _terreno.tipo_em(x, z) == CowTerreno.AGUA:
+					cor = Color(CowTema.AZUL, 0.45)
+				elif _terreno.inclinacao_em(x, z) > 1.0:
+					cor = Color(1.0, 0.55, 0.1, 0.45)
+				if cor.a > 0.0:
+					var pt := vista.posicao_na_tela(Vector3(x, _terreno.altura_em(x, z) + 0.05, z))
+					_sobre.draw_circle(pt, maxf(2.0, passo / maxf(vista.zoom, 0.01) * vista.size.y * 0.35), cor)
+			z += passo
+		x += passo
+	for e: Dictionary in _entidades():
+		var pr: Dictionary = e.get("props", {})
+		var mid := projeto.resolver_modelo(str(e.get("modelo", "")))
+		var solido: Variant = pr.get("solido")
+		if solido == null:
+			for d: Dictionary in projeto.propriedades_de(mid):
+				if d["nome"] == "solido":
+					solido = d.get("inicial")
+		var p: Variant = pr.get("posicao")
+		if not (solido is bool and solido) or not (p is Vector3) or Vector2(p.x - c.x, p.z - c.z).length() > raio:
+			continue
+		var forma := str(projeto.modelos.get(mid, {}).get("aparencia", ""))
+		var pts := PackedVector2Array()
+		if forma == "@parede" or forma == "@porta":
+			var gi := deg_to_rad(float(pr.get("giro", 0.0)))
+			var meia := float(pr.get("comprimento", pr.get("largura", 2.0))) * 0.5
+			var ax := Vector3(cos(gi), 0, -sin(gi)) * meia
+			var h := _terreno.altura_em(p.x, p.z) + 0.1
+			_sobre.draw_line(vista.posicao_na_tela(Vector3(p.x, h, p.z) - ax), vista.posicao_na_tela(Vector3(p.x, h, p.z) + ax), Color(CowTema.VERMELHO, 0.85), 3.0)
+			continue
+		var r := float(pr.get("raio_solido", 0.5))
+		for k in 17:
+			var a := k / 16.0 * TAU
+			pts.append(vista.posicao_na_tela(Vector3(p.x + cos(a) * r, _terreno.altura_em(p.x, p.z) + 0.1, p.z + sin(a) * r)))
+		_sobre.draw_polyline(pts, Color(CowTema.VERMELHO, 0.85), 2.0)
 
 
 ## A entidade sob o mouse, se a camada dela não está travada.
@@ -1172,6 +1246,8 @@ func _botao_dir(texto: String, dica: String, f: Callable) -> void:
 func _desenhar_sobre() -> void:
 	if _terreno == null:
 		return
+	if ver_bloqueios:
+		_desenhar_bloqueios()
 	var cor := Color(CowTema.AMBAR, 0.9)
 	if (ferramenta == F.TERRENO or ferramenta == F.PINTAR or ferramenta == F.BIOMA) and _mouse_chao is Vector3:
 		var c: Vector3 = _mouse_chao

@@ -769,6 +769,9 @@ func _rodar_teste() -> void:
 		"biomas":
 			if _quadro == 10:
 				_teste_biomas()
+		"vista":
+			if _quadro == 10:
+				_teste_vista()
 		"materiais":
 			match _quadro:
 				10:
@@ -2214,6 +2217,25 @@ func _teste_biomas() -> void:
 	for i in 20:
 		await get_tree().process_frame
 	_foto("biomas_perto")
+	get_tree().quit()
+
+
+## Fotos das vistas do editor de mundo (COW_ESTUDIO_TESTE=vista): de cima e mais de lado, com o que bloqueia.
+func _teste_vista() -> void:
+	ir_para("Mundo")
+	for i in 6:
+		await get_tree().process_frame
+	mundo.ver_bloqueios = true
+	mundo.vista.inclinacao = 89.0
+	mundo.vista.zoom = 40.0
+	mundo.vista.zoom_alvo = 40.0
+	for i in 15:
+		await get_tree().process_frame
+	_foto("vista_de_cima")
+	mundo.vista.inclinacao = 20.0
+	for i in 15:
+		await get_tree().process_frame
+	_foto("vista_de_lado")
 	get_tree().quit()
 
 

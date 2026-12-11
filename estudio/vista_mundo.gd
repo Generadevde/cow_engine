@@ -23,6 +23,8 @@ var esconder_por: Variant = null
 var cortar_acima := INF
 var _padroes := {}  ## modelo -> valores iniciais das propriedades (para as formas de construção)  ## altura das letras agora, em pixels (para mostrar na interface)
 var giro := 45.0  ## de que lado a câmera olha, em graus
+## O quanto a câmera olha de cima, em graus (35,26 = isométrico; 90 = de cima).
+var inclinacao := -INCLINACAO
 var hora := 10.0  ## 0 a 24
 var letras := true
 ## "simples": a luz é calculada no próprio passo de dados (leve, como na 0.4).
@@ -1063,7 +1065,7 @@ func _process(delta: float) -> void:
 			var d: Vector2 = ancora_zoom - size * 0.5
 			var lado := Vector3(cos(g), 0, -sin(g))
 			var frente := Vector3(-sin(g), 0, -cos(g))
-			alvo += (lado * d.x - frente * d.y / 0.577) * (zoom - z2) / size.y
+			alvo += (lado * d.x - frente * d.y / sin(deg_to_rad(clampf(inclinacao, 10.0, 89.9)))) * (zoom - z2) / size.y
 		zoom = z2
 	else:
 		zoom = zoom_alvo
@@ -1077,7 +1079,7 @@ func _process(delta: float) -> void:
 				var m := _malha_lod(str(l["peca"]), _lod)
 				if m:
 					(l["mm"] as MultiMesh).mesh = m
-	var inc := deg_to_rad(-INCLINACAO)
+	var inc := deg_to_rad(clampf(inclinacao, 10.0, 89.9))
 	var dir := Vector3(sin(g) * cos(inc), sin(inc), cos(g) * cos(inc))
 	_camera.size = zoom
 	_camera.look_at_from_position(alvo + dir * 120.0, alvo)
