@@ -50,6 +50,7 @@ func comecar(p: CowProjeto, mid: String) -> void:
 	projeto = p
 	mundo_id = mid if p.mundos.has(mid) else p.mundo_inicial
 	vista.projeto = p
+	vista.config = p.letras
 	CowMalhas.esquecer()
 	var w: Dictionary = p.mundos.get(mundo_id, {})
 	vista.usar_terreno(CowTerreno.de_json(w.get("terreno")))
@@ -59,7 +60,7 @@ func comecar(p: CowProjeto, mid: String) -> void:
 	_linhas.clear()
 	_registro.text = ""
 	vista.alvo = Vector3.ZERO
-	vista.zoom = 16.0
+	vista.pular_zoom(16.0)
 	focus_mode = Control.FOCUS_ALL
 	if is_visible_in_tree():
 		grab_focus()
@@ -103,6 +104,12 @@ static func nome_da_tecla(ev: InputEventKey) -> String:
 
 
 func _gui_input(ev: InputEvent) -> void:
+	if sim and ev is InputEventMouseButton and ev.pressed and bool(projeto.letras.get("rodinha", true)):
+		if ev.button_index == MOUSE_BUTTON_WHEEL_UP or ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			var f := 0.88 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.88
+			sim.camera["zoom"] = vista.limitar(float(sim.camera.get("zoom", 16.0)) * f)
+			accept_event()
+			return
 	_tecla(ev)
 
 
@@ -142,7 +149,8 @@ func _process(delta: float) -> void:
 		var pos: Vector3 = seg.props.get("posicao", Vector3.ZERO)
 		foco = Vector3(pos.x, vista.terreno.altura_em(pos.x, pos.z) if vista.terreno else 0.0, pos.z)
 		vista.alvo = vista.alvo.lerp(foco, clampf(delta * 6.0, 0.0, 1.0))
-	vista.zoom = lerpf(vista.zoom, float(sim.camera.get("zoom", 16.0)), clampf(delta * 3.0, 0.0, 1.0))
+	sim.camera["zoom"] = vista.limitar(float(sim.camera.get("zoom", 16.0)))
+	vista.zoom_alvo = sim.camera["zoom"]
 	vista.giro = float(sim.camera.get("giro", 45.0))
 	_topo.text = "Dia %d · %02d h · %s        Esc para parar" % [sim.dia(), sim.hora(), sim.estacao()]
 	var txt := []

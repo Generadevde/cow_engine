@@ -37,12 +37,16 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Cow Studio (0.4.0)
+## Cow Studio (0.4.1)
 
 Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio, com os espaços **Peças** (cubinhos),
 **Mundo** (chão e coisas no lugar) e **Lógica** (regras com caixinhas e laboratório). **▶ Testar**
 joga o mundo aberto em letras, isométrico (W A S D andam, E interage, Esc para). Na primeira vez ele copia o projeto de exemplo para
 `Documentos/Cow Studio/projetos/exemplo`. Aperte **? Primeiros passos** para o tutorial.
+
+A roda do mouse aproxima e afasta: de longe as letras ficam miúdas e o mundo parece um desenho; de perto
+elas crescem. **Letras e zoom…** (no espaço Mundo) regula quantas letras por metro, a menor e a maior
+letra e até onde dá para aproximar e afastar. Vale igual no jogo; a caixinha **Zoom da câmera** mexe no zoom pelas regras.
 
 O motor das caixinhas fica em `motor/`, a tela do Studio em `estudio/`. Para conferir o motor, rode os testes:
 
@@ -56,6 +60,9 @@ godot --headless --path . -s testes/rodar.gd
 - `docs/DIRETRIZ_EXPERIENCIA.md`: como cada estúdio deve ser fácil de aprender e de usar.
 - `docs/DIRETRIZ_SIMPLICIDADE.md`: potência sem complexidade: simples na superfície, profundo na criação.
 - `docs/DIRETRIZ_DESCOBERTA.md`: criação intuitiva e descoberta de possibilidades (buscar pela intenção, regra como frase, desafios).
+- `docs/DIRETRIZ_MUNDOS.md`: Estúdio de Mundos com liberdade total (manual, procedural e misto; fábrica de pincéis; carimbos; biomas; camadas; regiões).
+- `docs/DIRETRIZ_INTERFACES.md`: Estúdio de Interfaces e sistemas de jogo (HUD, inventários, itens, crafting, menus, ligação visual com a lógica).
+- `docs/DIRETRIZ_RENDERIZACAO.md`: renderização ASCII 3D de alta fidelidade (materiais, água, iluminação, qualidade e desempenho).
 - `docs/PLANO.md`: o que existe hoje, o que falta e a ordem das etapas.
 
 ## O que tem em cada pasta

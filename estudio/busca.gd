@@ -31,8 +31,8 @@ const GRUPOS := [
 		["ctl.esperar", "ctl.sequencia", "ctl.uma_vez", "ctl.guardar"]],
 	["Avisar e conversar", "Avisar outras entidades, interagir, escrever no registro.",
 		["com.emitir", "ent.interagir", "com.registrar"]],
-	["Jogador e câmera", "Teclado, a direção das setas e o que a câmera segue.",
-		["jog.direcao", "jog.tecla", "jog.camera"]],
+	["Jogador e câmera", "Teclado, a direção das setas, o que a câmera segue e o zoom.",
+		["jog.direcao", "jog.tecla", "jog.camera", "jog.zoom", "jog.zoom_agora"]],
 	["Listas e tabelas", "Guardar e mexer em vários valores juntos.",
 		["col.lista", "col.mais", "col.menos", "col.tamanho", "col.item", "col.contem", "col.sortear", "col.embaralhar", "col.ordenar", "col.soma", "col.juntar", "col.sem_repetir", "col.posicao", "col.pedaco", "tab.nova", "tab.pegar", "tab.por", "tab.nomes"]],
 ]
@@ -84,7 +84,7 @@ const INTENCOES := {
 	"estado": ["ctl.mudar_estado", "ev.entrar_estado", "ev.sair_estado"], "modo": ["ctl.mudar_estado"], "dorm": ["ctl.mudar_estado", "ev.entrar_estado"],
 	"tecla": ["ev.tecla", "jog.tecla"], "machuc": ["dado.somar"], "dano": ["dado.somar"], "ferir": ["dado.somar"], "curar": ["dado.somar", "dado.mudar"],
 	"explos": ["ent.destruir", "esp.perto", "com.emitir"], "atac": ["esp.mais_perto", "dado.somar", "ent.interagir"], "comer": ["dado.somar", "ev.receber"],
-	"crescer": ["dado.somar", "ev.cada", "jog.aparencia"], "visual": ["jog.aparencia"], "aparencia": ["jog.aparencia"], "camera": ["jog.camera"],
+	"crescer": ["dado.somar", "ev.cada", "jog.aparencia"], "visual": ["jog.aparencia"], "aparencia": ["jog.aparencia"], "camera": ["jog.camera", "jog.zoom"], "zoom": ["jog.zoom", "jog.zoom_agora"], "aproxim": ["jog.zoom"], "afast": ["jog.zoom"],
 	"teclado": ["jog.direcao", "jog.tecla", "ev.tecla"], "ovo": ["ent.criar", "ctl.chance"], "plant": ["ev.novo_dia", "dado.somar", "ent.criar"], "apert": ["ev.tecla"], "botao": ["ev.tecla"], "jogador": ["ev.tecla", "ev.interagir"],
 	"interag": ["ev.interagir", "ent.interagir"], "tocar": ["ev.interagir"], "usar": ["ev.interagir", "ent.interagir"], "convers": ["ev.interagir"],
 }

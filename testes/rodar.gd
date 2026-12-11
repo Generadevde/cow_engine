@@ -22,6 +22,7 @@ func _init() -> void:
 	_teste_fabrica()
 	_teste_clareira()
 	_teste_frase()
+	_teste_zoom()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
 		var pasta := ProjectSettings.globalize_path("res://projetos/exemplo")
@@ -439,3 +440,61 @@ func _medir() -> void:
 		var cx: int = s.n_caixinhas
 		print("MEDIDA: %d pessoas, 10 s de jogo: %.1f ms de processador; %d execuções de regra; %d caixinhas; %.0f mil caixinhas por segundo; %.1f ms por segundo de jogo" % [
 			n, us / 1000.0, s.n_eventos, cx, cx / (us / 1000000.0) / 1000.0, us / 10000.0])
+
+
+func _teste_zoom() -> void:
+	# o tamanho das letras anda sem pulos quando o zoom anda, e fica sempre entre a menor e a maior
+	for cfg: Dictionary in [CowProjeto.LETRAS_PADRAO, {"densidade": 2.0, "menor": 4.0, "maior": 10.0}, {"densidade": 6.0, "menor": 2.0, "maior": 40.0}]:
+		var pior := 0.0
+		var fora := 0
+		var menor := float(cfg["menor"])
+		var maior := maxf(float(cfg["maior"]), menor * 2.5)
+		var antes := NAN
+		var ppm := 1.0
+		while ppm < 4000.0:
+			var nv := CowVistaMundo.niveis(ppm, cfg)
+			for k in ["a", "b"]:
+				if nv[k] < menor - 0.001 or nv[k] > maior + 0.001:
+					fora += 1
+			var e := lerpf(log(nv["a"]), log(nv["b"]), nv["w"]) / log(2.0)
+			if not is_nan(antes):
+				pior = maxf(pior, absf(e - antes))
+			antes = e
+			ppm *= 1.003
+		_ok(fora == 0 and pior < 0.06, "letras de %s a %s px sem pulos (maior salto %.4f, fora %d)" % [menor, maior, pior, fora])
+	# a caixinha Zoom da câmera respeita os limites do projeto
+	var p := CowProjeto.new()
+	p.letras["perto"] = 5.0
+	p.letras["longe"] = 40.0
+	var m := CowProjeto.novo_modelo_vazio("olho", "Olho")
+	m["regras"] = ["olho"]
+	p.modelos["olho"] = m
+	var g := CowGrafo.new()
+	g.id = "olho"
+	var nasce := g.novo_no("ev.nascer")
+	var z1 := g.novo_no("jog.zoom", {"modo": "ver", "valor": 20.0})
+	var z2 := g.novo_no("jog.zoom", {"modo": "aproximar", "valor": 2.0})
+	var guarda := g.novo_no("dado.mudar", {"propriedade": "visto"})
+	var agora := g.novo_no("jog.zoom_agora")
+	g.ligar(nasce, "então", z1, ">")
+	g.ligar(z1, "então", z2, ">")
+	g.ligar(z2, "então", guarda, ">")
+	g.ligar(agora, "metros", guarda, "valor")
+	var tecla := g.novo_no("ev.tecla", {"tecla": "Z"})
+	var z3 := g.novo_no("jog.zoom", {"modo": "afastar", "valor": 100.0})
+	g.ligar(tecla, "então", z3, ">")
+	p.regras["olho"] = g
+	var s := CowSim.new(p)
+	var o := s.criar("olho")
+	s.avancar(0.1)
+	_ok(o.props.get("visto") == 10.0, "ver 20 m e aproximar 2 vezes = 10 m: %s" % str(o.props.get("visto")))
+	s.tecla("Z")
+	_ok(s.camera["zoom"] == 40.0, "afastar muito para no limite de longe: %s" % str(s.camera["zoom"]))
+	_ok(p.checar(g).is_empty(), "regra de zoom sem problemas: %s" % str(p.checar(g)))
+	# as letras e o zoom ficam salvos no projeto
+	var pasta := OS.get_temp_dir().path_join("cow_teste_zoom")
+	p.letras["densidade"] = 5.5
+	p.letras["rodinha"] = false
+	p.salvar(pasta)
+	var p2 := CowProjeto.abrir(pasta)
+	_ok(p2 != null and p2.letras["densidade"] == 5.5 and p2.letras["rodinha"] == false and p2.letras["longe"] == 40.0, "letras e zoom salvos e reabertos")

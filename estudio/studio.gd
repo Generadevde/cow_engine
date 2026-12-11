@@ -492,7 +492,7 @@ func _rodar_teste() -> void:
 				10:
 					ir_para("Mundo")
 				24:
-					mundo.vista.zoom = 26.0
+					mundo.vista.pular_zoom(26.0)
 				40:
 					_foto("mundo_editor")
 					mundo.vista.letras = false
@@ -524,6 +524,9 @@ func _rodar_teste() -> void:
 				140:
 					_foto("jogar_noite")
 					get_tree().quit()
+		"zoom":
+			if _quadro == 10:
+				_teste_zoom()
 		"tutorial":
 			match _quadro:
 				10:
@@ -582,3 +585,45 @@ func _rodar_teste() -> void:
 				160:
 					_foto("tutorial_fim")
 					get_tree().quit()
+
+
+## Fotos e tempo de quadro em vários zooms (COW_ESTUDIO_TESTE=zoom).
+func _teste_zoom() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	ir_para("Mundo")
+	var v := mundo.vista
+	v.hora = 10.0
+	for i in 5:
+		await get_tree().process_frame
+	var casos: Array = [[120.0, true, true], [70.0, true, true], [84.0, true, true], [30.0, true, true], [18.0, true, true], [11.0, true, true], [7.0, true, true],
+		[70.0, false, true], [18.0, true, false]]
+	for c: Array in casos:
+		v.config["filtro"] = c[1]
+		v.letras = c[2]
+		v.pular_zoom(c[0])
+		for i in 4:
+			await get_tree().process_frame
+		var nome := "zoom_%02d%s%s" % [int(c[0]), "" if c[1] else "_sem_filtro", "" if c[2] else "_formas"]
+		_foto(nome)
+		var t0 := Time.get_ticks_usec()
+		for i in 20:
+			await get_tree().process_frame
+		var ms := (Time.get_ticks_usec() - t0) / 20000.0
+		var nv := CowVistaMundo.niveis(v.size.y / v.zoom, v.config)
+		print("ZOOM %s: %.1f ms por quadro · letras %.1f px (outra grade %.1f px, mistura %.2f) · vista %dx%d" % [nome, ms, nv["a"], nv["b"], nv["w"], v.size.x, v.size.y])
+	v.config["filtro"] = true
+	v.letras = true
+	# zoom andando, com o mouse parado num ponto
+	v.pular_zoom(40.0)
+	v.aproximar(0.25, v.size * Vector2(0.7, 0.6))
+	for i in 10:
+		await get_tree().process_frame
+	_foto("zoom_andando")
+	v.pular_zoom(30.0)
+	mundo.painel_letras.visible = true
+	mundo.painel_letras.atualizar()
+	for i in 4:
+		await get_tree().process_frame
+	_foto("zoom_painel")
+	get_tree().quit()

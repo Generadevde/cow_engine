@@ -1,0 +1,143 @@
+class_name CowPainelLetras
+extends PanelContainer
+## "Letras e zoom": quanto as letras crescem e diminuem com a câmera. Tudo muda na hora, na
+## vista que está atrás, e vale igual no jogo.
+
+signal mudou
+
+var vista: CowVistaMundo
+var _agora: Label
+var _sliders := {}  ## chave -> [HSlider, Label do valor, formato]
+var _caixas := {}  ## chave -> CheckBox
+var _mexendo := false
+
+
+func _ready() -> void:
+	add_theme_stylebox_override("panel", CowTema.caixa(CowTema.PAINEL, CowTema.AMBAR.darkened(0.45), 10, 14))
+	custom_minimum_size.x = 330
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	add_child(v)
+	var topo := HBoxContainer.new()
+	v.add_child(topo)
+	var t := CowTema.titulo("Letras e zoom")
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	topo.add_child(t)
+	var fechar := CowTema.botao("✕", "Fechar")
+	fechar.pressed.connect(func() -> void: visible = false)
+	topo.add_child(fechar)
+	v.add_child(CowTema.explica("Longe, as letras ficam miúdas e o mundo parece um desenho. Perto, elas crescem e mostram que tudo é feito de letras."))
+	_agora = CowTema.rotulo("", 13, CowTema.AMBAR)
+	v.add_child(_agora)
+	var hv := HBoxContainer.new()
+	v.add_child(hv)
+	for par: Array in [["De longe", "longe"], ["No meio", ""], ["De perto", "perto"]]:
+		var b := CowTema.botao(par[0], "Leva a câmera até lá, para ver como fica")
+		var chave: String = par[1]
+		b.pressed.connect(func() -> void:
+			if vista == null:
+				return
+			if chave == "":
+				vista.aproximar(sqrt(float(vista.config["perto"]) * float(vista.config["longe"])) / vista.zoom_alvo)
+			else:
+				vista.zoom_alvo = vista.limitar(float(vista.config[chave]))
+				vista.ancora_zoom = null)
+		hv.add_child(b)
+	_slider(v, "densidade", "Letras por metro", 1.5, 8.0, 0.1, "%.1f", "Quantas letras cabem num metro do mundo. Mais letras = mais detalhe.")
+	_slider(v, "menor", "Menor letra", 1.5, 10.0, 0.5, "%.1f px", "Quando a letra fica menor que isto, 4 letras viram 1.")
+	_slider(v, "maior", "Maior letra", 10.0, 64.0, 1.0, "%d px", "Quando a letra fica maior que isto, ela se divide em 4.")
+	_slider(v, "perto", "Mais perto", 2.0, 30.0, 0.5, "%.1f m", "O máximo que dá para aproximar: a tela mostra esta altura do mundo.")
+	_slider(v, "longe", "Mais longe", 20.0, 250.0, 5.0, "%d m", "O máximo que dá para afastar.")
+	var dob := CowTema.dobravel("Mais")
+	v.add_child(dob[0])
+	var mais: VBoxContainer = dob[1]
+	_slider(mais, "suave", "Suavidade", 0.0, 1.0, 0.05, "%.2f", "0 = o zoom pula na hora. 1 = desliza bem devagar.")
+	_caixa(mais, "rodinha", "No jogo, a roda do mouse aproxima", "Desligue se o seu jogo usa a roda para outra coisa. As caixinhas \"Zoom da câmera\" continuam valendo.")
+	_caixa(mais, "filtro", "Filtro contra cintilação", "Letras pequenas viram a média delas mesmas, sem piscar nem serrilhar.")
+	var pad := CowTema.botao("Voltar ao padrão", "Põe todos os valores como vieram")
+	pad.pressed.connect(func() -> void:
+		if vista:
+			vista.config.merge(CowProjeto.LETRAS_PADRAO, true)
+			atualizar()
+			mudou.emit())
+	v.add_child(pad)
+
+
+func _slider(pai: Control, chave: String, nome: String, de: float, ate: float, passo: float, formato: String, dica: String) -> void:
+	var h := HBoxContainer.new()
+	h.tooltip_text = dica
+	pai.add_child(h)
+	var r := CowTema.rotulo(nome, 13)
+	r.custom_minimum_size.x = 110
+	r.tooltip_text = dica
+	r.mouse_filter = Control.MOUSE_FILTER_PASS
+	h.add_child(r)
+	var s := HSlider.new()
+	s.min_value = de
+	s.max_value = ate
+	s.step = passo
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.tooltip_text = dica
+	h.add_child(s)
+	var val := CowTema.rotulo("", 13, CowTema.APAGADO)
+	val.custom_minimum_size.x = 56
+	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	h.add_child(val)
+	_sliders[chave] = [s, val, formato]
+	s.value_changed.connect(func(x: float) -> void:
+		val.text = formato % x
+		if _mexendo or vista == null:
+			return
+		vista.config[chave] = x
+		_acertar(chave)
+		mudou.emit())
+
+
+func _caixa(pai: Control, chave: String, nome: String, dica: String) -> void:
+	var c := CheckBox.new()
+	c.text = nome
+	c.tooltip_text = dica
+	pai.add_child(c)
+	_caixas[chave] = c
+	c.toggled.connect(func(on: bool) -> void:
+		if _mexendo or vista == null:
+			return
+		vista.config[chave] = on
+		mudou.emit())
+
+
+## Mantém os valores coerentes: a maior letra pelo menos 2,5 vezes a menor; perto antes de longe.
+func _acertar(mexido: String) -> void:
+	var c := vista.config
+	if float(c["maior"]) < float(c["menor"]) * 2.5:
+		if mexido == "menor":
+			c["maior"] = ceilf(float(c["menor"]) * 2.5)
+		else:
+			c["menor"] = float(c["maior"]) / 2.5
+	if float(c["longe"]) < float(c["perto"]) * 2.0:
+		if mexido == "perto":
+			c["longe"] = float(c["perto"]) * 2.0
+		else:
+			c["perto"] = float(c["longe"]) / 2.0
+	atualizar()
+
+
+## Lê os valores do projeto para os controles.
+func atualizar() -> void:
+	if vista == null:
+		return
+	_mexendo = true
+	for k: String in _sliders:
+		var s: HSlider = _sliders[k][0]
+		s.value = float(vista.config.get(k, CowProjeto.LETRAS_PADRAO[k]))
+		_sliders[k][1].text = _sliders[k][2] % s.value
+	for k: String in _caixas:
+		_caixas[k].button_pressed = bool(vista.config.get(k, true))
+	_mexendo = false
+
+
+func _process(_d: float) -> void:
+	if visible and vista:
+		_agora.text = "Agora: letras de %.1f px · a tela mostra %.0f m" % [vista.celula_px, vista.zoom]

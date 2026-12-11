@@ -171,6 +171,25 @@ O mouse de verdade (arrastar fios, clicar) não foi testado por uma pessoa.
 Os grupos por intenção de gerar cenário, forma, efeito, som, animação e interface entram quando esses
 estúdios existirem (não há tela vazia para eles).
 
+### Zoom dinâmico das letras (0.4.1)
+
+- A grade de letras ficou presa ao mundo: andar com a câmera não faz mais as letras "escorregarem"
+  e o capim mexe sempre do mesmo jeito no mesmo lugar.
+- O tamanho das letras acompanha o zoom ("letras por metro"). Passando da maior letra, cada letra se
+  divide em 4; abaixo da menor, 4 viram 1. Perto desses limites as duas grades se misturam, então não há
+  pulo (teste automático confere: o tamanho anda sem saltos e fica sempre entre a menor e a maior).
+- Filtro contra cintilação: as letras ficam numa pilha com versões menores prontas; letra miúda vira a
+  média dela mesma. De longe o fundo de cada célula acende um pouco, para o conjunto parecer uma imagem.
+- Cores, luz, sombras, dia e noite e o capim mexendo vêm do mesmo passo de dados de antes: nada se perde.
+- Zoom suave (pela escala), mirando no mouse no editor. "Letras e zoom…" no espaço Mundo: letras por
+  metro, menor e maior letra, mais perto e mais longe, e em "Mais": suavidade, roda do mouse no jogo, filtro.
+  Tudo muda na hora, na vista atrás do painel, e fica salvo no projeto.
+- Caixinhas "Zoom da câmera" (ver tantos metros, aproximar, afastar) e "Zoom agora". Respeitam os limites.
+- Medido aqui, sem placa de vídeo (renderização por software, vista de 1049×792): o passo das letras custa
+  cerca de 14 ms de 118 ms por quadro (só formas: 104 ms); o filtro custa uns 8 ms a mais no software. Em
+  placa de vídeo isso costuma ser bem menor, mas precisa ser medido no Ryzen 7 7735HS / Radeon 680M.
+- Jogos exportados: o Exportar ainda não existe. O jogo exportado vai usar esta mesma vista, então o zoom vai junto.
+
 ## 6. Limites que continuam
 
 - Sem código não quer dizer sem raciocínio: montar uma crise política exige pensar a lógica.

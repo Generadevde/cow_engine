@@ -17,6 +17,11 @@ var nome := "Projeto sem nome"
 var calendario := {"segundos_por_hora": 25.0, "horas_por_dia": 24, "dias_por_estacao": 30, "hora_inicial": 0.0,
 	"estacoes": ["Primavera", "Verão", "Outono", "Inverno"]}
 var mundo_inicial := ""
+## Letras e zoom: "densidade" letras por metro, "menor"/"maior" altura das letras em pixels,
+## "perto"/"longe" quantos metros a tela mostra no máximo de perto e de longe, "suave" (0 a 1),
+## "rodinha" (a roda do mouse aproxima no jogo) e "filtro" (contra cintilação).
+const LETRAS_PADRAO := {"densidade": 3.5, "menor": 2.5, "maior": 44.0, "perto": 7.0, "longe": 120.0, "suave": 0.5, "rodinha": true, "filtro": true}
+var letras := LETRAS_PADRAO.duplicate()
 var modelos := {}  ## id -> Dictionary
 var regras := {}  ## id -> CowGrafo
 var caixinhas := {}  ## id -> CowGrafo
@@ -340,7 +345,7 @@ func salvar(destino := "") -> bool:
 		return false
 	for sub in ["modelos", "regras", "caixinhas", "mundos", "pecas"]:
 		DirAccess.make_dir_recursive_absolute(pasta.path_join(sub))
-	var cab := {"formato": 1, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial,
+	var cab := {"formato": 1, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial, "letras": letras,
 		"mundo": CowTipos.para_json(modelos[MUNDO])}
 	if not _gravar(pasta.path_join("projeto.cow.json"), cab):
 		return false
@@ -369,6 +374,7 @@ static func abrir(origem: String) -> CowProjeto:
 	p.nome = str(cab.get("nome", origem.get_file()))
 	p.calendario.merge(cab.get("calendario", {}), true)
 	p.mundo_inicial = str(cab.get("mundo_inicial", ""))
+	p.letras.merge(cab.get("letras", {}), true)
 	if cab.has("mundo"):
 		p.modelos[MUNDO] = _modelo_limpo(CowTipos.de_json(cab["mundo"]))
 		p.modelos[MUNDO]["id"] = MUNDO

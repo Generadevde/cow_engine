@@ -16,6 +16,7 @@ const DICAS := [
 	"Clique numa coisa para tirar ela do mundo.",
 ]
 
+var painel_letras: CowPainelLetras
 var projeto: CowProjeto
 var mundo_id := ""
 var vista: CowVistaMundo
@@ -96,6 +97,12 @@ func _ready() -> void:
 		bl.button_pressed = false)
 	hl.add_child(bl)
 	hl.add_child(bf)
+	var bz := CowTema.botao("Letras e zoom…", "Quanto as letras crescem e diminuem quando a câmera chega perto ou se afasta")
+	bz.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	bz.pressed.connect(func() -> void:
+		painel_letras.visible = not painel_letras.visible
+		painel_letras.atualizar())
+	ev.add_child(bz)
 	var hh := HBoxContainer.new()
 	ev.add_child(hh)
 	hh.add_child(CowTema.rotulo("Hora", 13, CowTema.APAGADO))
@@ -117,6 +124,13 @@ func _ready() -> void:
 	vista.focus_mode = Control.FOCUS_CLICK
 	vista.gui_input.connect(_mouse)
 	meio.add_child(vista)
+	painel_letras = CowPainelLetras.new()
+	painel_letras.vista = vista
+	painel_letras.visible = false
+	painel_letras.mudou.connect(func() -> void: mudou.emit())
+	vista.add_child(painel_letras)
+	painel_letras.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+	painel_letras.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_pe = CowTema.rotulo("", 13, CowTema.APAGADO)
 	meio.add_child(_pe)
 
@@ -137,6 +151,8 @@ func _ready() -> void:
 func usar_projeto(p: CowProjeto, mid := "") -> void:
 	projeto = p
 	vista.projeto = p
+	vista.config = p.letras
+	painel_letras.atualizar()
 	CowMalhas.esquecer()
 	if mid == "" or not p.mundos.has(mid):
 		mid = p.mundo_inicial
@@ -255,10 +271,10 @@ func _controle_pincel() -> void:
 func _mouse(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton:
 		if ev.button_index == MOUSE_BUTTON_WHEEL_UP and ev.pressed:
-			vista.zoom = clampf(vista.zoom * 0.9, 4.0, 120.0)
+			vista.aproximar(0.85, ev.position)
 			return
 		if ev.button_index == MOUSE_BUTTON_WHEEL_DOWN and ev.pressed:
-			vista.zoom = clampf(vista.zoom / 0.9, 4.0, 120.0)
+			vista.aproximar(1.0 / 0.85, ev.position)
 			return
 		if ev.button_index == MOUSE_BUTTON_MIDDLE:
 			_panando = ev.pressed
