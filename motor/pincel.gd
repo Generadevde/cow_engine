@@ -100,7 +100,7 @@ static func planejar(projeto: CowProjeto, p: Dictionary, t: CowTerreno, entidade
 	var r := []
 	var cx: CowGrafo = projeto.caixinhas.get(str(p.get("caixinha", ""))) if projeto else null
 	for c: Array in candidatos(p, centro, raio):
-		var pt: Vector2 = c[0]
+		var pt: Vector2 = (c[0] as Vector2).snapped(Vector2(0.01, 0.01))
 		var u: float = c[1]
 		if not pode(p, t, pt):
 			continue
@@ -131,7 +131,7 @@ static func planejar(projeto: CowProjeto, p: Dictionary, t: CowTerreno, entidade
 				tam *= float(dec["tamanho"])
 			if dec.get("giro") is float:
 				giro = float(dec["giro"])
-		var props := {"posicao": Vector3(snappedf(pt.x, 0.01), float(el.get("altura", 0.0)), snappedf(pt.y, 0.01))}
+		var props := {"posicao": Vector3(pt.x, float(el.get("altura", 0.0)), pt.y)}
 		if not is_equal_approx(tam, 1.0):
 			props["tamanho"] = snappedf(tam, 0.01)
 		if giro != 0.0:
