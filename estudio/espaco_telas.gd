@@ -804,7 +804,22 @@ func _painel_tela() -> void:
 	_dir.add_child(CowTema.titulo(CowTela.TIPOS[tipo]["nome"]))
 	if tipo == "componente":
 		_painel_instancia(el)
-	if tipo != "componente":
+	if tipo == "efeito":
+		var nomes_ef: Array = [""] + projeto.efeitos.keys().map(func(k: String) -> String: return str(projeto.efeitos[k].get("nome", k)))
+		_opcoes("Efeito", nomes_ef.map(func(x: String) -> String: return x if x != "" else "(nenhum)"), nomes_ef, str(el.get("efeito", "")), func(x: String) -> void:
+			el["efeito"] = x
+			mudou.emit())
+		_campo("Tamanho (px por metro)", str(el.get("px_por_metro", 60.0)), func(x: String) -> void: el["px_por_metro"] = maxf(x.to_float(), 1.0), "Quantos pixels da tela tem um metro do efeito (o efeito nasce embaixo, no meio da caixa)")
+		var cr := CheckBox.new()
+		cr.text = "Começa de novo quando acaba"
+		cr.tooltip_text = "Para efeitos com duração (uma explosão). Os sem fim (fogo) rodam sempre. Quando o elemento some e aparece de novo (Quando aparece), o efeito começa do zero."
+		cr.button_pressed = bool(el.get("repetir", true))
+		cr.toggled.connect(func(on: bool) -> void:
+			el["repetir"] = on
+			mudou.emit())
+		_dir.add_child(cr)
+		_dir.add_child(CowTema.explica("Um efeito do espaço Efeitos dentro da tela: brilho num item raro, fogo num retrato, estrelas ao subir de nível. Junto com \"Recortado pela caixa de\", fica dentro de um painel."))
+	if tipo not in ["componente", "efeito"]:
 		var dica_txt := "Use {propriedade} para mostrar valores: \"Vida: {vida}/{vida_max}\", \"Ouro: {ouro}\". Em Letras, várias linhas formam um desenho."
 		var te := TextEdit.new()
 		te.text = str(el.get("texto", ""))
@@ -916,6 +931,27 @@ func _painel_tela() -> void:
 		var canto := CowTela.posicao(el, base)
 		el["ancora"] = x
 		el["pos"] = CowTela.pos_de(el, canto, base))
+	var outros: Array = els.filter(func(e: Dictionary) -> bool: return e != el and str(e.get("id", "")) != "")
+	var ids_outros: Array = outros.map(func(e: Dictionary) -> String: return str(e["id"]))
+	_opcoes("Recortado pela caixa de", ["(nada)"] + ids_outros, [""] + ids_outros, str(el.get("dentro", "")), func(x: String) -> void:
+		el["dentro"] = x
+		mudou.emit())
+	if tipo == "painel" and str(el.get("id", "")) != "":
+		var brc := CowTema.botao("Recortar o que está em cima dela", "Os elementos que vêm depois deste painel e encostam na caixa dele passam a ser cortados na borda dele (lista que rola, mapa, retrato)")
+		_dir.add_child(brc)
+		brc.pressed.connect(func() -> void:
+			_lembrar()
+			var base := _base()
+			var caixa := Rect2(CowTela.posicao(el, base), Vector2(float(el["tam"][0]), float(el["tam"][1])))
+			var depois := false
+			for e: Dictionary in els:
+				if e == el:
+					depois = true
+					continue
+				if depois and Rect2(CowTela.posicao(e, base), Vector2(float(e["tam"][0]), float(e["tam"][1]))).intersects(caixa):
+					e["dentro"] = str(el["id"])
+			mudou.emit()
+			_painel_tela())
 	_cor("Cor", el, "cor")
 	_cor("Fundo", el, "fundo")
 	_cor("Borda", el, "borda")

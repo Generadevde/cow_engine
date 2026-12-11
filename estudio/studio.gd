@@ -772,6 +772,9 @@ func _rodar_teste() -> void:
 		"vista":
 			if _quadro == 10:
 				_teste_vista()
+		"recortes":
+			if _quadro == 10:
+				_teste_recortes()
 		"materiais":
 			match _quadro:
 				10:
@@ -2241,6 +2244,45 @@ func _teste_biomas() -> void:
 		for i in 40:
 			await get_tree().process_frame
 		_foto("biomas_ar_" + bid)
+	get_tree().quit()
+
+
+## Fotos de recortes e efeitos nas telas (COW_ESTUDIO_TESTE=recortes): uma lista mais comprida que a
+## janela (cortada na borda) e um fogo dentro de um retrato. Tudo só na memória; não salva nada.
+func _teste_recortes() -> void:
+	projeto.efeitos["fogo_tela_teste"] = CowEfeito.novo("fogo_tela_teste", "Fogo de teste", "Fogo")
+	var t := CowTela.nova("rec_teste", "Recortes de teste")
+	var jan := _el_teste("painel", "meio", [-250, 0], [420, 300])
+	jan["id"] = "janela"
+	jan["fundo"] = "#1b2430"
+	jan["borda"] = "#e0a040"
+	var lista := _el_teste("texto", "meio", [-250, 60], [400, 700])
+	lista["id"] = "lista"
+	var linhas: Array = []
+	for i in 22:
+		linhas.append("Item %d — espada, maçã, corda" % (i + 1))
+	lista["texto"] = "\n".join(linhas)
+	lista["dentro"] = "janela"
+	var ret := _el_teste("painel", "meio", [300, 0], [260, 300])
+	ret["id"] = "retrato"
+	ret["fundo"] = "#120c08"
+	ret["borda"] = "#e0a040"
+	var fogo := _el_teste("efeito", "meio", [300, 20], [260, 260])
+	fogo["id"] = "fogo"
+	fogo["efeito"] = "Fogo de teste"
+	fogo["px_por_metro"] = 140.0
+	fogo["dentro"] = "retrato"
+	t["elementos"] = [jan, lista, ret, fogo]
+	projeto.telas["rec_teste"] = t
+	ir_para("Telas")
+	telas.modo = "telas"
+	telas.tela_id = "rec_teste"
+	telas._previa.telas_previa = ["rec_teste"]
+	telas.escolhido = 1
+	telas._montar()
+	for i in 40:
+		await get_tree().process_frame
+	_foto("recortes_editor")
 	get_tree().quit()
 
 

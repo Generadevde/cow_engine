@@ -56,6 +56,7 @@ func _init() -> void:
 	_teste_viajar_mundos()
 	_teste_camadas_ui()
 	_teste_biomas()
+	_teste_recortes_e_efeitos_ui()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -3182,3 +3183,69 @@ func _teste_biomas() -> void:
 		sar.avancar(0.1)
 	_ok(is_equal_approx(float(sar.ar["forca"]), 0.3), "\"Voltar à luz do bioma\" volta à do deserto")
 
+
+
+## Interfaces: recortes (o pincel grava em partes, cada uma com a caixa dela; cliques só na parte que
+## aparece), efeitos dentro das telas, "Deslocar elemento" (devagar, vai no save) e os problemas novos.
+func _teste_recortes_e_efeitos_ui() -> void:
+	var pc := CowPincelTelas.new()
+	pc.comecar(true)
+	pc.draw_rect(Rect2(0, 0, 10, 10), Color.RED)
+	pc.cortar(Rect2(100, 100, 200, 100))
+	pc.draw_rect(Rect2(90, 90, 50, 50), Color.BLUE)
+	pc.cortar(Rect2(250, 150, 200, 200))
+	var dentro_dois: Variant = pc.corte()
+	pc.fim_corte()
+	pc.fim_corte()
+	pc.draw_rect(Rect2(0, 0, 5, 5), Color.GREEN)
+	_ok(pc.partes.size() == 5 and pc.partes[1]["corte"] == Rect2(100, 100, 200, 100) and (pc.partes[1]["cmds"] as Array).size() == 1 and pc.partes[4]["corte"] == null and (pc.partes[4]["cmds"] as Array).size() == 1, "o pincel grava em partes, na ordem, cada uma com o seu recorte")
+	_ok(dentro_dois == Rect2(250, 150, 50, 50), "recorte dentro de recorte fica só com o que os dois têm")
+	pc.comecar(true)
+	pc.cortar(Rect2(100, 100, 200, 100))
+	_ok(pc.no_corte(Rect2(250, 150, 100, 100)) == Rect2(250, 150, 50, 50) and not pc.no_corte(Rect2(0, 0, 50, 50)).has_area(), "o clique fica só na parte que aparece (fora do recorte não clica)")
+	var dono := Control.new()
+	dono.size = Vector2(800, 600)
+	var folhas: Array = []
+	pc.draw_rect(Rect2(120, 120, 10, 10), Color.BLUE)
+	pc.fim_corte()
+	pc.espalhar(dono, folhas)
+	var vis := folhas.filter(func(f: Control) -> bool: return f.visible)
+	_ok(vis.size() == 1 and (vis[0] as Control).clip_contents and (vis[0] as Control).position == Vector2(100, 100) and (vis[0] as Control).size == Vector2(200, 100), "a folha do recorte fica na caixa dele e corta o que passa da borda")
+	dono.free()
+	var pd := CowPincelTelas.new()
+	pd.comecar(false)
+	_ok(pd.partes.is_empty(), "sem recortes nada é gravado (desenha direto, como antes)")
+	# efeito dentro da tela
+	var fogo := CowEfeito.novo("fogo_ui", "Fogo da tela", "Fogo")
+	var fx := CowParticulasTela.new(fogo)
+	for i in 20:
+		fx.passo(0.05)
+	_ok(fx.vivas() > 5 and not fx.acabou(), "o fogo roda dentro da tela (%d letras vivas)" % fx.vivas())
+	var bum := CowParticulasTela.new(CowEfeito.novo("bum", "Estouro", "Explosão"))
+	for i in 60:
+		bum.passo(0.05)
+	_ok(bum.acabou(), "um efeito com duração acaba (a explosão)")
+	# deslocar elemento
+	var p := CowExemplos.projeto()
+	var t := CowTela.nova("lista", "Lista")
+	t["elementos"] = [{"id": "janela", "tipo": "painel", "tam": [300, 200], "pos": [100, 100], "ancora": "topo_esq"},
+		{"id": "itens", "tipo": "texto", "tam": [300, 600], "pos": [100, 100], "ancora": "topo_esq", "dentro": "janela"},
+		{"id": "brilho", "tipo": "efeito", "tam": [100, 100], "pos": [0, 0], "ancora": "topo_esq", "efeito": "nada", "dentro": "sumiu"}]
+	p.telas["lista"] = t
+	var sm := CowSim.new(p, 1)
+	var g := CowGrafo.new()
+	var nd := g.novo_no("ui.deslocar", {"tela": "Lista", "elemento": "itens", "y": -200.0, "segundos": 1.0})
+	sm._correr(CowQuadro.new(g, sm.mundo), nd)
+	sm.avancar(0.5)
+	var meio := sm.desloc_ui("lista", "itens")
+	sm.avancar(0.6)
+	_ok(meio.y < -100.0 and meio.y > -200.0 and _perto(sm.desloc_ui("lista", "itens").y, -200.0), "\"Deslocar elemento\" rola devagar (%.0f no meio, -200 no fim)" % meio.y)
+	var n2 := g.novo_no("ui.deslocar", {"tela": "Lista", "elemento": "itens", "y": -50.0, "somar": true})
+	sm._correr(CowQuadro.new(g, sm.mundo), n2)
+	_ok(_perto(sm.desloc_ui("lista", "itens").y, -250.0), "\"somar\" anda a partir de onde está")
+	var sm2 := CowSim.new(p, 1)
+	CowSalvar.aplicar(sm2, CowSalvar.foto(sm))
+	_ok(_perto(sm2.desloc_ui("lista", "itens").y, -250.0), "o deslocamento vai no save")
+	var probs: Array = CowTela.problemas(p, t).map(func(x: Array) -> String: return x[1])
+	_ok(probs.any(func(x: String) -> bool: return x.contains("recortado pela caixa de \"sumiu\"")) and probs.any(func(x: String) -> bool: return x.contains("não tem efeito")), "problemas: recorte por um elemento que não existe e efeito vazio")
+	_ok(not probs.any(func(x: String) -> bool: return x.contains("\"janela\"")), "o recorte pela janela que existe não é problema")

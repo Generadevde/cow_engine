@@ -908,8 +908,7 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   elemento fora da tela, caixa de conversa sem {fala}.
 - Laboratório: "+1 item", "Esvaziar" e "Encher até não caber" nas listas (inventário cheio, vazio,
   receber um item).
-- Falta da diretriz de Interfaces: máscaras e recortes (elementos cortados pela caixa de outro), efeitos
-  de partículas dentro das telas.
+- Recortes e efeitos dentro das telas: vieram na 0.36.0 (veja abaixo).
 
 ### Biomas (0.33.0)
 
@@ -957,6 +956,22 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   O que as regras pediram vai no save.
 - No editor: "Ver aqui a luz e o ar deste bioma" (o painel do bioma); some quando troca de ferramenta.
 - Fora do mundo continua preto (a névoa não pinta o vazio).
+
+### Recortes, efeitos e deslocar nas telas (0.36.0)
+
+- "Recortado pela caixa de" (Aparência e lugar, em qualquer elemento): o elemento só aparece dentro da
+  caixa de outro (lista que rola dentro de uma janela, mapa, retrato). O clique também só vale na parte
+  que aparece. Recorte dentro de recorte fica com o que os dois têm. Funciona em telas e componentes.
+- No painel: "Recortar o que está em cima dela" liga de uma vez os elementos que vêm depois e encostam.
+- Elemento "Efeito (partículas)": um efeito do espaço Efeitos dentro da tela (mesmas camadas, letras e
+  cores), com tamanho em pixels por metro; começa de novo quando acaba (se quiser) ou quando o elemento
+  aparece de novo.
+- Caixinha "Deslocar elemento" (Interface): tira um elemento do lugar, somando ou não, devagar em
+  segundos (rolar a lista, andar o mapa). Vai no save. O recorte anda junto com o painel deslocado.
+- Problemas novos: recortado por um elemento que não existe; efeito vazio.
+- Como é feito: sem recortes as telas desenham direto, como antes. Com recortes, o desenho é gravado
+  em partes, na ordem, e cada parte vai para uma folha com a caixa dela (a ordem de cima e de baixo
+  continua a mesma).
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

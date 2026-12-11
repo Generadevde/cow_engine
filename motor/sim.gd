@@ -88,6 +88,8 @@ var _ar_bioma := {}
 var ar_volta := -1.0  ## "Voltar à luz do bioma": em quantos segundos
 ## Parâmetros de componentes mudados pelas regras: "tela/elemento" -> {parâmetro: valor}.
 var ui_valores := {}
+## "Deslocar elemento": "tela/elemento" -> [x, y, de_x, de_y, começo, segundos] (pixels da tela de 1920).
+var ui_desloc := {}
 var avisos_tela: Array = []  ## {"texto", "ate"}
 var baloes: Array = []  ## {"ent", "texto", "ate"}
 var conversa := {}  ## {"id", "fala", "npc", "jogador"} ou vazio
@@ -1345,6 +1347,20 @@ func _passo_ar(dt: float) -> void:
 	if _ar_t < 1.0:
 		_ar_t = 1.0 if _ar_dur <= 0.0 else minf(_ar_t + dt / _ar_dur, 1.0)
 		ar = CowBioma.ar_misturar(_ar_de, _ar_para, _ar_t)
+
+
+## Quanto um elemento está deslocado agora (anda devagar se a regra pediu segundos).
+func desloc_ui(tela_id: String, el_id: String) -> Vector2:
+	var d: Variant = ui_desloc.get(tela_id + "/" + el_id)
+	if not (d is Array) or (d as Array).size() < 6:
+		return Vector2.ZERO
+	var alvo := Vector2(float(d[0]), float(d[1]))
+	var dur := float(d[5])
+	if dur <= 0.0:
+		return alvo
+	var u := clampf((tempo - float(d[4])) / dur, 0.0, 1.0)
+	u = 1.0 - (1.0 - u) * (1.0 - u)
+	return Vector2(float(d[2]), float(d[3])).lerp(alvo, u)
 
 
 func hora() -> int:

@@ -301,6 +301,14 @@ func _montar() -> void:
 	_op("ui.camada", "Interface", "Camada de interface", "Mostra, esconde ou deixa transparente uma camada inteira de telas (Telas › Camadas): o HUD some na cinemática, os menus escurecem. \"segundos\": quanto demora para mudar (0 = na hora).", [["camada", "texto", "HUD", {"dica": "camada_ui"}], ["aparece", "sim_nao", true], ["transparência", "num", 1.0], ["segundos", "num", 0.3]], [], ">então", f_camada_ui)
 	_op("ui.parametro", "Interface", "Mudar parâmetro", "Muda um parâmetro de um componente numa tela (o texto de uma notificação, a cor de um botão). Elemento = o nome do elemento componente na tela.", [["tela", "texto", "", TELA], ["elemento", "texto", ""], ["parâmetro", "texto", "texto"], ["valor", "qualquer", ""]], [], ">então", f_parametro_ui)
 	_op("ui.ler_parametro", "Interface", "Parâmetro do componente", "O valor de um parâmetro de um componente numa tela (o que as regras puseram, ou o do elemento).", [["tela", "texto", "", TELA], ["elemento", "texto", ""], ["parâmetro", "texto", "texto"]], [["valor", "texto"]], "", f_ler_parametro_ui)
+	_op("ui.deslocar", "Interface", "Deslocar elemento", "Tira um elemento do lugar (em pixels da tela de 1920 por 1080): rolar uma lista dentro de um painel que recorta, andar um mapa, esconder um menu de lado. \"somar\": anda a partir de onde está. Segundos: vai devagar.", [["tela", "texto", "", TELA], ["elemento", "texto", ""], ["x", "num", 0.0], ["y", "num", 0.0], ["somar", "sim_nao", false], ["segundos", "num", 0.0]], [], ">então", func(p: CowPasso) -> String:
+		var tid := _id_tela(p)
+		var agora := p.sim.desloc_ui(tid, p.t("elemento"))
+		var d: Variant = p.sim.ui_desloc.get(tid + "/" + p.t("elemento"))
+		var base := Vector2(float(d[0]), float(d[1])) if (d is Array and p.b("somar")) else Vector2.ZERO
+		var alvo := base + Vector2(p.n("x"), p.n("y"))
+		p.sim.ui_desloc[tid + "/" + p.t("elemento")] = [alvo.x, alvo.y, agora.x, agora.y, p.sim.tempo, p.n("segundos")]
+		return "então")
 	_op("ui.aberta", "Interface", "Tela aberta?", "Se a tela está aparecendo.", [["tela", "texto", "", TELA]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.telas_abertas.has(_id_tela(p)))
 	_op("ui.aviso", "Interface", "Aviso na tela", "Uma mensagem que aparece e some (missão concluída, item recebido).", [["texto", "texto", "Missão concluída!"], ["segundos", "num", 3.0]], [], ">então", func(p: CowPasso) -> String: p.sim.avisos_tela.append({"texto": p.t("texto"), "ate": p.sim.tempo + p.n("segundos")}); return "então")
 	_op("ui.balao", "Interface", "Balão de fala", "Um balão com texto em cima de uma entidade (conversas entre NPCs, comentários).", [["entidade", "entidade", null], ["texto", "texto", "Olá!"], ["segundos", "num", 3.0]], [], ">então", f_balao)

@@ -35,6 +35,7 @@ const TIPOS := {
 	"letras": {"nome": "Letras (ASCII)", "tam": [120, 60], "texto": "@"},
 	"respostas": {"nome": "Respostas da conversa", "tam": [900, 170], "texto": "{n}.  {resposta}"},
 	"componente": {"nome": "Componente", "tam": [200, 80], "texto": ""},
+	"efeito": {"nome": "Efeito (partículas)", "tam": [160, 160], "texto": ""},
 }
 const ANCORAS := ["topo_esq", "topo", "topo_dir", "esq", "meio", "dir", "baixo_esq", "baixo", "baixo_dir"]
 const NOMES_ANCORAS := {"topo_esq": "Canto de cima, esquerda", "topo": "Em cima, no meio", "topo_dir": "Canto de cima, direita",
@@ -542,6 +543,11 @@ static func problemas(projeto: CowProjeto, t: Dictionary) -> Array:
 				r.append([i, "%s %s a tela \"%s\", que não existe." % [nome, {"abrir": "abre", "fechar": "fecha", "alternar": "abre e fecha"}[acao], alvo]])
 		if tipo == "componente" and achar_componente(projeto, str(el.get("componente", ""))) == "":
 			r.append([i, "%s usa um componente que não existe mais." % nome])
+		var dentro := str(el.get("dentro", ""))
+		if dentro != "" and not els.any(func(e: Dictionary) -> bool: return str(e.get("id", "")) == dentro and e != el):
+			r.append([i, "%s é recortado pela caixa de \"%s\", que não existe nesta tela." % [nome, dentro]])
+		if tipo == "efeito" and projeto.resolver_efeito(str(el.get("efeito", ""))).is_empty():
+			r.append([i, "%s não tem efeito (escolha um do espaço Efeitos)." % nome])
 		if tipo == "grade" and str(el.get("celula", "")) != "" and achar_componente(projeto, str(el["celula"])) == "":
 			r.append([i, "%s usa como casa um componente que não existe mais." % nome])
 		var q: Dictionary = el.get("quando", {})

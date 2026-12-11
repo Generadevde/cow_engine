@@ -48,6 +48,7 @@ static func foto(sim: CowSim, descricao := "") -> Dictionary:
 		"terreno": sim.terreno.para_json() if sim.terreno and sim.terreno_versao > 0 else null,
 		"telas": sim.telas_abertas.keys(),
 		"ui_valores": sim.ui_valores.duplicate(true),
+		"ui_desloc": sim.ui_desloc.duplicate(true),
 		"camadas_ui": sim.camadas_ui.duplicate(true),
 		"ar_regra": sim.ar_regra.duplicate(true),
 		"aberto": sim.aberto.para_save() if sim.aberto != null else null,
@@ -252,6 +253,7 @@ static func aplicar(sim: CowSim, d: Dictionary) -> void:
 	for t: Variant in d.get("telas", []):
 		sim.telas_abertas[str(t)] = true
 	sim.ui_valores = (d.get("ui_valores", {}) as Dictionary).duplicate(true)
+	sim.ui_desloc = (d.get("ui_desloc", {}) as Dictionary).duplicate(true)
 	sim.camadas_ui = (d.get("camadas_ui", {}) as Dictionary).duplicate(true)
 	sim.ar_regra = (d.get("ar_regra", {}) as Dictionary).duplicate(true)
 	sim.ar = {}
