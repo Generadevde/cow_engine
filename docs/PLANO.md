@@ -734,6 +734,20 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   entrou no estado, missão concluída...) e para quem foi; "A cada quadro" fica de fora.
 - **Problemas**: os avisos do jogo, com "Abrir a regra onde aconteceu" (para o jogo e abre na Lógica).
 
+### Mudar a regra pelas frases (0.24.0)
+
+- Em "Em palavras" (Lógica), cada frase de QUANDO, SE ou de um passo tem **✎**. Abre ali mesmo:
+  - os valores escritos daquela caixinha (número, texto com as sugestões do projeto, sim ou não,
+    opção, ponto); as entradas ligadas por fio dizem "vem de outra caixinha";
+  - **+ Depois disso…** (ou **+ Dentro do SE…**): abre a busca "O que você quer fazer?", e a
+    caixinha escolhida entra logo depois desta. O que vinha depois continua depois dela, ela vai para
+    um lugar livre do quadro e a frase nova já abre para escrever;
+  - **Apagar este passo**: tira a caixinha e liga o que vinha antes no que vinha depois.
+- É o mesmo quadro (diretriz de descoberta: "não crie dois sistemas de lógica"). A frase muda o valor da
+  caixinha, o quadro se redesenha, e tudo desfaz com Ctrl + Z.
+- Conferido na regra "Fome e sede" do exemplo: o valor muda pela frase, a caixinha nova entra entre as
+  duas e apagar volta a ligação original.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

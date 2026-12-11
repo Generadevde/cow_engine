@@ -41,7 +41,10 @@ static func _em_palavras(dir: VBoxContainer, lg: CowLogica) -> void:
 	if linhas.is_empty():
 		vb.add_child(CowTema.explica("Quadro vazio. Aperte Espaço no quadro para pôr a primeira caixinha (comece por um QUANDO, as amarelas)."))
 	for l: Dictionary in linhas.slice(0, 80):
+		var linha := HBoxContainer.new()
+		vb.add_child(linha)
 		var b := Button.new()
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.flat = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -56,8 +59,111 @@ static func _em_palavras(dir: VBoxContainer, lg: CowLogica) -> void:
 		b.pressed.connect(func() -> void:
 			if no != "":
 				lg.mostrar_no(lg.grafo.tipo, lg.grafo.id, no))
-		vb.add_child(b)
-	vb.add_child(CowTema.explica("Escrito a partir das caixinhas: mudou o quadro, muda aqui."))
+		linha.add_child(b)
+		if no != "" and str(l["tipo"]) in ["fazer", "quando", "se"] and lg.grafo.nos.has(no):
+			var ed := CowTema.botao("✎", "Mudar aqui mesmo: os valores desta frase, apagar o passo ou pôr outro depois")
+			ed.toggle_mode = true
+			ed.button_pressed = _frase_aberta == no
+			ed.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			linha.add_child(ed)
+			var caixa := _editor_frase(lg, no, str(l["tipo"]))
+			caixa.visible = _frase_aberta == no
+			vb.add_child(caixa)
+			ed.toggled.connect(func(on: bool) -> void:
+				caixa.visible = on
+				_frase_aberta = no if on else "")
+	vb.add_child(CowTema.explica("Escrito a partir das caixinhas: mudou o quadro, muda aqui. Com ✎ dá para mudar pela frase (é o mesmo quadro)."))
+
+
+static var _frase_aberta := ""  ## a frase com o editor aberto (continua aberta depois de mudar)
+
+
+## Os valores escritos da caixinha desta frase (as entradas sem fio), e apagar ou pôr um passo depois.
+static func _editor_frase(lg: CowLogica, no_id: String, tipo_linha: String) -> Control:
+	var g := lg.grafo
+	var no: Dictionary = g.nos[no_id]
+	var m := lg.projeto.meta(g, no)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.PAINEL_2, CowTema.BORDA, 6, 8))
+	var v := VBoxContainer.new()
+	pc.add_child(v)
+	var mudou := func(porta: String, valor: Variant) -> void:
+		lg._valor_mudou(no_id, porta, valor)
+		lg._redesenhar()
+		lg._mostrar_dir.call_deferred()
+	var algum := false
+	for e: Array in m["ent"]:
+		var porta: String = e[0]
+		var tipo: String = e[1]
+		var extra: Dictionary = e[3] if e.size() > 3 and e[3] is Dictionary else {}
+		var h := HBoxContainer.new()
+		var r := CowTema.rotulo(porta, 12, CowTema.APAGADO)
+		r.custom_minimum_size.x = 90
+		r.clip_text = true
+		h.add_child(r)
+		if not g.fonte(no_id, porta).is_empty():
+			h.add_child(CowTema.rotulo("(vem de outra caixinha, pelo fio)", 12, CowTema.APAGADO))
+			v.add_child(h)
+			continue
+		var atual: Variant = no["v"].get(porta, e[2])
+		match tipo:
+			"sim_nao":
+				var cb := CheckBox.new()
+				cb.button_pressed = bool(atual)
+				cb.toggled.connect(func(on: bool) -> void: mudou.call(porta, on))
+				h.add_child(cb)
+			"opcao":
+				var ob := OptionButton.new()
+				var ops: Array = extra.get("opcoes", [])
+				for x: Variant in ops:
+					ob.add_item(str(x))
+				ob.select(maxi(ops.find(atual), 0))
+				ob.item_selected.connect(func(i: int) -> void: mudou.call(porta, ops[i]))
+				h.add_child(ob)
+			"entidade", "lista", "tabela":
+				h.add_child(CowTema.rotulo("eu" if tipo == "entidade" else "(ligue um fio no quadro)", 12, CowTema.APAGADO))
+			_:
+				var le := LineEdit.new()
+				le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				le.text = "%s, %s, %s" % [atual.x, atual.y, atual.z] if atual is Vector3 else CowTipos.texto(atual if atual != null else "")
+				le.tooltip_text = "Enter muda"
+				le.text_submitted.connect(func(t: String) -> void:
+					var val: Variant = t
+					var tl := t.replace(",", ".") if tipo != "ponto" else t
+					if tipo == "num" or ((tipo == "qualquer") and tl.is_valid_float()):
+						val = tl.to_float()
+					elif tipo == "ponto":
+						var pp := t.replace(" ", "").split(",")
+						val = Vector3(pp[0].to_float(), pp[1].to_float(), pp[2].to_float()) if pp.size() == 3 else atual
+					mudou.call(porta, val))
+				h.add_child(le)
+				if extra.has("dica"):
+					var sug := lg._sugestoes(str(extra["dica"]))
+					if not sug.is_empty():
+						var mb := MenuButton.new()
+						mb.text = "▾"
+						for x: Array in sug.slice(0, 40):
+							mb.get_popup().add_item(str(x[0]))
+						mb.get_popup().index_pressed.connect(func(i: int) -> void: mudou.call(porta, sug[i][1]))
+						h.add_child(mb)
+		v.add_child(h)
+		algum = true
+	if not algum and m["ent"].is_empty():
+		v.add_child(CowTema.explica("Esta caixinha não tem valores para escrever."))
+	var hb := HBoxContainer.new()
+	v.add_child(hb)
+	if not m["fsai"].is_empty():
+		var porta_d: String = "sim" if no["op"] in ["ctl.se", "ctl.chance"] else str(m["fsai"][0])
+		var bd := CowTema.botao("+ Dentro do SE…" if tipo_linha == "se" else "+ Depois disso…", "Põe outra caixinha logo depois desta (o que vinha depois continua depois dela)")
+		bd.pressed.connect(func() -> void: lg.inserir_depois(no_id, porta_d, bd.get_screen_position() + Vector2(0, 30)))
+		hb.add_child(bd)
+	if tipo_linha != "quando" and no["op"] != "cx.entrada":
+		var bx := CowTema.botao("Apagar este passo", "Tira esta caixinha; o que vinha antes passa a ir direto para o que vinha depois")
+		bx.pressed.connect(func() -> void:
+			_frase_aberta = ""
+			lg.apagar_passo(no_id))
+		hb.add_child(bx)
+	return pc
 
 
 static func _regra(dir: VBoxContainer, lg: CowLogica) -> void:

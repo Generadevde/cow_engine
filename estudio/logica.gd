@@ -25,6 +25,8 @@ var _refazer := {}
 var _pilha: Array = []  ## para voltar quando se abre uma caixinha por dentro
 var _puxando: Array = []  ## [no, porta, "saida"|"entrada"] ao soltar um fio no vazio
 var _onde_por := Vector2.ZERO
+## "+ Depois disso…" nas frases: a caixinha nova entra entre esta e as que vinham depois.
+var _inserir_depois := {}  ## {"no", "porta", "antigos": [nós]}
 var _acesos := {}  ## no_id -> segundos que ainda fica aceso
 var _escolha_esq := {}  ## o que está escolhido na lista da esquerda
 var _problemas: Array = []
@@ -745,11 +747,65 @@ func _por_caixinha(op: String) -> void:
 					grafo.ligar(k, nv.portas_dir[j], outro, porta)
 					break
 	_puxando = []
+	var das_frases := not _inserir_depois.is_empty()
+	if not _inserir_depois.is_empty() and grafo.nos.has(str(_inserir_depois["no"])):
+		var ins := _inserir_depois
+		_inserir_depois = {}
+		var mk := projeto.meta(grafo, grafo.nos[k])
+		if mk["entra_fluxo"]:
+			for velho: String in ins["antigos"]:
+				grafo.desligar(ins["no"], ins["porta"], velho, ">")
+				if not mk["fsai"].is_empty():
+					grafo.ligar(k, mk["fsai"][0], velho, ">")
 	grafo.cache.clear()
 	_redesenhar_fios()
 	_checar()
 	for n: CowNoVisual in _nos.values():
-		n.selected = n == nv
+		n.selected = n == nv and not das_frases
+	if das_frases:  # veio de "+ Depois disso…": continua nas frases, com a nova aberta para escrever
+		CowPainelGrafo._frase_aberta = k
+		_mostrar_dir.call_deferred()
+	_mudou()
+
+
+## Pelas frases: põe uma caixinha nova logo depois desta (no fluxo), abrindo a busca.
+func inserir_depois(no_id: String, porta: String, onde: Vector2) -> void:
+	if grafo == null or not grafo.nos.has(no_id):
+		return
+	var pos: Array = grafo.nos[no_id]["pos"]
+	# um lugar livre embaixo da caixinha (sem cobrir as outras)
+	var lugar := Vector2(float(pos[0]) + 40.0, float(pos[1]) + 190.0)
+	for tentativa in 30:
+		var livre := true
+		for outro: Dictionary in grafo.nos.values():
+			var op_: Vector2 = Vector2(float(outro["pos"][0]), float(outro["pos"][1]))
+			if Rect2(op_, Vector2(300, 170)).intersects(Rect2(lugar, Vector2(300, 170))):
+				livre = false
+				break
+		if livre:
+			break
+		lugar.y += 90.0
+	_onde_por = lugar
+	_puxando = [no_id, porta, "saida", "fluxo"]
+	_inserir_depois = {"no": no_id, "porta": porta, "antigos": grafo.alvos(no_id, porta).duplicate()}
+	_abrir_busca(onde)
+
+
+## Pelas frases: tira esta caixinha e liga o que vinha antes no que vinha depois.
+func apagar_passo(no_id: String) -> void:
+	if grafo == null or not grafo.nos.has(no_id):
+		return
+	var m := projeto.meta(grafo, grafo.nos[no_id])
+	var antes: Array = grafo.fios.filter(func(f: Array) -> bool: return f[2] == no_id and f[3] == ">")
+	var depois: Array = grafo.alvos(no_id, m["fsai"][0]).duplicate() if not m["fsai"].is_empty() else []
+	_lembrar()
+	grafo.apagar_no(no_id)
+	for f: Array in antes:
+		for d: String in depois:
+			grafo.ligar(f[0], f[1], d, ">")
+	grafo.cache.clear()
+	_redesenhar()
+	_mostrar_dir()
 	_mudou()
 
 

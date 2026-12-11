@@ -742,6 +742,9 @@ func _rodar_teste() -> void:
 		"painel":
 			if _quadro == 10:
 				_teste_painel()
+		"frases":
+			if _quadro == 10:
+				_teste_frases()
 		"materiais":
 			match _quadro:
 				10:
@@ -1874,4 +1877,35 @@ func _teste_painel() -> void:
 	for i in 30:
 		await get_tree().process_frame
 	_foto("painel_eventos")
+	get_tree().quit()
+
+
+## Mudar a regra pelas frases (COW_ESTUDIO_TESTE=frases): valor, "+ Depois disso…" e "Apagar este
+## passo" na regra "Fome e sede" do exemplo, conferindo o quadro. Não salva.
+func _teste_frases() -> void:
+	ir_para("Lógica")
+	logica.abrir_grafo("regra", "fome_e_sede")
+	CowPainelGrafo._frase_aberta = "n2"
+	logica._mostrar_dir()
+	for i in 6:
+		await get_tree().process_frame
+	var g := logica.grafo
+	logica._valor_mudou("n2", "quanto", 3.0)
+	print("CHECAGEM valor pela frase: ", g.nos["n2"]["v"]["quanto"])
+	logica.inserir_depois("n2", "então", Vector2(800, 300))
+	logica.busca.escolheu.emit("com.registrar")
+	var novo := ""
+	for k: String in g.nos:
+		if g.nos[k]["op"] == "com.registrar" and k != "n13":
+			novo = k
+	print("CHECAGEM depois disso: n2 -> ", g.alvos("n2", "então"), " ; novo ", novo, " -> ", g.alvos(novo, "então"))
+	logica.busca.hide()
+	CowPainelGrafo._frase_aberta = novo
+	logica._mostrar_dir()
+	for i in 8:
+		await get_tree().process_frame
+	_foto("frases_editor")
+	print("CHECAGEM lugar: n2 ", g.nos["n2"]["pos"], " novo ", g.nos[novo]["pos"])
+	logica.apagar_passo(novo)
+	print("CHECAGEM apagar o passo: n2 -> ", g.alvos("n2", "então"), " ; existe ", g.nos.has(novo))
 	get_tree().quit()
