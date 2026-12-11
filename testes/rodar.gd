@@ -1394,6 +1394,27 @@ func _teste_representacao() -> void:
 	_teste_agua_fenomenos()
 	_teste_luz_atmosfera()
 	_teste_personagens_camera()
+	_teste_estilos()
+
+
+## Etapa 9: estilos prontos da cena e classes visuais.
+func _teste_estilos() -> void:
+	var p := CowProjeto.new()
+	p.materiais[30] = {"nome": "Meu", "rampa": "abcdefg"}
+	var frase := CowEstilos.aplicar(p, "Unicode")
+	_ok(frase.contains("Unicode") and str(p.materiais[10]["rampa"]) == CowEstilos.RAMPAS_UNICODE[10] and str(p.materiais[30]["rampa"]) == "abcdefg", "o estilo Unicode troca as letras dos prontos e não mexe nos seus")
+	CowEstilos.aplicar(p, "ASCII clássico")
+	_ok(not p.materiais.has(10) and p.materiais.has(30) and float(p.letras["vinheta"]) == 0.0, "o ASCII clássico volta as letras de fábrica")
+	CowEstilos.aplicar(p, "Híbrido")
+	_ok(float(p.materiais[11]["intensidade"]) == 0.55, "o Híbrido põe a superfície por baixo das letras")
+	CowEstilos.aplicar(p, "Minimalista")
+	_ok(float(p.materiais[62]["cobertura"]) < 0.3 and not (p.materiais.get(11, {}) as Dictionary).has("intensidade"), "o Minimalista tira letras do chão")
+	CowEstilos.aplicar(p, "Sombrio")
+	_ok(float(p.letras["exposicao"]) < 1.0 and str(p.letras["sombra_cor"]) == "#3a4a7a" and not p.materiais.has(62), "o Sombrio escurece e esfria; o chão volta")
+	_ok(CowEstilos.aplicar(p, "Não existe") == "", "estilo que não existe não muda nada")
+	_ok(CowEstilos.classe_de("Personagem") == "personagem" and CowEstilos.classe_de("cenário") == "cenario" and CowEstilos.classe_de(3) == "", "classes visuais pelo nome")
+	_ok(float(CowEstilos.CLASSES["personagem"][1]) > 1.0 and float(CowEstilos.CLASSES["fundo"][1]) < 1.0, "personagem à frente, fundo atrás")
+	Catalogo.do_projeto = {}
 
 
 ## Etapa 8: grade fixa na tela, troca de grade mais suave, opções de destaque.

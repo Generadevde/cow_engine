@@ -463,8 +463,10 @@ func _aplicar(x: Variant) -> void:
 		_ondular(chave, onde)
 	var dl_v: Variant = props.get("letras_densidade") if props.has("letras_densidade") else _prop(modelo, props, "letras_densidade")
 	var de_v: Variant = props.get("destaque") if props.has("destaque") else _prop(modelo, props, "destaque")
-	var dl := float(dl_v) if (dl_v is float or dl_v is int) else 1.0
-	var de := float(de_v) if (de_v is float or de_v is int) else 1.0
+	var cl_v: Variant = props.get("classe_visual") if props.has("classe_visual") else _prop(modelo, props, "classe_visual")
+	var cl: Array = CowEstilos.CLASSES.get(CowEstilos.classe_de(cl_v), [1.0, 1.0])
+	var dl := float(dl_v) if (dl_v is float or dl_v is int) else float(cl[0])
+	var de := float(de_v) if (de_v is float or de_v is int) else float(cl[1])
 	if not is_equal_approx(dl, 1.0) or not is_equal_approx(de, 1.0):
 		_dens_obj[chave] = [clampf(dl, 0.25, 4.0), clampf(de, 0.3, 2.0)]
 	elif _dens_obj.has(chave):
@@ -1506,7 +1508,7 @@ func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
 	var q := func(chave: String, padrao: bool) -> bool: return bool(config.get(chave, true)) if perso else padrao
 	_sol.shadow_enabled = q.call("q_sombras", true)
 	_env_luz.glow_enabled = q.call("q_brilho", true)
-	var escala_luz := clampf(float(config.get("q_resolucao", 1.0)), 0.35, 1.0) if perso else 1.0
+	var escala_luz := clampf(float(config.get("q_resolucao", 1.0)), 0.35, 1.0) if perso else (0.75 if qualidade == "media" else 1.0)
 	var tam_luz := Vector2i(maxi(int(_tela.size.x * escala_luz), 32), maxi(int(_tela.size.y * escala_luz), 32))
 	if _luz.size != tam_luz:
 		_luz.size = tam_luz

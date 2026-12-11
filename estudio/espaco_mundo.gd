@@ -243,6 +243,7 @@ func _ready() -> void:
 	painel_letras.vista = vista
 	painel_letras.visible = false
 	painel_letras.mudou.connect(func() -> void: mudou.emit())
+	painel_letras.recado.connect(func(t: String) -> void: recado.emit(t))
 	vista.add_child(painel_letras)
 	painel_letras.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	painel_letras.grow_horizontal = Control.GROW_DIRECTION_BEGIN

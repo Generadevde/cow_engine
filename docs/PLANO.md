@@ -1426,6 +1426,19 @@ Etapa 8.
   cada letra, não o tamanho dela) e "Tamanho na tela".
 - **Troca de grade mais suave**: as duas grades se misturam numa faixa mais larga do zoom.
 
+### Hierarquia, estilos e laboratório (2.0.0)
+
+Etapa 9, a última do plano de evolução visual (`docs/RENDER_AUDITORIA.md`, seção 8).
+- **Classes visuais**: propriedade `classe_visual` (personagem, interativo, cenário, fundo), cada uma com a
+  sua densidade de letras e o seu destaque.
+- **Estilos prontos da cena** (Letras e zoom › Estilo da cena): ASCII clássico, Cinematográfico, Unicode,
+  Híbrido, Sombrio, Minimalista, Gráfico. Mudam as opções de letras, luz e cor e, em alguns, o jeito dos
+  materiais prontos (os seus não mudam).
+- **Laboratório de qualidade visual** (Materiais › Laboratório): todos os materiais, árvores do gerador,
+  um lago, capim com caminho, fogo e um personagem, com o tempo por quadro, as chamadas e os triângulos.
+- **Qualidades** Baixa (luz simples), Média (luz de verdade, passo de luz em 3/4), Alta e Personalizada;
+  **Escolher para esta máquina** mede e fica com a melhor que segura 60 quadros por segundo.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

@@ -161,3 +161,37 @@ documento.
   quando o jogo para.
 - Conferido: fotos antes e depois (longe, meio, perto, herói, noite) em Forward+ e no modo de
   compatibilidade; os cenários seis e efeitos sem erro; 774 testes.
+
+## 8. Etapas 3 a 9 — feito (1.4.0 a 2.0.0)
+
+- **3. Materiais avançados (1.4.0)**: segunda cor (manchas, sorteada, luz, sombra), movimento (ondulação,
+  cintilar, agitação, correnteza), 16 jeitos prontos e os guardados, exportar/importar, mudanças aos
+  poucos pelas caixinhas. **Conserto importante**: o sol não chegava no passo de luz (a luz estava numa
+  camada que a câmera da luz não via); com o sol de verdade, a luz foi recalibrada e a letra passou a
+  seguir a luz que chega (dividida pela claridade da tinta). Blocos não estouram; contorno pela luz em
+  proporção; luz de estúdio na prévia.
+- **4. Vegetação (1.5.0)**: gerador de árvores (7 formas), capim com rajadas, pisadas e flores, vento no
+  bioma, no clima e nas caixinhas, pincel em grupos e perto/longe da água.
+- **5. Terreno (1.6.0)**: pintar o chão por regras (altura, inclinação, água, manchas, bioma, só sobre) e
+  a passagem natural entre chãos no desenho.
+- **6. Água e fenômenos (1.7.0)**: fundo da água pela distância até a beira, chuva que molha, efeitos
+  prontos (cachoeira, neve, névoa rasteira, folhas ao vento, vagalumes, poeira).
+- **7. Iluminação e atmosfera (1.8.0)**: cor da cena por bioma, clima e caixinha; cor da hora; luz de
+  preenchimento; sombras coloridas.
+- **8. Personagens e câmera (1.9.0)**: grade presa a quem anda, densidade e destaque por coisa, destaque
+  do jogador, letras do mesmo tamanho na tela, troca de grade mais suave.
+- **9. Hierarquia, estilos e laboratório (2.0.0)**: classes visuais (personagem, interativo, cenário,
+  fundo), 7 estilos prontos da cena, o laboratório de qualidade visual (Materiais › Laboratório, com a
+  medida do desenho), qualidades Baixa/Média/Alta/Personalizada (a Média com o passo de luz em 3/4) e
+  "Escolher para esta máquina".
+
+### O que ficou de fora (e por quê)
+
+- **Letras presas à superfície em espaço do objeto** (a letra gira e dobra com o braço na animação):
+  pede um identificador por pixel no passo de dados, e os canais estão todos ocupados (material, luz
+  ou altura, tinta). A grade presa a quem anda (etapa 8) resolve o andar, que é o caso mais comum.
+- **Grama em instâncias 3D** (cada folha um quadradinho no mundo): o capim continua desenhado pela grade
+  (presa ao mundo), agora com vento, rajadas, pisadas e flores; instâncias custariam mais um passo de
+  geometria, que é justamente o gargalo medido na auditoria.
+- As medidas aqui são de um processador sem placa de vídeo (lavapipe); valem só para comparar. No
+  Ryzen 7 7735HS com a Radeon 680M, use **Escolher para esta máquina** e o **Laboratório**.

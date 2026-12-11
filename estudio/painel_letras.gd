@@ -4,6 +4,7 @@ extends PanelContainer
 ## vista que está atrás, e vale igual no jogo.
 
 signal mudou
+signal recado(texto: String)
 
 var vista: CowVistaMundo
 var _agora: Label
@@ -71,9 +72,9 @@ func _ready() -> void:
 	rq.custom_minimum_size.x = 110
 	hq.add_child(rq)
 	_qualidade = OptionButton.new()
-	_qualidade.tooltip_text = "Simples: leve, a luz é calculada de um jeito rápido. Média: luz de verdade com sombras. Alta: também sombras suaves, oclusão nos cantos e reflexos. Personalizada: você liga e desliga cada coisa."
+	_qualidade.tooltip_text = "Baixa: leve, a luz é calculada de um jeito rápido. Média: luz de verdade com sombras, num passo de luz menor (3/4 da tela). Alta: também sombras suaves, oclusão nos cantos, reflexos e o passo de luz inteiro. Personalizada: você liga e desliga cada coisa."
 	for q: String in QUALIDADES:
-		_qualidade.add_item({"simples": "Simples", "media": "Média", "alta": "Alta", "personalizada": "Personalizada"}[q])
+		_qualidade.add_item({"simples": "Baixa (luz simples)", "media": "Média", "alta": "Alta", "personalizada": "Personalizada"}[q])
 	_qualidade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_qualidade.item_selected.connect(func(i: int) -> void:
 		if _mexendo or vista == null:
@@ -82,6 +83,9 @@ func _ready() -> void:
 		_personalizada.visible = QUALIDADES[i] == "personalizada"
 		mudou.emit())
 	hq.add_child(_qualidade)
+	var bm := CowTema.botao("Escolher para esta máquina", "Mede a cena aberta em cada qualidade (alguns segundos) e fica com a melhor que segura 60 quadros por segundo")
+	bm.pressed.connect(func() -> void: _escolher_qualidade(bm))
+	mais.add_child(bm)
 	_personalizada = VBoxContainer.new()
 	mais.add_child(_personalizada)
 	_caixa(_personalizada, "q_sombras", "Sombras do sol e da lua", "As coisas fazem sombra no chão")
@@ -91,6 +95,24 @@ func _ready() -> void:
 	_caixa(_personalizada, "q_reflexos", "Reflexos de verdade", "Reflexos na água e no que brilha (custa mais)")
 	_caixa(_personalizada, "q_brilho", "Brilho em volta das luzes", "O que emite luz espalha um brilho")
 	_slider(_personalizada, "q_resolucao", "Resolução da luz", 0.35, 1.0, 0.05, "%.2f", "O passo de luz pode ser feito menor que a tela (mais leve); as letras continuam do tamanho certo")
+	var de := CowTema.dobravel("Estilo da cena")
+	v.add_child(de[0])
+	var ce: VBoxContainer = de[1]
+	ce.add_child(CowTema.explica("Um clique muda as letras, a luz e a cor da cena inteira (e, em alguns, o jeito dos materiais prontos; os seus não mudam). Ctrl + Z desfaz."))
+	var fe := HFlowContainer.new()
+	ce.add_child(fe)
+	for est: Array in CowEstilos.ESTILOS:
+		var be := CowTema.botao_leve(str(est[0]), str(est[1]))
+		be.pressed.connect(func() -> void:
+			if vista == null or vista.projeto == null:
+				return
+			var frase := CowEstilos.aplicar(vista.projeto, str(est[0]))
+			vista.config = vista.projeto.letras
+			vista.atualizar_materiais()
+			atualizar()
+			mudou.emit()
+			recado.emit(frase))
+		fe.add_child(be)
 	var dl := CowTema.dobravel("Luz e cor da cena")
 	v.add_child(dl[0])
 	var lc: VBoxContainer = dl[1]
@@ -124,6 +146,36 @@ func _ready() -> void:
 			atualizar()
 			mudou.emit())
 	v.add_child(pad)
+
+
+## Mede a cena em Alta, Média e Baixa e fica com a melhor que segura 60 quadros por segundo.
+func _escolher_qualidade(b: Button) -> void:
+	if vista == null:
+		return
+	b.disabled = true
+	var antes := str(vista.config.get("qualidade", "alta"))
+	var achou := ""
+	var medidas := []
+	for q: String in ["alta", "media", "simples"]:
+		vista.config["qualidade"] = q
+		for i in 8:
+			await get_tree().process_frame
+		var t0 := Time.get_ticks_usec()
+		for i in 30:
+			await get_tree().process_frame
+		var ms := (Time.get_ticks_usec() - t0) / 30000.0
+		medidas.append("%s %.1f ms" % [{"alta": "Alta", "media": "Média", "simples": "Baixa"}[q], ms])
+		if ms <= 17.5:
+			achou = q
+			break
+	if achou == "":
+		achou = "simples"
+	vista.config["qualidade"] = achou
+	b.disabled = false
+	atualizar()
+	if achou != antes:
+		mudou.emit()
+	recado.emit("Qualidade escolhida: %s (%s)." % [{"alta": "Alta", "media": "Média", "simples": "Baixa"}[achou], ", ".join(medidas)])
 
 
 func _slider(pai: Control, chave: String, nome: String, de: float, ate: float, passo: float, formato: String, dica: String) -> void:

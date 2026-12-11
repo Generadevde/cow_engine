@@ -1511,6 +1511,9 @@ func _rodar_teste() -> void:
 		"personagem":
 			if _quadro == 10:
 				_teste_personagem()
+		"laboratorio_visual":
+			if _quadro == 10:
+				_teste_laboratorio_visual()
 		"qualidade":
 			if _quadro == 10:
 				_teste_qualidade()
@@ -3127,6 +3130,45 @@ func _teste_espacos() -> void:
 		for i in 30:
 			await get_tree().process_frame
 		_foto("espaco_" + CowProjeto.id_de(nome, {}))
+	get_tree().quit()
+
+
+## Fotos do laboratório de qualidade visual em alguns estilos (COW_ESTUDIO_TESTE=laboratorio_visual), e
+## as medidas por qualidade. Não salva o projeto.
+func _teste_laboratorio_visual() -> void:
+	ir_para("Materiais")
+	for i in 6:
+		await get_tree().process_frame
+	materiais.laboratorio(true)
+	var v: CowVistaMundo = materiais.vista
+	v.hora = 15.0
+	var antes := projeto.letras.duplicate()
+	var q0 := str(projeto.letras.get("qualidade", "alta"))
+	var mats := projeto.materiais.duplicate(true)
+	for est: String in ["Cinematográfico", "Unicode", "Sombrio", "Minimalista"]:
+		CowEstilos.aplicar(projeto, est)
+		v.config = projeto.letras
+		v.atualizar_materiais()
+		for i in 16:
+			await get_tree().process_frame
+		_foto("lab_" + CowProjeto.id_de(est, {}))
+	projeto.letras = antes
+	projeto.materiais = mats
+	Catalogo.do_projeto = mats
+	v.config = projeto.letras
+	v.atualizar_materiais()
+	for q: String in ["alta", "media", "simples"]:
+		v.config["qualidade"] = q
+		for i in 8:
+			await get_tree().process_frame
+		var t0 := Time.get_ticks_usec()
+		for i in 20:
+			await get_tree().process_frame
+		print("LABORATORIO %s: %.1f ms" % [q, (Time.get_ticks_usec() - t0) / 20000.0])
+	v.config["qualidade"] = q0
+	for i in 30:
+		await get_tree().process_frame
+	_foto("lab_medida")
 	get_tree().quit()
 
 

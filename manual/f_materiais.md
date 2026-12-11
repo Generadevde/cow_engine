@@ -3,23 +3,26 @@
 @grupo Ferramentas
 @ordem 2
 @espaco Materiais
-@palavras materiais, material, letras, cor, cores, tinta, paleta, metal, brilho, transparente, unicode, híbrido, gráfico, densidade, saturação, contraste, silhueta, chão, grama, terra
+@palavras materiais, material, letras, cor, cores, tinta, paleta, metal, brilho, transparente, unicode, híbrido, gráfico, densidade, saturação, contraste, silhueta, chão, grama, terra, jeitos, biblioteca, exportar, importar, segunda cor, musgo, ferrugem, ondulação, cintilar, agitação, correnteza, lava, laboratório, flores
 
 **Material = quais letras e como reage à luz. A cor vem da tinta.**
 
 ## Materiais
 - **+ Material novo** (até 59 materiais seus, além dos prontos) ou mude um pronto (**Voltar ao original** desfaz a mudança).
 - **Comparar com o de antes**: segure apertado para ver o material como estava quando você o abriu. **Padrão** volta o jeito das letras ao padrão deste material.
+- **Jeitos prontos e biblioteca**: um clique aplica um jeito (Folhagem viva, Pedra com musgo, Blocos, Metal polido, Ferrugem, Tecido macio, Pano ao vento, Brasa, Energia mágica, Lava, Água caindo, Cristal, Desenho a traço, Fantasma, Híbrido, Gráfico). **Guardar este jeito…** põe o jeito na sua biblioteca (Documentos/Cow Studio/biblioteca), para outros materiais e projetos. **Exportar material** guarda um pacote; **Importar…** abre a biblioteca.
+- **Laboratório** (embaixo da prévia): uma cena de teste com todos os materiais, árvores, água, capim, fogo e um personagem, com quanto custa desenhar. Para comparar estilos, qualidades e jeitos. Não muda o projeto.
 - A prévia mostra bola, cubo e coluna em letras, com a **Hora** mudando a luz.
 
 O inspetor tem seções (as que você fechar ficam fechadas):
 - **Representação**: **ASCII** (letras do teclado), **Unicode** (pontos, curvas, traços, blocos), **Híbrido** (a superfície com luz e as letras juntas) ou **Gráfico** (só a superfície). "Letras ↔ superfície" é o meio-termo exato. **Destaque** deixa o material mais forte ou mais calmo que o resto da cena.
 - **Caracteres**: as 7 letras da sombra para a luz (com conjuntos prontos e **Escolher letras**, com as 128 por grupo), espessura, tamanho, largura, **direção** (fixa, seguindo a forma, ou sorteada) e giro.
 - **Distribuição**: densidade (letras menores e mais juntas neste material), deslocamento, variação de tamanho, fundo da casa e semente (outro sorteio, sempre o mesmo).
-- **Aparência**: saturação, contraste, luminosidade, **silhueta** (o traço na beira quando há um degrau atrás) e força das letras.
+- **Aparência**: saturação, contraste, luminosidade, **segunda cor** (em manchas, sorteada, na luz ou na sombra: musgo, ferrugem, folhas amarelas), **silhueta** (o traço na beira quando há um degrau atrás) e força das letras.
+- **Movimento**: cintilar, **ondulação** (folhas, pano; mais com o vento), **agitação** (a letra troca: fogo, energia) e **correnteza** com a direção (lava, energia, cachoeira).
 - **Iluminação**: liso ↔ áspero, metálico, **brilha sozinho**, transparente.
 
-**Chão de terra** e **Chão de grama** (no fim da lista de materiais) são as letras soltas do terreno: cobertura (quantas casas têm letra), vento (a grama balança), destaque e o resto. Chão calmo = o que está em cima dele aparece.
+**Chão de terra** e **Chão de grama** (no fim da lista de materiais) são as letras soltas do terreno: cobertura (quantas casas têm letra), balanço no vento, **flores** (no meio do capim), a segunda cor em manchas (grama seca), destaque e o resto. Chão calmo = o que está em cima dele aparece. Quem anda no capim amassa os traços em volta.
 
 A grade da cena inteira (letras por metro, menor e maior letra, **Chão em volta** e **Contorno da letra**) fica em Mundo › **Letras e zoom…**.
 

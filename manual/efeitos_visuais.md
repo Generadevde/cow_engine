@@ -2,10 +2,10 @@
 > Fogo, fumaça, magia, chuva, explosão: camadas de letras que nascem, mudam e somem.
 @grupo Objetivos
 @ordem 14
-@palavras efeito, partícula, particula, fogo, fumaça, fumaca, magia, faísca, explosão, chuva, neve, aura, brilho, luz, respingo, quicar, bater no chão, distorção, distorcao, onda de choque, calor, portal, lente, tremor
+@palavras efeito, partícula, particula, fogo, fumaça, fumaca, magia, faísca, explosão, chuva, neve, cachoeira, névoa, vagalume, folhas, poeira, vento, cor da cena, aura, brilho, luz, respingo, quicar, bater no chão, distorção, distorcao, onda de choque, calor, portal, lente, tremor
 
 ## Fazer um efeito
-1. {abrir:Efeitos} › **+ Efeito novo**. Comece de um pronto (fogo, fumaça, faíscas, magia, chuva, explosão) e mude.
+1. {abrir:Efeitos} › **+ Efeito novo**. Comece de um pronto (fogo, fumaça, faíscas, magia, chuva, explosão, cachoeira, neve, névoa rasteira, folhas ao vento, vagalumes, poeira) e mude.
 2. Um efeito tem **camadas** (+ Camada). Em cada uma:
   - **Onde nascem**: ponto, disco, anel, bola, área;
   - **Quantas e quanto vivem**;
@@ -39,3 +39,8 @@ O efeito ilumina em volta (com a luz de verdade) e é desenhado em letras, como 
 
 ## Avançado: limites
 No máximo 2500 letras por efeito e 200 efeitos soltos ao mesmo tempo; o painel avisa quando um efeito passa de 1500 letras. Muitos efeitos grandes juntos pesam.
+
+## O ar, o vento e a cor da cena
+- {caixinha:fx.vento} e {caixinha:fx.vento_lugar}: o vento balança o capim (com rajadas que atravessam o campo), as folhas e os panos. Biomas e climas também têm vento.
+- {caixinha:fx.cor_cena} e {caixinha:fx.cor_cena_lugar}: a cor da cena como num filme (exposição, temperatura, saturação, contraste, vinheta, névoa baixa), aos poucos.
+- {caixinha:fx.jeito_material} e {caixinha:fx.voltar_material}: muda o jeito de um material para todo mundo, na hora ou aos poucos (a floresta perde a cor, a pedra esquenta e brilha).

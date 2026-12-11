@@ -20,6 +20,10 @@ var _lista: VBoxContainer
 var _cores: GridContainer
 var _dir: VBoxContainer
 var _formas: Array = []  ## [nome, cubos]
+var em_laboratorio := false
+var _medida: Label
+var _t_medida := 0.0
+var _quadros := 0
 
 
 func _ready() -> void:
@@ -72,6 +76,14 @@ func _ready() -> void:
 	var bl := CowTema.botao("Letras / Formas", "Ver com letras ou só as formas com luz")
 	bl.pressed.connect(func() -> void: vista.letras = not vista.letras)
 	hb.add_child(bl)
+	var blab := CowTema.botao("Laboratório", "Uma cena de teste com todos os materiais, árvores, água, capim, fogo e um personagem, com a medida de quanto custa desenhar (para comparar estilos, qualidades e jeitos). Não muda o projeto.")
+	blab.toggle_mode = true
+	blab.toggled.connect(func(on: bool) -> void: laboratorio(on))
+	hb.add_child(blab)
+	_medida = CowTema.rotulo("", 12, CowTema.APAGADO)
+	_medida.visible = false
+	vista.add_child(_medida)
+	_medida.position = Vector2(10, 8)
 	hb.add_child(CowTema.rotulo("   roda do mouse aproxima · Q/E giram", 13, CowTema.APAGADO))
 
 	var sd := ScrollContainer.new()
@@ -731,6 +743,8 @@ func _mudar_cor(i: int, nome: String, c: Color) -> void:
 
 ## Uma bola, um cubo e uma coluna feitos com o material escolhido, na cor escolhida.
 func _montar_prevista() -> void:
+	if em_laboratorio:
+		return
 	var v := escolhido * 64 + tinta
 	var bola := {}
 	var cubo := {}
@@ -752,6 +766,73 @@ func _montar_prevista() -> void:
 		i += 1
 	lista.append({"chave": "luz", "modelo": "", "props": {"posicao": Vector3(0, 1.6, 2.2), "luz": 0.0}})
 	vista.sincronizar(lista)
+
+
+## O laboratório de qualidade visual: uma cena de teste (só na prévia, não vai para o projeto) com todos os
+## materiais em bola, cubo e coluna, árvores do gerador, um lago, capim com um caminho, fogo e um
+## personagem do projeto, e a medida do desenho (tempo por quadro, chamadas, triângulos).
+func laboratorio(ligar: bool) -> void:
+	em_laboratorio = ligar
+	_medida.visible = ligar
+	if not ligar:
+		vista.usar_terreno(CowTerreno.novo(14, 1.0))
+		vista.alvo = Vector3(0, 0.6, 0)
+		vista.pular_zoom(5.5)
+		vista.luz_de_estudio = true
+		_montar_prevista()
+		return
+	var t := CowTerreno.novo(40, 1.0)
+	t.pintar(Vector3(10, 0, 8), 4.5, CowTerreno.AGUA)
+	for i in 30:
+		t.pintar(Vector3(-14 + i, 0, -1.5 + sin(i * 0.4) * 1.5), 0.9, 1)
+	CowMascaras.aplicar(t, [CowMascaras.prontas()[0][2][0]])
+	vista.usar_terreno(t)
+	vista.luz_de_estudio = false
+	var lista := []
+	var k := 0
+	for id: int in Catalogo.ids():
+		var v := id * 64 + 2
+		var bola := {}
+		for x in range(-4, 5):
+			for y in range(0, 9):
+				for z in range(-4, 5):
+					if Vector3(x, y - 4, z).length() <= 4.3:
+						bola[Vector3i(x, y, z)] = v
+		lista.append({"chave": "lab%d" % id, "modelo": "", "malha": CowMalhas.de_cubos(bola, 0.12), "props": {"posicao": Vector3(-12.0 + (k % 8) * 1.7, 0, -12.0 + (k / 8) * 1.9)}})
+		k += 1
+	var j := 0
+	for f: String in ["redonda", "pinheiro", "chorao", "arbusto", "seca"]:
+		lista.append({"chave": "labarv%d" % j, "modelo": "", "malha": CowMalhas.de_cubos(CowArvore.gerar({"forma": f, "semente": 2 + j}), 0.09), "props": {"posicao": Vector3(-12.0 + j * 4.2, 0, 4.0)}})
+		j += 1
+	# um personagem do projeto (de preferência um com esqueleto), parado no caminho
+	var escolhido_mod := ""
+	for mid: String in projeto.modelos:
+		var pc := str(projeto.modelos[mid].get("aparencia", ""))
+		if pc != "" and (escolhido_mod == "" or projeto.esqueletos.has(pc)):
+			escolhido_mod = mid
+			if projeto.esqueletos.has(pc):
+				break
+	if escolhido_mod != "":
+		lista.append({"chave": "labpers", "modelo": escolhido_mod, "props": {"posicao": Vector3(0.0, 0, -1.0)}})
+	lista.append({"chave": "labfogo", "modelo": "", "props": {"posicao": Vector3(3.0, 0, -1.0), "luz": 2.4}})
+	vista.sincronizar(lista)
+	vista.soltar_efeito(CowEfeito.novo("labfogo", "Fogo", "Fogo"), Vector3(3.0, 0.0, -1.0), 0.0)
+	vista.alvo = Vector3(0, 0.5, -2)
+	vista.pular_zoom(26.0)
+
+
+func _process(delta: float) -> void:
+	if not em_laboratorio or not is_visible_in_tree():
+		return
+	_quadros += 1
+	_t_medida += delta
+	if _t_medida >= 0.5:
+		var ms := _t_medida * 1000.0 / maxf(_quadros, 1)
+		var dc := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+		var pr := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+		_medida.text = "%.1f ms por quadro (%d por segundo) · %d chamadas · %d mil triângulos · qualidade %s · %s" % [ms, roundi(1000.0 / maxf(ms, 0.01)), dc, pr / 1000, str(vista.config.get("qualidade", "alta")), "letras" if vista.letras else "formas"]
+		_t_medida = 0.0
+		_quadros = 0
 
 
 ## O catálogo mudou: prévia, e quem mais usa (o Studio repassa para peças, mundo e jogo).

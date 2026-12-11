@@ -1,7 +1,7 @@
 # Cow Engine — Cow Studio 1.0
 
 Programa para criar jogos 3D em que tudo na tela é desenhado com letras, sem escrever código, sem
-internet e sem inteligência artificial. Versão 1.9.0.
+internet e sem inteligência artificial. Versão 2.0.0.
 
 ## Instalar no Linux (Linux Mint, Ubuntu)
 
@@ -67,14 +67,14 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Cow Studio (1.9.0)
+## Cow Studio (2.0.0)
 
 Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio. A tela tem cinco regiões, iguais em todos os
 estúdios: a barra da esquerda (os estúdios), o cabeçalho (menu do projeto, onde você está, a pesquisa
 "O que você quer fazer?", Testar), o explorador do projeto (esquerda), a área de trabalho e o inspetor
 (direita), e o painel de baixo (o laboratório). Dá para esconder, mostrar e arrastar cada painel; os
 Ajustes mudam o tamanho da interface e do texto e os atalhos. Os espaços: **Peças** (cubinhos),
-**Materiais** (quais letras, em ASCII, Unicode, híbrido ou gráfico, com densidade, direção, cor e silhueta próprias, e como reagem à luz; e as cores), **Efeitos** (fogo, fumaça, magia em camadas de letras), **Animação** (esqueleto das peças e animações com linha do tempo), **Som** (sons por síntese e músicas num sequenciador), **Mundo** (chão, construção, pincéis, carimbos, regiões e geração), **Lógica** (regras com caixinhas e laboratório), **IA** (mentes: o que cada um precisa, sente, percebe e como decide) e **Telas** (HUD, menus, inventários, conversas, cenas e missões); Peças, Materiais, Efeitos e Animação ficam juntos em **Arte**. **Testar**
+**Materiais** (quais letras, em ASCII, Unicode, híbrido ou gráfico, com densidade, direção, segunda cor, movimento e silhueta próprias, jeitos prontos e um laboratório de qualidade visual; e as cores), **Efeitos** (fogo, fumaça, magia, chuva, neve, cachoeira em camadas de letras), **Animação** (esqueleto das peças e animações com linha do tempo), **Som** (sons por síntese e músicas num sequenciador), **Mundo** (chão, chão por regras, construção, pincéis, carimbos, regiões e geração; estilos, luz e cor da cena), **Lógica** (regras com caixinhas e laboratório), **IA** (mentes: o que cada um precisa, sente, percebe e como decide) e **Telas** (HUD, menus, inventários, conversas, cenas e missões); Peças, Materiais, Efeitos e Animação ficam juntos em **Arte**. **Testar**
 joga o mundo aberto em letras, isométrico (W A S D andam, E interage, Esc para; F4 abre o painel de teste:
 pausar, acelerar, desempenho, inspecionar e mudar coisas, estresse, eventos e problemas). Na primeira vez ele copia o projeto de exemplo para
 `Documentos/Cow Studio/projetos/exemplo`. Aperte **Ajuda** (ou F1) para o Manual e os Primeiros passos (o tutorial).
