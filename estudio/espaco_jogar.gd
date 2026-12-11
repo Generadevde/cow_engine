@@ -141,6 +141,8 @@ func _process(delta: float) -> void:
 		return
 	sim.teclas = _apertadas.duplicate()
 	sim.avancar(minf(delta, 0.1))
+	var quem: Variant = sim.camera.get("seguir")
+	vista.esconder_por = quem.props.get("posicao") if (quem is CowEntidade and quem.viva) else null
 	vista.sincronizar(sim.entidades.values())
 	# efeitos pedidos pelas regras (caixinha Mostrar efeito)
 	for r: Dictionary in sim.visuais:

@@ -293,6 +293,28 @@ Depois disso volta o Estúdio de Mundos, na ordem de prioridade da diretriz de M
   diferentes) para cada carimbada sair diferente. Contorno e prévia antes de clicar.
 - Pincéis e carimbos ficam no projeto. A biblioteca pessoal para levar a outros projetos fica para depois.
 
+### Construção (0.6.1)
+
+- Ferramenta "Construir" no espaço Mundo: Sala (arraste: piso e quatro paredes), Parede (de uma ponta à
+  outra), Piso, Telhado (duas águas em cima das paredes do andar), Porta e Janela (clique na parede: abre o
+  buraco e põe a porta ou a janela), Escada (até o próximo andar, R gira). Andar (térreo, de cima, subsolo),
+  "ver só até este andar", pé-direito, espessura, inclinação do telhado, grade de encaixe, nivelar o chão
+  embaixo, e material e cor de paredes, piso e telhado (os materiais do projeto).
+- Cada parte é uma entidade comum com a aparência especial "@parede", "@piso"...: a forma vem das
+  propriedades (comprimento, altura, espessura, aberturas...), então dá para mudar valores, copiar, apagar,
+  virar carimbo e pôr regras (estruturas que quebram, porta trancada). Os modelos de construção são criados
+  no projeto na primeira vez que se constrói.
+- Porta funciona: abre e fecha com E (regra "Porta abre e fecha", que você pode mudar).
+- Colisão: paredes, portas fechadas e coisas com a propriedade "solido" seguram quem anda pelas caixinhas
+  "Mover" e "Ir até" (escorrega ao longo da parede). Caixinha "Cabe aqui?" para regras.
+- No jogo, quando quem a câmera segue entra numa construção, o telhado e os andares de cima somem.
+- Caixinhas do grupo Construção (Construir parede, piso, telhado, Abrir porta ou janela) para geradores de
+  casas e para o jogador construir nos jogos, com os custos e regras que você inventar.
+- Construção modular: em "Pôr uma coisa", "Encaixar" usa grade, gira de 90 em 90 (R), escolhe a altura (para
+  empilhar) e encosta a peça na vizinha, face com face e alinhada.
+- Falta: NPCs acharem caminho em volta das paredes (hoje eles escorregam, mas não contornam), luz de dentro
+  separada da de fora, mobília pronta (é só pôr coisas do projeto dentro).
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

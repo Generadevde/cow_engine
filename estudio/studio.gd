@@ -573,6 +573,9 @@ func _rodar_teste() -> void:
 		"pincel":
 			if _quadro == 10:
 				_teste_pincel()
+		"construir":
+			if _quadro == 10:
+				_teste_construir()
 		"materiais":
 			match _quadro:
 				10:
@@ -830,4 +833,53 @@ func _teste_pincel() -> void:
 	for i in 8:
 		await get_tree().process_frame
 	_foto("pincel_carimbo")
+	get_tree().quit()
+
+
+## Fotos da construção (COW_ESTUDIO_TESTE=construir).
+func _teste_construir() -> void:
+	ir_para("Mundo")
+	var v := mundo.vista
+	v.alvo = Vector3(11, 0, 9)
+	v.pular_zoom(16.0)
+	v.hora = 15.0
+	# abre espaço: tira as coisas do lugar (menos o herói)
+	mundo.escolher_ferramenta(CowEspacoMundo.F.AREA)
+	mundo._area_a = Vector2(6, 4)
+	mundo._area_b = Vector2(17, 14)
+	var tirar := mundo._na_area().filter(func(i: int) -> bool: return mundo._entidades()[i].get("modelo") != "heroi")
+	mundo._apagar_indices(tirar)
+	mundo._terreno.pintar_pincel(Vector3(11.5, 0, 9), 6.0, 0, "quadrado")
+	mundo.escolher_ferramenta(CowEspacoMundo.F.CONSTRUIR)
+	mundo._lembrar()
+	mundo.modo_construir = "sala"
+	mundo._construir_clique(Vector3(8, 0, 6))
+	mundo._con_b = Vector2(15, 11)
+	mundo._terminar()
+	mundo.modo_construir = "porta"
+	mundo._construir_clique(Vector3(11.5, 0, 11))
+	mundo.modo_construir = "janela"
+	mundo._construir_clique(Vector3(15, 0, 8.5))
+	mundo._construir_clique(Vector3(9.5, 0, 11))
+	for i in 8:
+		await get_tree().process_frame
+	_foto("construir_sala")
+	mundo.modo_construir = "telhado"
+	mundo._construir_clique(Vector3(8, 0, 6))
+	mundo._con_b = Vector2(15, 11)
+	mundo._terminar()
+	mundo.ver_um_andar = false
+	mundo._sincronizar()
+	for i in 8:
+		await get_tree().process_frame
+	_foto("construir_telhado")
+	salvar()
+	testar()
+	for i in 20:
+		await get_tree().process_frame
+	var h: CowEntidade = jogar.sim.todas("heroi")[0]
+	jogar.sim.mudar(h, "posicao", Vector3(11.5, 0, 9))
+	for i in 20:
+		await get_tree().process_frame
+	_foto("construir_dentro")
 	get_tree().quit()

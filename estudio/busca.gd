@@ -33,6 +33,8 @@ const GRUPOS := [
 		["com.emitir", "ent.interagir", "com.registrar"]],
 	["Jogador e câmera", "Teclado, a direção das setas, o que a câmera segue e o zoom.",
 		["jog.direcao", "jog.tecla", "jog.camera", "jog.zoom", "jog.zoom_agora", "jog.material", "jog.aparencia"]],
+	["Construir", "Paredes, pisos, telhados, portas e janelas pelas regras; ver se uma coisa cabe num lugar.",
+		["con.parede", "con.piso", "con.telhado", "con.abertura", "con.livre"]],
 	["Efeitos e aparência", "Fogo, fumaça, magia, trocar material e aparência.",
 		["fx.mostrar", "fx.prender", "jog.material", "jog.aparencia"]],
 	["Listas e tabelas", "Guardar e mexer em vários valores juntos.",
@@ -86,7 +88,7 @@ const INTENCOES := {
 	"estado": ["ctl.mudar_estado", "ev.entrar_estado", "ev.sair_estado"], "modo": ["ctl.mudar_estado"], "dorm": ["ctl.mudar_estado", "ev.entrar_estado"],
 	"tecla": ["ev.tecla", "jog.tecla"], "machuc": ["dado.somar"], "dano": ["dado.somar"], "ferir": ["dado.somar"], "curar": ["dado.somar", "dado.mudar"],
 	"explos": ["fx.mostrar", "ent.destruir", "esp.perto", "com.emitir"], "atac": ["esp.mais_perto", "dado.somar", "ent.interagir"], "comer": ["dado.somar", "ev.receber"],
-	"crescer": ["dado.somar", "ev.cada", "jog.aparencia"], "visual": ["jog.aparencia"], "aparencia": ["jog.aparencia"], "camera": ["jog.camera", "jog.zoom"], "zoom": ["jog.zoom", "jog.zoom_agora"], "material": ["jog.material"], "efeito": ["fx.mostrar", "fx.prender"], "fogo": ["fx.mostrar", "fx.prender"], "fumaca": ["fx.mostrar"], "magia": ["fx.mostrar", "fx.prender"], "particula": ["fx.mostrar"], "aura": ["fx.prender"], "temperatura": ["jog.material", "ev.mudou"], "brilh": ["jog.material"], "aproxim": ["jog.zoom"], "afast": ["jog.zoom"],
+	"crescer": ["dado.somar", "ev.cada", "jog.aparencia"], "visual": ["jog.aparencia"], "aparencia": ["jog.aparencia"], "camera": ["jog.camera", "jog.zoom"], "zoom": ["jog.zoom", "jog.zoom_agora"], "material": ["jog.material"], "parede": ["con.parede", "con.abertura"], "constru": ["con.parede", "con.piso", "con.telhado"], "casa": ["con.parede", "con.piso", "con.telhado"], "porta": ["con.abertura"], "janela": ["con.abertura"], "telhado": ["con.telhado"], "piso": ["con.piso"], "colis": ["con.livre"], "cabe": ["con.livre"], "bater": ["con.livre"], "efeito": ["fx.mostrar", "fx.prender"], "fogo": ["fx.mostrar", "fx.prender"], "fumaca": ["fx.mostrar"], "magia": ["fx.mostrar", "fx.prender"], "particula": ["fx.mostrar"], "aura": ["fx.prender"], "temperatura": ["jog.material", "ev.mudou"], "brilh": ["jog.material"], "aproxim": ["jog.zoom"], "afast": ["jog.zoom"],
 	"teclado": ["jog.direcao", "jog.tecla", "ev.tecla"], "ovo": ["ent.criar", "ctl.chance"], "plant": ["ev.novo_dia", "dado.somar", "ent.criar"], "apert": ["ev.tecla"], "botao": ["ev.tecla"], "jogador": ["ev.tecla", "ev.interagir"],
 	"interag": ["ev.interagir", "ent.interagir"], "tocar": ["ev.interagir"], "usar": ["ev.interagir", "ent.interagir"], "convers": ["ev.interagir"],
 }

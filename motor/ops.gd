@@ -7,7 +7,7 @@ extends RefCounted
 ##   "entra_fluxo", "fsai": [saídas de fluxo], "pura", "evento", "f": Callable(CowPasso)}
 ## extra: {"fixo": true} (só escrito, sem fio), {"dica": "prop"|"evento"|"modelo"|"estado"|"tecla"}, {"opcoes": [...]}
 
-const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
+const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Construção", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
 const COMPARA := ["=", "≠", ">", "<", "≥", "≤"]
 
 static var _lista := {}
@@ -138,6 +138,12 @@ func _montar() -> void:
 	var EF := {"dica": "efeito"}
 	_op("fx.mostrar", "Visual", "Mostrar efeito", "Solta um efeito (do espaço Efeitos) uma vez. Ligue uma entidade para ele nascer nela, ou um ponto. \"seguir\": o efeito anda junto com a entidade. Duração 0 = a do efeito.", [["efeito", "texto", "", EF], ["entidade", "entidade", null], ["ponto", "ponto", null], ["seguir", "sim_nao", false], ["duração", "num", 0.0]], [], ">então", f_mostrar_efeito)
 	_op("fx.prender", "Visual", "Prender efeito", "A entidade passa a ter este efeito o tempo todo (fogo numa tocha, aura num herói). Vazio tira o efeito.", [["entidade", "entidade", null], ["efeito", "texto", "", EF]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "efeito", p.t("efeito")); return "então")
+	var MATC := {"dica": "material"}
+	_op("con.parede", "Construção", "Construir parede", "Cria uma parede de um ponto a outro (para jogos com construção, ou geradores de casas). O jogo decide custos e regras antes de chamar.", [["de", "ponto", null], ["até", "ponto", null], ["altura", "num", 3.0], ["espessura", "num", 0.2], ["material", "texto", "Madeira", MATC], ["tinta", "num", 19.0]], [["parede", "entidade"]], ">então", f_con_parede)
+	_op("con.piso", "Construção", "Construir piso", "Cria um piso retangular com o meio no ponto.", [["meio", "ponto", null], ["largura", "num", 4.0], ["fundo", "num", 4.0], ["material", "texto", "Madeira", MATC], ["tinta", "num", 18.0]], [["piso", "entidade"]], ">então", f_con_piso)
+	_op("con.telhado", "Construção", "Construir telhado", "Cria um telhado de duas águas sobre um retângulo. \"altura\": onde ele começa (em cima das paredes).", [["meio", "ponto", null], ["largura", "num", 4.0], ["fundo", "num", 4.0], ["altura", "num", 3.0], ["inclinação", "num", 0.7], ["material", "texto", "Telha", MATC], ["tinta", "num", 16.0]], [["telhado", "entidade"]], ">então", f_con_telhado)
+	_op("con.abertura", "Construção", "Abrir porta ou janela", "Abre um buraco na parede perto do ponto e põe uma porta (que abre com E) ou uma janela.", [["parede", "entidade", null], ["ponto", "ponto", null], ["tipo", "opcao", "porta", {"opcoes": ["porta", "janela"]}]], [["coisa", "entidade"]], ">então", f_con_abertura)
+	_op("con.livre", "Construção", "Cabe aqui?", "Se uma coisa de tal raio cabe neste ponto sem bater em paredes, portas fechadas ou coisas sólidas.", [["ponto", "ponto", null], ["raio", "num", 0.3]], [["cabe", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.livre(null, p.p("ponto"), p.n("raio")))
 	_op("jog.camera", "Jogador", "Câmera seguir", "A câmera passa a acompanhar esta entidade.", [["entidade", "entidade", null], ["zoom", "num", 14.0]], [], ">então", func(p: CowPasso) -> String: p.sim.camera["seguir"] = p.e("entidade"); p.sim.camera["zoom"] = p.n("zoom"); return "então")
 	_op("jog.aparencia", "Jogador", "Mudar aparência", "Troca a peça de cubinhos que desenha a entidade (ex.: árvore vira toco). Vazio volta para a do modelo.", [["entidade", "entidade", null], ["peça", "texto", "", {"dica": "peca"}]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "aparencia", p.t("peça")); return "então")
 
@@ -256,6 +262,54 @@ func f_mostrar_efeito(p: CowPasso) -> String:
 	p.sim.visuais.append(pedido)
 	if p.sim.visuais.size() > 500:
 		p.sim.visuais.pop_front()
+	return "então"
+
+
+func _construir(p: CowPasso, modelo: String, props: Dictionary) -> CowEntidade:
+	CowConstrucao.preparar(p.sim.projeto)
+	return p.sim.criar(modelo, props)
+
+
+func f_con_parede(p: CowPasso) -> String:
+	var a := p.p("de")
+	var b := p.p("até")
+	var d := Vector2(b.x - a.x, b.z - a.z)
+	if d.length() < 0.05:
+		p.avisar("Construir parede: os dois pontos são iguais.")
+		return "então"
+	var e := _construir(p, "parede", {"posicao": Vector3((a.x + b.x) * 0.5, a.y, (a.z + b.z) * 0.5), "giro": rad_to_deg(atan2(-d.y, d.x)),
+		"comprimento": d.length(), "altura": p.n("altura"), "espessura": p.n("espessura"), "material": float(maxi(Catalogo.id_de(p.t("material")), 1)), "tinta": p.n("tinta")})
+	p.sai("parede", e)
+	return "então"
+
+
+func f_con_piso(p: CowPasso) -> String:
+	var e := _construir(p, "piso", {"posicao": p.p("meio"), "largura": p.n("largura"), "fundo": p.n("fundo"),
+		"material": float(maxi(Catalogo.id_de(p.t("material")), 1)), "tinta": p.n("tinta")})
+	p.sai("piso", e)
+	return "então"
+
+
+func f_con_telhado(p: CowPasso) -> String:
+	var m := p.p("meio")
+	var e := _construir(p, "telhado", {"posicao": Vector3(m.x, m.y + p.n("altura"), m.z), "largura": p.n("largura"), "fundo": p.n("fundo"),
+		"inclinacao": p.n("inclinação"), "material": float(maxi(Catalogo.id_de(p.t("material")), 1)), "tinta": p.n("tinta")})
+	p.sai("telhado", e)
+	return "então"
+
+
+func f_con_abertura(p: CowPasso) -> String:
+	var w := p.e("parede")
+	if w == null:
+		p.avisar("Abrir porta ou janela: ligue uma parede.")
+		return "então"
+	var r := CowConstrucao.abrir(p.sim.projeto, w.props, p.p("ponto"), p.t("tipo"))
+	if r.is_empty():
+		p.avisar("Abrir porta ou janela: não cabe nesse lugar da parede.")
+		return "então"
+	p.sim.mudar(w, "aberturas", r["aberturas"])
+	var e := _construir(p, r["modelo"], r["props"])
+	p.sai("coisa", e)
 	return "então"
 
 
@@ -552,7 +606,7 @@ func f_mover(p: CowPasso) -> String:
 	var d := p.p("direção")
 	if e and d.length() > 0.0001:
 		var pos: Vector3 = e.props.get("posicao", Vector3.ZERO)
-		p.sim.mudar(e, "posicao", pos + d.normalized() * p.n("distância"))
+		p.sim.mudar(e, "posicao", p.sim.mover_sem_atravessar(e, pos, pos + d.normalized() * p.n("distância")))
 		p.sim.mudar(e, "giro", rad_to_deg(atan2(d.x, d.z)))
 	return "então"
 
@@ -593,6 +647,6 @@ func f_ir_para(p: CowPasso) -> String:
 		p.sim.mudar(e, "posicao", alvo)
 		return "chegou"
 	var dir := (alvo - pos).normalized()
-	p.sim.mudar(e, "posicao", pos + dir * passo)
+	p.sim.mudar(e, "posicao", p.sim.mover_sem_atravessar(e, pos, pos + dir * passo))
 	p.sim.mudar(e, "giro", rad_to_deg(atan2(dir.x, dir.z)))
 	return "andando"

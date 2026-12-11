@@ -6,8 +6,8 @@ extends HBoxContainer
 signal mudou
 signal recado(texto: String)
 
-enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO }
-const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos"]
+enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO, CONSTRUIR }
+const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos", "Construir"]
 const DICAS := [
 	"Clique numa coisa para escolher. Arraste para mudar de lugar. Delete apaga. R gira.",
 	"Clique e arraste para pintar o chão do tipo escolhido.",
@@ -17,9 +17,14 @@ const DICAS := [
 	"Arraste para marcar uma área. Depois: copiar, mover, apagar, subir, pintar ou trocar o que tem dentro.",
 	"Arraste para espalhar as coisas do pincel (os pontinhos mostram onde vão cair). Botão direito tira.",
 	"Clique para pôr o carimbo. R gira 90 graus. O contorno mostra onde ele fica.",
+	"Sala, piso e telhado: arraste um retângulo. Parede: arraste de uma ponta à outra. Porta e janela: clique numa parede. Escada: clique (R gira).",
 ]
 ## As ferramentas agrupadas pelo que se quer fazer.
-const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR, F.PINCEL, F.CARIMBO]], ["Apagar", [F.APAGAR]]]
+const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR, F.PINCEL, F.CARIMBO]], ["Construir", [F.CONSTRUIR]], ["Apagar", [F.APAGAR]]]
+const MODOS_CONSTRUIR := [["sala", "Sala", "Piso com quatro paredes (arraste)"], ["parede", "Parede", "Uma parede (arraste de uma ponta à outra)"],
+	["piso", "Piso", "Só o piso (arraste)"], ["telhado", "Telhado", "Telhado de duas águas em cima das paredes deste andar (arraste)"],
+	["porta", "Porta", "Clique numa parede: abre um buraco e põe uma porta que abre com E"], ["janela", "Janela", "Clique numa parede: abre um buraco com janela"],
+	["escada", "Escada", "Clique: uma escada até o próximo andar (R gira)"]]
 const MODOS := [["subir", "Subir"], ["descer", "Descer"], ["alisar", "Alisar"], ["nivelar", "Nivelar"], ["ruido", "Ruído"], ["erosao", "Erosão"]]
 const CAMADAS_PADRAO := ["Terreno", "Vegetação", "Construções", "Objetos", "Criaturas", "Efeitos", "Regiões"]
 
@@ -53,6 +58,22 @@ var _semente_carimbo := 1
 var _previa: Array = []  ## o que o pincel ou o carimbo poria onde o mouse está
 var _previa_onde := Vector3(INF, 0, INF)
 var _sim_pincel: CowSim
+var encaixar_pecas := false
+var grade_pecas := 1.0
+var giro_pecas := 0.0
+var altura_pecas := 0.0
+var modo_construir := "sala"
+var andar := 0
+var altura_andar := 3.0
+var espessura := 0.2
+var grade := 0.5
+var nivelar_chao := true
+var ver_um_andar := true
+var inclinacao := 0.7
+var escada_giro := 0.0
+var materiais_con := {"parede": [5, 19], "piso": [5, 18], "telhado": [15, 16]}  ## material e tinta
+var _con_a: Variant = null
+var _con_b: Variant = null
 var _semente := 1
 var suave_pintar := 0.0
 
@@ -261,6 +282,7 @@ func _sincronizar() -> void:
 			continue
 		lista.append({"chave": i, "modelo": projeto.resolver_modelo(str(e.get("modelo", ""))), "props": e.get("props", {})})
 	vista.escolhido = _escolhido
+	vista.cortar_acima = andar * altura_andar + 0.05 if (ferramenta == F.CONSTRUIR and ver_um_andar) else INF
 	vista.sincronizar(lista)
 
 
@@ -305,6 +327,8 @@ func escolher_ferramenta(f: int) -> void:
 					escolher_ferramenta(F.TERRENO))
 				gm.add_child(b)
 			_controle_pincel()
+		F.CONSTRUIR:
+			_painel_construir_esq()
 		F.PINCEL:
 			_lista_recursos(projeto.pinceis, pincel_id, "+ Pincel novo", func(id: String) -> void:
 				pincel_id = id
@@ -339,8 +363,20 @@ func escolher_ferramenta(f: int) -> void:
 		F.CARIMBAR:
 			_girar_ao_acaso = CheckBox.new()
 			_girar_ao_acaso.text = "Girar ao acaso"
-			_girar_ao_acaso.button_pressed = true
+			_girar_ao_acaso.button_pressed = not encaixar_pecas
 			_esq_extra.add_child(_girar_ao_acaso)
+			var ce := CheckBox.new()
+			ce.text = "Encaixar (construção modular)"
+			ce.tooltip_text = "Para montar com peças suas: a peça encaixa na grade e encosta certinho na peça vizinha. R gira 90 graus."
+			ce.button_pressed = encaixar_pecas
+			ce.toggled.connect(func(on: bool) -> void:
+				encaixar_pecas = on
+				escolher_ferramenta(F.CARIMBAR))
+			_esq_extra.add_child(ce)
+			if encaixar_pecas:
+				_deslizante(_esq_extra, "Grade", "Tamanho da grade de encaixe, em metros", grade_pecas, 0.1, 4.0, 0.1, func(v: float) -> void: grade_pecas = v)
+				_deslizante(_esq_extra, "Giro", "Para que lado a peça fica (R gira 90 graus)", giro_pecas, 0.0, 270.0, 90.0, func(v: float) -> void: giro_pecas = v)
+				_deslizante(_esq_extra, "Altura", "Quanto acima do chão (para empilhar e fazer andares)", altura_pecas, -10.0, 30.0, 0.1, func(v: float) -> void: altura_pecas = v)
 	_pe.text = "  " + DICAS[f] + "      Botão do meio (ou espaço + arrastar) move a vista · roda aproxima · Q e E giram"
 	_mostrar_dir()
 
@@ -456,7 +492,13 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 				_mostrar_dir()
 				mudou.emit()
 		KEY_R:
-			if ferramenta == F.CARIMBO:
+			if ferramenta == F.CARIMBAR and encaixar_pecas:
+				giro_pecas = fposmod(giro_pecas + 90.0, 360.0)
+				escolher_ferramenta(F.CARIMBAR)
+			elif ferramenta == F.CONSTRUIR:
+				escada_giro = fposmod(escada_giro + 90.0, 360.0)
+				recado.emit("Escada virada para %d graus." % int(escada_giro))
+			elif ferramenta == F.CARIMBO:
 				carimbo_giro = fposmod(carimbo_giro + 90.0, 360.0)
 				_previa_onde = Vector3(INF, 0, INF)
 				escolher_ferramenta(F.CARIMBO)
@@ -488,6 +530,11 @@ func _comecar(pos: Vector2) -> void:
 		_arrastando = false
 		return
 	match ferramenta:
+		F.CONSTRUIR:
+			if no_chao == null:
+				return
+			_construir_clique(no_chao)
+			return
 		F.CARIMBO:
 			if no_chao == null:
 				return
@@ -522,7 +569,10 @@ func _comecar(pos: Vector2) -> void:
 				recado.emit("Escolha no painel da direita o que carimbar.")
 				return
 			var props := {"posicao": Vector3(snappedf(p.x, 0.1), 0, snappedf(p.z, 0.1))}
-			if _girar_ao_acaso and _girar_ao_acaso.button_pressed:
+			if encaixar_pecas:
+				props["posicao"] = _posicao_encaixada(modelo_carimbo, Vector3(p.x, altura_pecas, p.z))
+				props["giro"] = giro_pecas
+			elif _girar_ao_acaso and _girar_ao_acaso.button_pressed:
 				props["giro"] = randf() * 360.0
 				props["tamanho"] = randf_range(0.9, 1.1)
 			_entidades().append({"modelo": modelo_carimbo, "nome": "", "props": props})
@@ -537,6 +587,9 @@ func _continuar(pos: Vector2) -> void:
 	if p == null:
 		return
 	match ferramenta:
+		F.CONSTRUIR:
+			if _con_a != null:
+				_con_b = _encaixar(Vector2(p.x, p.z))
 		F.AREA:
 			if not _colando and _area_a != null:
 				_area_b = Vector2(p.x, p.z)
@@ -574,6 +627,8 @@ func _entidade_livre(pos: Vector2) -> Variant:
 
 
 func _terminar() -> void:
+	if ferramenta == F.CONSTRUIR and _con_a != null:
+		_construir_arraste()
 	if _malha_suja:
 		vista.usar_terreno(_terreno)
 		_malha_suja = false
@@ -650,6 +705,9 @@ func _mostrar_dir() -> void:
 		return
 	if ferramenta == F.PINCEL:
 		_painel_pincel()
+		return
+	if ferramenta == F.CONSTRUIR:
+		_painel_construir_dir()
 		return
 	if ferramenta == F.CARIMBO:
 		_painel_carimbo()
@@ -1091,6 +1149,19 @@ func _desenhar_sobre() -> void:
 			var pp: Vector3 = e["props"]["posicao"]
 			var sp := vista.posicao_na_tela(Vector3(pp.x, _terreno.altura_em(pp.x, pp.z) + pp.y + 0.05, pp.z))
 			_sobre.draw_circle(sp, 3.0, Color(CowTema.VERDE, 0.95))
+	if ferramenta == F.CONSTRUIR and _con_a != null and _con_b != null:
+		var a: Vector2 = _con_a
+		var b: Vector2 = _con_b
+		var y0 := andar * altura_andar
+		var cantos: Array = [a, b] if modo_construir == "parede" else [a, Vector2(b.x, a.y), b, Vector2(a.x, b.y), a]
+		var pts5 := PackedVector2Array()
+		for k in cantos.size() - 1:
+			for t3 in 9:
+				var q3: Vector2 = (cantos[k] as Vector2).lerp(cantos[k + 1], t3 / 8.0)
+				pts5.append(vista.posicao_na_tela(Vector3(q3.x, _terreno.altura_em(q3.x, q3.y) + y0 + 0.05, q3.y)))
+		_sobre.draw_polyline(pts5, Color(CowTema.VERDE, 0.95), 2.5, true)
+		var tam := (b - a).abs()
+		_sobre.draw_string(get_theme_default_font(), pts5[pts5.size() / 2] + Vector2(8, -8), ("%.1f m" % a.distance_to(b)) if modo_construir == "parede" else ("%.1f × %.1f m" % [tam.x, tam.y]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, CowTema.VERDE)
 	if ferramenta == F.AREA:
 		var ret := _area_rect()
 		if _colando and _mouse_chao is Vector3 and not _area_copia.is_empty():
@@ -1391,3 +1462,240 @@ func _painel_carimbo() -> void:
 		carimbo_id = ""
 		mudou.emit()
 		escolher_ferramenta(F.CARIMBO))
+
+
+
+# --- construir -----------------------------------------------------------------------
+
+func _encaixar(v: Vector2) -> Vector2:
+	if grade <= 0.0:
+		return v
+	return Vector2(snappedf(v.x, grade), snappedf(v.y, grade))
+
+
+func _painel_construir_esq() -> void:
+	_esq_extra.add_child(CowTema.titulo("O que construir"))
+	var gm := GridContainer.new()
+	gm.columns = 3
+	_esq_extra.add_child(gm)
+	for md: Array in MODOS_CONSTRUIR:
+		var b := CowTema.botao(md[1], md[2])
+		b.toggle_mode = true
+		b.button_pressed = md[0] == modo_construir
+		b.pressed.connect(func() -> void:
+			modo_construir = md[0]
+			escolher_ferramenta(F.CONSTRUIR))
+		gm.add_child(b)
+	var ha := HBoxContainer.new()
+	ha.add_child(CowTema.rotulo("Andar", 13, CowTema.APAGADO))
+	var sa := SpinBox.new()
+	sa.min_value = -5
+	sa.max_value = 30
+	sa.value = andar
+	sa.tooltip_text = "0 = térreo; 1 = primeiro andar; -1 = subsolo"
+	sa.value_changed.connect(func(v: float) -> void:
+		andar = int(v)
+		_sincronizar())
+	ha.add_child(sa)
+	_esq_extra.add_child(ha)
+	var cv := CheckBox.new()
+	cv.text = "Ver só até este andar"
+	cv.button_pressed = ver_um_andar
+	cv.toggled.connect(func(on: bool) -> void:
+		ver_um_andar = on
+		_sincronizar())
+	_esq_extra.add_child(cv)
+	var dob := CowTema.dobravel("Mais")
+	_esq_extra.add_child(dob[0])
+	var m: VBoxContainer = dob[1]
+	_deslizante(m, "Pé-direito", "Altura de cada andar (e das paredes)", altura_andar, 2.0, 8.0, 0.1, func(v: float) -> void: altura_andar = v)
+	_deslizante(m, "Espessura", "Espessura das paredes", espessura, 0.05, 1.5, 0.05, func(v: float) -> void: espessura = v)
+	_deslizante(m, "Telhado", "Inclinação do telhado (1 = 45 graus)", inclinacao, 0.1, 2.0, 0.05, func(v: float) -> void: inclinacao = v)
+	var og := OptionButton.new()
+	var grades := [0.0, 0.25, 0.5, 1.0, 2.0]
+	for g: float in grades:
+		og.add_item("Grade livre" if g == 0.0 else "Grade de %s m" % str(g))
+	og.select(grades.find(grade))
+	og.tooltip_text = "As pontas encaixam nesta grade"
+	og.item_selected.connect(func(i: int) -> void: grade = grades[i])
+	m.add_child(og)
+	var cn := CheckBox.new()
+	cn.text = "Nivelar o chão embaixo"
+	cn.tooltip_text = "Salas e pisos no térreo deixam o chão plano embaixo"
+	cn.button_pressed = nivelar_chao
+	cn.toggled.connect(func(on: bool) -> void: nivelar_chao = on)
+	m.add_child(cn)
+	for parte: String in ["parede", "piso", "telhado"]:
+		m.add_child(CowTema.rotulo({"parede": "Paredes", "piso": "Piso", "telhado": "Telhado"}[parte], 13, CowTema.AMBAR))
+		var hm := HBoxContainer.new()
+		m.add_child(hm)
+		var om := OptionButton.new()
+		om.clip_text = true
+		om.custom_minimum_size.x = 90
+		var ids := Catalogo.ids()
+		for id: int in ids:
+			om.add_item(Catalogo.material(id)["nome"])
+		om.select(ids.find(materiais_con[parte][0]))
+		om.item_selected.connect(func(i: int) -> void: materiais_con[parte][0] = ids[i])
+		hm.add_child(om)
+		var ot := OptionButton.new()
+		ot.clip_text = true
+		ot.custom_minimum_size.x = 90
+		var ts := Catalogo.indices_tintas()
+		for i: int in ts:
+			ot.add_item(Catalogo.tinta(i)["nome"])
+		ot.select(ts.find(materiais_con[parte][1]))
+		ot.item_selected.connect(func(i: int) -> void: materiais_con[parte][1] = ts[i])
+		hm.add_child(ot)
+
+
+func _painel_construir_dir() -> void:
+	_dir.add_child(CowTema.titulo("Construir"))
+	_dir.add_child(CowTema.explica("Cada parte (parede, piso, telhado, porta, janela, escada) é uma coisa do mundo: dá para escolher, mudar os valores, apagar, copiar e pôr regras nela (estruturas que quebram, portas trancadas)."))
+	_dir.add_child(CowTema.explica("Andares: troque o Andar à esquerda; com \"Ver só até este andar\" os de cima somem enquanto você constrói. No jogo, o telhado e os andares de cima somem quando o jogador entra."))
+	_dir.add_child(CowTema.explica("Para reaproveitar uma casa pronta: Selecionar área › Virar carimbo."))
+	_dir.add_child(CowTema.explica("Nas regras: caixinhas do grupo Construção (Construir parede, piso, telhado, Abrir porta ou janela, Cabe aqui?) servem para geradores de casas ou para o jogador construir, com os custos que você inventar."))
+	var n := 0
+	for e: Dictionary in _entidades():
+		if camada_de(e) == "Construções":
+			n += 1
+	_dir.add_child(CowTema.rotulo("%d partes de construção neste mundo." % n, 13, CowTema.APAGADO))
+
+
+func _nova_parte(modelo: String, props: Dictionary) -> void:
+	_entidades().append({"modelo": modelo, "nome": "", "props": props})
+
+
+func _construir_clique(p: Vector3) -> void:
+	CowConstrucao.preparar(projeto)
+	vista.esquecer_modelos()
+	var y0 := andar * altura_andar
+	match modo_construir:
+		"porta", "janela":
+			var melhor := -1
+			var md := 1.5
+			for i in _entidades().size():
+				var e: Dictionary = _entidades()[i]
+				if projeto.resolver_modelo(str(e.get("modelo", ""))) != "parede":
+					continue
+				var pr: Dictionary = e.get("props", {})
+				var pos: Vector3 = pr.get("posicao", Vector3.ZERO)
+				if absf(pos.y - y0) > 0.5:
+					continue
+				var g := deg_to_rad(float(pr.get("giro", 0.0)))
+				var u := Vector2(cos(g), -sin(g))
+				var rel := Vector2(p.x - pos.x, p.z - pos.z)
+				var L := float(pr.get("comprimento", 4.0))
+				var d := absf(rel.dot(Vector2(-u.y, u.x)))
+				if absf(rel.dot(u)) <= L * 0.5 and d < md:
+					md = d
+					melhor = i
+			if melhor < 0:
+				recado.emit("Clique em cima de uma parede deste andar.")
+				return
+			var w: Dictionary = _entidades()[melhor]
+			var r := CowConstrucao.abrir(projeto, w["props"], p, modo_construir)
+			if r.is_empty():
+				recado.emit("Não cabe aqui: muito perto da ponta ou de outra porta/janela.")
+				return
+			w["props"]["aberturas"] = r["aberturas"]
+			_nova_parte(r["modelo"], r["props"])
+		"escada":
+			var q := _encaixar(Vector2(p.x, p.z))
+			_nova_parte("escada", {"posicao": Vector3(q.x, y0, q.y), "giro": escada_giro, "altura": altura_andar,
+				"comprimento": altura_andar * 1.3, "material": float(materiais_con["piso"][0]), "tinta": float(materiais_con["piso"][1])})
+		_:
+			_con_a = _encaixar(Vector2(p.x, p.z))
+			_con_b = _con_a
+			return
+	_terminar()
+
+
+func _construir_arraste() -> void:
+	var a: Vector2 = _con_a
+	var b: Vector2 = _con_b if _con_b != null else _con_a
+	_con_a = null
+	_con_b = null
+	var y0 := andar * altura_andar
+	var mn := Vector2(minf(a.x, b.x), minf(a.y, b.y))
+	var mx := Vector2(maxf(a.x, b.x), maxf(a.y, b.y))
+	var tam := mx - mn
+	var c := (mn + mx) * 0.5
+	var mp: Array = materiais_con["parede"]
+	var mpi: Array = materiais_con["piso"]
+	var mt: Array = materiais_con["telhado"]
+	if modo_construir == "parede":
+		var d := b - a
+		if d.length() < 0.3:
+			recado.emit("Arraste de uma ponta da parede até a outra.")
+			return
+		_nova_parte("parede", {"posicao": Vector3((a.x + b.x) * 0.5, y0, (a.y + b.y) * 0.5), "giro": rad_to_deg(atan2(-d.y, d.x)), "comprimento": d.length(),
+			"altura": altura_andar, "espessura": espessura, "material": float(mp[0]), "tinta": float(mp[1])})
+		_terminar()
+		return
+	if tam.x < 0.9 or tam.y < 0.9:
+		recado.emit("Arraste um retângulo de pelo menos 1 por 1 metro.")
+		return
+	if nivelar_chao and andar == 0 and modo_construir != "telhado":
+		var h := _terreno.nivelar_regiao(mn, mx)
+		_malha_suja = true
+		recado.emit("Chão nivelado em %.1f m embaixo da construção." % h)
+	match modo_construir:
+		"piso", "sala":
+			_nova_parte("piso", {"posicao": Vector3(c.x, y0, c.y), "largura": tam.x, "fundo": tam.y, "material": float(mpi[0]), "tinta": float(mpi[1])})
+			if modo_construir == "sala":
+				var t := espessura
+				for lado: Array in [[Vector2(c.x, mn.y), 0.0, tam.x + t], [Vector2(c.x, mx.y), 0.0, tam.x + t], [Vector2(mn.x, c.y), 90.0, tam.y - t], [Vector2(mx.x, c.y), 90.0, tam.y - t]]:
+					var pc: Vector2 = lado[0]
+					_nova_parte("parede", {"posicao": Vector3(pc.x, y0, pc.y), "giro": lado[1], "comprimento": lado[2], "altura": altura_andar,
+						"espessura": t, "material": float(mp[0]), "tinta": float(mp[1])})
+		"telhado":
+			var largo := tam.x >= tam.y
+			_nova_parte("telhado", {"posicao": Vector3(c.x, y0 + altura_andar, c.y), "giro": 0.0 if largo else 90.0,
+				"largura": tam.x if largo else tam.y, "fundo": tam.y if largo else tam.x, "inclinacao": inclinacao, "material": float(mt[0]), "tinta": float(mt[1])})
+	_terminar()
+
+
+
+# --- construção modular (encaixe) --------------------------------------------------------
+
+## A caixa (meia largura x, meia altura y, meio fundo z) de uma peça de um modelo com um giro.
+func _meia_caixa(modelo: String, giro: float, tamanho := 1.0) -> Vector3:
+	var peca := str(vista._herdado(modelo, "aparencia"))
+	var mm := CowMalhas.da_peca(projeto, peca) if peca != "" and not peca.begins_with("@") else []
+	if mm.is_empty():
+		return Vector3(0.5, 0.5, 0.5)
+	var bb: AABB = mm[1]
+	var h := bb.size * 0.5 * tamanho
+	if int(round(giro / 90.0)) % 2 != 0:
+		h = Vector3(h.z, h.y, h.x)
+	return h
+
+
+## Onde a peça fica: na grade e, se tiver vizinha perto, encostada nela (face com face, alinhada).
+func _posicao_encaixada(modelo: String, p: Vector3) -> Vector3:
+	var g := maxf(grade_pecas, 0.05)
+	var r := Vector3(snappedf(p.x, g), p.y, snappedf(p.z, g))
+	var minha := _meia_caixa(modelo, giro_pecas)
+	var melhor := INF
+	var alvo := r
+	for e: Dictionary in _entidades():
+		var pr: Dictionary = e.get("props", {})
+		var q: Variant = pr.get("posicao")
+		if not (q is Vector3) or absf(q.y - p.y) > 0.5:
+			continue
+		var d2 := Vector2(q.x - p.x, q.z - p.z)
+		if d2.length() > 4.0:
+			continue
+		var mid := projeto.resolver_modelo(str(e.get("modelo", "")))
+		var dela := _meia_caixa(mid, float(pr.get("giro", 0.0)), float(pr.get("tamanho", 1.0)) if pr.get("tamanho") is float else 1.0)
+		var cand: Vector3
+		if absf(d2.x) / maxf(dela.x + minha.x, 0.01) > absf(d2.y) / maxf(dela.z + minha.z, 0.01):
+			cand = Vector3(q.x - signf(d2.x) * (dela.x + minha.x), p.y, q.z)
+		else:
+			cand = Vector3(q.x, p.y, q.z - signf(d2.y) * (dela.z + minha.z))
+		var dist := Vector2(cand.x - p.x, cand.z - p.z).length()
+		if dist < melhor and dist < maxf(minha.x, minha.z) * 1.5:
+			melhor = dist
+			alvo = cand
+	return alvo

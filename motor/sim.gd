@@ -26,6 +26,7 @@ var teclas := {}  ## nome da tecla em maiúsculas -> true
 var camera := {"seguir": null, "zoom": 14.0, "giro": 45.0}
 ## Pedidos para a tela (efeitos para mostrar uma vez). Quem desenha lê e esvazia.
 var visuais: Array = []
+var _aparencias := {}  ## modelo -> aparência (para colisão com construções)
 
 ## Para o laboratório
 var rastrear := false
@@ -283,6 +284,46 @@ func _enfileirar(chave: String, saidas: Dictionary, para: Variant) -> void:
 				_fila.append([chave, saidas, x, _geracao + 1])
 	else:
 		_fila.append([chave, saidas, para, _geracao + 1])
+
+
+## A aparência de uma entidade (dela ou do modelo).
+func aparencia_de(e: CowEntidade) -> String:
+	var a: Variant = e.props.get("aparencia", "")
+	if a is String and a != "":
+		return a
+	if not _aparencias.has(e.modelo):
+		var r := ""
+		for m: Dictionary in projeto.cadeia(e.modelo):
+			if str(m.get("aparencia", "")) != "":
+				r = str(m["aparencia"])
+		_aparencias[e.modelo] = r
+	return _aparencias[e.modelo]
+
+
+## Se uma entidade de raio "raio" cabe neste ponto (sem bater em paredes, portas fechadas e
+## coisas com a propriedade "solido").
+func livre(quem: CowEntidade, pos: Vector3, raio := 0.3) -> bool:
+	var pt := Vector2(pos.x, pos.z)
+	for o: CowEntidade in perto(pos, 12.0, "", quem):
+		var forma := aparencia_de(o)
+		if not forma.begins_with("@") and not o.props.get("solido", false):
+			continue
+		if CowConstrucao.bate(o.props, forma, pt, raio, pos.y + 0.5):
+			return false
+	return true
+
+
+## Anda de "de" até "para" sem atravessar sólidos: se bater, tenta escorregar ao longo da parede.
+func mover_sem_atravessar(quem: CowEntidade, de: Vector3, para: Vector3) -> Vector3:
+	if livre(quem, para):
+		return para
+	var so_x := Vector3(para.x, para.y, de.z)
+	if livre(quem, so_x):
+		return so_x
+	var so_z := Vector3(de.x, para.y, para.z)
+	if livre(quem, so_z):
+		return so_z
+	return de
 
 
 func interagir(quem: CowEntidade, alvo: CowEntidade) -> void:

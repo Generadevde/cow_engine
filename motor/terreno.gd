@@ -255,6 +255,35 @@ func elevar_regiao(a: Vector2, b: Vector2, quanto: float, borda := 1.0) -> void:
 				alturas[j * (n + 1) + i] += quanto * k * k * (3.0 - 2.0 * k)
 
 
+## Deixa todo um retângulo numa altura só (a média dele, ou "altura" se dada), com a beira suave.
+func nivelar_regiao(a: Vector2, b: Vector2, altura := NAN, borda := 1.5) -> float:
+	var mn := Vector2(minf(a.x, b.x), minf(a.y, b.y))
+	var mx := Vector2(maxf(a.x, b.x), maxf(a.y, b.y))
+	if is_nan(altura):
+		var s := 0.0
+		var c := 0
+		for j in n + 1:
+			for i in n + 1:
+				var x := i * cel - meio()
+				var z := j * cel - meio()
+				if x >= mn.x and x <= mx.x and z >= mn.y and z <= mx.y:
+					s += alturas[j * (n + 1) + i]
+					c += 1
+		altura = s / c if c > 0 else altura_em((mn.x + mx.x) * 0.5, (mn.y + mx.y) * 0.5)
+	for j in n + 1:
+		for i in n + 1:
+			var x := i * cel - meio()
+			var z := j * cel - meio()
+			var fora := maxf(maxf(mn.x - x, x - mx.x), maxf(mn.y - z, z - mx.y))
+			var k := j * (n + 1) + i
+			if fora <= 0.0:
+				alturas[k] = altura
+			elif fora < borda:
+				var t := 1.0 - fora / borda
+				alturas[k] = lerpf(alturas[k], altura, t * t * (3.0 - 2.0 * t))
+	return altura
+
+
 ## Onde um raio (da câmera, pelo mouse) encosta no chão. Devolve null se não encosta.
 func raio_toca(origem: Vector3, dir: Vector3) -> Variant:
 	var t := 0.0

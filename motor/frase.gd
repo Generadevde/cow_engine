@@ -15,7 +15,7 @@ const ACOES := {
 	"ent.interagir": "{quem_eu} interage com {alvo}", "com.emitir": "Avisar {evento} para {para_todos}",
 	"com.registrar": "Mostrar no registro: {texto}", "esp.mover": "Mover {entidade_eu} para {direção}, andando {distância} m",
 	"esp.ir_para": "Andar {passo} m em direção a {destino}", "esp.colocar": "Pôr {entidade_eu} em {ponto}",
-	"jog.camera": "A câmera passa a seguir {entidade_eu}", "jog.zoom": "Zoom da câmera: {modo} {valor}", "jog.material": "Desenhar {de} como {para}{de_entidade}", "fx.mostrar": "Mostrar o efeito {efeito}", "fx.prender": "Prender o efeito {efeito}{de_entidade}", "jog.aparencia": "Trocar a aparência{de_entidade} para {peça}",
+	"jog.camera": "A câmera passa a seguir {entidade_eu}", "jog.zoom": "Zoom da câmera: {modo} {valor}", "jog.material": "Desenhar {de} como {para}{de_entidade}", "fx.mostrar": "Mostrar o efeito {efeito}", "con.parede": "Construir uma parede de {de} até {até}", "con.piso": "Construir um piso em {meio}", "con.telhado": "Construir um telhado em {meio}", "con.abertura": "Abrir {tipo} na parede {parede}", "fx.prender": "Prender o efeito {efeito}{de_entidade}", "jog.aparencia": "Trocar a aparência{de_entidade} para {peça}",
 }
 
 const VALORES := {
@@ -26,7 +26,7 @@ const VALORES := {
 	"mat.formula": "a conta {fórmula}", "mat.porcentagem": "{porcento}% de {de}", "mat.limitar": "{valor} preso entre {mínimo} e {máximo}",
 	"ent.eu": "eu", "ent.mundo": "o mundo", "ent.existe": "{entidade} existe", "ent.todas": "todas as entidades {modelo}",
 	"ent.contar": "quantas entidades {modelo} existem", "ent.nome": "o nome{de_entidade}", "ent.e_do_modelo": "{entidade} é {modelo}",
-	"esp.mais_perto": "{modelo_algo} mais perto (até {raio} m)", "esp.perto": "{modelo_algo} a até {raio} m", "esp.posicao": "o lugar{de_entidade}",
+	"con.livre": "se cabe em {ponto}", "esp.mais_perto": "{modelo_algo} mais perto (até {raio} m)", "esp.perto": "{modelo_algo} a até {raio} m", "esp.posicao": "o lugar{de_entidade}",
 	"esp.distancia": "a distância entre {a} e {b}", "jog.direcao": "a direção do teclado", "jog.tecla": "a tecla {tecla} apertada", "jog.zoom_agora": "o zoom da câmera",
 	"txt.texto": "{texto}", "txt.juntar": "{a}{b}{c}{d}", "tmp.calendario": "o calendário", "tmp.agora": "o tempo de jogo",
 	"col.sortear": "um item sorteado de {lista}", "col.tamanho": "o tamanho de {lista}", "dado.guardado": "o valor guardado {nome}",

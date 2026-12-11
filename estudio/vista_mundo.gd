@@ -15,7 +15,13 @@ var zoom := 18.0  ## quantos metros cabem na altura da tela (o de agora; anda su
 var zoom_alvo := 18.0
 var ancora_zoom: Variant = null  ## ponto da tela que fica parado enquanto o zoom anda (o mouse)
 var config: Dictionary = CowProjeto.LETRAS_PADRAO.duplicate()  ## letras e zoom do projeto
-var celula_px := 14.0  ## altura das letras agora, em pixels (para mostrar na interface)
+var celula_px := 14.0
+## Onde está quem o jogador controla (x, altura acima do chão, z). Se ele está dentro de uma
+## construção, os telhados e os andares de cima somem para dar para ver dentro.
+var esconder_por: Variant = null
+## No editor: esconde as partes de construção acima desta altura (ver um andar por vez). INF = nada.
+var cortar_acima := INF
+var _padroes := {}  ## modelo -> valores iniciais das propriedades (para as formas de construção)  ## altura das letras agora, em pixels (para mostrar na interface)
 var giro := 45.0  ## de que lado a câmera olha, em graus
 var hora := 10.0  ## 0 a 24
 var letras := true
@@ -233,6 +239,7 @@ func pular_zoom(z: float) -> void:
 
 func usar_terreno(t: CowTerreno) -> void:
 	terreno = t
+	_padroes.clear()
 	_chao.mesh = t.malha()
 	_chao_luz.mesh = _chao.mesh
 
@@ -242,6 +249,7 @@ func sincronizar(lista: Array) -> void:
 	var vistos := {}
 	_luzes = PackedVector4Array()
 	_sombras = PackedVector4Array()
+	var dentro := _dentro_de_construcao(lista)
 	for x in lista:
 		var chave: Variant
 		var modelo: String
@@ -262,6 +270,24 @@ func sincronizar(lista: Array) -> void:
 			peca = "malha:%d" % malha_direta.get_instance_id()
 		elif peca == "":
 			peca = str(_herdado(modelo, "aparencia"))
+		var forma := ""
+		var giro_extra := 0.0
+		if CowConstrucao.e_forma(peca):
+			forma = peca
+			var todas := _com_padroes(modelo, props)
+			var py: float = (props["posicao"] as Vector3).y
+			if py > cortar_acima:
+				continue
+			if dentro and esconder_por is Vector3:
+				var ep: Vector3 = esconder_por
+				var longe := Vector2(ep.x, ep.z).distance_to(Vector2(props["posicao"].x, props["posicao"].z)) > 16.0
+				if not longe and (forma == "@telhado" or py > ep.y + 1.2):
+					continue
+			if forma == "@porta" and bool(todas.get("aberta", false)):
+				giro_extra = 90.0
+			var mc := CowConstrucao.malha(forma, todas)
+			malha_direta = mc[0]
+			peca = "malha:%d" % malha_direta.get_instance_id()
 		var pos: Vector3 = props["posicao"]
 		var y := terreno.altura_em(pos.x, pos.z) if terreno else 0.0
 		var onde := Vector3(pos.x, y + pos.y, pos.z)
@@ -301,7 +327,7 @@ func sincronizar(lista: Array) -> void:
 		var esc := float(props.get("tamanho", 1.0)) if props.get("tamanho") is float else 1.0
 		var no2: MeshInstance3D = o["no"]
 		no2.position = onde
-		no2.rotation.y = deg_to_rad(float(props.get("giro", 0.0)) if props.get("giro") is float else 0.0)
+		no2.rotation.y = deg_to_rad((float(props.get("giro", 0.0)) if props.get("giro") is float else 0.0) + giro_extra)
 		no2.scale = Vector3.ONE * esc
 		var nl2: MeshInstance3D = o["luz"]
 		nl2.transform = no2.transform
@@ -342,6 +368,50 @@ func _prop(modelo: String, props: Dictionary, nome: String) -> Variant:
 		return null
 	var p := projeto.propriedade(modelo, nome)
 	return p.get("inicial") if not p.is_empty() else null
+
+
+## As propriedades com os valores iniciais do modelo por baixo (para as formas de construção).
+func _com_padroes(modelo: String, props: Dictionary) -> Dictionary:
+	if projeto == null or modelo == "":
+		return props
+	if not _padroes.has(modelo):
+		var d := {}
+		for p: Dictionary in projeto.propriedades_de(modelo):
+			d[p["nome"]] = p.get("inicial")
+		_padroes[modelo] = d
+	var r: Dictionary = (_padroes[modelo] as Dictionary).duplicate()
+	r.merge(props, true)
+	return r
+
+
+## Esquece os valores iniciais guardados (os modelos mudaram).
+func esquecer_modelos() -> void:
+	_padroes.clear()
+
+
+## Se quem o jogador controla está em cima de um piso (dentro de uma construção).
+func _dentro_de_construcao(lista: Array) -> bool:
+	if not (esconder_por is Vector3):
+		return false
+	var ep: Vector3 = esconder_por
+	for x in lista:
+		var modelo: String = x.modelo if x is CowEntidade else str(x.get("modelo", ""))
+		var props: Dictionary = x.props if x is CowEntidade else x.get("props", {})
+		var peca := str(props.get("aparencia", ""))
+		if peca == "":
+			peca = str(_herdado(modelo, "aparencia"))
+		if peca != "@piso" or not (props.get("posicao") is Vector3):
+			continue
+		var t := _com_padroes(modelo, props)
+		var p: Vector3 = t["posicao"]
+		if p.y > ep.y + 0.6:
+			continue
+		var g := deg_to_rad(float(t.get("giro", 0.0)))
+		var rel := Vector2(ep.x - p.x, ep.z - p.z)
+		var u := Vector2(cos(g), -sin(g))
+		if absf(rel.dot(u)) <= float(t.get("largura", 4.0)) * 0.5 and absf(rel.dot(Vector2(-u.y, u.x))) <= float(t.get("fundo", 4.0)) * 0.5:
+			return true
+	return false
 
 
 func _efeito_preso(chave: Variant, nome: String, onde: Vector3) -> void:

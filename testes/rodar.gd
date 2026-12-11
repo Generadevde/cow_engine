@@ -27,6 +27,7 @@ func _init() -> void:
 	_teste_efeitos()
 	_teste_terreno()
 	_teste_pincel_e_carimbo()
+	_teste_construcao()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
 		var pasta := ProjectSettings.globalize_path("res://projetos/exemplo")
@@ -671,3 +672,66 @@ func _teste_pincel_e_carimbo() -> void:
 	p.salvar(pasta)
 	var p2 := CowProjeto.abrir(pasta)
 	_ok(p2 != null and p2.pinceis.has("floresta") and p2.carimbos["cabana"]["entidades"][0]["props"]["posicao"] is Vector3, "pincéis e carimbos salvos e reabertos")
+
+
+func _teste_construcao() -> void:
+	var p := CowProjeto.new()
+	CowConstrucao.preparar(p)
+	_ok(p.modelos.has("parede") and p.modelos.has("porta") and p.regras.has("porta_abre"), "a construção cria os modelos e a regra da porta")
+	for f: String in CowConstrucao.FORMAS:
+		var m: Array = CowConstrucao.malha(f, {"aberturas": [{"tipo": "porta", "centro": 0.0, "largura": 1.0, "altura": 2.1, "base": 0.0}]} if f == "@parede" else {})
+		_ok(m[0] is ArrayMesh and (m[0] as ArrayMesh).get_surface_count() == 1, "a forma %s vira malha" % f)
+	var parede := {"posicao": Vector3(0, 0, 0), "giro": 0.0, "comprimento": 6.0}
+	var r := CowConstrucao.abrir(p, parede, Vector3(0.2, 0, 0.1), "porta")
+	_ok(not r.is_empty() and (r["aberturas"] as Array).size() == 1 and r["modelo"] == "porta", "abre uma porta na parede")
+	parede["aberturas"] = r["aberturas"]
+	_ok(CowConstrucao.abrir(p, parede, Vector3(0.5, 0, 0), "janela").is_empty(), "não abre outra em cima da porta")
+	# andar contra a parede: para nela; pela porta aberta: passa
+	var m := CowProjeto.novo_modelo_vazio("bicho", "Bicho")
+	m["regras"] = ["anda"]
+	p.modelos["bicho"] = m
+	var g := CowGrafo.new()
+	g.id = "anda"
+	var cada := g.novo_no("ev.cada", {"segundos": 0.1})
+	var mv := g.novo_no("esp.mover", {"direção": Vector3(0, 0, -1), "distância": 0.2})
+	g.ligar(cada, "então", mv, ">")
+	p.regras["anda"] = g
+	var s := CowSim.new(p)
+	var w := s.criar("parede", {"posicao": Vector3(0, 0, 0), "giro": 0.0, "comprimento": 6.0, "aberturas": r["aberturas"]})
+	var porta := s.criar(r["modelo"], r["props"])
+	var b1 := s.criar("bicho", {"posicao": Vector3(2.0, 0, 2.0)})
+	var b2 := s.criar("bicho", {"posicao": Vector3(r["aberturas"][0]["centro"], 0, 2.0)})
+	s.avancar(3.0)
+	_ok(b1.props["posicao"].z > 0.1, "a parede segura quem anda contra ela: z = %.2f" % b1.props["posicao"].z)
+	_ok(b2.props["posicao"].z > 0.1, "a porta fechada também segura: z = %.2f" % b2.props["posicao"].z)
+	s.interagir(null, porta)
+	s.avancar(3.0)
+	_ok(porta.props.get("aberta") == true, "E na porta abre (regra Porta abre e fecha)")
+	_ok(b2.props["posicao"].z < -1.0, "pela porta aberta passa: z = %.2f" % b2.props["posicao"].z)
+	_ok(b1.props["posicao"].z > 0.1, "pela parede continua sem passar")
+	_ok(not s.livre(null, Vector3(2, 0, 0)) and s.livre(null, Vector3(2, 0, 3)), "Cabe aqui? responde certo")
+	_ok(w.viva, "a parede é uma coisa comum do mundo")
+	# caixinhas de construção
+	var p2 := CowProjeto.new()
+	var m2 := CowProjeto.novo_modelo_vazio("mestre", "Mestre de obras")
+	m2["regras"] = ["obra"]
+	p2.modelos["mestre"] = m2
+	var g2 := CowGrafo.new()
+	g2.id = "obra"
+	var n0 := g2.novo_no("ev.nascer")
+	var n1 := g2.novo_no("con.piso", {"meio": Vector3(10, 0, 10), "largura": 5.0, "fundo": 4.0})
+	var n2 := g2.novo_no("con.parede", {"de": Vector3(7.5, 0, 8), "até": Vector3(12.5, 0, 8)})
+	var n3 := g2.novo_no("con.abertura", {"ponto": Vector3(10, 0, 8), "tipo": "janela"})
+	var n4 := g2.novo_no("con.telhado", {"meio": Vector3(10, 0, 10), "largura": 5.0, "fundo": 4.0, "altura": 3.0})
+	g2.ligar(n0, "então", n1, ">")
+	g2.ligar(n1, "então", n2, ">")
+	g2.ligar(n2, "então", n3, ">")
+	g2.ligar(n2, "parede", n3, "parede")
+	g2.ligar(n3, "então", n4, ">")
+	p2.regras["obra"] = g2
+	var s2 := CowSim.new(p2)
+	s2.criar("mestre")
+	s2.avancar(0.1)
+	_ok(s2.todas("piso").size() == 1 and s2.todas("parede").size() == 1 and s2.todas("janela").size() == 1 and s2.todas("telhado").size() == 1, "as caixinhas de construção constroem uma casinha")
+	_ok((s2.todas("parede")[0].props.get("aberturas") as Array).size() == 1, "a janela abriu o buraco na parede")
+	_ok(s2.avisos.is_empty(), "sem avisos: %s" % str(s2.avisos))
