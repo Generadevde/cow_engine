@@ -1100,6 +1100,7 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   segundos. Cresce um pouco no começo e some no fim.
 - Telas no mundo: "Some aos poucos perto da distância máxima" (ligado) e "Fica menor quando a câmera se
   afasta" (para placas e nomes presos no mundo).
+- Uma interação só com som (Faz: Nada, Som: tic) toca o som: passar o mouse num botão faz barulho (0.47.1).
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

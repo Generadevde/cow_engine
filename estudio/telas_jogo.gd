@@ -759,7 +759,7 @@ func _gui_input(ev: InputEvent) -> void:
 ## Tem alguma interação (clique, clique duplo, direito, segurar, passar o mouse, tecla ou dica)?
 static func _interativo(el: Dictionary) -> bool:
 	for q: String in INTERACOES:
-		if str(el.get(q, {}).get("acao", "")) != "":
+		if str(el.get(q, {}).get("acao", "")) != "" or str(el.get(q, {}).get("som", "")) != "":
 			return true
 	return str(el.get("tecla", "")) != "" or str(el.get("dica", "")) != ""
 
@@ -790,6 +790,10 @@ func _fazer(a: Array, qual: String) -> bool:
 		return false
 	var d: Dictionary = a[1] if qual == "clique" else (a[2] as Dictionary).get(qual, {})
 	if str(d.get("acao", "")) == "":
+		# só um som (passar o mouse por cima de um botão faz "tic")
+		if str(d.get("som", "")) != "" and sim:
+			sim.pedir_som(str(d["som"]))
+			return true
 		return false
 	_acao(d, a[2], a[3], a[4], a[5], str(a[6]) if a.size() > 6 else "")
 	return true
