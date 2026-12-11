@@ -49,6 +49,10 @@ static func pasta_biblioteca() -> String:
 
 
 func _ready() -> void:
+	# modo jogo: o jogo exportado (ou "--jogo=<pasta>") abre direto, sem o Studio
+	if OS.has_feature("jogo") or Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--jogo=")):
+		get_tree().change_scene_to_file.call_deferred("res://jogo.tscn")
+		return
 	get_tree().auto_accept_quit = false
 	theme = CowTema.criar()
 	var fundo := ColorRect.new()
@@ -176,7 +180,46 @@ func _barra() -> Control:
 	var bs := CowTema.botao("Salvar", "O projeto também salva sozinho a cada %d segundos (Ctrl + S)" % int(INTERVALO_SALVAR))
 	bs.pressed.connect(salvar)
 	hb.add_child(bs)
+	var be := CowTema.botao("Exportar", "Faz uma pasta com o seu jogo para jogar sem o Studio (e, se o Godot tiver os modelos de exportação, um programa)")
+	be.pressed.connect(exportar)
+	hb.add_child(be)
 	return pc
+
+
+## Exporta o jogo: uma pasta com o projeto e um atalho para abrir só o jogo. Se este Godot tiver os
+## modelos de exportação instalados, também gera o programa do jogo (Linux ou Windows) nessa pasta.
+func exportar() -> void:
+	if projeto == null:
+		return
+	salvar()
+	var id := CowProjeto.id_de(projeto.nome, {})
+	var destino := pasta_base().path_join("exportados").path_join(id)
+	DirAccess.make_dir_recursive_absolute(destino)
+	_copiar_pasta(projeto.pasta, destino.path_join("jogo"))
+	var exe := OS.get_executable_path()
+	var fonte := ProjectSettings.globalize_path("res://")
+	var editor := OS.has_feature("editor") or not OS.has_feature("template")
+	var args := ('--path "%s" ' % fonte if editor else "") + '-- --jogo="%s"' % destino.path_join("jogo")
+	var sh := FileAccess.open(destino.path_join("jogar.sh"), FileAccess.WRITE)
+	if sh:
+		sh.store_string("#!/bin/sh\n\"%s\" %s\n" % [exe, args])
+		sh.close()
+		OS.execute("chmod", ["+x", destino.path_join("jogar.sh")])
+	var bat := FileAccess.open(destino.path_join("jogar.bat"), FileAccess.WRITE)
+	if bat:
+		bat.store_string("@echo off\r\n\"%s\" %s\r\n" % [exe.replace("/", "\\"), args])
+		bat.close()
+	# programa de verdade: precisa dos modelos de exportação do Godot (Editor › Gerenciar modelos de exportação)
+	var modelos := OS.get_data_dir().path_join("Godot/export_templates/%s.%s" % [Engine.get_version_info()["string"].split(".stable")[0], "stable"])
+	var feito := ""
+	if editor and DirAccess.dir_exists_absolute(modelos):
+		_copiar_pasta(projeto.pasta, fonte.path_join("jogo"))
+		var preset := "Jogo Windows" if OS.get_name() == "Windows" else "Jogo Linux"
+		var saida := destino.path_join(id + (".exe" if OS.get_name() == "Windows" else ".x86_64"))
+		var r := OS.execute(exe, ["--headless", "--path", fonte, "--export-release", preset, saida])
+		feito = " e o programa %s" % saida.get_file() if r == 0 else " (o programa não saiu: veja se o Godot tem os modelos de exportação)"
+	avisar("Exportado em %s: a pasta do jogo e os atalhos jogar.sh / jogar.bat%s." % [destino, feito])
+	OS.shell_open(destino)
 
 
 func testar() -> void:

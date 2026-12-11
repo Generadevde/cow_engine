@@ -389,6 +389,17 @@ Feito (nada de atributo, fórmula de dano ou tipo de poder fixo):
   de interface reutilizáveis (hoje: duplicar), animações e sons de interface, aparência da caixa de conversa
   feita como tela.
 
+### Exportar e modo jogo (0.9.0)
+
+- O jogo abre sozinho, sem o Studio: cena "jogo.tscn", com "--jogo=<pasta do projeto>" na linha de comando
+  ou o projeto dentro de res://jogo (jogo exportado). Começa no mundo inicial, com as telas, o zoom, a luz e
+  tudo o mais; Esc duas vezes sai.
+- Botão "Exportar": faz Documentos/Cow Studio/exportados/<jogo>/ com a pasta do jogo e os atalhos
+  jogar.sh e jogar.bat. Se o Godot tiver os modelos de exportação instalados, também gera o programa do
+  jogo (Linux ou Windows) nessa pasta, pelos modelos "Jogo Linux" e "Jogo Windows" de export_presets.cfg.
+- Teste novo: todos os scripts do Studio compilam (a 0.8.1 tinha uma chave repetida na busca que impedia
+  o Studio de abrir; corrigido aqui).
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

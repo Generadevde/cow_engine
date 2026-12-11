@@ -32,6 +32,7 @@ func _init() -> void:
 	_teste_combate()
 	_teste_telas_e_conversas()
 	_teste_caminho()
+	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
 		var pasta := ProjectSettings.globalize_path("res://projetos/exemplo")
@@ -1004,3 +1005,15 @@ func _teste_caminho() -> void:
 	_ok((npc.props["posicao"] as Vector3).distance_to(Vector3(0, 0, -4)) < 0.3, "o NPC contornou a parede e chegou: %s" % npc.props["posicao"])
 	s.criar("parede", {"posicao": Vector3(0, 0, -8), "giro": 0.0, "comprimento": 40.0})
 	_ok(s.caminho(npc, Vector3(0, 0, -4), Vector3(0, 0, -12)).is_empty(), "parede fechada perto: sem caminho (a busca olha até 10 m em volta)")
+
+
+## Todos os scripts das telas compilam (um erro num deles impede o Studio de abrir).
+func _teste_scripts_do_studio() -> void:
+	var ruins := []
+	for pasta in ["res://estudio", "res://motor", "res://scripts"]:
+		for f in DirAccess.get_files_at(pasta):
+			if f.ends_with(".gd"):
+				var sc: Variant = load(pasta.path_join(f))
+				if sc == null or not (sc as GDScript).can_instantiate():
+					ruins.append(f)
+	_ok(ruins.is_empty(), "todos os scripts compilam: %s" % str(ruins))
