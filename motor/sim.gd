@@ -36,6 +36,11 @@ var regioes: Array = []
 var _dentro := {}  ## id -> {nome: true}
 ## Gerando o mundo (editor): as coisas criadas não rodam as regras delas.
 var gerando := false
+## Interface: telas abertas (id -> true), avisos na tela, balões de fala e a conversa em andamento.
+var telas_abertas := {}
+var avisos_tela: Array = []  ## {"texto", "ate"}
+var baloes: Array = []  ## {"ent", "texto", "ate"}
+var conversa := {}  ## {"id", "fala", "npc", "jogador"} ou vazio
 ## Coisas que se movem sozinhas (propriedade "velocidade"): projéteis, empurrões, quedas.
 var _moveis := {}
 ## Com depurar ligado, as regras deixam marcas para ver (áreas, trajetórias, números que mudam).
@@ -92,6 +97,9 @@ func iniciar(mundo_id := "") -> void:
 	_fila.append(["_nascer", {}, mundo, 0])
 	for id in entidades.keys():
 		_fila.append(["_nascer", {}, entidades[id], 0])
+	for k: String in projeto.telas:
+		if bool(projeto.telas[k].get("comeca_aberta", true)):
+			telas_abertas[k] = true
 	_calendario(true)
 	_despachar()
 
@@ -186,6 +194,15 @@ func todas(modelo: String) -> Array:
 
 func achar(id: int) -> CowEntidade:
 	return mundo if id == 0 else entidades.get(id)
+
+
+## A primeira entidade com este nome (sem ligar para maiúsculas e acentos), ou null.
+func achar_nome(nome: String) -> CowEntidade:
+	var a := Catalogo.simples(nome)
+	for e: CowEntidade in entidades.values():
+		if e.nome != "" and Catalogo.simples(e.nome) == a:
+			return e
+	return null
 
 
 # --- propriedades ------------------------------------------------------------------

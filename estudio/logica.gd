@@ -426,6 +426,12 @@ func _sugestoes(dica: String) -> Array:
 		"tecla":
 			for t in ["E", "F", "Q", "R", "ESPAÇO", "1", "2", "3", "SHIFT", "ENTER", "TAB"]:
 				r.append([t, t])
+		"tela":
+			for k: String in projeto.telas:
+				r.append([str(projeto.telas[k].get("nome", k)), str(projeto.telas[k].get("nome", k))])
+		"conversa":
+			for k: String in projeto.conversas:
+				r.append([str(projeto.conversas[k].get("nome", k)), str(projeto.conversas[k].get("nome", k))])
 		"regiao":
 			var vistos := {}
 			for w: Dictionary in projeto.mundos.values():

@@ -17,6 +17,7 @@ var _apertadas := {}
 var _versao_chao := 0
 var _alvo_base := Vector3.ZERO
 var _marcas: Control  ## desenha as áreas, trajetórias e números (F3)
+var telas: CowTelasJogo  ## as telas do projeto (HUD, menus), avisos, balões e conversas
 var _t_chao := 0.0
 
 
@@ -29,7 +30,7 @@ func _ready() -> void:
 	fundo.add_theme_stylebox_override("panel", CowTema.caixa(Color(0, 0, 0, 0.55), Color.TRANSPARENT, 8, 6))
 	fundo.position = Vector2(12, 10)
 	add_child(fundo)
-	_topo = CowTema.rotulo("", 16)
+	_topo = CowTema.rotulo("", 13)
 	fundo.add_child(_topo)
 	_topo.add_theme_color_override("font_shadow_color", Color.BLACK)
 	_topo.add_theme_constant_override("shadow_offset_x", 1)
@@ -42,6 +43,10 @@ func _ready() -> void:
 	_registro.add_theme_constant_override("shadow_offset_x", 1)
 	_registro.add_theme_constant_override("shadow_offset_y", 1)
 	add_child(_registro)
+	telas = CowTelasJogo.new()
+	telas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	telas.vista = vista
+	add_child(telas)
 	_marcas = Control.new()
 	_marcas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_marcas.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -66,6 +71,7 @@ func comecar(p: CowProjeto, mid: String) -> void:
 	sim = CowSim.new(p, randi())
 	sim.registrou.connect(_novo_registro)
 	sim.iniciar(mundo_id)
+	telas.sim = sim
 	if sim.terreno:
 		vista.usar_terreno(sim.terreno)
 	_versao_chao = sim.terreno_versao
@@ -138,6 +144,16 @@ func _tecla(ev: InputEvent) -> void:
 		parou.emit()
 		accept_event()
 		return
+	if ev.pressed and not sim.conversa.is_empty():
+		# conversa aberta: números escolhem a resposta; Enter, Espaço ou E continuam
+		if ev.keycode >= KEY_1 and ev.keycode <= KEY_9:
+			CowConversa.escolher(sim, ev.keycode - KEY_1)
+			accept_event()
+			return
+		if ev.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_E] and CowConversa.respostas(sim).is_empty():
+			CowConversa.escolher(sim, 0)
+			accept_event()
+			return
 	if ev.keycode == KEY_F3 and ev.pressed:
 		sim.depurar = not sim.depurar
 		sim.marcas.clear()
@@ -201,7 +217,9 @@ func _process(delta: float) -> void:
 			txt.append(l[0])
 	_linhas = _linhas.filter(func(l: Array) -> bool: return l[1] > 0.0)
 	_registro.text = "\n".join(txt)
-	_registro.position = Vector2(18, size.y - 30 - 22 * txt.size())
+	# a linha de informação fica embaixo, pequena, para o HUD do jogo ter a tela toda
+	(_topo.get_parent() as Control).position = Vector2(12, size.y - 34)
+	_registro.position = Vector2(18, size.y - 46 - 22 * txt.size())
 	# quem está perto de quem o jogador controla e pode ser usado com E
 	_dica.text = ""
 	if seg is CowEntidade and seg.viva:

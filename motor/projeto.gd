@@ -31,6 +31,9 @@ var efeitos := {}
 ## Pincéis de coisas e carimbos do espaço Mundo: id -> dados (veja CowPincel e CowCarimbo).
 var pinceis := {}
 var carimbos := {}
+## Telas (Estúdio de Interfaces) e conversas: id -> dados (veja CowTela e CowConversa).
+var telas := {}
+var conversas := {}
 var modelos := {}  ## id -> Dictionary
 var regras := {}  ## id -> CowGrafo
 var caixinhas := {}  ## id -> CowGrafo
@@ -368,7 +371,7 @@ func salvar(destino := "") -> bool:
 	for sub in ["modelos", "regras", "caixinhas", "mundos", "pecas"]:
 		DirAccess.make_dir_recursive_absolute(pasta.path_join(sub))
 	var cab := {"formato": 1, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial, "letras": letras,
-		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos),
+		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas,
 		"mundo": CowTipos.para_json(modelos[MUNDO])}
 	if not _gravar(pasta.path_join("projeto.cow.json"), cab):
 		return false
@@ -406,6 +409,10 @@ static func abrir(origem: String) -> CowProjeto:
 		p.cores[int(k)] = {"nome": str(c.get("nome", "Cor")), "cor": Color(rgb[0], rgb[1], rgb[2])}
 	for k: String in cab.get("efeitos", {}):
 		p.efeitos[k] = cab["efeitos"][k]
+	for k: String in cab.get("telas", {}):
+		p.telas[k] = cab["telas"][k]
+	for k: String in cab.get("conversas", {}):
+		p.conversas[k] = cab["conversas"][k]
 	for k: String in cab.get("pinceis", {}):
 		p.pinceis[k] = cab["pinceis"][k]
 	for k: String in cab.get("carimbos", {}):

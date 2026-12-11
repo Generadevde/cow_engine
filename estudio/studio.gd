@@ -10,6 +10,7 @@ const MAX_COPIAS := 15
 
 var materiais: CowMateriais
 var efeitos: CowEfeitos
+var telas: CowEspacoTelas
 var projeto: CowProjeto
 var logica: CowLogica
 var mundo: CowEspacoMundo
@@ -86,6 +87,12 @@ func _ready() -> void:
 	efeitos.mudou.connect(func() -> void: _sujo = true)
 	efeitos.recado.connect(avisar)
 	_conteudo.add_child(efeitos)
+	telas = CowEspacoTelas.new()
+	telas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	telas.visible = false
+	telas.mudou.connect(func() -> void: _sujo = true)
+	telas.recado.connect(avisar)
+	_conteudo.add_child(telas)
 	mundo = CowEspacoMundo.new()
 	mundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mundo.mudou.connect(func() -> void: _sujo = true)
@@ -123,7 +130,7 @@ func _barra() -> Control:
 	fundo_nav.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.FUNDO, Color.TRANSPARENT, 10, 2))
 	fundo_nav.add_child(nav)
 	hb.add_child(fundo_nav)
-	for nome in ["Peças", "Materiais", "Efeitos", "Mundo", "Lógica"]:
+	for nome in ["Peças", "Materiais", "Efeitos", "Mundo", "Lógica", "Telas"]:
 		var b := Button.new()
 		b.text = nome
 		b.toggle_mode = true
@@ -132,6 +139,7 @@ func _barra() -> Control:
 		b.tooltip_text = {"Peças": "Montar peças com cubinhos: personagens, árvores, casas, objetos.",
 			"Materiais": "Criar materiais (quais letras e como reagem à luz) e cores.",
 			"Efeitos": "Fogo, fumaça, magia, explosões: efeitos feitos de camadas de letras.",
+			"Telas": "HUD, menus, inventários e janelas, e as conversas com os personagens.",
 			"Mundo": "Pintar o chão, levantar morros e pôr as coisas no lugar.",
 			"Lógica": "As regras do jogo com caixinhas, e o laboratório para testar."}[nome]
 		b.add_theme_stylebox_override("normal", CowTema.caixa(Color.TRANSPARENT, Color.TRANSPARENT, 8, 8))
@@ -209,6 +217,9 @@ func ir_para(nome: String) -> void:
 	mundo.visible = nome == "Mundo"
 	materiais.visible = nome == "Materiais"
 	efeitos.visible = nome == "Efeitos"
+	telas.visible = nome == "Telas"
+	if nome == "Telas" and projeto:
+		telas._novo_laboratorio()
 	jogar.visible = nome == "Jogar"
 	if nome == "Mundo":
 		mundo.vista.sincronizar([])
@@ -240,6 +251,7 @@ func abrir(pasta: String) -> void:
 	mundo.usar_projeto(p)
 	materiais.usar_projeto(p)
 	efeitos.usar_projeto(p)
+	telas.usar_projeto(p)
 	_materiais_mudaram()
 	logica.mundo_id = mundo.mundo_id
 	logica.usar_projeto(p)
@@ -582,6 +594,9 @@ func _rodar_teste() -> void:
 		"combate":
 			if _quadro == 10:
 				_teste_combate()
+		"telas":
+			if _quadro == 10:
+				_teste_telas()
 		"materiais":
 			match _quadro:
 				10:
@@ -979,4 +994,91 @@ func _teste_combate() -> void:
 		s._calcular(q, area, s.meta(q.grafo, area))
 		await get_tree().process_frame
 	_foto("combate_acerto")
+	get_tree().quit()
+
+
+## Fotos do espaço Telas e das telas no jogo (COW_ESTUDIO_TESTE=telas). O que é criado aqui é só para o teste.
+func _teste_telas() -> void:
+	var h: Dictionary = projeto.modelos["heroi"]
+	h["propriedades"].append({"nome": "vida", "tipo": "num", "inicial": 70.0})
+	h["propriedades"].append({"nome": "mochila", "tipo": "lista", "inicial": []})
+	ir_para("Telas")
+	var hud := CowTela.nova("hud", "HUD")
+	var b := CowTela.elemento("barra", "vida")
+	b["pos"] = [40.0, 40.0]
+	b["tam"] = [420.0, 30.0]
+	b["texto"] = "{vida} / 100"
+	b["liga"] = {"quem": "jogador", "nome": "", "propriedade": "vida", "maximo": "100"}
+	var t := CowTela.elemento("texto", "madeira")
+	t["pos"] = [40.0, 84.0]
+	t["texto"] = "Madeira: {madeira}"
+	var bt := CowTela.elemento("botao", "abrir_mochila")
+	bt["ancora"] = "baixo_dir"
+	bt["pos"] = [40.0, 40.0]
+	bt["texto"] = "Mochila (I)"
+	bt["clique"] = {"acao": "alternar", "alvo": "Mochila"}
+	var arte := CowTela.elemento("letras", "logo")
+	arte["ancora"] = "topo_dir"
+	arte["pos"] = [40.0, 30.0]
+	arte["tam"] = [200.0, 110.0]
+	arte["fonte"] = 26.0
+	arte["texto"] = " /\\_/\\\n( o.o )\n > ^ <"
+	hud["elementos"] = [b, t, bt, arte]
+	projeto.telas["hud"] = hud
+	var mo := CowTela.nova("mochila", "Mochila")
+	mo["comeca_aberta"] = false
+	var pn := CowTela.elemento("painel", "fundo")
+	pn["ancora"] = "meio"
+	pn["pos"] = [0.0, 0.0]
+	pn["tam"] = [520.0, 300.0]
+	pn["texto"] = "MOCHILA"
+	var gr := CowTela.elemento("grade", "itens")
+	gr["ancora"] = "meio"
+	gr["pos"] = [0.0, 20.0]
+	gr["tam"] = [470.0, 200.0]
+	gr["colunas"] = 8.0
+	gr["slot"] = 52.0
+	gr["liga"] = {"quem": "jogador", "nome": "", "propriedade": "mochila", "maximo": "100"}
+	gr["clique"] = {"acao": "evento", "alvo": "usar item"}
+	mo["elementos"] = [pn, gr]
+	projeto.telas["mochila"] = mo
+	var c := CowConversa.nova("ana", "Conversa com a ferreira")
+	var f1: Dictionary = c["falas"]["f1"]
+	f1["texto"] = "Olá, viajante! Precisa de uma espada?|Bom dia! A forja está quente hoje."
+	var r1 := CowConversa.resposta("Quero uma espada.", "f2")
+	r1["muda"] = {"de": "jogador", "propriedade": "madeira", "soma": -2.0}
+	f1["respostas"] = [r1, CowConversa.resposta("Só estou olhando.", ""), CowConversa.resposta("Conte uma história.", "f3")]
+	c["falas"]["f2"] = CowConversa.fala("f2", "npc", "Custa 2 de madeira. Volte amanhã!")
+	c["falas"]["f3"] = CowConversa.fala("f3", "npc", "Dizem que nesta floresta o tempo anda devagar...")
+	projeto.conversas["ana"] = c
+	telas.usar_projeto(projeto)
+	telas._modelo_teste = "heroi"
+	telas._novo_laboratorio()
+	telas.tela_id = "hud"
+	telas._previa.telas_previa = ["hud", "mochila"]
+	telas.escolhido = 0
+	telas._montar()
+	telas._sim.mudar(telas._jogador, "mochila", [{"nome": "Espada", "quantidade": 1.0, "icone": "/"}, {"nome": "Poção", "quantidade": 3.0, "icone": "!"}, {"nome": "Maçã", "quantidade": 12.0, "icone": "o"}])
+	for i in 10:
+		await get_tree().process_frame
+	_foto("telas_editor")
+	telas.modo = "conversas"
+	telas.conversa_id = "ana"
+	telas._montar()
+	for i in 6:
+		await get_tree().process_frame
+	_foto("telas_conversa")
+	ir_para("Mundo")
+	testar()
+	for i in 10:
+		await get_tree().process_frame
+	var s: CowSim = jogar.sim
+	var heroi: CowEntidade = s.todas("heroi")[0]
+	var ana := s.criar("pedra", {"posicao": heroi.props["posicao"] + Vector3(2, 0, 1)}, "Ana")
+	s.avisos_tela.append({"texto": "Missão: falar com a ferreira", "ate": s.tempo + 30.0})
+	s.baloes.append({"ent": ana, "texto": "Ei, você aí!", "ate": s.tempo + 30.0})
+	CowConversa.comecar(s, c, ana, heroi)
+	for i in 10:
+		await get_tree().process_frame
+	_foto("telas_jogo")
 	get_tree().quit()

@@ -360,6 +360,33 @@ Feito (nada de atributo, fórmula de dano ou tipo de poder fixo):
 - Falta: animações e sons sincronizados (os estúdios de Animação e Som ainda não existem) e uma tela de
   configuração rápida de poderes (hoje é pelas caixinhas).
 
+### Telas, interfaces e conversas (0.8.0)
+
+- Espaço novo "Telas" (Estúdio de Interfaces). Uma tela é uma lista de elementos: Texto, Barra, Botão,
+  Painel, Grade (slots) e Letras (ASCII). Arrastar para mover, quadradinho do canto para o tamanho,
+  alinhamento automático (encosta nas bordas, no meio e nas outras peças, com linhas-guia), Delete, Ctrl+Z.
+- Âncoras (nove cantos e meios) e escala automática: desenhado para 1920×1080, funciona em qualquer janela;
+  prévia em 16:9, 16:10, 4:3, 21:9 e celular deitado.
+- "O que ele mostra?": de quem (o jogador, o Mundo, uma entidade pelo nome, a primeira de um modelo), qual
+  propriedade e o máximo (número ou outra propriedade). Textos com {propriedade}: "Vida: {vida}/{vida_max}".
+- "Quando aparece": sempre, quando a propriedade muda (por X segundos; a barra de vida que aparece ao levar
+  dano) ou quando ela compara com um valor.
+- "Ao clicar": avisar um evento (na grade vem o item e a posição: inventário, hotbar), abrir, fechar ou
+  alternar uma tela. Telas têm camada (ordem), "começa aberta" e "segura os cliques" (menus).
+- Laboratório: um jogador de teste de qualquer modelo, com os valores em controles deslizantes, e listas
+  enchidas com itens de teste; "▶ Testar" faz as condições e os cliques funcionarem ali mesmo.
+- Caixinhas (grupo Interface): Abrir, Fechar, Abrir ou fechar tela, Tela aberta?, Aviso na tela, Balão de fala.
+- Conversas (aba no espaço Telas): falas em cartões, quem fala, textos que variam ao acaso ("Olá!|Oi!"),
+  respostas que levam a outras falas, condição (só aparece se...), consequência (soma numa propriedade do
+  jogador) e evento avisado. Testar a conversa no painel. Caixinhas "Começar conversa" e "Em conversa?".
+  No jogo: caixa de conversa embaixo, números escolhem, Enter continua; avisa "fim da conversa".
+- Inventários, itens, equipamentos e crafting: não há sistema fixo. Itens são entidades ou tabelas numa lista
+  (propriedade), equipamentos são propriedades que você inventa (seis braços = seis propriedades), e a grade
+  mostra qualquer lista; as regras decidem peso, empilhar, receitas e o que acontece ao clicar.
+- Falta: arrastar e soltar itens entre grades, interfaces presas no mundo 3D (só o balão existe), componentes
+  de interface reutilizáveis (hoje: duplicar), animações e sons de interface, aparência da caixa de conversa
+  feita como tela.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

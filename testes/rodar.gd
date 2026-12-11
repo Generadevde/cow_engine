@@ -30,6 +30,7 @@ func _init() -> void:
 	_teste_construcao()
 	_teste_geracao_e_regioes()
 	_teste_combate()
+	_teste_telas_e_conversas()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
 		var pasta := ProjectSettings.globalize_path("res://projetos/exemplo")
@@ -911,3 +912,70 @@ func _teste_combate() -> void:
 	s.interromper(mago)
 	s.avancar(1.0)
 	_ok(not mago.props.has("golpes"), "interromper cancela o golpe que estava esperando")
+
+
+func _teste_telas_e_conversas() -> void:
+	var el := CowTela.elemento("barra", "vida")
+	el["ancora"] = "baixo_dir"
+	el["pos"] = [20.0, 30.0]
+	var pos := CowTela.posicao(el, Vector2(1920, 1080))
+	_ok(pos.is_equal_approx(Vector2(1920 - 260 - 20, 1080 - 26 - 30)), "âncora no canto de baixo à direita: %s" % pos)
+	_ok(CowTela.pos_de(el, pos, Vector2(1920, 1080)) == [20.0, 30.0], "arrastar volta para a mesma posição")
+	var p := CowProjeto.new()
+	var heroi := CowProjeto.novo_modelo_vazio("heroi", "Herói")
+	heroi["propriedades"] = [{"nome": "vida", "tipo": "num", "inicial": 80.0}, {"nome": "vida_max", "tipo": "num", "inicial": 160.0}, {"nome": "reputacao", "tipo": "num", "inicial": 0.0}]
+	p.modelos["heroi"] = heroi
+	p.modelos["npc"] = CowProjeto.novo_modelo_vazio("npc", "Aldeã")
+	var s := CowSim.new(p)
+	var h := s.criar("heroi", {"posicao": Vector3.ZERO})
+	s.camera["seguir"] = h
+	el["liga"] = {"quem": "jogador", "nome": "", "propriedade": "vida", "maximo": "vida_max"}
+	_ok(is_equal_approx(CowTela.fracao(el, s), 0.5), "a barra mostra vida / vida_max: %.2f" % CowTela.fracao(el, s))
+	_ok(CowTela.preencher("Vida: {vida}/{vida_max}", h, s) == "Vida: 80/160", "texto com valores: " + CowTela.preencher("Vida: {vida}/{vida_max}", h, s))
+	el["quando"] = {"modo": "mudou", "propriedade": "vida", "segundos": 2.0}
+	var mem := {}
+	_ok(not CowTela.visivel(el, s, mem), "barra que só aparece quando muda: escondida no começo")
+	s.mudar(h, "vida", 70.0)
+	_ok(CowTela.visivel(el, s, mem), "apareceu quando a vida mudou")
+	s.avancar(2.5)
+	_ok(not CowTela.visivel(el, s, mem), "e sumiu depois de 2 s")
+	# conversa
+	var c := CowConversa.nova("ana", "Conversa com Ana")
+	var f1: Dictionary = c["falas"]["f1"]
+	f1["texto"] = "Olá, {nome}!"
+	var r1 := CowConversa.resposta("Quero ajudar", "f2")
+	r1["muda"] = {"de": "jogador", "propriedade": "reputacao", "soma": 1.0}
+	r1["evento"] = "aceitou"
+	var r3 := CowConversa.resposta("Me conta o segredo", "")
+	r3["se"] = {"de": "jogador", "propriedade": "reputacao", "comparacao": ">", "valor": 5.0}
+	f1["respostas"] = [r1, CowConversa.resposta("Tchau"), r3]
+	c["falas"]["f2"] = CowConversa.fala("f2", "npc", "Obrigada!|Valeu!")
+	p.conversas["ana"] = c
+	var g := CowGrafo.new()
+	g.id = "aceitou"
+	var ev := g.novo_no("ev.receber", {"evento": "aceitou"})
+	var rg := g.novo_no("com.registrar", {"texto": "missão aceita"})
+	g.ligar(ev, "então", rg, ">")
+	p.regras["aceitou"] = g
+	p.modelos[CowProjeto.MUNDO]["regras"] = ["aceitou"]
+	var s2 := CowSim.new(p)
+	var h2 := s2.criar("heroi", {"posicao": Vector3.ZERO})
+	var ana := s2.criar("npc", {"posicao": Vector3(1, 0, 0)}, "Ana")
+	CowConversa.comecar(s2, c, ana, h2)
+	var ag := CowConversa.agora(s2)
+	_ok(ag["texto"] == "Olá, Ana!" and ag["quem"] == "Ana" and (ag["respostas"] as Array).size() == 2, "a conversa começa: %s" % str(ag))
+	CowConversa.escolher(s2, 0)
+	s2.avancar(0.1)
+	_ok(h2.props["reputacao"] == 1.0 and s2.registro.any(func(l: String) -> bool: return l.contains("missão aceita")), "a resposta muda a reputação e avisa o evento")
+	var ag2 := CowConversa.agora(s2)
+	_ok(ag2["texto"] in ["Obrigada!", "Valeu!"], "foi para a fala seguinte (com texto ao acaso): %s" % ag2["texto"])
+	CowConversa.escolher(s2, 0)
+	_ok(s2.conversa.is_empty(), "sem respostas, continua e termina")
+	h2.props["reputacao"] = 9.0
+	CowConversa.comecar(s2, c, ana, h2)
+	_ok((CowConversa.agora(s2)["respostas"] as Array).size() == 3, "com reputação alta aparece a resposta escondida")
+	p.telas["hud"] = CowTela.nova("hud", "HUD")
+	var pasta := OS.get_temp_dir().path_join("cow_teste_telas")
+	p.salvar(pasta)
+	var p2 := CowProjeto.abrir(pasta)
+	_ok(p2 != null and p2.telas.has("hud") and p2.conversas.has("ana"), "telas e conversas salvas e reabertas")

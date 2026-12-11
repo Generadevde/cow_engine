@@ -7,7 +7,7 @@ extends RefCounted
 ##   "entra_fluxo", "fsai": [saídas de fluxo], "pura", "evento", "f": Callable(CowPasso)}
 ## extra: {"fixo": true} (só escrito, sem fio), {"dica": "prop"|"evento"|"modelo"|"estado"|"tecla"}, {"opcoes": [...]}
 
-const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Construção", "Terreno", "Regiões", "Combate", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
+const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
 const COMPARA := ["=", "≠", ">", "<", "≥", "≤"]
 
 static var _lista := {}
@@ -173,6 +173,15 @@ func _montar() -> void:
 	_op("cmb.interromper", "Combate", "Interromper", "Cancela o que esta entidade estava esperando para fazer (golpe que ia sair, magia sendo carregada).", [["entidade", "entidade", null]], [], ">então", func(p: CowPasso) -> String: p.sim.interromper(p.e("entidade")); return "então")
 	_op("cmb.olhando", "Combate", "Para onde olha", "A direção para onde a entidade está virada.", [["entidade", "entidade", null]], [["direção", "ponto"]], "", func(p: CowPasso) -> Variant: return _frente(p.e("entidade")))
 	_op("jog.tremer", "Jogador", "Tremer a câmera", "Treme a tela (golpe forte, explosão, terremoto).", [["força", "num", 0.4], ["segundos", "num", 0.4]], [], ">então", func(p: CowPasso) -> String: p.sim.camera["tremor"] = [p.n("força"), p.sim.tempo + p.n("segundos")]; return "então")
+	var TELA := {"dica": "tela"}
+	_op("ui.abrir", "Interface", "Abrir tela", "Mostra uma tela do Estúdio de Interfaces (inventário, menu, janela).", [["tela", "texto", "", TELA]], [], ">então", func(p: CowPasso) -> String: p.sim.telas_abertas[_id_tela(p)] = true; return "então")
+	_op("ui.fechar", "Interface", "Fechar tela", "Esconde uma tela.", [["tela", "texto", "", TELA]], [], ">então", func(p: CowPasso) -> String: p.sim.telas_abertas.erase(_id_tela(p)); return "então")
+	_op("ui.alternar", "Interface", "Abrir ou fechar tela", "Se está aberta, fecha; se está fechada, abre (para a tecla do inventário).", [["tela", "texto", "", TELA]], [], ">então", f_alternar_tela)
+	_op("ui.aberta", "Interface", "Tela aberta?", "Se a tela está aparecendo.", [["tela", "texto", "", TELA]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.telas_abertas.has(_id_tela(p)))
+	_op("ui.aviso", "Interface", "Aviso na tela", "Uma mensagem que aparece e some (missão concluída, item recebido).", [["texto", "texto", "Missão concluída!"], ["segundos", "num", 3.0]], [], ">então", func(p: CowPasso) -> String: p.sim.avisos_tela.append({"texto": p.t("texto"), "ate": p.sim.tempo + p.n("segundos")}); return "então")
+	_op("ui.balao", "Interface", "Balão de fala", "Um balão com texto em cima de uma entidade (conversas entre NPCs, comentários).", [["entidade", "entidade", null], ["texto", "texto", "Olá!"], ["segundos", "num", 3.0]], [], ">então", f_balao)
+	_op("conv.iniciar", "Interface", "Começar conversa", "Abre uma conversa do Estúdio de Interfaces › Conversas entre esta entidade (quem fala) e o jogador.", [["conversa", "texto", "", {"dica": "conversa"}], ["com", "entidade", null], ["jogador", "entidade", null]], [], ">então", f_conversa)
+	_op("conv.falando", "Interface", "Em conversa?", "Se há uma conversa aberta agora.", [], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return not p.sim.conversa.is_empty())
 	_op("jog.camera", "Jogador", "Câmera seguir", "A câmera passa a acompanhar esta entidade.", [["entidade", "entidade", null], ["zoom", "num", 14.0]], [], ">então", func(p: CowPasso) -> String: p.sim.camera["seguir"] = p.e("entidade"); p.sim.camera["zoom"] = p.n("zoom"); return "então")
 	_op("jog.aparencia", "Jogador", "Mudar aparência", "Troca a peça de cubinhos que desenha a entidade (ex.: árvore vira toco). Vazio volta para a do modelo.", [["entidade", "entidade", null], ["peça", "texto", "", {"dica": "peca"}]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "aparencia", p.t("peça")); return "então")
 
@@ -570,6 +579,43 @@ func f_pronto(p: CowPasso) -> String:
 		return "pode"
 	p.sai("falta", quando - p.sim.tempo)
 	return "ainda não"
+
+
+static func _id_tela(p: CowPasso) -> String:
+	var t := p.t("tela")
+	if p.sim.projeto.telas.has(t):
+		return t
+	for k: String in p.sim.projeto.telas:
+		if Catalogo.simples(str(p.sim.projeto.telas[k].get("nome", ""))) == Catalogo.simples(t):
+			return k
+	return t
+
+
+func f_alternar_tela(p: CowPasso) -> String:
+	var id := _id_tela(p)
+	if p.sim.telas_abertas.has(id):
+		p.sim.telas_abertas.erase(id)
+	else:
+		p.sim.telas_abertas[id] = true
+	return "então"
+
+
+func f_balao(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e:
+		p.sim.baloes = p.sim.baloes.filter(func(b: Dictionary) -> bool: return b["ent"] != e)
+		p.sim.baloes.append({"ent": e, "texto": CowTela.preencher(p.t("texto"), e, p.sim), "ate": p.sim.tempo + p.n("segundos")})
+	return "então"
+
+
+func f_conversa(p: CowPasso) -> String:
+	var c := CowConversa.achar(p.sim.projeto, p.t("conversa"))
+	if c.is_empty():
+		p.avisar("Começar conversa: não achei a conversa \"%s\"." % p.t("conversa"))
+		return "então"
+	var jog: CowEntidade = p.e("jogador") if p.ligada("jogador") else (p.sim.camera.get("seguir") if p.sim.camera.get("seguir") is CowEntidade else null)
+	CowConversa.comecar(p.sim, c, p.e("com"), jog)
+	return "então"
 
 
 func f_zoom(p: CowPasso) -> String:
