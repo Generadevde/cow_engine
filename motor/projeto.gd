@@ -34,7 +34,8 @@ const LETRAS_PADRAO := {"densidade": 3.5, "menor": 2.5, "maior": 44.0, "perto": 
 	"q_sombras": true, "q_suaves": true, "q_oclusao": true, "q_reflexos": true, "q_brilho": true, "q_sombras_luzes": true, "q_resolucao": 1.0,
 	"separacao": 0.5, "halo": 0.6, "transicao": 0.6,
 	"exposicao": 1.0, "saturacao": 1.0, "contraste": 1.0, "vinheta": 1.0, "cor_hora": 0.6, "preenchimento": 0.3, "sombra_cor": "#5266b3", "sombra_forca": 0.3,
-	"grade_tela": false, "tamanho_tela": 10.0, "destaque_jogador": 1.2}
+	"grade_tela": false, "tamanho_tela": 10.0, "destaque_jogador": 1.2, "temperatura": 0.0, "brilho": 0.9,
+	"resolucao_dinamica": true, "camera_inclinacao": 35.264, "camera_perspectiva": false, "camera_fov": 45.0}
 var letras := LETRAS_PADRAO.duplicate()
 ## Materiais e cores do projeto (por cima dos prontos do catálogo). id -> campos; índice -> {"nome", "cor"}.
 var materiais := {}

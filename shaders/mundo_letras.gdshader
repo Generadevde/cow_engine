@@ -177,6 +177,14 @@ vec2 letra(int g, vec2 dentro, vec2 grade, float ang, float esc, float prop, vec
 	return vec2(smoothstep(lim - w, lim + w, d), smoothstep(lim - 0.2, lim - 0.03, d));
 }
 
+// chão em grupos: um ruído largo (preso ao mundo) junta as letras em tufos, com clareiras entre eles
+float em_grupos(float cob, vec2 cel, vec2 grade, float grupos, float sem) {
+	if (grupos <= 0.0) return cob;
+	vec2 mt = (cel + 0.5) * grade / max(px_por_metro, 1.0);
+	float nz = vruido(mt * 0.35 + sem + 7.0) * 0.75 + vruido(mt * 1.1 + sem + 19.0) * 0.25;
+	return cob * smoothstep(grupos * 0.75 - 0.12, grupos * 0.75 + 0.12, nz) * (1.0 + grupos * 0.7);
+}
+
 // a cor com saturação, contraste, luminosidade e destaque do material
 vec3 ajustar(vec3 c, vec4 r2, vec4 r3) {
 	float l = dot(c, vec3(0.3, 0.55, 0.15));
@@ -287,6 +295,8 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 	if (dest > 1.0) {
 		luz = max(luz, clamp((dest - 1.0) * 1.3, 0.0, 0.45));
 	}
+	// influência da luz: 0 = a letra não muda com a luz (chapado)
+	luz = mix(0.62, luz, r7.z);
 	// orientação: fixa, pela forma (segue a beira da luz) ou sorteada
 	float ang = r1.x;
 	int ori = int(r1.y + 0.5);
@@ -333,6 +343,7 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 	} else if (m == 62) {
 		// chão de grama: um traço por célula (a mesma letra sempre), que balança com o vento
 		float cob = r4.x >= 0.0 ? r4.x : 0.6;
+		cob = em_grupos(cob, cel, grade, r7.w, sem);
 		g = CAPIM[int(rnd * 5.99)];
 		if (rnd2 > cob) g = 0;
 		// o vento: cada traço balança, e rajadas atravessam o campo (ondas no capim) na direção do vento
@@ -364,6 +375,7 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 		cheio = 0.07;
 	} else if (m == 61) {
 		float cob = r4.x >= 0.0 ? r4.x : 0.55;
+		cob = em_grupos(cob, cel, grade, r7.w, sem);
 		g = TERRA[int(rnd * 5.99)];
 		if (h1(cel + 5.0 + sem) > cob) g = 0;
 		cor = tom(t, luz, fogo, col) * (0.55 + 0.4 * rnd) * (com_luz ? 1.5 : 1.0);
@@ -495,6 +507,9 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 		cor = tom(t, luz, fogo, col) * forca;
 		cheio = (m == 13 || m == 17) ? 0.45 : (m == 14 ? 0.10 : 0.18);
 	}
+	if (r7.z < 0.999 && m != 60) {
+		cor = mix(paleta[clamp(t, 0, 63)] * (com_luz ? 1.0 : 1.05), cor, r7.z);
+	}
 	// a segunda cor do material: em manchas (presas ao mundo), sorteada, na luz ou na sombra
 	if (r5.a > 0.0 && m != 60 && m == mp) {
 		int jeito = int(r6.x + 0.5);
@@ -551,6 +566,12 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 	cor = ajustar(cor, r2, r3) * realce_borda;
 	float forte = mix(1.75, 0.95, smoothstep(0.4, 1.0, tinta_glifo[clamp(g, 0, 127)]));
 	vec3 c_letra = cor * a.x * forte + cor * cheio * (1.0 - halo * a.y * (1.0 - a.x));
+	if (m == 60 && com_luz) {
+		// partícula (névoa, fumaça, gotas): o fundo da casa é o que está atrás dela (o passo de luz não tem
+		// as partículas), e não um quadrado escuro tapando a cena
+		vec3 atras = texture(cor_luz, uvp).rgb * 1.1;
+		c_letra = mix(atras, cor * forte, clamp(a.x, 0.0, 1.0)) + cor * cheio * 0.5;
+	}
 	// quanto é letra e quanto é superfície (0 = só a superfície com luz: o modo gráfico)
 	float inten = clamp(r0.x, 0.0, 1.0);
 	if (inten < 0.999) {

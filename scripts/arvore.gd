@@ -6,16 +6,17 @@ class_name CowArvore
 ##   forma: "redonda", "pinheiro", "choupo" (alta e fina), "chorao", "arbusto", "palmeira" ou "seca"
 ##   altura, tronco (raio na base), galhos (quantos), copa (raio da copa), irregular (0 a 1),
 ##   raizes (sim/não), semente, e os valores (material * 64 + tinta) de tronco, copa e copa2 (a segunda
-##   cor da copa, em manchas).
+##   cor da copa, em manchas); frutos e flores (0 a 1: quantos na casca da copa) e os valores deles.
 
-const FORMAS := ["redonda", "pinheiro", "choupo", "chorao", "arbusto", "palmeira", "seca"]
+const FORMAS := ["redonda", "pinheiro", "choupo", "chorao", "arbusto", "palmeira", "seca", "cogumelo", "junco"]
 const NOMES := {"redonda": "Redonda (carvalho)", "pinheiro": "Pinheiro", "choupo": "Alta e fina", "chorao": "Chorão",
-	"arbusto": "Arbusto", "palmeira": "Palmeira", "seca": "Seca (só galhos)"}
+	"arbusto": "Arbusto", "palmeira": "Palmeira", "seca": "Seca (só galhos)", "cogumelo": "Cogumelo", "junco": "Junco (planta de beira d'água)"}
 
 
 static func padrao() -> Dictionary:
 	return {"forma": "redonda", "altura": 70, "tronco": 3, "galhos": 5, "copa": 22, "irregular": 0.5, "raizes": true, "semente": 1,
-		"tronco_v": Modelo.valor(5, 19), "copa_v": Modelo.valor(11, 22), "copa2_v": Modelo.valor(11, 23)}
+		"tronco_v": Modelo.valor(5, 19), "copa_v": Modelo.valor(11, 22), "copa2_v": Modelo.valor(11, 23),
+		"frutos": 0.0, "fruto_v": Modelo.valor(3, 15), "flores": 0.0, "flor_v": Modelo.valor(11, 13)}
 
 
 static func _h(x: int, y: int, z: int, s: int) -> float:
@@ -72,6 +73,10 @@ static func gerar(p: Dictionary) -> Dictionary:
 			h_tronco = int(alt * 0.9)
 		"seca":
 			h_tronco = int(alt * 0.7)
+		"cogumelo":
+			h_tronco = int(alt * 0.55)
+		"junco":
+			h_tronco = 0
 	# --- tronco (afina para cima, entorta um pouco; a palmeira entorta mais)
 	var curva := Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)).normalized() * (alt * (0.18 if forma == "palmeira" else 0.05 * irr))
 	var topo := Vector3.ZERO
@@ -155,6 +160,43 @@ static func gerar(p: Dictionary) -> Dictionary:
 					var pt2 := topo + Vector3(cos(a4) * t * copa, copa * 0.35 * sin(t * PI * 0.9) - t * t * copa * 0.35, sin(a4) * t * copa)
 					_galho(c, anterior, pt2, lerpf(1.6, 0.6, t), lerpf(1.6, 0.6, t), vc if k % 3 else vc2)
 					anterior = pt2
+		"cogumelo":
+			# chapéu: meia bola achatada em cima do pé, com pintas (copa2)
+			var rc := copa * 0.9
+			for x in range(-ceili(rc), ceili(rc) + 1):
+				for z in range(-ceili(rc), ceili(rc) + 1):
+					for y in range(0, ceili(rc * 0.6) + 1):
+						var d := Vector3(x / rc, y / (rc * 0.55), z / rc).length()
+						if d <= 1.0 and d >= 1.0 - 2.5 / rc:
+							var qc := Vector3i(roundi(topo.x) + x, h_tronco + y, roundi(topo.z) + z)
+							c[qc] = vc2 if _h(qc.x / 2, qc.y / 2, qc.z / 2, s + 9) > 0.78 else vc
+		"junco":
+			# talos finos de alturas diferentes, com a ponta escura (taboa)
+			for i in 7 + int(irr * 8.0):
+				var pb := Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)) * copa * 0.35
+				var hj := int(alt * rng.randf_range(0.55, 1.0))
+				var inc := Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)) * 0.12
+				for y in hj:
+					var q2 := Vector3i(roundi(pb.x + inc.x * y), y, roundi(pb.y + inc.y * y))
+					c[q2] = vc2 if y > hj - 5 and i % 2 == 0 else vc
+	# frutos e flores na casca da copa: cubinhos da copa que veem o céu ou o lado
+	var fr := clampf(float(q.get("frutos", 0.0)), 0.0, 1.0)
+	var fl := clampf(float(q.get("flores", 0.0)), 0.0, 1.0)
+	if fr > 0.0 or fl > 0.0:
+		var vf := int(q["fruto_v"])
+		var vfl := int(q["flor_v"])
+		for pc: Vector3i in c.keys():
+			var v: int = c[pc]
+			if v != vc and v != vc2:
+				continue
+			var fora := not c.has(pc + Vector3i(1, 0, 0)) or not c.has(pc + Vector3i(-1, 0, 0)) or not c.has(pc + Vector3i(0, 0, 1)) or not c.has(pc + Vector3i(0, 0, -1)) or not c.has(pc + Vector3i(0, 1, 0))
+			if not fora:
+				continue
+			var u := _h(pc.x, pc.y, pc.z, s + 31)
+			if u < fr * 0.06:
+				c[pc] = vf
+			elif u > 1.0 - fl * 0.1:
+				c[pc] = vfl
 	return c
 
 

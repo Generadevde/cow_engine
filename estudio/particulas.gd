@@ -204,6 +204,8 @@ func _nascer(k: Dictionary, c: Dictionary, base: Variant = null) -> void:
 			pos += Vector3(cos(a2) * r, 0, sin(a2) * r)
 		"esfera":
 			pos += _aleatoria() * r * _rng.randf()
+		"casca":
+			pos += _aleatoria() * r
 		"quadrado":
 			pos += Vector3(_rng.randf_range(-r, r), 0, _rng.randf_range(-r, r))
 	var vel: Array = c.get("velocidade", [0, 1, 0])

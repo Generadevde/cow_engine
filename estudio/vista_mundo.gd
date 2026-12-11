@@ -30,6 +30,10 @@ var inclinacao := -INCLINACAO
 ## Câmera com perspectiva (o que está perto fica maior). Sem ela, a câmera é a do isométrico.
 var perspectiva := false
 const FOV := 45.0
+var fov := FOV  ## campo de visão da câmera com perspectiva, em graus
+var _escala_din := 1.0  ## resolução dinâmica: o passo de luz encolhe quando o quadro demora (1 = inteiro)
+var _t_quadros := 0.0
+var _n_quadros := 0
 var hora := 10.0  ## 0 a 24
 ## A luz e o ar do lugar (CowBioma.ar_normal): cor da luz, névoa, efeito no ar seguindo a câmera.
 var ar := {}
@@ -1241,9 +1245,9 @@ func _process(delta: float) -> void:
 	_camera.size = zoom
 	if perspectiva:
 		# a distância em que a altura da tela mostra "zoom" metros no ponto olhado
-		var dist := zoom * 0.5 / tan(deg_to_rad(FOV * 0.5))
+		var dist := zoom * 0.5 / tan(deg_to_rad(fov * 0.5))
 		_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-		_camera.fov = FOV
+		_camera.fov = fov
 		_camera.far = dist + 400.0
 		_camera.look_at_from_position(alvo + dir * dist, alvo)
 	else:
@@ -1455,7 +1459,7 @@ func _usar_ar(_dia: float) -> void:
 	var ch := clampf(float(config.get("cor_hora", 0.6)), 0.0, 1.0)
 	var quente := exp(-pow((hora - 6.6) / 1.1, 2.0)) + exp(-pow((hora - 18.2) / 1.3, 2.0))
 	var frio := 1.0 - _dia
-	_m_letras.set_shader_parameter("temperatura", clampf(float(a.get("temperatura", 0.0)) + ch * (0.75 * quente - 0.35 * frio), -1.0, 1.0))
+	_m_letras.set_shader_parameter("temperatura", clampf(float(a.get("temperatura", 0.0)) + float(config.get("temperatura", 0.0)) + ch * (0.75 * quente - 0.35 * frio), -1.0, 1.0))
 	_m_letras.set_shader_parameter("exposicao", float(a.get("exposicao", 1.0)) * float(config.get("exposicao", 1.0)))
 	_m_letras.set_shader_parameter("saturacao_cena", float(a.get("saturacao", 1.0)) * float(config.get("saturacao", 1.0)))
 	_m_letras.set_shader_parameter("contraste_cena", float(a.get("contraste", 1.0)) * float(config.get("contraste", 1.0)))
@@ -1508,7 +1512,24 @@ func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
 	var q := func(chave: String, padrao: bool) -> bool: return bool(config.get(chave, true)) if perso else padrao
 	_sol.shadow_enabled = q.call("q_sombras", true)
 	_env_luz.glow_enabled = q.call("q_brilho", true)
+	_env_luz.glow_intensity = clampf(float(config.get("brilho", 0.9)), 0.0, 3.0)
 	var escala_luz := clampf(float(config.get("q_resolucao", 1.0)), 0.35, 1.0) if perso else (0.75 if qualidade == "media" else 1.0)
+	# resolução dinâmica: quando o quadro passa de ~18 ms, o passo de luz encolhe (até a metade); as letras
+	# continuam do tamanho certo. Volta a crescer quando sobra tempo
+	if bool(config.get("resolucao_dinamica", true)):
+		_t_quadros += get_process_delta_time()
+		_n_quadros += 1
+		if _t_quadros >= 0.5:
+			var ms := _t_quadros * 1000.0 / _n_quadros
+			if ms > 18.5:
+				_escala_din = maxf(_escala_din - 0.08, 0.5)
+			elif ms < 14.0:
+				_escala_din = minf(_escala_din + 0.05, 1.0)
+			_t_quadros = 0.0
+			_n_quadros = 0
+		escala_luz *= _escala_din
+	else:
+		_escala_din = 1.0
 	var tam_luz := Vector2i(maxi(int(_tela.size.x * escala_luz), 32), maxi(int(_tela.size.y * escala_luz), 32))
 	if _luz.size != tam_luz:
 		_luz.size = tam_luz

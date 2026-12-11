@@ -1,7 +1,7 @@
 # Cow Engine — Cow Studio 1.0
 
 Programa para criar jogos 3D em que tudo na tela é desenhado com letras, sem escrever código, sem
-internet e sem inteligência artificial. Versão 2.0.0.
+internet e sem inteligência artificial. Versão 2.1.0.
 
 ## Instalar no Linux (Linux Mint, Ubuntu)
 
@@ -67,7 +67,7 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Cow Studio (2.0.0)
+## Cow Studio (2.1.0)
 
 Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio. A tela tem cinco regiões, iguais em todos os
 estúdios: a barra da esquerda (os estúdios), o cabeçalho (menu do projeto, onde você está, a pesquisa

@@ -11,6 +11,11 @@ const TIPOS := [
 	{"nome": "Água", "mat": 14, "tinta": 25, "cor": Color("2456a6")},
 	{"nome": "Grama escura", "mat": 62, "tinta": 23, "cor": Color("244f2d")},
 	{"nome": "Neve", "mat": 61, "tinta": 0, "cor": Color("e6ecf0")},
+	# (os de baixo vieram depois: ficam no fim para os mundos antigos não mudarem)
+	{"nome": "Lama", "mat": 61, "tinta": 20, "cor": Color("4a3524")},
+	{"nome": "Cinzas", "mat": 61, "tinta": 3, "cor": Color("4a4c52")},
+	{"nome": "Musgo", "mat": 62, "tinta": 21, "cor": Color("6f8a3c")},
+	{"nome": "Chão mágico", "mat": 62, "tinta": 27, "cor": Color("6a4a9a")},
 ]
 const AGUA := 4
 

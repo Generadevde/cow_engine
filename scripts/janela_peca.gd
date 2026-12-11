@@ -76,6 +76,8 @@ func _ready() -> void:
 	var a_co := _linha_num(v, "Tamanho da copa", 3, 60, 22, 1)
 	var a_ir := _linha_num(v, "Irregular (0 a 1)", 0, 1, 0.5, 0.05)
 	var a_se := _linha_num(v, "Semente (outro sorteio)", 1, 99999, 1, 1)
+	var a_fr := _linha_num(v, "Frutos (0 a 1)", 0, 1, 0, 0.05)
+	var a_fl := _linha_num(v, "Flores (0 a 1)", 0, 1, 0, 0.05)
 	var raiz := CheckBox.new()
 	raiz.text = "Raízes"
 	raiz.button_pressed = true
@@ -86,7 +88,8 @@ func _ready() -> void:
 	v.add_child(cores)
 	var params := func() -> Dictionary:
 		var p := {"forma": CowArvore.FORMAS[fa.selected], "altura": int(a_alt.value), "tronco": int(a_tr.value), "galhos": int(a_ga.value),
-			"copa": int(a_co.value), "irregular": a_ir.value, "raizes": raiz.button_pressed, "semente": int(a_se.value)}
+			"copa": int(a_co.value), "irregular": a_ir.value, "raizes": raiz.button_pressed, "semente": int(a_se.value),
+			"frutos": a_fr.value, "flores": a_fl.value}
 		if cores.button_pressed:
 			p["copa_v"] = Modelo.valor(editor.vista.mat, editor.vista.tinta)
 			p["copa2_v"] = Modelo.valor(editor.vista.mat, editor.vista.tinta)

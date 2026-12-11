@@ -1439,6 +1439,26 @@ Etapa 9, a última do plano de evolução visual (`docs/RENDER_AUDITORIA.md`, se
 - **Qualidades** Baixa (luz simples), Média (luz de verdade, passo de luz em 3/4), Alta e Personalizada;
   **Escolher para esta máquina** mede e fica com a melhor que segura 60 quadros por segundo.
 
+### O que faltava do documento de evolução visual (2.1.0)
+
+Depois que o documento chegou inteiro (itens 23 a 25), a tabela item a item em `docs/RENDER_AUDITORIA.md`
+(seção 9) e o que faltava:
+- **Laboratório completo**: casa com janela acesa, pedras, lago com cachoeira, luzes, névoa e folhas, o
+  personagem andando, a câmera girando; comparar como está, ASCII simples, híbrido, gráfico e formas;
+  vídeo, memória e objetos na medida.
+- **Jeitos de material**: Grama natural, Folhagem densa, Folhagem estilizada, Tronco de árvore, Madeira,
+  Pedra, Rocha úmida, Couro, Água cristalina, Água escura, Névoa (31 ao todo). **Influência da luz** por
+  material (chapado × volume) e chão **em grupos** (tufos e clareiras).
+- **Estilos** com os nomes do documento e as atmosferas (fantástico, medieval, futurista,
+  pós-apocalíptico, sobrenatural): 13; cada estilo começa do padrão; **guardar os seus estilos**.
+  Temperatura e brilho (bloom) da cena nas opções.
+- **Câmera do jogo** (inclinação, perspectiva, campo de visão) nas opções e na caixinha "Ângulo da
+  câmera"; caixinha "Grade das letras"; **resolução dinâmica** do passo de luz.
+- Árvores com **frutos e flores**, **cogumelo** e **junco**; chãos **lama, cinzas, musgo e chão mágico**;
+  efeitos **raio, portal, campo de força, sangue, areia soprada, tornado** e o emissor "casca de bola";
+  classes visuais vegetação, decorativo e efeito; prévia do material no chão ou numa peça do projeto.
+- Partículas mostram o que está atrás delas (antes eram quadradinhos escuros por cima da cena).
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

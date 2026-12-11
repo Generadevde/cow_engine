@@ -195,3 +195,37 @@ documento.
   geometria, que é justamente o gargalo medido na auditoria.
 - As medidas aqui são de um processador sem placa de vídeo (lavapipe); valem só para comparar. No
   Ryzen 7 7735HS com a Radeon 680M, use **Escolher para esta máquina** e o **Laboratório**.
+
+## 9. O documento item a item (2.1.0)
+
+O pedido completo chegou depois (itens 23 a 25). Esta tabela diz, para cada item, o que existe agora e o
+que ficou de fora. "Onde" é onde mexer no Studio.
+
+| Item | Situação | Onde |
+|---|---|---|
+| 2. Investigação | Feita: seções 1 a 6 (medidas, referências, causas, caminhos) e o conserto do sol (seção 8) | este documento |
+| 3. Modos ASCII, Unicode, gráfico, híbrido, personalizado | Feito, por material e misturados na mesma cena; "personalizado" = qualquer combinação dos campos | Materiais › Representação |
+| 4. Grades | Por cena, por material, por coisa (`letras_densidade`), presa ao mundo, fixa na tela, presa a quem anda; distribuição solta (deslocamento, variação, sorteio fixo); letras pela forma, fixas ou sorteadas. **Parcial**: grade presa à superfície 3D (girando com o braço) não | Materiais, Letras e zoom, propriedades |
+| 5. Caracteres | Giro, tamanho, largura, espessura, deslocamento, variação, cor (e segunda cor), transparência, brilho, animação (ondulação, cintilar, agitação, correnteza), influência da luz; 128 letras; sementes fixas. **Fora**: fonte própria (a folha é uma só, feita por `ferramentas/glifos_sdf.py`) | Materiais › Caracteres |
+| 6. Forma antes das letras | Sol de verdade (lado claro × sombra), silhuetas, chão em volta mais escuro, contorno das letras, chão calmo, destaque | Letras e zoom › Mais; Materiais |
+| 7. Materiais | Representação, aparência, movimento, iluminação, comportamento pelas caixinhas (aos poucos), jeitos prontos e seus | Materiais |
+| 8. Vegetação | Capim com vento, rajadas, pisadas, flores, em grupos; gerador de árvores (9 formas, com frutos e flores); pincel em grupos e perto/longe da água. **Parcial**: crescimento animado (dá com "Mudar aparência" e "Mudar o jeito") | Materiais, Peças › Formas, Mundo › Pincel |
+| 9. Terreno | Regras por altura, inclinação, água, manchas, bioma, só sobre; passagem natural; chãos novos (lama, cinzas, musgo, chão mágico). **Parcial**: máscara por "proximidade de objetos" e por propriedade sua (use bioma ou região) | Mundo › Pintar o chão |
+| 10. Água | Reflexo, ondas, correnteza, espuma, fundo (raso × fundo), anéis de quem anda e da chuva, jeitos "Água cristalina" e "Água escura". **Fora**: refração de verdade | Mundo › Pintar o chão › Água |
+| 11. Cachoeiras e fenômenos | Efeitos prontos e editáveis (cachoeira, chuva, neve, névoa, folhas, areia soprada, tornado, raio, portal, vagalumes, poeira); jeito "Água caindo". **Fora**: som posicional dentro do efeito (use "Prender som") | Efeitos |
+| 12. Iluminação | Sol e lua com sombra, luzes pontuais com sombra, ambiente, oclusão, brilho, preenchimento, cor da hora, interior × exterior. **Fora**: luz direcionada (holofote) e luz volumétrica | Letras e zoom › Luz e cor; qualidade personalizada |
+| 13. Atmosfera | Exposição, contraste, saturação, temperatura, névoa por distância e baixa, brilho, vinheta, sombras coloridas, distorção; por bioma, clima, hora e caixinha; 13 estilos | Letras e zoom; Mundo › Biomas e climas |
+| 14. Personagens | Material por parte, densidade por material e por coisa, destaque do jogador, grade presa a quem anda | Peças, Materiais, propriedades |
+| 15. Efeitos | Partículas de letras com colisão, respingo, distorção, luz; 20 prontos. **Parcial**: curvas (só começo e fim) e partículas "convencionais" (são sempre letras; o modo gráfico do material não vale para elas) | Efeitos |
+| 16. Câmera | Inclinação, perspectiva, campo de visão (opções e caixinha), letras do mesmo tamanho na tela, troca de grade suave, grade pela caixinha | Letras e zoom › Câmera do jogo; Lógica |
+| 17. Hierarquia | Classes visuais (personagem, interativo, cenário, vegetação, decorativo, efeito, fundo), destaque por material e por coisa | propriedade `classe_visual` |
+| 18. Estúdio de Materiais | Prévia ao vivo em formas, no chão ou numa peça; seções; comparar antes; restaurar; biblioteca; exportar e importar; ajuda em português. **Parcial**: curvas | Materiais |
+| 19. Presets | 31 jeitos de material e 13 estilos de cena, todos editáveis; guardar os seus jeitos e estilos | Materiais; Letras e zoom › Estilo |
+| 20. Desempenho | Folha de letras na placa de vídeo, lotes, níveis de detalhe, limites de partículas, qualidades, resolução dinâmica, "Escolher para esta máquina" | Letras e zoom › Mais |
+| 21. Laboratório | Árvores, capim, caminho, pedras, personagem do projeto (anda), casa, lago, cachoeira, luzes, sombra, névoa e folhas; compara como está, ASCII simples, híbrido, gráfico e formas; tempo, chamadas, objetos, triângulos, vídeo e memória | Materiais › Laboratório |
+| 22. Critérios | Ver as fotos de cada versão; os projetos antigos abrem como antes (os campos novos têm padrão) | — |
+| 23. Etapas | Feitas em versões (1.3 a 2.1), cada uma publicada e testada | PLANO.md |
+| 24. Independência | Tudo no Studio, sem código; caixinhas para mudar materiais, vento, cor da cena, câmera e grade durante o jogo; manual em português | — |
+
+Para medir de verdade no Ryzen 7 7735HS com a Radeon 680M: Materiais › Laboratório (os números em cima) e
+Mundo › Letras e zoom › Mais › Escolher para esta máquina.

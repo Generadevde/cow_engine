@@ -83,7 +83,8 @@ var camadas_ui := {}
 ## ("Luz e ar"). "ar" é o de agora (a vista usa); "ar_regra" fica salvo (vazio = o do bioma).
 var ar := {}
 var vento_regra := {}
-var cor_regra := {}  ## a cor da cena pedida pela caixinha "Cor da cena" (vazio = a do lugar)  ## o vento pedido pela caixinha "Vento" ({"vento", "vento_dir", "segundos"}; vazio = o do lugar)
+var cor_regra := {}
+var letras_regra := {}  ## mudanças na grade das letras pedidas pela caixinha "Grade das letras" (a vista aplica e esvazia)  ## a cor da cena pedida pela caixinha "Cor da cena" (vazio = a do lugar)  ## o vento pedido pela caixinha "Vento" ({"vento", "vento_dir", "segundos"}; vazio = o do lugar)
 var ar_regra := {}
 var _ar_de := {}
 var _ar_para := {}

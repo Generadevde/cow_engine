@@ -14,6 +14,7 @@ var _mexendo := false
 var _qualidade: OptionButton
 var _personalizada: VBoxContainer
 var _cor_sombra: ColorPickerButton
+var _fe: HFlowContainer
 const QUALIDADES := ["simples", "media", "alta", "personalizada"]
 
 
@@ -99,25 +100,24 @@ func _ready() -> void:
 	v.add_child(de[0])
 	var ce: VBoxContainer = de[1]
 	ce.add_child(CowTema.explica("Um clique muda as letras, a luz e a cor da cena inteira (e, em alguns, o jeito dos materiais prontos; os seus não mudam). Ctrl + Z desfaz."))
-	var fe := HFlowContainer.new()
-	ce.add_child(fe)
-	for est: Array in CowEstilos.ESTILOS:
-		var be := CowTema.botao_leve(str(est[0]), str(est[1]))
-		be.pressed.connect(func() -> void:
-			if vista == null or vista.projeto == null:
-				return
-			var frase := CowEstilos.aplicar(vista.projeto, str(est[0]))
-			vista.config = vista.projeto.letras
-			vista.atualizar_materiais()
-			atualizar()
-			mudou.emit()
-			recado.emit(frase))
-		fe.add_child(be)
+	_fe = HFlowContainer.new()
+	ce.add_child(_fe)
+	var hg := HBoxContainer.new()
+	ce.add_child(hg)
+	var bg := CowTema.botao("Guardar este estilo…", "Guarda as opções de letras, luz e cor de agora como um estilo seu (Documentos/Cow Studio/biblioteca/estilos.json): use em outros projetos ou mande o arquivo para alguém")
+	bg.pressed.connect(_guardar_estilo)
+	hg.add_child(bg)
+	var bx := CowTema.botao_leve("Tirar um…", "Apaga um estilo que você guardou")
+	bx.pressed.connect(_tirar_estilo)
+	hg.add_child(bx)
+	_montar_estilos()
 	var dl := CowTema.dobravel("Luz e cor da cena")
 	v.add_child(dl[0])
 	var lc: VBoxContainer = dl[1]
 	lc.add_child(CowTema.explica("Valem no mundo todo. Biomas, climas e a caixinha \"Cor da cena\" mudam por cima disto."))
 	_slider(lc, "exposicao", "Exposição", 0.5, 2.0, 0.05, "%.2f", "Mais claro ou mais escuro no geral")
+	_slider(lc, "temperatura", "Temperatura", -1.0, 1.0, 0.05, "%.2f", "-1 frio (azulado), 1 quente (alaranjado), no mundo todo")
+	_slider(lc, "brilho", "Brilho em volta das luzes", 0.0, 3.0, 0.05, "%.2f", "O quanto o que emite luz (fogo, lava, magia) espalha um brilho em volta (bloom). Só com luz Média ou Alta")
 	_slider(lc, "saturacao", "Saturação", 0.0, 2.0, 0.05, "%.2f", "Cores mais vivas ou mais acinzentadas")
 	_slider(lc, "contraste", "Contraste", 0.5, 1.6, 0.05, "%.2f", "A diferença entre o claro e o escuro")
 	_slider(lc, "vinheta", "Vinheta", 0.0, 3.0, 0.05, "%.2f", "Escurece os cantos da tela (multiplica a do lugar; 0 = sem vinheta)")
@@ -139,6 +139,14 @@ func _ready() -> void:
 		vista.config["sombra_cor"] = "#" + c.to_html(false)
 		mudou.emit())
 	hs.add_child(_cor_sombra)
+	var dc := CowTema.dobravel("Câmera do jogo")
+	v.add_child(dc[0])
+	var cc: VBoxContainer = dc[1]
+	cc.add_child(CowTema.explica("Como a câmera começa no jogo (as caixinhas \"Ângulo da câmera\" mudam durante o jogo). Mexer aqui também muda a vista do editor, para você ver."))
+	_slider(cc, "camera_inclinacao", "Inclinação", 10.0, 89.9, 0.5, "%.1f°", "O quanto a câmera olha de cima: 35° é o isométrico clássico, 90° é de cima, 20° é mais de lado")
+	_caixa(cc, "camera_perspectiva", "Perspectiva", "Ligada: o que está perto fica maior. Desligada: a projeção do isométrico (tudo do mesmo tamanho)")
+	_slider(cc, "camera_fov", "Campo de visão", 20.0, 90.0, 1.0, "%d°", "Só com perspectiva: quanto a câmera abre (pouco = teleobjetiva, muito = grande-angular)")
+	_caixa(mais, "resolucao_dinamica", "Resolução dinâmica", "Quando o jogo fica pesado, a luz é calculada numa tela menor (até a metade) e volta sozinha quando sobra tempo; as letras continuam nítidas")
 	var pad := CowTema.botao("Voltar ao padrão", "Põe todos os valores como vieram")
 	pad.pressed.connect(func() -> void:
 		if vista:
@@ -146,6 +154,111 @@ func _ready() -> void:
 			atualizar()
 			mudou.emit())
 	v.add_child(pad)
+
+
+## A câmera do jogo também na vista do editor (para ver como fica).
+func _camera_na_vista() -> void:
+	if vista == null:
+		return
+	vista.inclinacao = float(vista.config.get("camera_inclinacao", 35.264))
+	vista.perspectiva = bool(vista.config.get("camera_perspectiva", false))
+	vista.fov = float(vista.config.get("camera_fov", 45.0))
+
+
+## Os estilos prontos e os seus (os seus em verde).
+func _montar_estilos() -> void:
+	for c in _fe.get_children():
+		c.queue_free()
+	var seus := estilos_guardados()
+	for est: Array in CowEstilos.ESTILOS + seus:
+		var be := CowTema.botao_leve(str(est[0]), str(est[1]))
+		if est in seus:
+			be.add_theme_color_override("font_color", CowTema.DESTAQUE)
+		be.pressed.connect(func() -> void:
+			if vista == null or vista.projeto == null:
+				return
+			var frase := CowEstilos.aplicar(vista.projeto, str(est[0]), seus)
+			vista.config = vista.projeto.letras
+			vista.atualizar_materiais()
+			atualizar()
+			mudou.emit()
+			recado.emit(frase))
+		_fe.add_child(be)
+
+
+## Os estilos guardados por você: [nome, explicação, opções, ""].
+static func estilos_guardados() -> Array:
+	var c := CowStudio.pasta_biblioteca().path_join("estilos.json")
+	if not FileAccess.file_exists(c):
+		return []
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(c))
+	if not (d is Dictionary and d.get("estilos") is Array):
+		return []
+	var r: Array = []
+	for e: Variant in d["estilos"]:
+		if e is Array and e.size() >= 3 and e[2] is Dictionary:
+			r.append([str(e[0]), str(e[1]), e[2], ""])
+	return r
+
+
+static func guardar_estilos(lista: Array) -> bool:
+	DirAccess.make_dir_recursive_absolute(CowStudio.pasta_biblioteca())
+	var f := FileAccess.open(CowStudio.pasta_biblioteca().path_join("estilos.json"), FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify({"estilos": lista}, "\t"))
+	f.close()
+	return true
+
+
+func _guardar_estilo() -> void:
+	if vista == null or vista.projeto == null:
+		return
+	var d := ConfirmationDialog.new()
+	d.title = "Guardar este estilo"
+	d.ok_button_text = "Guardar"
+	d.cancel_button_text = "Voltar"
+	var v := VBoxContainer.new()
+	d.add_child(v)
+	v.add_child(CowTema.rotulo("Nome do estilo", 13))
+	var n := LineEdit.new()
+	n.text = "Meu estilo"
+	n.custom_minimum_size.x = 320
+	v.add_child(n)
+	v.add_child(CowTema.rotulo("Para que serve (opcional)", 13))
+	var ds := LineEdit.new()
+	v.add_child(ds)
+	add_child(d)
+	d.confirmed.connect(func() -> void:
+		var nome := n.text.strip_edges()
+		if nome != "":
+			var lista := estilos_guardados().filter(func(e: Array) -> bool: return e[0] != nome)
+			lista.append([nome, ds.text.strip_edges(), CowEstilos.estilo_de(vista.projeto), ""])
+			recado.emit(("Estilo \"%s\" guardado na biblioteca" % nome) if guardar_estilos(lista) else "Não deu para guardar na pasta da biblioteca")
+			_montar_estilos()
+		d.queue_free())
+	d.canceled.connect(d.queue_free)
+	d.popup_centered()
+	n.grab_focus()
+	n.select_all()
+
+
+func _tirar_estilo() -> void:
+	var seus := estilos_guardados()
+	if seus.is_empty():
+		recado.emit("Você ainda não guardou nenhum estilo.")
+		return
+	var p := PopupMenu.new()
+	for i in seus.size():
+		p.add_item(str(seus[i][0]), i)
+	add_child(p)
+	p.id_pressed.connect(func(i: int) -> void:
+		var nome: String = seus[i][0]
+		guardar_estilos(seus.filter(func(e: Array) -> bool: return e[0] != nome))
+		recado.emit("Estilo \"%s\" tirado da biblioteca" % nome)
+		_montar_estilos())
+	p.popup_hide.connect(p.queue_free)
+	p.popup(Rect2i(Vector2i(get_global_mouse_position()), Vector2i.ZERO))
 
 
 ## Mede a cena em Alta, Média e Baixa e fica com a melhor que segura 60 quadros por segundo.
@@ -206,6 +319,7 @@ func _slider(pai: Control, chave: String, nome: String, de: float, ate: float, p
 			return
 		vista.config[chave] = x
 		_acertar(chave)
+		_camera_na_vista()
 		mudou.emit())
 
 
@@ -219,6 +333,7 @@ func _caixa(pai: Control, chave: String, nome: String, dica: String) -> void:
 		if _mexendo or vista == null:
 			return
 		vista.config[chave] = on
+		_camera_na_vista()
 		mudou.emit())
 
 

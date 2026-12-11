@@ -17,11 +17,11 @@ const CAMADA := {
 ## O que a letra faz quando bate no chão (ou no alto de uma peça com forma sólida).
 const BATER := ["nao", "para", "quica", "some"]
 const NOMES_BATER := {"nao": "Atravessa o chão", "para": "Para no chão (fica lá até sumir)", "quica": "Quica", "some": "Some ao bater"}
-const FORMAS := ["ponto", "disco", "anel", "esfera", "quadrado"]
-const NOMES_FORMAS := {"ponto": "Um ponto", "disco": "Um disco no chão", "anel": "Um anel", "esfera": "Uma bola", "quadrado": "Uma área quadrada (chuva, neve)"}
+const FORMAS := ["ponto", "disco", "anel", "esfera", "quadrado", "casca"]
+const NOMES_FORMAS := {"ponto": "Um ponto", "disco": "Um disco no chão", "anel": "Um anel", "esfera": "Uma bola", "quadrado": "Uma área quadrada (chuva, neve)", "casca": "A casca de uma bola (bolha, campo de força)"}
 
 const PRONTOS := ["Vazio", "Fogo", "Fogo pegando", "Fumaça", "Faíscas", "Magia", "Chuva", "Explosão", "Cachoeira", "Neve", "Névoa rasteira",
-	"Folhas ao vento", "Vagalumes", "Poeira"]
+	"Folhas ao vento", "Vagalumes", "Poeira", "Raio", "Portal", "Campo de força", "Sangue", "Areia soprada", "Tornado"]
 
 
 static func camada(d := {}) -> Dictionary:
@@ -119,6 +119,45 @@ static func novo(id: String, nome: String, pronto := "Vazio") -> Dictionary:
 			e["duracao"] = 0.8
 			e["camadas"] = [camada({"nome": "Poeira", "forma": "disco", "raio": 0.6, "origem": [0.0, 0.1, 0.0], "fim": 0.3, "quantidade": 60.0, "max": 60.0, "vida": 1.0, "vida_var": 0.3,
 				"letras": ".,∙", "cores": [8, 18, 9], "brilho": 0.4, "brilho_fim": 0.0, "velocidade": [0.0, 0.6, 0.0], "espalhar": 1.2, "gravidade": 0.5, "tamanho": 0.2, "tamanho_fim": 0.35})]
+		"Raio":
+			e["descricao"] = "Um raio que cai do céu num ponto, com clarão e faíscas. Use com \"Mostrar efeito\"."
+			e["duracao"] = 0.7
+			e["luz"] = 7.0
+			e["luz_altura"] = 3.0
+			e["distorcao"] = {"tipo": "tremor", "raio": 3.0, "forca": 0.6}
+			e["camadas"] = [camada({"nome": "Raio", "forma": "quadrado", "raio": 0.15, "origem": [0.0, 9.0, 0.0], "fim": 0.12, "quantidade": 900.0, "max": 160.0, "vida": 0.35, "vida_var": 0.2,
+				"letras": "│╱╲┃", "cores": [0, 24, 27], "brilho": 1.0, "brilho_fim": 0.6, "velocidade": [0.0, -30.0, 0.0], "espalhar": 1.2, "tamanho": 0.32, "tamanho_fim": 0.3, "bate": "some", "respingo": "Faíscas", "respingo_n": 1.0}),
+				camada({"nome": "Faíscas", "quantidade": 0.0, "max": 120.0, "vida": 0.5, "letras": "*'.", "cores": [0, 7], "brilho": 1.0, "brilho_fim": 0.2,
+				"velocidade": [0.0, 2.0, 0.0], "espalhar": 3.0, "gravidade": 6.0, "tamanho": 0.2, "tamanho_fim": 0.1})]
+		"Portal":
+			e["descricao"] = "Um portal girando, puxando as letras para o meio. Use com \"Prender efeito\" numa entidade de portal."
+			e["luz"] = 2.0
+			e["luz_altura"] = 1.2
+			e["distorcao"] = {"tipo": "redemoinho", "raio": 1.6, "forca": 1.0}
+			e["camadas"] = [camada({"nome": "Anel", "forma": "anel", "raio": 1.1, "origem": [0.0, 1.2, 0.0], "quantidade": 70.0, "max": 260.0, "vida": 1.2,
+				"letras": "@*o.", "cores": [27, 24, 0], "velocidade": [0.0, 0.0, 0.0], "espalhar": 0.05, "giro": 3.5, "puxar": 1.0, "tamanho": 0.26, "tamanho_fim": 0.12}),
+				camada({"nome": "Miolo", "forma": "esfera", "raio": 0.5, "origem": [0.0, 1.2, 0.0], "quantidade": 25.0, "vida": 0.8, "letras": "∙•◦", "cores": [27, 0],
+				"brilho": 0.9, "brilho_fim": 0.1, "espalhar": 0.2, "puxar": 2.0, "tamanho": 0.22})]
+		"Campo de força":
+			e["descricao"] = "Uma bolha de proteção cintilando em volta de quem tem. Use com \"Prender efeito\"."
+			e["luz"] = 0.8
+			e["camadas"] = [camada({"nome": "Casca", "forma": "casca", "raio": 1.1, "origem": [0.0, 0.9, 0.0], "quantidade": 60.0, "max": 200.0, "vida": 0.9, "vida_var": 0.4,
+				"letras": "◦○∙", "cores": [24, 0], "brilho": 0.7, "brilho_fim": 0.0, "velocidade": [0.0, 0.0, 0.0], "espalhar": 0.0, "tamanho": 0.2, "tamanho_fim": 0.24})]
+		"Sangue":
+			e["descricao"] = "Gotas que espirram de um golpe e mancham o chão. Use com \"Mostrar efeito\" na entidade atingida."
+			e["duracao"] = 0.4
+			e["camadas"] = [camada({"nome": "Gotas", "forma": "esfera", "raio": 0.1, "origem": [0.0, 1.0, 0.0], "fim": 0.15, "quantidade": 200.0, "max": 40.0, "vida": 1.6, "vida_var": 0.3,
+				"letras": "•∙.", "cores": [15, 16], "brilho": 0.8, "brilho_fim": 0.5, "velocidade": [0.0, 1.5, 0.0], "espalhar": 2.4, "gravidade": 9.0, "tamanho": 0.16, "tamanho_fim": 0.14, "bate": "para"})]
+		"Areia soprada":
+			e["descricao"] = "Areia correndo rente ao chão com o vento (deserto, tempestade de areia)."
+			e["camadas"] = [camada({"nome": "Areia", "forma": "quadrado", "raio": 7.0, "origem": [-6.0, 0.25, 0.0], "quantidade": 60.0, "max": 400.0, "vida": 2.5, "vida_var": 0.3,
+				"letras": "∙.,~", "cores": [8, 18, 9], "brilho": 0.5, "brilho_fim": 0.0, "velocidade": [4.5, 0.1, 0.5], "espalhar": 0.5, "tamanho": 0.18, "tamanho_fim": 0.24})]
+		"Tornado":
+			e["descricao"] = "Um funil girando e subindo, levantando poeira."
+			e["camadas"] = [camada({"nome": "Funil", "forma": "anel", "raio": 0.4, "origem": [0.0, 0.1, 0.0], "quantidade": 90.0, "max": 500.0, "vida": 3.0,
+				"letras": "~()≈", "cores": [2, 1, 9], "brilho": 0.6, "brilho_fim": 0.2, "velocidade": [0.0, 2.6, 0.0], "espalhar": 0.4, "giro": 5.0, "tamanho": 0.24, "tamanho_fim": 0.55}),
+				camada({"nome": "Poeira", "forma": "disco", "raio": 1.4, "origem": [0.0, 0.1, 0.0], "quantidade": 30.0, "vida": 1.5, "letras": ".,∙", "cores": [8, 18],
+				"brilho": 0.4, "brilho_fim": 0.0, "velocidade": [0.0, 0.5, 0.0], "espalhar": 1.5, "giro": 2.0, "tamanho": 0.2, "tamanho_fim": 0.35})]
 	return e
 
 

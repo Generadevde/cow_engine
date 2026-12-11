@@ -3145,7 +3145,7 @@ func _teste_laboratorio_visual() -> void:
 	var antes := projeto.letras.duplicate()
 	var q0 := str(projeto.letras.get("qualidade", "alta"))
 	var mats := projeto.materiais.duplicate(true)
-	for est: String in ["Cinematográfico", "Unicode", "Sombrio", "Minimalista"]:
+	for est: String in ["ASCII cinematográfico", "Unicode artístico", "Sombrio", "Minimalista"]:
 		CowEstilos.aplicar(projeto, est)
 		v.config = projeto.letras
 		v.atualizar_materiais()
@@ -3157,6 +3157,12 @@ func _teste_laboratorio_visual() -> void:
 	Catalogo.do_projeto = mats
 	v.config = projeto.letras
 	v.atualizar_materiais()
+	for mo in [1, 2, 3]:
+		materiais.modo_laboratorio(mo)
+		for i in 14:
+			await get_tree().process_frame
+		_foto("lab_modo_%d" % mo)
+	materiais.modo_laboratorio(0)
 	for q: String in ["alta", "media", "simples"]:
 		v.config["qualidade"] = q
 		for i in 8:
@@ -3335,8 +3341,8 @@ func _teste_arvores() -> void:
 	var lista := []
 	var k := 0
 	for f: String in CowArvore.FORMAS:
-		var c := CowArvore.gerar({"forma": f, "semente": 3})
-		lista.append({"chave": "arv%d" % k, "modelo": "", "malha": CowMalhas.de_cubos(c, 0.07), "props": {"posicao": Vector3(-10.5 + k * 3.5, 0, 0)}})
+		var c := CowArvore.gerar({"forma": f, "semente": 3, "frutos": 0.6 if f == "redonda" else 0.0, "flores": 0.6 if f == "arbusto" else 0.0})
+		lista.append({"chave": "arv%d" % k, "modelo": "", "malha": CowMalhas.de_cubos(c, 0.07), "props": {"posicao": Vector3(-12.0 + k * 3.0, 0, 0)}})
 		k += 1
 	v.sincronizar(lista)
 	v.alvo = Vector3(0, 1.2, 0)
@@ -3355,7 +3361,7 @@ func _teste_arvores() -> void:
 ## Fotos dos jeitos prontos aplicados na pedra (COW_ESTUDIO_TESTE=materiais3). Não salva o projeto.
 func _teste_materiais3() -> void:
 	ir_para("Materiais")
-	for nome: String in ["Lava", "Energia mágica", "Pedra com musgo", "Folhagem em símbolos", "Blocos", "Desenho a traço"]:
+	for nome: String in ["Lava", "Energia mágica", "Pedra com musgo", "Folhagem estilizada", "Blocos", "Desenho a traço"]:
 		projeto.materiais.erase(10)
 		var j: Array = Catalogo.JEITOS_PRONTOS.filter(func(x: Array) -> bool: return x[0] == nome)[0]
 		Catalogo.aplicar_jeito(projeto.materiais, 10, j[2])

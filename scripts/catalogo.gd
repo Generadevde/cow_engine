@@ -229,6 +229,9 @@ const REPRESENTACAO := {
 	"agitacao": [0.0, 0.0, 1.0, "Agitação", "As letras trocam sozinhas por vizinhas da rampa (fogo, energia, estática). 0 = paradas"],
 	"fluxo": [0.0, 0.0, 3.0, "Correnteza", "As letras escorrem pela superfície, em metros por segundo (lava, energia, cachoeira, esteira)"],
 	"fluxo_direcao": [90.0, -180.0, 180.0, "Direção da correnteza", "Para onde as letras escorrem, em graus na tela: 90 = para baixo, -90 = para cima, 0 = para a direita"],
+	# luz e chão
+	"influencia": [1.0, 0.0, 1.0, "Influência da luz", "1 = a luz e as sombras mudam as letras e a cor (volume); 0 = sempre igual, chapado como um desenho (placa, ícone, runa mágica)"],
+	"grupos": [0.0, 0.0, 1.0, "Em grupos", "Só nos chãos: as letras juntam em tufos e deixam clareiras (capim em moitas, terra em manchas)"],
 }
 const JEITOS_COR2 := ["manchas", "sorteio", "luz", "sombra"]
 const NOMES_JEITOS_COR2 := {"manchas": "Em manchas", "sorteio": "Sorteada", "luz": "Na luz", "sombra": "Na sombra"}
@@ -245,16 +248,26 @@ static func campos_numericos() -> Array:
 ## representação e, às vezes, as letras e a luz do material.
 const JEITOS_PRONTOS := [
 	["Folhagem viva", "Copa que segue a forma, balança um pouco e acende amarelada na luz", {"orientacao": "forma", "variacao": 0.3, "desvio": 0.12, "silhueta": 0.9, "contraste": 1.25, "ondulacao": 0.2, "cor2": "#c9d65f", "cor2_jeito": "luz", "cor2_quanto": 0.35}],
-	["Folhagem em símbolos", "A copa em pontos e trevos (Unicode)", {"rampa": "˙∙◦•♣♠●", "orientacao": "fixa", "variacao": 0.25, "desvio": 0.15, "densidade": 1.3, "ondulacao": 0.15, "cor2": "#c9d65f", "cor2_jeito": "luz", "cor2_quanto": 0.3}],
+	["Folhagem densa", "Copa fechada e escura por dentro, com a beira marcada", {"rampa": ".,;*&%@", "orientacao": "forma", "densidade": 1.6, "variacao": 0.35, "desvio": 0.15, "preenchimento": 0.25, "contraste": 1.3, "silhueta": 1.0, "ondulacao": 0.15, "cor2": "#2f5a2a", "cor2_jeito": "sombra", "cor2_quanto": 0.4}],
+	["Folhagem estilizada", "A copa em pontos e trevos (Unicode)", {"rampa": "˙∙◦•♣♠●", "orientacao": "fixa", "variacao": 0.25, "desvio": 0.15, "densidade": 1.3, "ondulacao": 0.15, "cor2": "#c9d65f", "cor2_jeito": "luz", "cor2_quanto": 0.3}],
+	["Grama natural", "Para o Chão de grama: capim em tufos, com manchas secas, poucas flores e vento", {"cobertura": 0.45, "vento": 0.45, "flores": 0.06, "grupos": 0.35, "destaque": 0.75, "cor2": "#9aa65a", "cor2_jeito": "manchas", "cor2_quanto": 0.25}],
+	["Tronco de árvore", "Casca em traços de pé, com manchas escuras", {"rampa": ".:¦|│┃H", "orientacao": "fixa", "densidade": 1.3, "contraste": 1.2, "silhueta": 0.9, "cor2": "#3d2a1a", "cor2_jeito": "manchas", "cor2_quanto": 0.2}],
+	["Madeira", "Tábuas e vigas, com veios", {"rampa": ".:i||!H", "silhueta": 0.7, "cor2": "#5a3a20", "cor2_jeito": "manchas", "cor2_quanto": 0.25}],
+	["Pedra", "Pedra comum, bem marcada", {"rampa": ".:oc08@", "silhueta": 0.8, "contraste": 1.2}],
+	["Rocha úmida", "Pedra molhada: escura, fria e com brilhos", {"rampa": ".:oc08@", "contraste": 1.35, "luminosidade": 0.85, "saturacao": 0.8, "cintilar": 0.08, "rugosidade": 0.25, "cor2": "#3c5a5c", "cor2_jeito": "sombra", "cor2_quanto": 0.3}],
 	["Pedra com musgo", "Pedra marcada, com manchas verdes", {"silhueta": 0.9, "contraste": 1.3, "cor2": "#5f7d48", "cor2_jeito": "manchas", "cor2_quanto": 0.35}],
 	["Blocos", "Superfície em blocos de sombra (░▒▓█): mais forma, menos texto", {"rampa": " ░░▒▒▓█", "densidade": 1.0, "silhueta": 0.6, "preenchimento": 0.05}],
 	["Metal polido", "Aço denso e marcado, com um brilho que corre", {"rampa": ".-=+#HM", "densidade": 1.6, "contraste": 1.4, "destaque": 1.2, "silhueta": 0.8, "cintilar": 0.12, "metal": 0.8, "rugosidade": 0.25}],
 	["Ferrugem", "Metal velho com manchas cor de ferrugem", {"contraste": 1.2, "cor2": "#a65a2a", "cor2_jeito": "manchas", "cor2_quanto": 0.5, "metal": 0.4, "rugosidade": 0.8}],
+	["Couro", "Couro denso, um pouco brilhante", {"rampa": ".:+xx%&", "densidade": 1.6, "destaque": 1.15, "contraste": 1.1, "rugosidade": 0.6}],
 	["Tecido macio", "Pano que segue a forma e balança de leve", {"rampa": ".,;~~x%", "orientacao": "forma", "densidade": 1.6, "contraste": 0.9, "ondulacao": 0.12}],
 	["Pano ao vento", "Bandeira, capa, vela de barco", {"orientacao": "forma", "ondulacao": 0.55, "densidade": 1.4}],
 	["Brasa", "Carvão em brasa: pisca e troca de letra", {"rampa": ".,:;*%@", "agitacao": 0.3, "cintilar": 0.6, "cor2": "#ffcf5a", "cor2_jeito": "luz", "cor2_quanto": 0.5, "emissao": 1.5}],
 	["Energia mágica", "Brilho que sobe, troca de letra e pulsa", {"rampa": "˙∙✧✦✶*@", "agitacao": 0.6, "cintilar": 0.5, "fluxo": 0.6, "fluxo_direcao": -90.0, "emissao": 2.5, "destaque": 1.3}],
 	["Lava", "Escorre devagar, brilha e borbulha", {"rampa": ".~≈≋%#@", "fluxo": 0.3, "fluxo_direcao": 90.0, "cintilar": 0.3, "agitacao": 0.2, "cor2": "#ffe27a", "cor2_jeito": "luz", "cor2_quanto": 0.5, "emissao": 2.0}],
+	["Água cristalina", "Clara, transparente, com a superfície aparecendo por baixo das letras", {"intensidade": 0.55, "transparencia": 0.35, "luminosidade": 1.15, "saturacao": 1.1, "cintilar": 0.15, "rugosidade": 0.05}],
+	["Água escura", "Funda e parada (lago escuro, pântano, poço)", {"intensidade": 0.85, "luminosidade": 0.6, "saturacao": 0.7, "contraste": 1.2, "rugosidade": 0.2}],
+	["Névoa", "Para uma peça de névoa (nuvem, fumaça parada, espírito): transparente, clara e correndo devagar", {"rampa": " ˙∙.:∴∵", "intensidade": 0.6, "transparencia": 0.7, "saturacao": 0.3, "luminosidade": 1.3, "ondulacao": 0.3, "fluxo": 0.15, "fluxo_direcao": 0.0}],
 	["Água caindo", "Para a parede de uma cachoeira: traços que escorrem para baixo e espumam", {"rampa": " .:¦│|│", "fluxo": 1.6, "fluxo_direcao": 90.0, "agitacao": 0.25, "cintilar": 0.2, "orientacao": "fixa", "densidade": 1.3, "transparencia": 0.15}],
 	["Cristal", "Facetas que cintilam, um pouco transparente", {"rampa": ".∙◦◆♦✦●", "cintilar": 0.4, "contraste": 1.3, "transparencia": 0.3, "silhueta": 0.9, "rugosidade": 0.1}],
 	["Desenho a traço", "Como gravura: traços que seguem a forma, fundo escuro", {"rampa": " ˙╱╱╳╳▓", "orientacao": "forma", "preenchimento": 0.03, "silhueta": 1.0, "contraste": 1.2}],
@@ -390,8 +403,8 @@ static func jeito_de(id: int) -> Dictionary:
 ## A tabela da representação de todos os materiais (64 x 8, para a placa de vídeo):
 ## linha 0: intensidade, densidade, escala, proporção; 1: rotação (rad), orientação, deslocamento,
 ## variação; 2: espessura, fundo, saturação, contraste; 3: luminosidade, destaque, silhueta, semente;
-## 4: cobertura do chão, vento; 5: segunda cor (rgb) e quanto; 6: onde ela aparece, ondulação,
-## cintilar, agitação; 7: correnteza (m/s) e a direção dela (rad).
+## 4: cobertura do chão, vento, flores; 5: segunda cor (rgb) e quanto; 6: onde ela aparece, ondulação,
+## cintilar, agitação; 7: correnteza (m/s), a direção dela (rad), influência da luz, em grupos (chãos).
 static func tabela_representacao() -> ImageTexture:
 	var img := Image.create(64, 8, false, Image.FORMAT_RGBAF)
 	var f := func(id: int, n: String) -> float: return float(representacao(id, n))
@@ -405,7 +418,7 @@ static func tabela_representacao() -> ImageTexture:
 		var cc := Color.from_string(c2, Color.BLACK) if c2 != "" else Color.BLACK
 		img.set_pixel(id, 5, Color(cc.r, cc.g, cc.b, f.call(id, "cor2_quanto") if c2 != "" else 0.0))
 		img.set_pixel(id, 6, Color(float(maxi(JEITOS_COR2.find(str(representacao(id, "cor2_jeito"))), 0)), f.call(id, "ondulacao"), f.call(id, "cintilar"), f.call(id, "agitacao")))
-		img.set_pixel(id, 7, Color(f.call(id, "fluxo"), deg_to_rad(f.call(id, "fluxo_direcao")), 0.0, 0.0))
+		img.set_pixel(id, 7, Color(f.call(id, "fluxo"), deg_to_rad(f.call(id, "fluxo_direcao")), f.call(id, "influencia"), f.call(id, "grupos")))
 	return ImageTexture.create_from_image(img)
 
 

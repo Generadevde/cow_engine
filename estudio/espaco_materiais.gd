@@ -21,6 +21,8 @@ var _cores: GridContainer
 var _dir: VBoxContainer
 var _formas: Array = []  ## [nome, cubos]
 var em_laboratorio := false
+var _previa_op: OptionButton
+var _previa_tipo := "formas"  ## "formas", "chao" ou o id de uma peça do projeto
 var _medida: Label
 var _t_medida := 0.0
 var _quadros := 0
@@ -76,6 +78,12 @@ func _ready() -> void:
 	var bl := CowTema.botao("Letras / Formas", "Ver com letras ou só as formas com luz")
 	bl.pressed.connect(func() -> void: vista.letras = not vista.letras)
 	hb.add_child(bl)
+	_previa_op = OptionButton.new()
+	_previa_op.tooltip_text = "Onde ver o material: bola, cubo e coluna; o chão (para os chãos); ou uma peça do projeto (com o material escolhido no lugar dos dela)"
+	_previa_op.item_selected.connect(func(i: int) -> void:
+		_previa_tipo = _previa_op.get_item_metadata(i)
+		_montar_prevista())
+	hb.add_child(_previa_op)
 	var blab := CowTema.botao("Laboratório", "Uma cena de teste com todos os materiais, árvores, água, capim, fogo e um personagem, com a medida de quanto custa desenhar (para comparar estilos, qualidades e jeitos). Não muda o projeto.")
 	blab.toggle_mode = true
 	blab.toggled.connect(func(on: bool) -> void: laboratorio(on))
@@ -109,6 +117,7 @@ func usar_projeto(p: CowProjeto) -> void:
 	vista.pular_zoom(5.5)
 	vista.luz_de_estudio = true
 	vista.hora = 15.0
+	_montar_opcoes_previa()
 	_montar_lista()
 	escolher(escolhido)
 
@@ -412,6 +421,7 @@ func _painel_material() -> void:
 	_slider_r(id, "densidade", 0.05)
 	if chao:
 		_slider_r(id, "cobertura", 0.05)
+		_slider_r(id, "grupos", 0.05)
 		if id == 62:
 			_slider_r(id, "vento", 0.05)
 			_slider_r(id, "flores", 0.05)
@@ -438,8 +448,10 @@ func _painel_material() -> void:
 		_slider_r(id, "agitacao", 0.05)
 		_slider_r(id, "fluxo", 0.05)
 		_slider_r(id, "fluxo_direcao", 5.0)
-		# --- iluminação
-		_dir.add_child(CowTema.secao("Iluminação"))
+	# --- iluminação
+	_dir.add_child(CowTema.secao("Iluminação"))
+	_slider_r(id, "influencia", 0.05)
+	if not chao:
 		_slider("Liso ↔ áspero", "Áspero espalha a luz; liso mostra o brilho do sol e reflexos.", id, "rugosidade", 0.0, 1.0, 0.05)
 		_slider("Metálico", "Metal reflete o ambiente com a cor dele.", id, "metal", 0.0, 1.0, 0.05)
 		_slider("Brilha sozinho", "Emite luz própria (fogo, cristal mágico, lava). Brilha também no escuro.", id, "emissao", 0.0, 6.0, 0.1)
@@ -742,9 +754,47 @@ func _mudar_cor(i: int, nome: String, c: Color) -> void:
 # --- prévia --------------------------------------------------------------------------
 
 ## Uma bola, um cubo e uma coluna feitos com o material escolhido, na cor escolhida.
+## As opções de prévia: formas, chão e as peças do projeto.
+func _montar_opcoes_previa() -> void:
+	if _previa_op == null or projeto == null:
+		return
+	_previa_op.clear()
+	_previa_op.add_item("Prévia: bola, cubo e coluna")
+	_previa_op.set_item_metadata(0, "formas")
+	_previa_op.add_item("Prévia: o chão")
+	_previa_op.set_item_metadata(1, "chao")
+	var ids: Array = projeto.pecas.keys()
+	ids.sort()
+	for pid: String in ids:
+		_previa_op.add_item("Prévia: peça \"%s\"" % pid)
+		_previa_op.set_item_metadata(_previa_op.item_count - 1, pid)
+	for i in _previa_op.item_count:
+		if _previa_op.get_item_metadata(i) == _previa_tipo:
+			_previa_op.select(i)
+
+
 func _montar_prevista() -> void:
 	if em_laboratorio:
 		return
+	if _previa_tipo == "chao":
+		# o chão: grama, terra, areia e grama escura em faixas, com o material escolhido numa bola no meio
+		var t := CowTerreno.novo(14, 1.0)
+		for j in t.n:
+			for i in t.n:
+				t.chao[j * t.n + i] = [0, 0, 1, 1, 2, 5, 5][clampi(int((i + j) / 4.0), 0, 6)]
+		vista.usar_terreno(t)
+		vista.sincronizar([])
+		return
+	if _previa_tipo != "formas" and projeto and projeto.pecas.has(_previa_tipo):
+		var troca := {}
+		for mid: int in Catalogo.ids():
+			if mid != escolhido:
+				troca[str(mid)] = escolhido
+		vista.usar_terreno(CowTerreno.novo(14, 1.0))
+		vista.sincronizar([{"chave": "prevpeca", "modelo": "", "props": {"posicao": Vector3.ZERO, "aparencia": _previa_tipo, "troca_material": troca}}])
+		return
+	if vista.terreno == null or vista.terreno.n != 14 or vista.terreno.chao.count(0) != vista.terreno.chao.size():
+		vista.usar_terreno(CowTerreno.novo(14, 1.0))
 	var v := escolhido * 64 + tinta
 	var bola := {}
 	var cubo := {}
@@ -769,23 +819,61 @@ func _montar_prevista() -> void:
 
 
 ## O laboratório de qualidade visual: uma cena de teste (só na prévia, não vai para o projeto) com todos os
-## materiais em bola, cubo e coluna, árvores do gerador, um lago, capim com um caminho, fogo e um
-## personagem do projeto, e a medida do desenho (tempo por quadro, chamadas, triângulos).
+## materiais, árvores do gerador, pedras, uma casa com janela acesa, um lago com cachoeira, capim com um
+## caminho, fogo, luzes, névoa e folhas no ar, e um personagem do projeto que pode andar. Mostra a medida
+## do desenho e compara jeitos de desenhar (como está, ASCII simples, híbrido, gráfico e formas).
+const MODOS_LAB := ["Como está", "ASCII simples (sem luz real)", "Híbrido", "Gráfico (convencional)", "Formas"]
+var _lab_lista: Array = []
+var _lab_andar := false
+var _lab_girar := false
+var _lab_t := 0.0
+var _lab_modo := 0
+var _lab_barra: HBoxContainer
+var _lab_opcao: OptionButton
+
+
 func laboratorio(ligar: bool) -> void:
 	em_laboratorio = ligar
 	_medida.visible = ligar
+	if _lab_barra:
+		_lab_barra.visible = ligar
 	if not ligar:
+		modo_laboratorio(0)
+		_lab_andar = false
+		_lab_girar = false
 		vista.usar_terreno(CowTerreno.novo(14, 1.0))
 		vista.alvo = Vector3(0, 0.6, 0)
 		vista.pular_zoom(5.5)
 		vista.luz_de_estudio = true
 		_montar_prevista()
 		return
+	if _lab_barra == null:
+		_lab_barra = HBoxContainer.new()
+		_medida.get_parent().add_child(_lab_barra)
+		_lab_barra.position = Vector2(10, 30)
+		var om := OptionButton.new()
+		for nm: String in MODOS_LAB:
+			om.add_item(nm)
+		om.tooltip_text = "Comparar jeitos de desenhar a mesma cena (não muda o projeto)"
+		om.item_selected.connect(modo_laboratorio)
+		_lab_barra.add_child(om)
+		_lab_opcao = om
+		var ba := CowTema.botao_leve("Andar", "O personagem anda pelo caminho (para ver as letras em movimento)")
+		ba.toggle_mode = true
+		ba.toggled.connect(func(on: bool) -> void: _lab_andar = on)
+		_lab_barra.add_child(ba)
+		var bg := CowTema.botao_leve("Girar a câmera", "A câmera dá a volta devagar")
+		bg.toggle_mode = true
+		bg.toggled.connect(func(on: bool) -> void: _lab_girar = on)
+		_lab_barra.add_child(bg)
+	_lab_barra.visible = true
 	var t := CowTerreno.novo(40, 1.0)
 	t.pintar(Vector3(10, 0, 8), 4.5, CowTerreno.AGUA)
 	for i in 30:
 		t.pintar(Vector3(-14 + i, 0, -1.5 + sin(i * 0.4) * 1.5), 0.9, 1)
-	CowMascaras.aplicar(t, [CowMascaras.prontas()[0][2][0]])
+	# um morrinho de pedra na beira do lago (a cachoeira cai dele)
+	t.elevar(Vector3(15.5, 0, 12.5), 3.5, 3.0)
+	CowMascaras.aplicar(t, [CowMascaras.prontas()[0][2][0], CowMascaras.prontas()[0][2][3]])
 	vista.usar_terreno(t)
 	vista.luz_de_estudio = false
 	var lista := []
@@ -804,6 +892,14 @@ func laboratorio(ligar: bool) -> void:
 	for f: String in ["redonda", "pinheiro", "chorao", "arbusto", "seca"]:
 		lista.append({"chave": "labarv%d" % j, "modelo": "", "malha": CowMalhas.de_cubos(CowArvore.gerar({"forma": f, "semente": 2 + j}), 0.09), "props": {"posicao": Vector3(-12.0 + j * 4.2, 0, 4.0)}})
 		j += 1
+	# pedras, meio enterradas
+	for r in 4:
+		var m := Modelo.new()
+		m.forma("rocha", Vector3i.ZERO, Vector3i(9 + r * 3, 6 + r * 2, 8 + r * 2), Modelo.valor(10, 2 + (r % 2)))
+		lista.append({"chave": "labpedra%d" % r, "modelo": "", "malha": CowMalhas.de_cubos(m.cubos, 0.1), "props": {"posicao": Vector3(4.0 + r * 1.6, -0.15, 3.0 + (r % 2) * 1.4)}})
+	# uma casa: paredes de madeira, telhado de telha, porta e janela acesa
+	lista.append({"chave": "labcasa", "modelo": "", "malha": CowMalhas.de_cubos(_casa_lab(), 0.15), "props": {"posicao": Vector3(-6.0, 0, -5.0)}})
+	lista.append({"chave": "labjanela", "modelo": "", "props": {"posicao": Vector3(-6.0, 0.8, -3.4), "luz": 1.2}})
 	# um personagem do projeto (de preferência um com esqueleto), parado no caminho
 	var escolhido_mod := ""
 	for mid: String in projeto.modelos:
@@ -815,24 +911,64 @@ func laboratorio(ligar: bool) -> void:
 	if escolhido_mod != "":
 		lista.append({"chave": "labpers", "modelo": escolhido_mod, "props": {"posicao": Vector3(0.0, 0, -1.0)}})
 	lista.append({"chave": "labfogo", "modelo": "", "props": {"posicao": Vector3(3.0, 0, -1.0), "luz": 2.4}})
+	lista.append({"chave": "labmagia", "modelo": "", "props": {"posicao": Vector3(6.5, 0, 4.5), "luz": 1.4}})
+	_lab_lista = lista
 	vista.sincronizar(lista)
 	vista.soltar_efeito(CowEfeito.novo("labfogo", "Fogo", "Fogo"), Vector3(3.0, 0.0, -1.0), 0.0)
-	vista.alvo = Vector3(0, 0.5, -2)
+	vista.soltar_efeito(CowEfeito.novo("labcach", "Cachoeira", "Cachoeira"), Vector3(14.2, t.altura_em(14.2, 11.2), 11.2), 0.0)
+	vista.soltar_efeito(CowEfeito.novo("labnevoa", "Névoa rasteira", "Névoa rasteira"), Vector3(8.0, 0.0, 6.0), 0.0)
+	vista.soltar_efeito(CowEfeito.novo("labfolhas", "Folhas ao vento", "Folhas ao vento"), Vector3(-6.0, 0.0, 4.0), 0.0)
+	vista.alvo = Vector3(0, 0.5, -1)
 	vista.pular_zoom(26.0)
 
 
-func _process(delta: float) -> void:
-	if not em_laboratorio or not is_visible_in_tree():
-		return
-	_quadros += 1
-	_t_medida += delta
-	if _t_medida >= 0.5:
-		var ms := _t_medida * 1000.0 / maxf(_quadros, 1)
-		var dc := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
-		var pr := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
-		_medida.text = "%.1f ms por quadro (%d por segundo) · %d chamadas · %d mil triângulos · qualidade %s · %s" % [ms, roundi(1000.0 / maxf(ms, 0.01)), dc, pr / 1000, str(vista.config.get("qualidade", "alta")), "letras" if vista.letras else "formas"]
-		_t_medida = 0.0
-		_quadros = 0
+## A casa do laboratório (cubinhos de 15 cm): paredes de madeira, telhado de telha, porta e janela acesa.
+func _casa_lab() -> Dictionary:
+	var c := {}
+	var mad := Modelo.valor(5, 19)
+	var tel := Modelo.valor(15, 15)
+	var luz := Modelo.valor(17, 7)
+	for x in range(-10, 11):
+		for z in range(-8, 9):
+			for y in range(0, 14):
+				var borda := absi(x) == 10 or absi(z) == 8
+				if not borda:
+					continue
+				if z == 8 and absi(x) <= 1 and y < 9:
+					continue  # porta
+				if z == 8 and x >= 4 and x <= 7 and y >= 5 and y <= 8:
+					c[Vector3i(x, y, z)] = luz  # janela acesa
+					continue
+				c[Vector3i(x, y, z)] = mad
+	for y in range(14, 22):
+		var w := 22 - y
+		for x in range(-12, 13):
+			for z in range(-w, w + 1):
+				if absi(z) >= w - 1:
+					c[Vector3i(x, y, z)] = tel
+	return c
+
+
+## Compara jeitos de desenhar a mesma cena, sem mudar o projeto: como está, ASCII simples (luz simples, sem
+## os recursos novos), híbrido (letras por cima da superfície), gráfico (quase só superfície) e formas.
+func modo_laboratorio(i: int) -> void:
+	_lab_modo = i
+	if _lab_opcao and _lab_opcao.selected != i:
+		_lab_opcao.select(i)
+	Catalogo.por_cima.clear()
+	vista.config = projeto.letras if projeto else vista.config
+	vista.letras = true
+	match i:
+		1:
+			var c: Dictionary = projeto.letras.duplicate()
+			c.merge({"qualidade": "simples", "halo": 0.0, "separacao": 0.0, "transicao": 0.0, "sombra_forca": 0.0, "vinheta": 0.0, "cor_hora": 0.0}, true)
+			vista.config = c
+		2, 3:
+			for id: int in Catalogo.ids() + [61, 62]:
+				Catalogo.por_cima[id] = {"intensidade": 0.55 if i == 2 else 0.0}
+		4:
+			vista.letras = false
+	vista.atualizar_materiais()
 
 
 ## O catálogo mudou: prévia, e quem mais usa (o Studio repassa para peças, mundo e jogo).

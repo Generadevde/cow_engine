@@ -1395,23 +1395,89 @@ func _teste_representacao() -> void:
 	_teste_luz_atmosfera()
 	_teste_personagens_camera()
 	_teste_estilos()
+	_teste_pendencias_visuais()
+
+
+## O que faltava do documento de evolução visual: jeitos, influência da luz, chão em grupos, árvores com
+## frutos e flores, cogumelo e junco, chãos novos, efeitos novos, câmera e grade pelas caixinhas.
+func _teste_pendencias_visuais() -> void:
+	var nomes := Catalogo.JEITOS_PRONTOS.map(func(j: Array) -> String: return str(j[0]))
+	var faltam := []
+	for n: String in ["Grama natural", "Folhagem densa", "Folhagem estilizada", "Tronco de árvore", "Pedra", "Rocha úmida", "Metal polido", "Madeira", "Couro", "Tecido macio", "Água cristalina", "Água escura", "Lava", "Energia mágica", "Névoa", "Cristal"]:
+		if not nomes.has(n):
+			faltam.append(n)
+	_ok(faltam.is_empty(), "os materiais demonstrativos do documento (faltam: %s)" % str(faltam))
+	for j: Array in Catalogo.JEITOS_PRONTOS:
+		var r := str((j[2] as Dictionary).get("rampa", ""))
+		for ch in r:
+			if Catalogo.GLIFOS.find(ch) < 0:
+				faltam.append("%s: %s" % [j[0], ch])
+	_ok(faltam.is_empty(), "as letras dos jeitos existem na folha (%s)" % str(faltam))
+	Catalogo.do_projeto = {11: {"influencia": 0.0}, 62: {"grupos": 0.6}}
+	var tab := Catalogo.tabela_representacao().get_image()
+	_ok(tab.get_pixel(11, 7).b == 0.0 and is_equal_approx(tab.get_pixel(62, 7).a, 0.6) and tab.get_pixel(5, 7).b == 1.0, "influência da luz e chão em grupos vão para a tabela")
+	Catalogo.do_projeto = {}
+	for f: String in ["cogumelo", "junco"]:
+		_ok(CowArvore.gerar({"forma": f, "semente": 4}).size() > 50, "forma \"%s\" no gerador" % f)
+	var com := CowArvore.gerar({"forma": "redonda", "semente": 4, "frutos": 1.0, "flores": 1.0})
+	var vals := {}
+	for q: Vector3i in com:
+		vals[com[q]] = true
+	_ok(vals.has(Modelo.valor(3, 15)) and vals.has(Modelo.valor(11, 13)), "árvore com frutos e flores na copa")
+	var tipos := CowTerreno.TIPOS.map(func(t: Dictionary) -> String: return str(t["nome"]))
+	_ok(tipos.size() >= 11 and tipos[4] == "Água" and tipos.has("Lama") and tipos.has("Cinzas") and tipos.has("Chão mágico"), "chãos novos no fim (os mundos antigos não mudam)")
+	for nome: String in ["Raio", "Portal", "Campo de força", "Sangue", "Areia soprada", "Tornado"]:
+		var e := CowEfeito.novo("x", nome, nome)
+		var ok_l := true
+		for c: Dictionary in e["camadas"]:
+			ok_l = ok_l and str(c["forma"]) in CowEfeito.FORMAS
+			for ch in str(c["letras"]):
+				ok_l = ok_l and Catalogo.GLIFOS.find(ch) >= 0
+		_ok(not (e["camadas"] as Array).is_empty() and ok_l and CowEfeito.peso(e) <= 1500.0, "efeito pronto \"%s\"" % nome)
+	# câmera e grade pelas caixinhas
+	var pj := CowProjeto.new()
+	var md := CowProjeto.novo_modelo_vazio("dir", "Diretor")
+	md["regras"] = ["cena"]
+	pj.modelos["dir"] = md
+	var g := CowGrafo.new()
+	g.id = "cena"
+	var a := g.novo_no("ev.nascer", {}, Vector2.ZERO)
+	var b := g.novo_no("jog.camera_angulo", {"inclinação": 70.0, "perspectiva": true, "campo de visão": 60.0, "segundos": 1.0}, Vector2(300, 0))
+	var c2 := g.novo_no("fx.grade_letras", {"letras por metro": 6.0, "mesmo tamanho na tela": true, "tamanho na tela": 14.0}, Vector2(600, 0))
+	g.ligar(a, "então", b, ">")
+	g.ligar(b, "então", c2, ">")
+	pj.regras["cena"] = g
+	var s := CowSim.new(pj, 1)
+	s.criar("dir")
+	s.avancar(0.1)
+	var ang: Dictionary = s.camera.get("angulo", {})
+	_ok(float(ang.get("inclinacao", 0.0)) == 70.0 and ang.get("perspectiva") == true and float(ang.get("fov", 0.0)) == 60.0, "\"Ângulo da câmera\": %s" % str(ang))
+	_ok(float(s.letras_regra.get("densidade", 0.0)) == 6.0 and s.letras_regra.get("grade_tela") == true, "\"Grade das letras\": %s" % str(s.letras_regra))
+	_ok(CowProjeto.LETRAS_PADRAO["resolucao_dinamica"] == true and CowProjeto.LETRAS_PADRAO.has("camera_fov"), "resolução dinâmica e câmera do jogo nas opções")
 
 
 ## Etapa 9: estilos prontos da cena e classes visuais.
 func _teste_estilos() -> void:
 	var p := CowProjeto.new()
 	p.materiais[30] = {"nome": "Meu", "rampa": "abcdefg"}
-	var frase := CowEstilos.aplicar(p, "Unicode")
+	var frase := CowEstilos.aplicar(p, "Unicode artístico")
 	_ok(frase.contains("Unicode") and str(p.materiais[10]["rampa"]) == CowEstilos.RAMPAS_UNICODE[10] and str(p.materiais[30]["rampa"]) == "abcdefg", "o estilo Unicode troca as letras dos prontos e não mexe nos seus")
 	CowEstilos.aplicar(p, "ASCII clássico")
 	_ok(not p.materiais.has(10) and p.materiais.has(30) and float(p.letras["vinheta"]) == 0.0, "o ASCII clássico volta as letras de fábrica")
-	CowEstilos.aplicar(p, "Híbrido")
+	CowEstilos.aplicar(p, "Híbrido natural")
 	_ok(float(p.materiais[11]["intensidade"]) == 0.55, "o Híbrido põe a superfície por baixo das letras")
 	CowEstilos.aplicar(p, "Minimalista")
 	_ok(float(p.materiais[62]["cobertura"]) < 0.3 and not (p.materiais.get(11, {}) as Dictionary).has("intensidade"), "o Minimalista tira letras do chão")
 	CowEstilos.aplicar(p, "Sombrio")
 	_ok(float(p.letras["exposicao"]) < 1.0 and str(p.letras["sombra_cor"]) == "#3a4a7a" and not p.materiais.has(62), "o Sombrio escurece e esfria; o chão volta")
 	_ok(CowEstilos.aplicar(p, "Não existe") == "", "estilo que não existe não muda nada")
+	CowEstilos.aplicar(p, "ASCII cinematográfico")
+	_ok(str(p.letras["sombra_cor"]) == str(CowProjeto.LETRAS_PADRAO["sombra_cor"]) and float(p.letras["vinheta"]) == 1.8, "cada estilo começa do padrão (a sombra do Sombrio não fica)")
+	var meu := CowEstilos.estilo_de(p)
+	_ok(meu.has("vinheta") and meu.has("brilho") and not meu.has("densidade"), "guardar um estilo leva só as opções de luz e cor")
+	CowEstilos.aplicar(p, "ASCII tridimensional")
+	_ok(CowEstilos.aplicar(p, "Meu", [["Meu", "", meu, ""]]) != "" and float(p.letras["vinheta"]) == 1.8, "um estilo seu também se aplica")
+	_ok(CowEstilos.ESTILOS.size() >= 13, "os estilos do documento e as atmosferas (%d)" % CowEstilos.ESTILOS.size())
 	_ok(CowEstilos.classe_de("Personagem") == "personagem" and CowEstilos.classe_de("cenário") == "cenario" and CowEstilos.classe_de(3) == "", "classes visuais pelo nome")
 	_ok(float(CowEstilos.CLASSES["personagem"][1]) > 1.0 and float(CowEstilos.CLASSES["fundo"][1]) < 1.0, "personagem à frente, fundo atrás")
 	Catalogo.do_projeto = {}

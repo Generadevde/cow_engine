@@ -380,6 +380,12 @@ func _montar() -> void:
 		p.sim.cor_regra = {}
 		p.sim.ar_volta = maxf(p.n("segundos"), 0.0)
 		return "então")
+	_op("fx.grade_letras", "Visual", "Grade das letras", "Muda a grade das letras durante o jogo (só neste jogo; o projeto não muda): letras por metro, letras do mesmo tamanho na tela (a câmera separada da grade) e o tamanho delas na tela. Ex.: ao entrar numa cena de diálogo, letras maiores; num mapa grande, mais letras por metro.", [["letras por metro", "num", 3.5], ["mesmo tamanho na tela", "sim_nao", false], ["tamanho na tela", "num", 10.0]], [], ">então", func(p: CowPasso) -> String:
+		p.sim.letras_regra = {"densidade": clampf(p.n("letras por metro"), 0.5, 12.0), "grade_tela": p.v("mesmo tamanho na tela") == true, "tamanho_tela": clampf(p.n("tamanho na tela"), 3.0, 40.0)}
+		return "então")
+	_op("jog.camera_angulo", "Jogador", "Ângulo da câmera", "Muda como a câmera olha, aos poucos: inclinação (35 = isométrico, 90 = de cima, 20 = de lado), perspectiva (o que está perto fica maior) e campo de visão (só com perspectiva).", [["inclinação", "num", 35.264], ["perspectiva", "sim_nao", false], ["campo de visão", "num", 45.0], ["segundos", "num", 1.0]], [], ">então", func(p: CowPasso) -> String:
+		p.sim.camera["angulo"] = {"inclinacao": clampf(p.n("inclinação"), 10.0, 89.9), "perspectiva": p.v("perspectiva") == true, "fov": clampf(p.n("campo de visão"), 15.0, 100.0), "segundos": maxf(p.n("segundos"), 0.0)}
+		return "então")
 	_op("fx.vento", "Visual", "Vento", "Muda o vento aos poucos: força (0 calmo, 1 forte, 1.5 vendaval) e direção em graus no mundo (0 = para +x, 90 = para +z). Balança o capim (com rajadas que atravessam o campo), as folhas e os panos. Fica assim até \"Vento do lugar\".", [["força", "num", 0.8], ["direção", "num", 20.0], ["segundos", "num", 3.0]], [], ">então", func(p: CowPasso) -> String:
 		p.sim.vento_regra = {"vento": clampf(p.n("força"), 0.0, 1.5), "vento_dir": p.n("direção"), "segundos": maxf(p.n("segundos"), 0.0)}
 		return "então")

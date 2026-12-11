@@ -83,6 +83,9 @@ func comecar(p: CowProjeto, mid: String) -> void:
 	mundo_id = mid if p.mundos.has(mid) else p.mundo_inicial
 	vista.projeto = p
 	vista.config = p.letras
+	vista.inclinacao = float(p.letras.get("camera_inclinacao", 35.264))
+	vista.perspectiva = bool(p.letras.get("camera_perspectiva", false))
+	vista.fov = float(p.letras.get("camera_fov", 45.0))
 	CowMalhas.esquecer()
 	CowVolume.esquecer()
 	var w: Dictionary = p.mundos.get(mundo_id, {})
@@ -112,6 +115,8 @@ func comecar(p: CowProjeto, mid: String) -> void:
 
 func parar() -> void:
 	sim = null
+	if vista and projeto:
+		vista.config = projeto.letras
 	Catalogo.transicoes.clear()
 	if not Catalogo.por_cima.is_empty():
 		Catalogo.por_cima.clear()
@@ -351,6 +356,19 @@ func _process(delta: float) -> void:
 			onde.y += vista.terreno.altura_em(onde.x, onde.z)
 		vista.distorcer(str(dz["tipo"]), onde, float(dz["raio"]), float(dz["forca"]), float(dz["segundos"]), dz["entidade"])
 	sim.distorcoes.clear()
+	# a câmera e a grade das letras pedidas pelas regras (aos poucos)
+	var ang: Variant = sim.camera.get("angulo")
+	if ang is Dictionary:
+		var k := clampf(delta / maxf(float(ang.get("segundos", 0.0)), 0.001), 0.0, 1.0) if float(ang.get("segundos", 0.0)) > 0.0 else 1.0
+		vista.inclinacao = lerpf(vista.inclinacao, float(ang["inclinacao"]), k)
+		vista.fov = lerpf(vista.fov, float(ang["fov"]), k)
+		vista.perspectiva = bool(ang["perspectiva"])
+	if not sim.letras_regra.is_empty():
+		if vista.config == projeto.letras and is_same(vista.config, projeto.letras):
+			vista.config = projeto.letras.duplicate()
+		for chave: String in sim.letras_regra:
+			vista.config[chave] = sim.letras_regra[chave]
+		sim.letras_regra.clear()
 	if not sim.materiais_jeito.is_empty():
 		for mj: Array in sim.materiais_jeito:
 			var demora := float(mj[3]) if mj.size() > 3 else 0.0

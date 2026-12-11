@@ -11,7 +11,8 @@
 - **+ Material novo** (até 59 materiais seus, além dos prontos) ou mude um pronto (**Voltar ao original** desfaz a mudança).
 - **Comparar com o de antes**: segure apertado para ver o material como estava quando você o abriu. **Padrão** volta o jeito das letras ao padrão deste material.
 - **Jeitos prontos e biblioteca**: um clique aplica um jeito (Folhagem viva, Pedra com musgo, Blocos, Metal polido, Ferrugem, Tecido macio, Pano ao vento, Brasa, Energia mágica, Lava, Água caindo, Cristal, Desenho a traço, Fantasma, Híbrido, Gráfico). **Guardar este jeito…** põe o jeito na sua biblioteca (Documentos/Cow Studio/biblioteca), para outros materiais e projetos. **Exportar material** guarda um pacote; **Importar…** abre a biblioteca.
-- **Laboratório** (embaixo da prévia): uma cena de teste com todos os materiais, árvores, água, capim, fogo e um personagem, com quanto custa desenhar. Para comparar estilos, qualidades e jeitos. Não muda o projeto.
+- **Prévia**: em bola, cubo e coluna; no chão; ou numa **peça do projeto** (com o material escolhido no lugar dos dela).
+- **Laboratório** (embaixo da prévia): uma cena de teste com todos os materiais, árvores, pedras, uma casa, um lago com cachoeira, capim com caminho, fogo, luzes, névoa e folhas, e um personagem do projeto (**Andar** faz ele andar; **Girar a câmera** dá a volta). Compara **Como está**, **ASCII simples**, **Híbrido**, **Gráfico (convencional)** e **Formas**, e mostra o tempo por quadro, chamadas, objetos, triângulos, vídeo e memória. Não muda o projeto.
 - A prévia mostra bola, cubo e coluna em letras, com a **Hora** mudando a luz.
 
 O inspetor tem seções (as que você fechar ficam fechadas):
@@ -20,9 +21,9 @@ O inspetor tem seções (as que você fechar ficam fechadas):
 - **Distribuição**: densidade (letras menores e mais juntas neste material), deslocamento, variação de tamanho, fundo da casa e semente (outro sorteio, sempre o mesmo).
 - **Aparência**: saturação, contraste, luminosidade, **segunda cor** (em manchas, sorteada, na luz ou na sombra: musgo, ferrugem, folhas amarelas), **silhueta** (o traço na beira quando há um degrau atrás) e força das letras.
 - **Movimento**: cintilar, **ondulação** (folhas, pano; mais com o vento), **agitação** (a letra troca: fogo, energia) e **correnteza** com a direção (lava, energia, cachoeira).
-- **Iluminação**: liso ↔ áspero, metálico, **brilha sozinho**, transparente.
+- **Iluminação**: **influência da luz** (0 = chapado, sem sombra: placa, runa), liso ↔ áspero, metálico, **brilha sozinho**, transparente.
 
-**Chão de terra** e **Chão de grama** (no fim da lista de materiais) são as letras soltas do terreno: cobertura (quantas casas têm letra), balanço no vento, **flores** (no meio do capim), a segunda cor em manchas (grama seca), destaque e o resto. Chão calmo = o que está em cima dele aparece. Quem anda no capim amassa os traços em volta.
+**Chão de terra** e **Chão de grama** (no fim da lista de materiais) são as letras soltas do terreno: cobertura (quantas casas têm letra), **em grupos** (tufos e clareiras), balanço no vento, **flores** (no meio do capim), a segunda cor em manchas (grama seca), destaque e o resto. Chão calmo = o que está em cima dele aparece. Quem anda no capim amassa os traços em volta.
 
 A grade da cena inteira (letras por metro, menor e maior letra, **Chão em volta** e **Contorno da letra**) fica em Mundo › **Letras e zoom…**.
 

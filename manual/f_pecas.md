@@ -25,7 +25,7 @@ Uma peça é um desenho de cubinhos. Ela é a **aparência** de um modelo (Lógi
 
 ## Formas e mudanças…
 - **Formas**: caixa, bola, cilindro, cone, pirâmide, anel, rocha, ilha flutuante e túnel (arco); cheias ou **Oca** (só a casca: vaso, casa, caverna).
-- **Árvore (tronco, galhos e copa)**: redonda, pinheiro (em andares), alta e fina, chorão, arbusto, palmeira ou seca; altura, grossura do tronco, galhos, tamanho da copa, irregular, raízes e semente. A copa sai em bolhas com o contorno quebrado e duas cores em manchas. **Outra (sorteia)** troca pela mesma árvore com outra semente. Depois pinte e corte à vontade.
+- **Árvore (tronco, galhos e copa)**: redonda, pinheiro (em andares), alta e fina, chorão, arbusto, palmeira, seca, **cogumelo** ou **junco**; altura, grossura do tronco, galhos, tamanho da copa, irregular, **frutos**, **flores**, raízes e semente. A copa sai em bolhas com o contorno quebrado e duas cores em manchas. **Outra (sorteia)** troca pela mesma árvore com outra semente. Depois pinte e corte à vontade.
 - **Transformar**: mover, girar, deitar, espelhar, de cabeça para baixo, dobrar e metade do tamanho.
 - **Deformar**: torcer, afinar ou alargar, curvar, irregular.
 - **Cortar** acima ou abaixo do chão de trabalho, ou separar como peça nova. **Juntar** outra peça.
