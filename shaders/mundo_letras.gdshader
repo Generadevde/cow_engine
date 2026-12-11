@@ -19,6 +19,12 @@ uniform vec2 cel_a = vec2(7.0, 14.0);
 uniform vec2 cel_b = vec2(3.5, 7.0);
 uniform float mistura = 0.0;
 uniform vec2 ancora = vec2(0.0);
+// coisas que andam (e as que pedem outra densidade ou destaque) têm a grade delas: a letra fica presa à
+// coisa quando ela anda, em vez de a coisa passar por baixo da grade do mundo.
+// a: xy = onde a origem da coisa está (pixels), zw = o meio dela; b: x = raio (pixels), y = densidade, z = destaque
+uniform vec4 obj_a[16];
+uniform vec4 obj_b[16];
+uniform int n_obj = 0;
 uniform bool filtro = true;
 uniform float altura_glifo = 24.0;
 uniform vec3 paleta[64];
@@ -198,17 +204,31 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 	vec4 r5 = rp(mp, 5);
 	vec4 r6 = rp(mp, 6);
 	vec4 r7 = rp(mp, 7);
-	vec2 grade = grade_base / clamp(r0.y, 0.2, 6.0);
+	// a grade é a do mundo, ou a da coisa (que anda) que cobre este pixel
+	vec2 anc = ancora;
+	float dobj = 1.0;
+	float dest = 1.0;
+	if (mp < 60) {
+		for (int i = 0; i < n_obj; i++) {
+			if (length((pix - obj_a[i].zw) * vec2(1.0, 0.8)) < obj_b[i].x) {
+				anc = obj_a[i].xy;
+				dobj = obj_b[i].y;
+				dest = obj_b[i].z;
+				break;
+			}
+		}
+	}
+	vec2 grade = grade_base / clamp(r0.y * dobj, 0.2, 8.0);
 	// correnteza: a grade deste material escorre (lava, energia); a forma fica no lugar
 	vec2 fl = vec2(0.0);
 	if (r7.x > 0.0) {
 		fl = mod(vec2(cos(r7.y), sin(r7.y)) * r7.x * px_por_metro * TIME, grade * 4096.0);
 	}
-	vec2 rel = (pix - ancora - fl) / grade;
+	vec2 rel = (pix - anc - fl) / grade;
 	vec2 cel = floor(rel);
 	vec2 dentro = rel - cel;
 	vec2 passo = grade / tam;
-	vec2 uvc = (ancora + fl + (cel + 0.5) * grade) / tam;
+	vec2 uvc = (anc + fl + (cel + 0.5) * grade) / tam;
 	if (n_dist > 0) {
 		uvc = distorcer(uvc);
 	}
@@ -264,6 +284,9 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 	}
 	// contraste do material também na escolha da letra
 	luz = clamp((luz - 0.5) * r2.w + 0.5, 0.0, 1.0);
+	if (dest > 1.0) {
+		luz = max(luz, clamp((dest - 1.0) * 1.3, 0.0, 0.45));
+	}
 	// orientação: fixa, pela forma (segue a beira da luz) ou sorteada
 	float ang = r1.x;
 	int ori = int(r1.y + 0.5);
@@ -490,6 +513,9 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 		float lc = dot(cor, vec3(0.3, 0.55, 0.15));
 		float l2 = max(dot(r5.rgb, vec3(0.3, 0.55, 0.15)), 0.04);
 		cor = mix(cor, r5.rgb * (lc / l2), clamp(w, 0.0, 1.0));
+	}
+	if (dest != 1.0 && m < 60) {
+		cor *= mix(1.0, dest, 0.8);
 	}
 	// chão molhado: mais escuro e um pouco mais frio
 	if (chuva > 0.0 && m >= 61) {

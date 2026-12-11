@@ -59,6 +59,9 @@ func _ready() -> void:
 	_slider(mais, "suave", "Suavidade", 0.0, 1.0, 0.05, "%.2f", "0 = o zoom pula na hora. 1 = desliza bem devagar.")
 	_slider(mais, "separacao", "Chão em volta", 0.0, 1.0, 0.05, "%.2f", "Escurece o chão em volta das coisas em pé (árvores, pessoas, pedras): os planos se separam e o que está em cima aparece.")
 	_slider(mais, "halo", "Contorno da letra", 0.0, 1.0, 0.05, "%.2f", "Escurece o fundo bem em volta de cada letra, para ela se destacar do fundo.")
+	_caixa(mais, "grade_tela", "Letras do mesmo tamanho na tela", "Ligado: o zoom não muda o tamanho das letras, só quanto do mundo cabe em cada uma (a câmera separada da grade). Desligado: as letras crescem e diminuem com o mundo.")
+	_slider(mais, "tamanho_tela", "Tamanho na tela", 4.0, 30.0, 0.5, "%.1f px", "A altura de cada letra quando \"Letras do mesmo tamanho na tela\" está ligado")
+	_slider(mais, "destaque_jogador", "Destaque do jogador", 0.6, 2.0, 0.05, "%.2f", "No jogo, quem a câmera segue fica mais forte que o resto (e o lado dele na sombra não some)")
 	_slider(mais, "transicao", "Passagem entre chãos", 0.0, 2.0, 0.05, "%.2f m", "Quebra a beira entre dois chãos (terra e grama, duas tintas de grama), em metros: a passagem fica natural, não uma linha reta.")
 	_caixa(mais, "rodinha", "No jogo, a roda do mouse aproxima", "Desligue se o seu jogo usa a roda para outra coisa. As caixinhas \"Zoom da câmera\" continuam valendo.")
 	_caixa(mais, "filtro", "Filtro contra cintilação", "Letras pequenas viram a média delas mesmas, sem piscar nem serrilhar.")
@@ -193,7 +196,7 @@ func atualizar() -> void:
 		s.value = float(vista.config.get(k, CowProjeto.LETRAS_PADRAO[k]))
 		_sliders[k][1].text = _sliders[k][2] % s.value
 	for k: String in _caixas:
-		_caixas[k].button_pressed = bool(vista.config.get(k, true))
+		_caixas[k].button_pressed = bool(vista.config.get(k, CowProjeto.LETRAS_PADRAO.get(k, true)))
 	_qualidade.select(maxi(QUALIDADES.find(str(vista.config.get("qualidade", "alta"))), 0))
 	_personalizada.visible = str(vista.config.get("qualidade", "alta")) == "personalizada"
 	_cor_sombra.color = Color.from_string(str(vista.config.get("sombra_cor", "#5266b3")), Color(0.32, 0.4, 0.7))

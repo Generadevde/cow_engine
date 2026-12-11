@@ -84,6 +84,8 @@ var luz_de_estudio := false
 var _dia := 1.0  ## 1 = dia claro, 0 = noite (o desta hora)
 var _claro := 1.0  ## a altura do sol (0 no horizonte, 1 a pino)
 var _preench: DirectionalLight3D  ## a luz de preenchimento: do lado oposto ao sol, fraca e azulada (o lado na sombra não some)
+var _dens_obj := {}  ## chave -> [densidade, destaque] das coisas que pedem (propriedades letras_densidade, destaque)
+var foco_pos: Variant = null  ## onde está quem a câmera segue (no jogo): ganha o "destaque do jogador"
 var _pisou := {}  ## quem andou no chão há pouco: chave -> [onde, quando] (o capim amassa em volta)  ## prévias (Materiais): luz de lado e pouco ambiente, para a forma aparecer
 var _cam_luz: Camera3D
 var _sol: DirectionalLight3D
@@ -251,6 +253,10 @@ static func niveis(ppm: float, cfg: Dictionary) -> Dictionary:
 	var dens := maxf(float(cfg.get("densidade", 3.5)), 0.1)
 	var menor := maxf(float(cfg.get("menor", 2.5)), 1.0)
 	var maior := maxf(float(cfg.get("maior", 44.0)), menor * 2.5)
+	if bool(cfg.get("grade_tela", false)):
+		# letras do mesmo tamanho na tela em qualquer zoom (a câmera separada da grade)
+		var t := clampf(float(cfg.get("tamanho_tela", 10.0)), 3.0, 40.0)
+		return {"a": t, "b": t, "w": 0.0, "nivel": 0}
 	var a := maxf(ppm, 0.001) / dens
 	var n := 0
 	while a > maior and n < 30:
@@ -261,12 +267,16 @@ static func niveis(ppm: float, cfg: Dictionary) -> Dictionary:
 		n -= 1
 	var b := a
 	var w := 0.0
-	if a > maior * 0.88:
+	# perto dos limites as duas grades se misturam (uma faixa larga: a troca não salta)
+	# (sem a outra grade passar da menor nem da maior)
+	var ini := maxf(maior * 0.78, menor * 2.0)
+	var fim := minf(menor * 1.25, maior * 0.5)
+	if a > ini:
 		b = a * 0.5
-		w = smoothstep(maior * 0.88, maior, a)
-	elif a < menor * 1.14:
+		w = smoothstep(ini, maior, a)
+	elif a < fim:
 		b = a * 2.0
-		w = 1.0 - smoothstep(menor, menor * 1.14, a)
+		w = 1.0 - smoothstep(menor, fim, a)
 	return {"a": a, "b": b, "w": w, "nivel": n}
 
 
@@ -451,6 +461,14 @@ func _aplicar(x: Variant) -> void:
 	var onde_antes: Variant = (_estado.get(chave, {}) as Dictionary).get("onde")
 	if onde_antes is Vector3 and (onde_antes as Vector3).distance_to(onde) > 0.02 and pos.y < 0.6:
 		_ondular(chave, onde)
+	var dl_v: Variant = props.get("letras_densidade") if props.has("letras_densidade") else _prop(modelo, props, "letras_densidade")
+	var de_v: Variant = props.get("destaque") if props.has("destaque") else _prop(modelo, props, "destaque")
+	var dl := float(dl_v) if (dl_v is float or dl_v is int) else 1.0
+	var de := float(de_v) if (de_v is float or de_v is int) else 1.0
+	if not is_equal_approx(dl, 1.0) or not is_equal_approx(de, 1.0):
+		_dens_obj[chave] = [clampf(dl, 0.25, 4.0), clampf(de, 0.3, 2.0)]
+	elif _dens_obj.has(chave):
+		_dens_obj.erase(chave)
 	var luz_v: Variant = props.get("luz") if props.has("luz") else _prop(modelo, props, "luz")
 	var luz := float(luz_v) if luz_v is float else 0.0
 	if luz > 0.0:
@@ -1371,6 +1389,50 @@ func _usar_pisadas() -> void:
 		arr.append(Vector4.ZERO)
 	_m_letras.set_shader_parameter("pisadas", arr)
 	_m_letras.set_shader_parameter("n_pisadas", n)
+	_usar_grades_obj(agora)
+
+
+## A grade presa a cada coisa que anda (até 16, as mais perto do meio da tela), e a densidade e o destaque
+## das que pedem. Só onde a coisa cobre a tela (um círculo em volta dela).
+func _usar_grades_obj(agora: float) -> void:
+	var ppm := size.y / maxf(zoom, 0.01)
+	var lista: Array = []
+	var dest_j := float(config.get("destaque_jogador", 1.2))
+	var chaves := {}
+	for k: Variant in _pisou:
+		chaves[k] = true
+	for k: Variant in _dens_obj:
+		chaves[k] = true
+	for k: Variant in chaves:
+		if not _estado.has(k):
+			continue
+		var e: Dictionary = _estado[k]
+		var raio := float(e.get("raio", 0.0))
+		if raio <= 0.05 or str(e.get("lote", "")) != "":
+			continue
+		var onde: Vector3 = e["onde"]
+		if _camera.is_position_behind(onde):
+			continue
+		var p0 := _camera.unproject_position(onde)
+		var meio := _camera.unproject_position(onde + Vector3.UP * raio * 0.8)
+		var dd: Array = _dens_obj.get(k, [1.0, 1.0])
+		var dest := float(dd[1])
+		if foco_pos is Vector3 and Vector2(onde.x, onde.z).distance_to(Vector2((foco_pos as Vector3).x, (foco_pos as Vector3).z)) < 0.3:
+			dest = maxf(dest, dest_j)
+		lista.append([meio.distance_squared_to(size * 0.5), Vector4(p0.x, p0.y, meio.x, meio.y), Vector4(raio * 1.15 * ppm, float(dd[0]), dest, 0.0)])
+	lista.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var aa: Array[Vector4] = []
+	var bb: Array[Vector4] = []
+	for i in mini(lista.size(), 16):
+		aa.append(lista[i][1])
+		bb.append(lista[i][2])
+	var n := aa.size()
+	while aa.size() < 16:
+		aa.append(Vector4.ZERO)
+		bb.append(Vector4.ZERO)
+	_m_letras.set_shader_parameter("obj_a", aa)
+	_m_letras.set_shader_parameter("obj_b", bb)
+	_m_letras.set_shader_parameter("n_obj", n)
 
 
 ## A cor da luz, a névoa e o efeito no ar (que anda junto com a câmera).

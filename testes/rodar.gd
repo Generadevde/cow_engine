@@ -1393,6 +1393,26 @@ func _teste_representacao() -> void:
 	_teste_mascaras()
 	_teste_agua_fenomenos()
 	_teste_luz_atmosfera()
+	_teste_personagens_camera()
+
+
+## Etapa 8: grade fixa na tela, troca de grade mais suave, opções de destaque.
+func _teste_personagens_camera() -> void:
+	var cfg := CowProjeto.LETRAS_PADRAO.duplicate()
+	var n1 := CowVistaMundo.niveis(60.0, cfg)
+	var n2 := CowVistaMundo.niveis(240.0, cfg)
+	_ok(not is_equal_approx(float(n1["a"]) * 4.0, float(n2["a"])) or int(n1["nivel"]) != int(n2["nivel"]), "presa ao mundo, a letra muda com o zoom")
+	cfg["grade_tela"] = true
+	cfg["tamanho_tela"] = 12.0
+	_ok(float(CowVistaMundo.niveis(60.0, cfg)["a"]) == 12.0 and float(CowVistaMundo.niveis(400.0, cfg)["a"]) == 12.0, "com a grade na tela, a letra fica do mesmo tamanho em qualquer zoom")
+	cfg["grade_tela"] = false
+	var larga := 0
+	for i in 200:
+		var ppm := 20.0 + i * 2.0
+		if float(CowVistaMundo.niveis(ppm, cfg)["w"]) > 0.0:
+			larga += 1
+	_ok(larga > 40, "a troca de grade se mistura numa faixa larga (%d de 200 zooms)" % larga)
+	_ok(CowProjeto.LETRAS_PADRAO.has("destaque_jogador") and CowProjeto.LETRAS_PADRAO["grade_tela"] == false, "opções de câmera e destaque no projeto")
 
 
 ## Etapa 7: a cor da cena (bioma, clima, caixinhas) e as opções de luz do projeto.

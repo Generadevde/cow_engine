@@ -1508,6 +1508,9 @@ func _rodar_teste() -> void:
 		"atmosfera":
 			if _quadro == 10:
 				_teste_atmosfera()
+		"personagem":
+			if _quadro == 10:
+				_teste_personagem()
 		"qualidade":
 			if _quadro == 10:
 				_teste_qualidade()
@@ -3124,6 +3127,47 @@ func _teste_espacos() -> void:
 		for i in 30:
 			await get_tree().process_frame
 		_foto("espaco_" + CowProjeto.id_de(nome, {}))
+	get_tree().quit()
+
+
+## Fotos do herói com a grade presa a ele e o destaque do jogador, andando (COW_ESTUDIO_TESTE=personagem).
+func _teste_personagem() -> void:
+	ir_para("Mundo")
+	mundo.area.abrir("esq", false)
+	mundo.area.abrir("dir", false)
+	var v := mundo.vista
+	var heroi := Vector3.ZERO
+	var idx := -1
+	var ents := mundo._entidades()
+	for i in ents.size():
+		if ents[i].get("modelo") == "heroi":
+			heroi = ents[i]["props"]["posicao"]
+			idx = i
+	v.alvo = heroi
+	v.hora = 15.0
+	v.pular_zoom(7.0)
+	for i in 10:
+		await get_tree().process_frame
+	_foto("heroi_parado")
+	# anda meio metro de lado: a grade dele vai junto (as letras não trocam)
+	v.foco_pos = heroi
+	for passo in 3:
+		var p: Vector3 = heroi + Vector3(0.17 * (passo + 1), 0, 0)
+		ents[idx]["props"]["posicao"] = p
+		mundo._sincronizar()
+		v.foco_pos = p
+		for k: Variant in v._estado.keys():
+			var onde: Variant = (v._estado[k] as Dictionary).get("onde")
+			if onde is Vector3 and Vector2((onde as Vector3).x, (onde as Vector3).z).distance_to(Vector2(p.x, p.z)) < 0.3:
+				v._pisou[k] = [onde, Time.get_ticks_msec() / 1000.0 + 30.0]
+		for i in 6:
+			await get_tree().process_frame
+		_foto("heroi_andando_%d" % passo)
+	ents[idx]["props"]["posicao"] = heroi
+	mundo._sincronizar()
+	v.foco_pos = null
+	mundo.area.abrir("esq", true)
+	mundo.area.abrir("dir", true)
 	get_tree().quit()
 
 

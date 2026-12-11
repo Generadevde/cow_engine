@@ -2,7 +2,7 @@
 > Os nomes de propriedade que o motor entende sozinho (posição, giro, física, luz, colisão...).
 @grupo Referência
 @ordem 1
-@palavras propriedade, propriedades, especiais, posicao, giro, tamanho, luz, efeito, som, gravidade, massa, atrito, solido, forma_solida, altura_corpo
+@palavras propriedade, propriedades, especiais, posicao, giro, tamanho, luz, letras_densidade, destaque, efeito, som, gravidade, massa, atrito, solido, forma_solida, altura_corpo
 
 As propriedades são suas: `vida`, `fome`, `ouro` não significam nada para o motor até uma regra usar. Mas alguns nomes o motor lê sozinho. Use estes nomes (sem acento, como aqui) quando quiser o efeito.
 
@@ -15,6 +15,8 @@ As propriedades são suas: `vida`, `fome`, `ouro` não significam nada para o mo
 
 ## Luz, efeito e som
 - `luz`: a coisa ilumina em volta (força; a fogueira do exemplo tem 2,6).
+- `letras_densidade`: letras menores e mais juntas nesta coisa (2 = o dobro), por cima da densidade dos materiais dela. Bom para o personagem principal e para o que se olha de perto.
+- `destaque`: mais forte (mais de 1) ou mais apagada (menos de 1) que o resto; com mais de 1, o lado dela na sombra não some. No jogo, quem a câmera segue ganha o "Destaque do jogador" (Letras e zoom).
 - `efeito`: um efeito do espaço Efeitos preso na coisa.
 - `som`: um som do espaço Som tocando sem parar na coisa.
 - `troca_material`: materiais trocados na aparência ({caixinha:jog.material}).

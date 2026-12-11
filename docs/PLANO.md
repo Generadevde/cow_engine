@@ -1413,6 +1413,19 @@ Etapa 7.
 - Mundo › Letras e zoom › "Luz e cor da cena": exposição, saturação, contraste, vinheta, cor da hora,
   preenchimento, sombras coloridas e a cor delas, para o mundo todo.
 
+### Personagens e câmera (1.9.0)
+
+Etapa 8.
+- **Grade presa a quem anda**: as coisas que andaram há pouco (até 16, as do meio da tela) usam uma
+  grade que vai junto com elas; a letra não troca quando a coisa só anda (o resto continua na grade do
+  mundo). É por círculo na tela, em volta de cada coisa.
+- **Densidade e destaque por coisa**: propriedades novas `letras_densidade` (letras menores só nela) e
+  `destaque` (mais forte; o lado na sombra não some). No jogo, quem a câmera segue ganha o "Destaque do
+  jogador" (Letras e zoom, 1,2).
+- **Câmera separada da grade**: "Letras do mesmo tamanho na tela" (o zoom muda quanto do mundo cabe em
+  cada letra, não o tamanho dela) e "Tamanho na tela".
+- **Troca de grade mais suave**: as duas grades se misturam numa faixa mais larga do zoom.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).
