@@ -18,6 +18,7 @@ var _memoria_ent := {}  ## id da entidade -> memória dos elementos (telas no mu
 var _slots: Array = []  ## [Rect2, elemento, tela, posição, entidade, propriedade, quantos itens] (grades que arrastam)
 var _arraste := {}  ## o item sendo arrastado
 var _alfa := 1.0  ## transparência do elemento sendo desenhado (movimentos)
+var _alfa_mundo := 1.0  ## tela no mundo: some aos poucos perto da distância máxima
 var _relogio := 0.0
 var _conv_tid := ""  ## a tela que está servindo de caixa da conversa agora
 var _fala_vista := ""
@@ -154,6 +155,7 @@ func _desenhar_tudo() -> void:
 	if sim.depurar and not sim._mentes.is_empty():
 		_depurar_mentes(fonte)
 	_baloes(fonte)
+	_numeros(fonte, k)
 	_avisos(fonte, k)
 	_cena(fonte, k)
 	_conversa(fonte, k)
@@ -222,7 +224,7 @@ func _desenhar_tela(t: Dictionary, base: Vector2, origem: Vector2, k: float, fon
 			"crescer":
 				_alfa *= u
 				esc *= lerpf(0.8, 1.0, u)
-		_alfa *= alfa_cam
+		_alfa *= alfa_cam * _alfa_mundo
 		var mexe := esc != 1.0 or desl != Vector2.ZERO or float(mv["giro"]) != 0.0
 		if mexe:
 			var c := r.get_center()
@@ -341,9 +343,18 @@ func _telas_no_mundo(t: Dictionary, caixa: Vector2, k: float, fonte: Font, agora
 			continue
 		if not _memoria_ent.has(e.id):
 			_memoria_ent[e.id] = {}
+		# segue a câmera: menor quando ela se afasta, e some aos poucos perto do limite de distância
+		var kk := k
+		if bool(nm.get("escala_zoom", false)):
+			kk = k * clampf(16.0 / maxf(vista.zoom, 0.1), 0.35, 2.5)
+		_alfa_mundo = 1.0
+		if bool(nm.get("sumir", true)):
+			var d := Vector2(p.x - centro.x, p.z - centro.z).length()
+			_alfa_mundo = 1.0 - smoothstep(dist * 0.75, dist, d)
 		CowTela.contexto = e
-		_desenhar_tela(t, caixa, ponto - Vector2(caixa.x * 0.5, caixa.y) * k, k, fonte, _memoria_ent[e.id], agora, relogio)
+		_desenhar_tela(t, caixa, ponto - Vector2(caixa.x * 0.5, caixa.y) * kk, kk, fonte, _memoria_ent[e.id], agora, relogio)
 		CowTela.contexto = null
+		_alfa_mundo = 1.0
 
 
 func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary) -> void:
@@ -481,6 +492,26 @@ func _baloes(fonte: Font) -> void:
 		_g.draw_rect(r, Color(0.95, 0.94, 0.9, 0.95))
 		_g.draw_colored_polygon(PackedVector2Array([sp - Vector2(6, 4), sp + Vector2(6, -4), sp + Vector2(0, 6)]), Color(0.95, 0.94, 0.9, 0.95))
 		_g.draw_string(fonte, r.position + Vector2(12, 21), str(b["texto"]), HORIZONTAL_ALIGNMENT_LEFT, w - 24, 16, Color(0.1, 0.1, 0.1))
+
+
+## "Número que sobe": sobe um pouco, cresce no começo e some no fim.
+func _numeros(fonte: Font, k: float) -> void:
+	if vista == null:
+		return
+	sim.numeros = sim.numeros.filter(func(n: Dictionary) -> bool: return float(n["ate"]) > sim.tempo)
+	for n2: Dictionary in sim.numeros:
+		var p: Vector3 = n2["ponto"]
+		var dur := maxf(float(n2["ate"]) - float(n2["desde"]), 0.01)
+		var u := clampf((sim.tempo - float(n2["desde"])) / dur, 0.0, 1.0)
+		var y := vista.terreno.altura_em(p.x, p.z) if vista.terreno else 0.0
+		var sp := vista.posicao_na_tela(Vector3(p.x + float(n2.get("lado", 0.0)), y + p.y + 2.2 + u * 1.4, p.z))
+		var tam := int(float(n2.get("tam", 22.0)) * k * (1.0 + 0.4 * (1.0 - clampf(u * 6.0, 0.0, 1.0))))
+		var cor := _cor(n2.get("cor"), Color(1, 0.33, 0.27))
+		cor.a *= 1.0 - smoothstep(0.65, 1.0, u)
+		var txt := str(n2["texto"])
+		var w := fonte.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+		_g.draw_string(fonte, sp + Vector2(-w * 0.5 + 2, 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0, 0, 0, cor.a * 0.8))
+		_g.draw_string(fonte, sp + Vector2(-w * 0.5, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor)
 
 
 func _avisos(fonte: Font, k: float) -> void:

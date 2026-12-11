@@ -99,6 +99,7 @@ var ui_valores := {}
 var ui_desloc := {}
 var avisos_tela: Array = []  ## {"texto", "ate"}
 var baloes: Array = []  ## {"ent", "texto", "ate"}
+var numeros: Array = []  ## números que sobem e somem (dano, cura, ouro): {"ponto", "texto", "cor", "desde", "ate", "tam"}
 var conversa := {}  ## {"id", "fala", "npc", "jogador"} ou vazio
 var conversa_acabou := -1.0  ## quando a última conversa acabou (para a cena continuar do instante certo)
 var conversas_npc: Array = []  ## conversas entre NPCs em balões (CowConversa.comecar_entre)
@@ -1887,6 +1888,7 @@ func limpar_para_carregar() -> void:
 	conversas_npc = []
 	previa_construcao = {}
 	baloes.clear()
+	numeros.clear()
 	avisos_tela.clear()
 	marcas.clear()
 	sons.clear()

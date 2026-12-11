@@ -358,6 +358,17 @@ func _montar() -> void:
 		return "então")
 	_op("ui.aberta", "Interface", "Tela aberta?", "Se a tela está aparecendo.", [["tela", "texto", "", TELA]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.telas_abertas.has(_id_tela(p)))
 	_op("ui.aviso", "Interface", "Aviso na tela", "Uma mensagem que aparece e some (missão concluída, item recebido).", [["texto", "texto", "Missão concluída!"], ["segundos", "num", 3.0]], [], ">então", func(p: CowPasso) -> String: p.sim.avisos_tela.append({"texto": p.t("texto"), "ate": p.sim.tempo + p.n("segundos")}); return "então")
+	_op("ui.numero", "Interface", "Número que sobe", "Um texto curto que sobe e some em cima de uma entidade ou de um ponto: dano, cura, ouro ganho, \"Crítico!\". Cor como #ff5544.", [["entidade", "entidade", null], ["ponto", "ponto", null], ["texto", "qualquer", "-10"], ["cor", "texto", "#ff5544"], ["tamanho", "num", 22.0], ["segundos", "num", 1.0]], [], ">então", func(p: CowPasso) -> String:
+		var usa_ponto: bool = p.ligada("ponto") or p.escrito("ponto", null) is Vector3
+		var e := p.e("entidade")
+		var onde: Variant = p.p("ponto") if usa_ponto else (e.props.get("posicao") if e else null)
+		if not (onde is Vector3):
+			return "então"
+		var v: Variant = p.v("texto")
+		var txt := CowTipos.texto(v) if not (v is float) else (str(int(v)) if is_equal_approx(v, round(v)) else "%.1f" % v)
+		if p.sim.numeros.size() < 200:
+			p.sim.numeros.append({"ponto": onde, "texto": txt, "cor": p.t("cor"), "desde": p.sim.tempo, "ate": p.sim.tempo + maxf(p.n("segundos"), 0.1), "tam": p.n("tamanho"), "lado": p.sim.rng.randf_range(-0.4, 0.4)})
+		return "então")
 	_op("ui.balao", "Interface", "Balão de fala", "Um balão com texto em cima de uma entidade (conversas entre NPCs, comentários).", [["entidade", "entidade", null], ["texto", "texto", "Olá!"], ["segundos", "num", 3.0]], [], ">então", f_balao)
 	_op("conv.iniciar", "Interface", "Começar conversa", "Abre uma conversa do Estúdio de Interfaces › Conversas entre esta entidade (quem fala) e o jogador.", [["conversa", "texto", "", {"dica": "conversa"}], ["com", "entidade", null], ["jogador", "entidade", null]], [], ">então", f_conversa)
 	_op("conv.entre", "Interface", "Conversa entre NPCs", "Duas entidades conversam sozinhas, em balões em cima delas, com uma conversa de Telas › Conversas: \"npc\" nas falas é a primeira, \"jogador\" é a segunda. Onde há respostas, a segunda escolhe uma ao acaso (entre as que passam na condição). No fim avisa \"fim da conversa\" para as duas.", [["conversa", "texto", "", {"dica": "conversa"}], ["primeira", "entidade", null], ["segunda", "entidade", null], ["rapidez", "num", 1.0]], [], ">então", func(p: CowPasso) -> String:

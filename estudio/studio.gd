@@ -1310,6 +1310,8 @@ func _teste_telas() -> void:
 	var ana := s.criar("pedra", {"posicao": heroi.props["posicao"] + Vector3(2, 0, 1)}, "Ana")
 	s.avisos_tela.append({"texto": "Missão: falar com a ferreira", "ate": s.tempo + 30.0})
 	s.baloes.append({"ent": ana, "texto": "Ei, você aí!", "ate": s.tempo + 30.0})
+	s.numeros.append({"ponto": heroi.props["posicao"], "texto": "-12", "cor": "#ff5544", "desde": s.tempo, "ate": s.tempo + 30.0, "tam": 26.0, "lado": -0.3})
+	s.numeros.append({"ponto": heroi.props["posicao"] + Vector3(0.6, 0, 0), "texto": "+5 ouro", "cor": "#f2c94c", "desde": s.tempo - 0.2, "ate": s.tempo + 30.0, "tam": 18.0, "lado": 0.4})
 	CowConversa.comecar(s, c, ana, heroi)
 	for i in 10:
 		await get_tree().process_frame

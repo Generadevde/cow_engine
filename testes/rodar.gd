@@ -66,6 +66,7 @@ func _init() -> void:
 	_teste_liquidos()
 	_teste_formas_terreno()
 	_teste_toda_caixinha_tem_grupo()
+	_teste_numeros()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -3670,3 +3671,24 @@ func _teste_toda_caixinha_tem_grupo() -> void:
 			if not CowOps.lista().has(op2):
 				nas_palavras.append(op2)
 	_ok(nas_palavras.is_empty(), "as palavras só levam a caixinhas que existem%s" % ("" if nas_palavras.is_empty() else " (" + ", ".join(nas_palavras) + ")"))
+
+
+## "Número que sobe": em cima de quem roda a regra (ou de um ponto), com o texto e a cor; some no tempo.
+func _teste_numeros() -> void:
+	var p := CowExemplos.projeto()
+	var s := CowSim.new(p, 1)
+	var h := s.criar("heroi", {"posicao": Vector3(3, 0, 4)})
+	var g := CowGrafo.new()
+	var n := g.novo_no("ui.numero", {"texto": -12.0, "cor": "#ff0000", "segundos": 0.5})
+	s._correr(CowQuadro.new(g, h), n)
+	var n2 := g.novo_no("ui.numero", {"ponto": Vector3(9, 0, 9), "texto": "Crítico!"})
+	s._correr(CowQuadro.new(g, h), n2)
+	_ok(s.numeros.size() == 2 and s.numeros[0]["texto"] == "-12" and (s.numeros[0]["ponto"] as Vector3).is_equal_approx(Vector3(3, 0, 4)) and (s.numeros[1]["ponto"] as Vector3).is_equal_approx(Vector3(9, 0, 9)), "em cima de quem roda a regra, ou no ponto ligado")
+	var tj := CowTelasJogo.new()
+	tj.sim = s
+	tj.vista = null
+	s.avancar(0.6)
+	tj._numeros(ThemeDB.fallback_font, 1.0)
+	s.numeros = s.numeros.filter(func(x: Dictionary) -> bool: return float(x["ate"]) > s.tempo)
+	_ok(s.numeros.size() == 1, "o de meio segundo já sumiu")
+	tj.free()

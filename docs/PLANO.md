@@ -1093,6 +1093,14 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   Construir, Conversa entre NPCs em Telas e conversas...). Palavras do dia a dia levam a elas (item,
   mochila, baú, loja, receita, chuva, neblina, lava, rio, masmorra, portal, rolar, fantasma...).
 
+### Números que sobem e telas no mundo que seguem a câmera (0.47.0)
+
+- Caixinha "Número que sobe" (Interface): um texto curto que sobe e some em cima de uma entidade (quem
+  roda a regra, se nada ligado) ou de um ponto: dano, cura, ouro ganho, "Crítico!". Cor, tamanho e
+  segundos. Cresce um pouco no começo e some no fim.
+- Telas no mundo: "Some aos poucos perto da distância máxima" (ligado) e "Fica menor quando a câmera se
+  afasta" (para placas e nomes presos no mundo).
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

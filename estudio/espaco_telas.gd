@@ -790,6 +790,15 @@ func _painel_tela() -> void:
 			_opcoes("Modelo", mods.map(func(k2: String) -> String: return str(projeto.modelos[k2]["nome"])), mods.map(func(k2: String) -> String: return str(projeto.modelos[k2]["nome"])), str(nm.get("modelo", "")), func(x: String) -> void: nm["modelo"] = x)
 			_campo("Altura (m)", str(nm.get("altura", 2.6)), func(x: String) -> void: nm["altura"] = x.to_float(), "Quantos metros acima do pé da entidade")
 			_campo("Até (m)", str(nm.get("distancia", 30.0)), func(x: String) -> void: nm["distancia"] = x.to_float(), "Só aparece nas entidades até esta distância do meio da tela")
+			for par: Array in [["sumir", true, "Some aos poucos perto da distância máxima", "Em vez de sumir de uma vez"], ["escala_zoom", false, "Fica menor quando a câmera se afasta", "Como se estivesse presa no mundo (placas, nomes)"]]:
+				var cbm := CheckBox.new()
+				cbm.text = par[2]
+				cbm.tooltip_text = par[3]
+				cbm.button_pressed = bool(nm.get(par[0], par[1]))
+				cbm.toggled.connect(func(on: bool) -> void:
+					nm[par[0]] = on
+					mudou.emit())
+				_dir.add_child(cbm)
 			var tm: Array = nm.get("tam", [200.0, 60.0])
 			_campo("Caixa (px)", "%d x %d" % [int(tm[0]), int(tm[1])], func(x: String) -> void:
 				var pc := x.replace("×", "x").split("x")
