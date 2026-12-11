@@ -67,6 +67,7 @@ func _init() -> void:
 	_teste_formas_terreno()
 	_teste_toda_caixinha_tem_grupo()
 	_teste_numeros()
+	_teste_desafio_cesta()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -3692,3 +3693,25 @@ func _teste_numeros() -> void:
 	s.numeros = s.numeros.filter(func(x: Dictionary) -> bool: return float(x["ate"]) > s.tempo)
 	_ok(s.numeros.size() == 1, "o de meio segundo já sumiu")
 	tj.free()
+
+
+## O desafio "Uma cesta de ovos" funciona como o tutorial ensina: "A cada" -> "Guardar item" (cesta, Ovo,
+## pilha 2, casas 3) enche até 3 pilhas de 2.
+func _teste_desafio_cesta() -> void:
+	var p := CowExemplos.projeto()
+	var gal := CowProjeto.novo_modelo_vazio("galinha", "Galinha")
+	gal["propriedades"] = [{"nome": "cesta", "tipo": "lista", "inicial": []}]
+	p.modelos["galinha"] = gal
+	var g := CowGrafo.new()
+	g.id = "cesta_regra"
+	var ne := g.novo_no("ev.cada", {"segundos": 2.0})
+	var ng := g.novo_no("it.guardar", {"lista": "cesta", "item": "Ovo", "pilha": 2.0, "casas": 3.0})
+	g.ligar(ne, "então", ng, ">")
+	p.regras["cesta_regra"] = g
+	gal["regras"] = ["cesta_regra"]
+	var s := CowSim.new(p, 1)
+	var e := s.criar("galinha", {})
+	for i in 40:
+		s.avancar(1.0)
+	var c: Variant = e.props.get("cesta")
+	_ok(c is Array and (c as Array).size() == 3 and (c as Array).all(func(x: Dictionary) -> bool: return _perto(x["quantidade"], 2.0)), "a cesta enche até 3 pilhas de 2 ovos e para (%s)" % str(c))

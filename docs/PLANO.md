@@ -1111,6 +1111,11 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - Vale com Vulkan (no modo de compatibilidade a luz é sempre a Simples). Precisa ser medido no Ryzen 7
   7735HS / Radeon 680M para achar a melhor combinação.
 
+### Desafio "Uma cesta de ovos" (0.48.1)
+
+- Primeiros passos ganhou um desafio de itens: a galinha guarda ovos numa cesta (propriedade), com
+  "Guardar item" (pilha 2, casas 3), roda no laboratório e mostra a cesta numa grade de uma tela.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

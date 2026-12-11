@@ -174,6 +174,15 @@ func _valor(mid: String, op: String, porta: String, quer: String) -> bool:
 	return false
 
 
+## O número escrito numa entrada de uma caixinha de um modelo (ou -1).
+func _num(mid: String, op: String, porta: String) -> float:
+	for x: Array in _nos(mid, op):
+		var v: Variant = x[0].nos[x[1]]["v"].get(porta)
+		if v is float or v is int:
+			return float(v)
+	return -1.0
+
+
 func _no_lab(nome: String) -> int:
 	var s: CowSim = logica.lab.sim
 	return s.todas(_modelo(nome)).size() if s and _modelo(nome) != "" else 0
@@ -316,6 +325,28 @@ func _montar_desafios() -> void:
 					for e: CowEntidade in s.entidades.values():
 						if not (e.anim.get("tocando", []) as Array).is_empty():
 							return true
+					return false],
+			]},
+		{"nome": "Uma cesta de ovos", "conceitos": "itens numa lista (a cesta), guardar com limite de casas e de pilha, e uma grade na tela que mostra a lista.",
+			"fim": "A galinha enche a cesta até não caber mais. Com \"Tirar item\", \"Passar item\" (do baú para o jogador) e \"Tem os ingredientes?\" você monta inventários, lojas e receitas do jeito do seu jogo.",
+			"passos": [
+				["Uma cesta", "Clique no modelo Galinha e crie a propriedade cesta (é nela que os ovos ficam).", func() -> bool: return logica.projeto.propriedade(_modelo("galinha"), "cesta").size() > 0],
+				["Guarde de vez em quando", "Numa regra da Galinha, ligue \"A cada\" (2 segundos) a \"Guardar item\" (em \"Itens e inventários\").", func() -> bool: return _fio(_modelo("galinha"), "ev.cada", "it.guardar")],
+				["O que e onde", "Em \"Guardar item\", escreva cesta em \"lista\" e Ovo em \"item\".", func() -> bool: return _valor(_modelo("galinha"), "it.guardar", "lista", "cesta") and _valor(_modelo("galinha"), "it.guardar", "item", "ovo")],
+				["Um limite", "Ponha 2 em \"pilha\" e 3 em \"casas\": cabem 3 pilhas de 2 ovos.", func() -> bool: return _num(_modelo("galinha"), "it.guardar", "casas") >= 1.0 and _num(_modelo("galinha"), "it.guardar", "pilha") >= 1.0],
+				["Rode", "Recomece e rode a 30×. Abra uma Galinha em Entidades e olhe a cesta encher até o limite.", func() -> bool:
+					var s: CowSim = logica.lab.sim
+					if s:
+						for e: CowEntidade in s.todas(_modelo("galinha")):
+							var c: Variant = e.props.get("cesta")
+							if c is Array and (c as Array).size() >= 2:
+								return true
+					return false],
+				["Mostre numa tela", "No espaço Telas, crie uma tela, ponha uma \"Grade (slots)\" e escolha cesta em \"Propriedade\". Em \"De quem\", escolha \"A primeira do modelo...\" e escreva Galinha.", func() -> bool:
+					for t: Dictionary in logica.projeto.telas.values():
+						for el: Dictionary in t.get("elementos", []):
+							if str(el.get("tipo", "")) == "grade" and str(el.get("liga", {}).get("propriedade", "")) == "cesta":
+								return true
 					return false],
 			]},
 	]
