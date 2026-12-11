@@ -260,6 +260,24 @@ Depois disso volta o Estúdio de Mundos, na ordem de prioridade da diretriz de M
 - Proteções: no máximo 2500 letras por efeito e 200 efeitos soltos ao mesmo tempo; aviso no painel quando
   um efeito passa de 1500 letras.
 
+### Mundos — edição manual (0.5.2)
+
+- Ferramentas agrupadas pelo que se quer fazer: Escolher (escolher e mover, selecionar área), Esculpir,
+  Pintar, Pôr coisas, Apagar. O painel mostra só o que serve para a ferramenta escolhida.
+- Esculpir com modos: subir, descer, alisar, nivelar (até a altura de onde começou), ruído e erosão.
+  Pincel com tamanho, força, formato (redondo ou quadrado) e beira suave (em "Mais"). Botão direito faz o
+  contrário; Shift alisa. O pincel aparece desenhado no chão, seguindo o relevo.
+- Pintar o chão com o mesmo pincel (formato e beira que mistura com o chão de antes).
+- Selecionar área: arrastar marca um retângulo; filtro por tipo de coisa; copiar coisas (ou coisas e chão),
+  colar, mover (recortar), apagar, tirar 1 de cada 4, girar ao acaso, trocar o modelo de tudo, subir ou
+  descer o chão da área e pintar o chão da área.
+- Coisa escolhida: giro, tamanho, altura e camada.
+- Camadas: Terreno, Vegetação, Construções, Objetos, Criaturas, Efeitos, Regiões e as que você criar.
+  Cada uma pode ser escondida ou travada (travada: nada nela é escolhido, mexido ou apagado sem querer;
+  Terreno travado não deixa esculpir nem pintar). A camada vem da coisa, do modelo ("camada") ou é Objetos.
+- Limite que continua: o chão é um mapa de alturas (sem cavernas nem saliências). Cavernas, túneis e
+  pontes entram pela construção modular (peças de cubinhos encaixadas), não pelo chão.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

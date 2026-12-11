@@ -567,6 +567,9 @@ func _rodar_teste() -> void:
 		"efeitos":
 			if _quadro == 10:
 				_teste_efeitos()
+		"mundo2":
+			if _quadro == 10:
+				_teste_mundo2()
 		"materiais":
 			match _quadro:
 				10:
@@ -744,4 +747,39 @@ func _teste_efeitos() -> void:
 	for i in 40:
 		await get_tree().process_frame
 	_foto("efeitos_mundo_noite")
+	get_tree().quit()
+
+
+## Fotos das ferramentas novas do espaço Mundo (COW_ESTUDIO_TESTE=mundo2).
+func _teste_mundo2() -> void:
+	ir_para("Mundo")
+	var v := mundo.vista
+	v.pular_zoom(30.0)
+	mundo.escolher_ferramenta(CowEspacoMundo.F.TERRENO)
+	mundo.modo_esculpir = "ruido"
+	mundo.pincel = 6.0
+	mundo.escolher_ferramenta(CowEspacoMundo.F.TERRENO)
+	mundo._lembrar()
+	for i in 6:
+		mundo._terreno.esculpir("ruido", Vector3(10, 0, -12), 6.0, 0.6, "redondo", 1.0, 0.0, 7)
+	mundo._malha_suja = true
+	mundo._mouse_chao = Vector3(10, mundo._terreno.altura_em(10, -12), -12)
+	for i in 8:
+		await get_tree().process_frame
+	_foto("mundo2_esculpir")
+	mundo.escolher_ferramenta(CowEspacoMundo.F.AREA)
+	mundo._area_a = Vector2(-14, -14)
+	mundo._area_b = Vector2(-2, -4)
+	mundo._mostrar_dir()
+	for i in 6:
+		await get_tree().process_frame
+	_foto("mundo2_area")
+	mundo._copiar_area(true)
+	mundo._colando = true
+	mundo._mouse_chao = Vector3(12, 0, 12)
+	mundo._mostrar_dir()
+	mundo._colar_em(Vector2(12, 12))
+	for i in 8:
+		await get_tree().process_frame
+	_foto("mundo2_colado")
 	get_tree().quit()

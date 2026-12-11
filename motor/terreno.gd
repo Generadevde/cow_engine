@@ -91,6 +91,170 @@ func alisar(centro: Vector3, raio: float) -> void:
 	alturas = nova
 
 
+## Quanto um ponto (a "d" metros do centro, com "dx, dz" de distância em cada eixo) pega do
+## pincel: 1 no meio, caindo até 0 na beira. formato: "redondo" ou "quadrado". suave: 0 (beira
+## dura) a 1 (cai desde o meio).
+static func peso_pincel(dx: float, dz: float, raio: float, formato := "redondo", suave := 1.0) -> float:
+	var d := maxf(absf(dx), absf(dz)) if formato == "quadrado" else sqrt(dx * dx + dz * dz)
+	if d > raio or raio <= 0.0:
+		return 0.0
+	var k := 1.0 - d / raio
+	var duro := 1.0 - clampf(suave, 0.0, 1.0)
+	var t := clampf(k / maxf(1.0 - duro, 0.001), 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)
+
+
+## Chama f(i, j, peso) para cada canto dentro do pincel.
+func _cantos(centro: Vector3, raio: float, formato: String, suave: float, f: Callable) -> void:
+	var i0 := clampi(int(floor((centro.x - raio + meio()) / cel)), 0, n)
+	var i1 := clampi(int(ceil((centro.x + raio + meio()) / cel)), 0, n)
+	var j0 := clampi(int(floor((centro.z - raio + meio()) / cel)), 0, n)
+	var j1 := clampi(int(ceil((centro.z + raio + meio()) / cel)), 0, n)
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var w := peso_pincel(i * cel - meio() - centro.x, j * cel - meio() - centro.z, raio, formato, suave)
+			if w > 0.0:
+				f.call(i, j, w)
+
+
+## Esculpir com pincel. modo: subir, descer, alisar, nivelar (até "alvo"), ruido, erosao.
+func esculpir(modo: String, centro: Vector3, raio: float, forca := 0.12, formato := "redondo", suave := 1.0, alvo := 0.0, semente := 1) -> void:
+	match modo:
+		"subir", "descer":
+			var q := forca if modo == "subir" else -forca
+			_cantos(centro, raio, formato, suave, func(i: int, j: int, w: float) -> void: alturas[j * (n + 1) + i] += q * w)
+		"nivelar":
+			_cantos(centro, raio, formato, suave, func(i: int, j: int, w: float) -> void:
+				var k := j * (n + 1) + i
+				alturas[k] = lerpf(alturas[k], alvo, clampf(w * forca * 4.0, 0.0, 1.0)))
+		"alisar":
+			var antes := alturas.duplicate()
+			_cantos(centro, raio, formato, suave, func(i: int, j: int, w: float) -> void:
+				if i == 0 or j == 0 or i == n or j == n:
+					return
+				var s := 0.0
+				for dj in [-1, 0, 1]:
+					for di in [-1, 0, 1]:
+						s += antes[(j + dj) * (n + 1) + i + di]
+				var k := j * (n + 1) + i
+				alturas[k] = lerpf(antes[k], s / 9.0, clampf(w * (0.3 + forca * 3.0), 0.0, 1.0)))
+		"ruido":
+			var ru := FastNoiseLite.new()
+			ru.seed = semente
+			ru.frequency = 0.25 / maxf(cel, 0.01)
+			_cantos(centro, raio, formato, suave, func(i: int, j: int, w: float) -> void:
+				alturas[j * (n + 1) + i] += ru.get_noise_2d(i, j) * forca * 2.0 * w)
+		"erosao":
+			# a terra desce dos lugares íngremes para os vizinhos mais baixos (deixa morros mais naturais)
+			var talude := cel * 0.6
+			for vez in 4:
+				var antes2 := alturas.duplicate()
+				_cantos(centro, raio, formato, suave, func(i: int, j: int, w: float) -> void:
+					if i == 0 or j == 0 or i == n or j == n:
+						return
+					var k := j * (n + 1) + i
+					var baixo := k
+					var dif := 0.0
+					for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+						var k2 := (j + o.y) * (n + 1) + i + o.x
+						if antes2[k] - antes2[k2] > dif:
+							dif = antes2[k] - antes2[k2]
+							baixo = k2
+					if dif > talude:
+						var mv := (dif - talude) * 0.5 * w * clampf(forca * 4.0, 0.1, 1.0)
+						alturas[k] -= mv
+						alturas[baixo] += mv)
+
+
+## Pinta o chão com pincel (formato e suavidade decidem a beira, com um pouco de mistura).
+func pintar_pincel(centro: Vector3, raio: float, tipo: int, formato := "redondo", suave := 0.0, semente := 1) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = semente
+	for j in n:
+		for i in n:
+			var w := peso_pincel((i + 0.5) * cel - meio() - centro.x, (j + 0.5) * cel - meio() - centro.z, raio, formato, suave)
+			if w > 0.0 and (suave <= 0.0 or rng.randf() < w * 1.4):
+				chao[j * n + i] = tipo
+
+
+## A inclinação (0 = plano, 1 = 45 graus) num ponto.
+func inclinacao_em(x: float, z: float) -> float:
+	var e := cel * 0.5
+	var gx := (altura_em(x + e, z) - altura_em(x - e, z)) / (2.0 * e)
+	var gz := (altura_em(x, z + e) - altura_em(x, z - e)) / (2.0 * e)
+	return Vector2(gx, gz).length()
+
+
+## Os índices de cantos (i0, j0, i1, j1) de um retângulo do mundo, dentro do chão.
+func _retangulo(a: Vector2, b: Vector2) -> Rect2i:
+	var i0 := clampi(int(round((minf(a.x, b.x) + meio()) / cel)), 0, n)
+	var i1 := clampi(int(round((maxf(a.x, b.x) + meio()) / cel)), 0, n)
+	var j0 := clampi(int(round((minf(a.y, b.y) + meio()) / cel)), 0, n)
+	var j1 := clampi(int(round((maxf(a.y, b.y) + meio()) / cel)), 0, n)
+	return Rect2i(i0, j0, i1 - i0, j1 - j0)
+
+
+## Copia alturas e chão de um retângulo do mundo (a e b são cantos em x, z).
+func copiar_regiao(a: Vector2, b: Vector2) -> Dictionary:
+	var r := _retangulo(a, b)
+	var al := PackedFloat32Array()
+	var ch := PackedByteArray()
+	var base := INF
+	for j in range(r.position.y, r.end.y + 1):
+		for i in range(r.position.x, r.end.x + 1):
+			base = minf(base, alturas[j * (n + 1) + i])
+	for j in range(r.position.y, r.end.y + 1):
+		for i in range(r.position.x, r.end.x + 1):
+			al.append(alturas[j * (n + 1) + i] - base)
+			if j < r.end.y and i < r.end.x and j < n and i < n:
+				ch.append(chao[j * n + i])
+	return {"w": r.size.x, "h": r.size.y, "alturas": al, "chao": ch, "cel": cel}
+
+
+## Cola uma região copiada com o canto de menor x e z em "canto". Sobe a região para a altura do lugar.
+func colar_regiao(d: Dictionary, canto: Vector2, com_chao := true, com_alturas := true) -> void:
+	var w: int = d["w"]
+	var h: int = d["h"]
+	var i0 := int(round((canto.x + meio()) / cel))
+	var j0 := int(round((canto.y + meio()) / cel))
+	var base := altura_em(canto.x, canto.y)
+	var al: PackedFloat32Array = d["alturas"]
+	var ch: PackedByteArray = d["chao"]
+	for j in h + 1:
+		for i in w + 1:
+			var ii := i0 + i
+			var jj := j0 + j
+			if ii < 0 or jj < 0 or ii > n or jj > n:
+				continue
+			if com_alturas:
+				alturas[jj * (n + 1) + ii] = base + al[j * (w + 1) + i]
+	if com_chao:
+		var k := 0
+		for j in h:
+			for i in w:
+				var ii := i0 + i
+				var jj := j0 + j
+				if ii >= 0 and jj >= 0 and ii < n and jj < n and k < ch.size():
+					chao[jj * n + ii] = ch[k]
+				k += 1
+
+
+## Sobe ou desce todo um retângulo (com a beira suave de "borda" metros).
+func elevar_regiao(a: Vector2, b: Vector2, quanto: float, borda := 1.0) -> void:
+	var mn := Vector2(minf(a.x, b.x), minf(a.y, b.y))
+	var mx := Vector2(maxf(a.x, b.x), maxf(a.y, b.y))
+	for j in n + 1:
+		for i in n + 1:
+			var x := i * cel - meio()
+			var z := j * cel - meio()
+			var fora := maxf(maxf(mn.x - x, x - mx.x), maxf(mn.y - z, z - mx.y))
+			if fora <= 0.0:
+				alturas[j * (n + 1) + i] += quanto
+			elif fora < borda:
+				var k := 1.0 - fora / borda
+				alturas[j * (n + 1) + i] += quanto * k * k * (3.0 - 2.0 * k)
+
+
 ## Onde um raio (da câmera, pelo mouse) encosta no chão. Devolve null se não encosta.
 func raio_toca(origem: Vector3, dir: Vector3) -> Variant:
 	var t := 0.0

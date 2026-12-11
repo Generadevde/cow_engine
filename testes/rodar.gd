@@ -25,6 +25,7 @@ func _init() -> void:
 	_teste_zoom()
 	_teste_materiais()
 	_teste_efeitos()
+	_teste_terreno()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
 		var pasta := ProjectSettings.globalize_path("res://projetos/exemplo")
@@ -579,3 +580,27 @@ func _teste_efeitos() -> void:
 		fx.passo(1.0 / 30.0)
 	_ok(fx.acabou(), "a explosão acaba sozinha")
 	fx.free()
+
+
+func _teste_terreno() -> void:
+	var t := CowTerreno.novo(32, 1.0)
+	t.esculpir("subir", Vector3.ZERO, 4.0, 1.0)
+	_ok(t.altura_em(0, 0) > 0.9 and t.altura_em(6, 6) == 0.0, "subir mexe só dentro do pincel")
+	_ok(is_equal_approx(CowTerreno.peso_pincel(3.0, 3.0, 4.0, "quadrado", 0.0), 1.0) and CowTerreno.peso_pincel(3.0, 3.0, 4.0, "redondo", 0.0) == 0.0, "pincel quadrado pega o canto; redondo não")
+	for i in 20:
+		t.esculpir("nivelar", Vector3.ZERO, 6.0, 0.5, "redondo", 0.0, 0.25)
+	_ok(absf(t.altura_em(0, 0) - 0.25) < 0.02 and absf(t.altura_em(1, 1) - 0.25) < 0.02, "nivelar leva até a altura pedida: %.3f" % t.altura_em(0, 0))
+	var morro := CowTerreno.novo(32, 1.0)
+	morro.esculpir("subir", Vector3.ZERO, 3.0, 6.0, "redondo", 0.0)
+	var antes := morro.inclinacao_em(2.5, 0)
+	for i in 10:
+		morro.esculpir("erosao", Vector3.ZERO, 8.0, 0.5)
+	_ok(morro.inclinacao_em(2.5, 0) < antes, "erosão deixa a encosta menos íngreme: %.2f -> %.2f" % [antes, morro.inclinacao_em(2.5, 0)])
+	var a := CowTerreno.novo(32, 1.0)
+	a.esculpir("subir", Vector3(-8, 0, -8), 2.0, 2.0, "redondo", 0.0)
+	a.pintar_pincel(Vector3(-8, 0, -8), 2.0, 3)
+	var copia := a.copiar_regiao(Vector2(-11, -11), Vector2(-5, -5))
+	a.colar_regiao(copia, Vector2(5, 5))
+	_ok(absf(a.altura_em(8, 8) - a.altura_em(-8, -8)) < 0.05 and a.tipo_em(8, 8) == 3, "copiar e colar uma região leva alturas e chão")
+	a.elevar_regiao(Vector2(-2, -2), Vector2(2, 2), 1.0, 1.0)
+	_ok(is_equal_approx(a.altura_em(0, 0), 1.0) and a.altura_em(4, 4) == 0.0, "subir uma área inteira")

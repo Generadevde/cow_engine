@@ -504,6 +504,9 @@ func _process(delta: float) -> void:
 ## O passo de luz: câmera igual, sol ou lua, luzes das coisas, ambiente e qualidade.
 func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
 	qualidade = str(config.get("qualidade", "alta"))
+	# sem Vulkan (modo de compatibilidade) a luz de verdade não fica boa: usa a luz simples
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		qualidade = "simples"
 	var com := qualidade != "simples"
 	_m_letras.set_shader_parameter("com_luz", com)
 	_luz.render_target_update_mode = SubViewport.UPDATE_ALWAYS if com else SubViewport.UPDATE_DISABLED

@@ -6,15 +6,20 @@ extends HBoxContainer
 signal mudou
 signal recado(texto: String)
 
-enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR }
-const NOMES := ["Escolher e mover", "Pintar o chão", "Subir e descer", "Carimbar", "Apagar"]
+enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA }
+const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr coisas", "Apagar", "Selecionar área"]
 const DICAS := [
 	"Clique numa coisa para escolher. Arraste para mudar de lugar. Delete apaga. R gira.",
 	"Clique e arraste para pintar o chão do tipo escolhido.",
-	"Botão esquerdo sobe, botão direito desce. Com Shift, alisa.",
+	"Arraste para esculpir com o modo escolhido. Botão direito faz o contrário (subir ↔ descer). Shift alisa.",
 	"Clique para pôr uma entidade do modelo escolhido. Ela gira um pouco ao acaso, para ficar natural.",
 	"Clique numa coisa para tirar ela do mundo.",
+	"Arraste para marcar uma área. Depois: copiar, mover, apagar, subir, pintar ou trocar o que tem dentro.",
 ]
+## As ferramentas agrupadas pelo que se quer fazer.
+const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR]], ["Apagar", [F.APAGAR]]]
+const MODOS := [["subir", "Subir"], ["descer", "Descer"], ["alisar", "Alisar"], ["nivelar", "Nivelar"], ["ruido", "Ruído"], ["erosao", "Erosão"]]
+const CAMADAS_PADRAO := ["Terreno", "Vegetação", "Construções", "Objetos", "Criaturas", "Efeitos", "Regiões"]
 
 var painel_letras: CowPainelLetras
 var projeto: CowProjeto
@@ -24,9 +29,24 @@ var ferramenta: int = F.ESCOLHER
 var tipo_chao := 0
 var pincel := 3.0
 var modelo_carimbo := ""
+var modo_esculpir := "subir"
+var forca := 0.12
+var formato := "redondo"
+var suave := 1.0
+var _alvo_nivelar := 0.0
+var _mouse_chao: Variant = null  ## onde o mouse está no chão (para desenhar o pincel)
+var _sobre: Control  ## desenha o pincel e a área por cima da vista
+var _area_a: Variant = null  ## cantos da área marcada (x, z)
+var _area_b: Variant = null
+var _area_filtro := ""  ## só um modelo, ou "" = tudo
+var _area_copia: Dictionary = {}  ## o que foi copiado: {"entidades", "terreno", "tam"}
+var _colando := false
+var _caixa_camadas: VBoxContainer
+var _semente := 1
+var suave_pintar := 0.0
 
 var _terreno: CowTerreno
-var _b_ferr: Array[Button] = []
+var _b_ferr := {}  ## ferramenta -> botão
 var _dir: VBoxContainer
 var _esq_extra: VBoxContainer
 var _pe: Label
@@ -66,19 +86,23 @@ func _ready() -> void:
 		mudou.emit()
 		recado.emit("O jogo agora começa em \"%s\"." % projeto.mundos[mundo_id].get("nome", mundo_id)))
 	hm.add_child(bi)
-	ev.add_child(CowTema.titulo("Ferramentas"))
-	for i in NOMES.size():
-		var b := CowTema.botao("%d  %s" % [i + 1, NOMES[i]], DICAS[i])
-		b.toggle_mode = true
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.pressed.connect(func() -> void: escolher_ferramenta(i))
-		ev.add_child(b)
-		_b_ferr.append(b)
+	for g: Array in GRUPOS:
+		ev.add_child(CowTema.rotulo(g[0], 12, CowTema.APAGADO))
+		for f: int in g[1]:
+			var b := CowTema.botao(("%d  " % (f + 1) if f < 5 else "    ") + NOMES[f], DICAS[f])
+			b.toggle_mode = true
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.pressed.connect(func() -> void: escolher_ferramenta(f))
+			ev.add_child(b)
+			_b_ferr[f] = b
 	_esq_extra = VBoxContainer.new()
 	ev.add_child(_esq_extra)
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	ev.add_child(sp)
+	var dc := CowTema.dobravel("Camadas")
+	ev.add_child(dc[0])
+	_caixa_camadas = dc[1]
 	ev.add_child(CowTema.titulo("Ver"))
 	var hl := HBoxContainer.new()
 	ev.add_child(hl)
@@ -124,6 +148,11 @@ func _ready() -> void:
 	vista.focus_mode = Control.FOCUS_CLICK
 	vista.gui_input.connect(_mouse)
 	meio.add_child(vista)
+	_sobre = Control.new()
+	_sobre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sobre.draw.connect(_desenhar_sobre)
+	vista.add_child(_sobre)
+	_sobre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	painel_letras = CowPainelLetras.new()
 	painel_letras.vista = vista
 	painel_letras.visible = false
@@ -132,6 +161,9 @@ func _ready() -> void:
 	painel_letras.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	painel_letras.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_pe = CowTema.rotulo("", 13, CowTema.APAGADO)
+	_pe.clip_text = true
+	_pe.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_pe.custom_minimum_size.x = 100
 	meio.add_child(_pe)
 
 	var sc := ScrollContainer.new()
@@ -178,6 +210,10 @@ func abrir_mundo(mid: String) -> void:
 	_desfazer.clear()
 	_refazer.clear()
 	_atualizar_seletor()
+	_montar_camadas(_caixa_camadas)
+	_area_a = null
+	_area_b = null
+	_colando = false
 	_sincronizar()
 	_mostrar_dir()
 
@@ -210,6 +246,8 @@ func _sincronizar() -> void:
 	var ents := _entidades()
 	for i in ents.size():
 		var e: Dictionary = ents[i]
+		if not _camada_info(camada_de(e)).get("visivel", true):
+			continue
 		lista.append({"chave": i, "modelo": projeto.resolver_modelo(str(e.get("modelo", ""))), "props": e.get("props", {})})
 	vista.escolhido = _escolhido
 	vista.sincronizar(lista)
@@ -217,8 +255,8 @@ func _sincronizar() -> void:
 
 func escolher_ferramenta(f: int) -> void:
 	ferramenta = f
-	for i in _b_ferr.size():
-		_b_ferr[i].button_pressed = i == f
+	for k: int in _b_ferr:
+		_b_ferr[k].button_pressed = k == f
 	for c in _esq_extra.get_children():
 		c.queue_free()
 	match f:
@@ -241,8 +279,21 @@ func escolher_ferramenta(f: int) -> void:
 				g.add_child(b)
 			_controle_pincel()
 		F.TERRENO:
+			_esq_extra.add_child(CowTema.titulo("Modo"))
+			var gm := GridContainer.new()
+			gm.columns = 3
+			_esq_extra.add_child(gm)
+			for md: Array in MODOS:
+				var b := CowTema.botao(md[1], {"subir": "Levanta o chão", "descer": "Abaixa o chão", "alisar": "Deixa mais liso",
+					"nivelar": "Deixa na mesma altura do ponto onde começou a arrastar", "ruido": "Calombos ao acaso, para parecer natural",
+					"erosao": "A terra escorre dos lugares íngremes, como a chuva faria"}[md[0]])
+				b.toggle_mode = true
+				b.button_pressed = md[0] == modo_esculpir
+				b.pressed.connect(func() -> void:
+					modo_esculpir = md[0]
+					escolher_ferramenta(F.TERRENO))
+				gm.add_child(b)
 			_controle_pincel()
-		F.CARIMBAR:
 			_girar_ao_acaso = CheckBox.new()
 			_girar_ao_acaso.text = "Girar ao acaso"
 			_girar_ao_acaso.button_pressed = true
@@ -252,18 +303,45 @@ func escolher_ferramenta(f: int) -> void:
 
 
 func _controle_pincel() -> void:
+	_deslizante(_esq_extra, "Tamanho", "Tamanho do pincel, em metros ( [ e ] também mudam)", pincel, 0.5, 20.0, 0.5, func(v: float) -> void: pincel = v)
+	if ferramenta == F.TERRENO:
+		_deslizante(_esq_extra, "Força", "Quanto muda a cada passada", forca, 0.01, 1.0, 0.01, func(v: float) -> void: forca = v)
+	var dob := CowTema.dobravel("Mais")
+	_esq_extra.add_child(dob[0])
+	var m: VBoxContainer = dob[1]
+	var hf := HBoxContainer.new()
+	m.add_child(hf)
+	for fm: String in ["redondo", "quadrado"]:
+		var b := CowTema.botao(fm.capitalize(), "Formato do pincel")
+		b.toggle_mode = true
+		b.button_pressed = fm == formato
+		b.pressed.connect(func() -> void:
+			formato = fm
+			escolher_ferramenta(ferramenta))
+		hf.add_child(b)
+	if ferramenta == F.PINTAR:
+		_deslizante(m, "Beira suave", "0 = beira dura; mais = a beira mistura com o chão de antes", suave_pintar, 0.0, 1.0, 0.05, func(v: float) -> void: suave_pintar = v)
+	else:
+		_deslizante(m, "Beira suave", "0 = beira dura; 1 = vai sumindo desde o meio", suave, 0.0, 1.0, 0.05, func(v: float) -> void: suave = v)
+
+
+func _deslizante(pai: Control, nome: String, dica: String, valor: float, de: float, ate: float, passo: float, quando: Callable) -> void:
 	var h := HBoxContainer.new()
-	h.add_child(CowTema.rotulo("Pincel", 13, CowTema.APAGADO))
+	h.tooltip_text = dica
+	var r := CowTema.rotulo(nome, 13, CowTema.APAGADO)
+	r.custom_minimum_size.x = 70
+	h.add_child(r)
 	var s := HSlider.new()
-	s.min_value = 1
-	s.max_value = 10
-	s.step = 0.5
-	s.value = pincel
+	s.min_value = de
+	s.max_value = ate
+	s.step = passo
+	s.value = valor
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	s.tooltip_text = "Tamanho do pincel, em metros ( [ e ] também mudam)"
-	s.value_changed.connect(func(v: float) -> void: pincel = v)
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.tooltip_text = dica
+	s.value_changed.connect(quando)
 	h.add_child(s)
-	_esq_extra.add_child(h)
+	pai.add_child(h)
 
 
 # --- mouse e teclado no mundo --------------------------------------------------------
@@ -297,6 +375,8 @@ func _mouse(ev: InputEvent) -> void:
 		if _arrastando:
 			_continuar(ev.position)
 		var p: Variant = vista.chao_em(ev.position)
+		_mouse_chao = p
+		_sobre.queue_redraw()
 		if p != null:
 			_pe.text = "  %s      x %.1f · z %.1f · altura %.1f      Q/E giram · roda aproxima · botão do meio move" % [DICAS[ferramenta], p.x, p.z, p.y]
 
@@ -317,6 +397,13 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 			pincel = maxf(pincel - 0.5, 1.0)
 		KEY_BRACKETRIGHT:
 			pincel = minf(pincel + 0.5, 10.0)
+		KEY_ESCAPE:
+			if _colando or _area_a != null:
+				_colando = false
+				_area_a = null
+				_area_b = null
+				_sobre.queue_redraw()
+				_mostrar_dir()
 		KEY_DELETE:
 			if _escolhido >= 0:
 				_lembrar()
@@ -345,14 +432,31 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 
 func _comecar(pos: Vector2) -> void:
 	_lembrar()
+	_semente = randi()
+	var no_chao: Variant = vista.chao_em(pos)
+	if no_chao != null:
+		_alvo_nivelar = _terreno.altura_em(no_chao.x, no_chao.z)
+	if (ferramenta == F.TERRENO or ferramenta == F.PINTAR) and _camada_info("Terreno").get("travada", false):
+		recado.emit("A camada Terreno está travada. Destrave em Camadas, à esquerda.")
+		_arrastando = false
+		return
 	match ferramenta:
+		F.AREA:
+			if no_chao == null:
+				return
+			if _colando:
+				_colar_em(Vector2(no_chao.x, no_chao.z))
+				return
+			_area_a = Vector2(no_chao.x, no_chao.z)
+			_area_b = _area_a
+			_sobre.queue_redraw()
 		F.ESCOLHER:
-			var k: Variant = vista.entidade_em(pos)
+			var k: Variant = _entidade_livre(pos)
 			_escolhido = k if k != null else -1
 			_sincronizar()
 			_mostrar_dir()
 		F.APAGAR:
-			var k: Variant = vista.entidade_em(pos)
+			var k: Variant = _entidade_livre(pos)
 			if k != null:
 				_entidades().remove_at(k)
 				_escolhido = -1
@@ -381,6 +485,10 @@ func _continuar(pos: Vector2) -> void:
 	if p == null:
 		return
 	match ferramenta:
+		F.AREA:
+			if not _colando and _area_a != null:
+				_area_b = Vector2(p.x, p.z)
+				_sobre.queue_redraw()
 		F.ESCOLHER:
 			if _escolhido >= 0 and _escolhido < _entidades().size():
 				var pr: Dictionary = _entidades()[_escolhido]["props"]
@@ -388,14 +496,27 @@ func _continuar(pos: Vector2) -> void:
 				pr["posicao"] = Vector3(snappedf(p.x, 0.1), y, snappedf(p.z, 0.1))
 				_sincronizar()
 		F.PINTAR:
-			_terreno.pintar(p, pincel, tipo_chao)
+			_terreno.pintar_pincel(p, pincel, tipo_chao, formato, suave_pintar, _semente)
 			_malha_suja = true
 		F.TERRENO:
+			var md := modo_esculpir
 			if Input.is_key_pressed(KEY_SHIFT):
-				_terreno.alisar(p, pincel)
-			else:
-				_terreno.elevar(p, pincel, 0.12 if _botao == MOUSE_BUTTON_LEFT else -0.12)
+				md = "alisar"
+			elif _botao == MOUSE_BUTTON_RIGHT:
+				md = {"subir": "descer", "descer": "subir"}.get(md, md)
+			_terreno.esculpir(md, p, pincel, forca, formato, suave, _alvo_nivelar, _semente)
 			_malha_suja = true
+
+
+## A entidade sob o mouse, se a camada dela não está travada.
+func _entidade_livre(pos: Vector2) -> Variant:
+	var k: Variant = vista.entidade_em(pos)
+	if k == null or k >= _entidades().size():
+		return null
+	if _camada_info(camada_de(_entidades()[k])).get("travada", false):
+		recado.emit("Essa coisa está numa camada travada (%s)." % camada_de(_entidades()[k]))
+		return null
+	return k
 
 
 func _terminar() -> void:
@@ -411,6 +532,7 @@ func _terminar() -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	_sobre.queue_redraw()
 	_t_malha -= delta
 	if _malha_suja and _t_malha <= 0.0:
 		_t_malha = 0.08
@@ -469,6 +591,9 @@ func _mostrar_dir() -> void:
 		_dir.remove_child(c)
 		c.queue_free()
 	var w: Dictionary = projeto.mundos[mundo_id]
+	if ferramenta == F.AREA:
+		_painel_area()
+		return
 	if ferramenta == F.CARIMBAR:
 		_dir.add_child(CowTema.titulo("O que carimbar"))
 		_dir.add_child(CowTema.explica("Os modelos do projeto. A aparência é a peça de cubinhos escolhida no modelo (espaço Lógica, clique no modelo)."))
@@ -498,6 +623,33 @@ func _mostrar_dir() -> void:
 		var pr: Dictionary = e["props"]
 		var pos: Vector3 = pr.get("posicao", Vector3.ZERO)
 		_dir.add_child(CowTema.explica("Em x %.1f, z %.1f. Arraste para mudar; R gira; Delete apaga." % [pos.x, pos.z]))
+		_deslizante(_dir, "Giro", "Para que lado está virada (graus)", float(pr.get("giro", 0.0)), 0.0, 360.0, 1.0, func(v: float) -> void:
+			pr["giro"] = v
+			_sincronizar()
+			mudou.emit())
+		_deslizante(_dir, "Tamanho", "1 = o tamanho da peça", float(pr.get("tamanho", 1.0)), 0.1, 5.0, 0.05, func(v: float) -> void:
+			pr["tamanho"] = v
+			_sincronizar()
+			mudou.emit())
+		_deslizante(_dir, "Altura", "Quanto acima (ou abaixo) do chão", pos.y, -10.0, 30.0, 0.1, func(v: float) -> void:
+			var p0: Vector3 = pr.get("posicao", Vector3.ZERO)
+			pr["posicao"] = Vector3(p0.x, v, p0.z)
+			_sincronizar()
+			mudou.emit())
+		var hc := HBoxContainer.new()
+		hc.add_child(CowTema.rotulo("Camada", 13, CowTema.APAGADO))
+		var oc := OptionButton.new()
+		oc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var nomes_c := _camadas().keys()
+		for c: String in nomes_c:
+			oc.add_item(c)
+		oc.select(maxi(nomes_c.find(camada_de(e)), 0))
+		oc.item_selected.connect(func(i: int) -> void:
+			e["camada"] = nomes_c[i]
+			_sincronizar()
+			mudou.emit())
+		hc.add_child(oc)
+		_dir.add_child(hc)
 		_dir.add_child(CowTema.titulo("Valores só desta"))
 		_dir.add_child(CowTema.explica("Por padrão ela começa com os valores do modelo. Escreva aqui para esta ser diferente."))
 		for pdef: Dictionary in projeto.propriedades_de(mid):
@@ -553,3 +705,314 @@ func _mostrar_dir() -> void:
 			_terminar())
 		ht.add_child(b)
 	_dir.add_child(ht)
+
+
+
+# --- camadas ------------------------------------------------------------------------
+
+## As camadas deste mundo: nome -> {"visivel", "travada"}.
+func _camadas() -> Dictionary:
+	var w: Dictionary = projeto.mundos[mundo_id]
+	if not (w.get("camadas") is Dictionary):
+		w["camadas"] = {}
+	var c: Dictionary = w["camadas"]
+	for nome: String in CAMADAS_PADRAO:
+		if not c.has(nome):
+			c[nome] = {"visivel": true, "travada": false}
+	return c
+
+
+func _camada_info(nome: String) -> Dictionary:
+	return _camadas().get(nome, {"visivel": true, "travada": false})
+
+
+## A camada de uma entidade do mundo: a dela, a do modelo, ou "Objetos".
+func camada_de(e: Dictionary) -> String:
+	if str(e.get("camada", "")) != "":
+		return str(e["camada"])
+	var mid := projeto.resolver_modelo(str(e.get("modelo", "")))
+	var m: Dictionary = projeto.modelos.get(mid, {})
+	if str(m.get("camada", "")) != "":
+		return str(m["camada"])
+	return "Objetos"
+
+
+func _montar_camadas(pai: VBoxContainer) -> void:
+	for c in pai.get_children():
+		c.queue_free()
+	var cs := _camadas()
+	for nome: String in cs:
+		var info: Dictionary = cs[nome]
+		var h := HBoxContainer.new()
+		var olho := CheckBox.new()
+		olho.button_pressed = info.get("visivel", true)
+		olho.tooltip_text = "Mostrar"
+		olho.toggled.connect(func(on: bool) -> void:
+			info["visivel"] = on
+			_sincronizar()
+			mudou.emit())
+		h.add_child(olho)
+		var r := CowTema.rotulo(nome, 13)
+		r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(r)
+		var trava := CheckBox.new()
+		trava.text = "trava"
+		trava.button_pressed = info.get("travada", false)
+		trava.tooltip_text = "Travada: nada nesta camada é escolhido, mexido ou apagado sem querer"
+		trava.toggled.connect(func(on: bool) -> void:
+			info["travada"] = on
+			mudou.emit())
+		h.add_child(trava)
+		pai.add_child(h)
+	var hn := HBoxContainer.new()
+	var le := LineEdit.new()
+	le.placeholder_text = "camada nova"
+	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hn.add_child(le)
+	var b := CowTema.botao("+", "Criar camada")
+	b.pressed.connect(func() -> void:
+		if le.text.strip_edges() != "":
+			cs[le.text.strip_edges()] = {"visivel": true, "travada": false}
+			_montar_camadas(pai)
+			mudou.emit())
+	hn.add_child(b)
+	pai.add_child(hn)
+
+
+# --- área marcada -------------------------------------------------------------------
+
+func _area_rect() -> Rect2:
+	if _area_a == null or _area_b == null:
+		return Rect2()
+	var a: Vector2 = _area_a
+	var b: Vector2 = _area_b
+	return Rect2(Vector2(minf(a.x, b.x), minf(a.y, b.y)), (a - b).abs())
+
+
+## Os índices das entidades dentro da área (sem as de camadas travadas ou escondidas).
+func _na_area() -> Array:
+	var r := []
+	var ret := _area_rect()
+	if ret.size == Vector2.ZERO:
+		return r
+	var ents := _entidades()
+	for i in ents.size():
+		var e: Dictionary = ents[i]
+		var p: Variant = e.get("props", {}).get("posicao")
+		if not (p is Vector3) or not ret.has_point(Vector2(p.x, p.z)):
+			continue
+		var info := _camada_info(camada_de(e))
+		if info.get("travada", false) or not info.get("visivel", true):
+			continue
+		if _area_filtro != "" and projeto.resolver_modelo(str(e.get("modelo", ""))) != _area_filtro:
+			continue
+		r.append(i)
+	return r
+
+
+func _apagar_indices(idx: Array) -> void:
+	idx.sort()
+	idx.reverse()
+	for i: int in idx:
+		_entidades().remove_at(i)
+	_escolhido = -1
+
+
+func _copiar_area(com_terreno: bool) -> void:
+	var ret := _area_rect()
+	var ents := []
+	for i: int in _na_area():
+		var e: Dictionary = (CowTipos.de_json(CowTipos.para_json(_entidades()[i])) as Dictionary)
+		var p: Vector3 = e["props"]["posicao"]
+		e["props"]["posicao"] = Vector3(p.x - ret.position.x, p.y, p.z - ret.position.y)
+		ents.append(e)
+	_area_copia = {"entidades": ents, "tam": ret.size, "terreno": _terreno.copiar_regiao(ret.position, ret.end) if com_terreno else {}}
+
+
+func _colar_em(centro: Vector2) -> void:
+	if _area_copia.is_empty():
+		return
+	var tam: Vector2 = _area_copia["tam"]
+	var canto := centro - tam * 0.5
+	if not (_area_copia["terreno"] as Dictionary).is_empty():
+		_terreno.colar_regiao(_area_copia["terreno"], canto)
+		_malha_suja = true
+	for e0: Dictionary in _area_copia["entidades"]:
+		var e: Dictionary = CowTipos.de_json(CowTipos.para_json(e0))
+		var p: Vector3 = e["props"]["posicao"]
+		e["props"]["posicao"] = Vector3(p.x + canto.x, p.y, p.z + canto.y)
+		_entidades().append(e)
+	_colando = false
+	_area_a = canto
+	_area_b = canto + tam
+	_terminar()
+	recado.emit("Colado. Clique em \"Colar\" de novo para mais uma cópia.")
+
+
+func _painel_area() -> void:
+	_dir.add_child(CowTema.titulo("Área marcada"))
+	if _colando:
+		_dir.add_child(CowTema.explica("Clique no mundo onde a cópia deve ficar (o meio dela vai no clique). Esc desiste."))
+		return
+	var ret := _area_rect()
+	if ret.size == Vector2.ZERO:
+		_dir.add_child(CowTema.explica("Arraste no mundo para marcar uma área. Depois aparecem aqui as coisas que dá para fazer com ela."))
+		if not _area_copia.is_empty():
+			_botao_dir("Colar o que foi copiado", "Clique no mundo depois", func() -> void:
+				_colando = true
+				_mostrar_dir())
+		return
+	var idx := _na_area()
+	_dir.add_child(CowTema.explica("%.0f × %.0f m · %d coisas dentro%s." % [ret.size.x, ret.size.y, idx.size(), "" if _area_filtro == "" else " (só %s)" % projeto.modelos[_area_filtro]["nome"]]))
+	var of := OptionButton.new()
+	of.add_item("Tudo")
+	var mods := []
+	for i: int in range(_entidades().size()):
+		var mid := projeto.resolver_modelo(str(_entidades()[i].get("modelo", "")))
+		if mid != "" and not mods.has(mid):
+			mods.append(mid)
+	for mid: String in mods:
+		of.add_item("Só " + str(projeto.modelos[mid]["nome"]))
+	of.select(mods.find(_area_filtro) + 1)
+	of.tooltip_text = "Escolher só um tipo de coisa dentro da área"
+	of.item_selected.connect(func(i: int) -> void:
+		_area_filtro = "" if i == 0 else mods[i - 1]
+		_mostrar_dir())
+	_dir.add_child(of)
+	_dir.add_child(CowTema.rotulo("Copiar e mover", 13, CowTema.AMBAR))
+	_botao_dir("Copiar coisas", "Guarda as coisas da área para colar em outro lugar", func() -> void:
+		_copiar_area(false)
+		recado.emit("Copiado: %d coisas. Agora \"Colar\"." % (_area_copia["entidades"] as Array).size())
+		_mostrar_dir())
+	_botao_dir("Copiar coisas e chão", "Guarda também as alturas e o chão pintado", func() -> void:
+		_copiar_area(true)
+		recado.emit("Copiado com o chão. Agora \"Colar\".")
+		_mostrar_dir())
+	if not _area_copia.is_empty():
+		_botao_dir("Colar", "Clique no mundo onde a cópia deve ficar", func() -> void:
+			_colando = true
+			_mostrar_dir())
+	_botao_dir("Mover (recortar)", "Tira daqui e deixa para colar em outro lugar", func() -> void:
+		_lembrar()
+		_copiar_area(false)
+		_apagar_indices(_na_area())
+		_colando = true
+		_sincronizar()
+		_mostrar_dir()
+		mudou.emit())
+	_dir.add_child(CowTema.rotulo("Mudar o que tem dentro", 13, CowTema.AMBAR))
+	_botao_dir("Apagar coisas", "Tira do mundo as coisas da área", func() -> void:
+		_lembrar()
+		_apagar_indices(_na_area())
+		_terminar())
+	_botao_dir("Menos coisas", "Tira 1 de cada 4, ao acaso, para ficar mais espaçado", func() -> void:
+		_lembrar()
+		var tirar := []
+		for i: int in _na_area():
+			if randf() < 0.25:
+				tirar.append(i)
+		_apagar_indices(tirar)
+		_terminar())
+	_botao_dir("Girar ao acaso", "Cada coisa vira para um lado", func() -> void:
+		_lembrar()
+		for i: int in _na_area():
+			_entidades()[i]["props"]["giro"] = randf() * 360.0
+		_terminar())
+	_dir.add_child(CowTema.rotulo("Trocar as coisas por:", 13, CowTema.APAGADO))
+	var ht := HBoxContainer.new()
+	var ot := OptionButton.new()
+	ot.clip_text = true
+	ot.custom_minimum_size.x = 120
+	ot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var todos := []
+	for k: String in projeto.modelos:
+		if k != CowProjeto.MUNDO:
+			todos.append(k)
+			ot.add_item(projeto.modelos[k]["nome"])
+	ht.add_child(ot)
+	var bt := CowTema.botao("Trocar", "Troca o modelo de todas as coisas escolhidas na área (use o filtro para só um tipo)")
+	bt.pressed.connect(func() -> void:
+		if ot.selected < 0:
+			return
+		_lembrar()
+		for i: int in _na_area():
+			_entidades()[i]["modelo"] = todos[ot.selected]
+		_terminar())
+	ht.add_child(bt)
+	_dir.add_child(ht)
+	_dir.add_child(CowTema.rotulo("Chão da área", 13, CowTema.AMBAR))
+	var hs := HBoxContainer.new()
+	_dir.add_child(hs)
+	for par: Array in [["Subir ½ m", 0.5], ["Descer ½ m", -0.5]]:
+		var b := CowTema.botao(par[0], "Sobe ou desce todo o chão da área, com a beira suave")
+		b.pressed.connect(func() -> void:
+			_lembrar()
+			_terreno.elevar_regiao(ret.position, ret.end, par[1], 1.5)
+			_malha_suja = true
+			_terminar())
+		hs.add_child(b)
+	var hp := HBoxContainer.new()
+	var op := OptionButton.new()
+	op.clip_text = true
+	op.custom_minimum_size.x = 120
+	for tp: Dictionary in CowTerreno.TIPOS:
+		op.add_item(tp["nome"])
+	op.select(tipo_chao)
+	op.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hp.add_child(op)
+	var bp := CowTema.botao("Pintar área", "Pinta todo o chão da área")
+	bp.pressed.connect(func() -> void:
+		_lembrar()
+		var c := ret.get_center()
+		_terreno.pintar_pincel(Vector3(c.x, 0, c.y), maxf(ret.size.x, ret.size.y) * 0.5, op.selected, "quadrado", 0.0)
+		_malha_suja = true
+		_terminar())
+	hp.add_child(bp)
+	_dir.add_child(hp)
+	_botao_dir("Tirar a marca", "", func() -> void:
+		_area_a = null
+		_area_b = null
+		_sobre.queue_redraw()
+		_mostrar_dir())
+
+
+func _botao_dir(texto: String, dica: String, f: Callable) -> void:
+	var b := CowTema.botao(texto, dica)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.pressed.connect(f)
+	_dir.add_child(b)
+
+
+# --- desenho por cima da vista (pincel e área) ----------------------------------------
+
+func _desenhar_sobre() -> void:
+	if _terreno == null:
+		return
+	var cor := Color(CowTema.AMBAR, 0.9)
+	if (ferramenta == F.TERRENO or ferramenta == F.PINTAR) and _mouse_chao is Vector3:
+		var c: Vector3 = _mouse_chao
+		var pts := PackedVector2Array()
+		for k in 49:
+			var a := k / 48.0 * TAU
+			var o := Vector2(cos(a), sin(a)) * pincel
+			if formato == "quadrado":
+				var m := maxf(absf(cos(a)), absf(sin(a)))
+				o = Vector2(cos(a), sin(a)) / m * pincel
+			pts.append(vista.posicao_na_tela(Vector3(c.x + o.x, _terreno.altura_em(c.x + o.x, c.z + o.y) + 0.05, c.z + o.y)))
+		_sobre.draw_polyline(pts, cor, 1.5, true)
+	if ferramenta == F.AREA:
+		var ret := _area_rect()
+		if _colando and _mouse_chao is Vector3 and not _area_copia.is_empty():
+			var tam: Vector2 = _area_copia["tam"]
+			ret = Rect2(Vector2(_mouse_chao.x, _mouse_chao.z) - tam * 0.5, tam)
+			cor = Color(CowTema.VERDE, 0.9)
+		if ret.size != Vector2.ZERO:
+			var cantos := [ret.position, Vector2(ret.end.x, ret.position.y), ret.end, Vector2(ret.position.x, ret.end.y), ret.position]
+			var pts2 := PackedVector2Array()
+			for k in 4:
+				var a: Vector2 = cantos[k]
+				var b: Vector2 = cantos[k + 1]
+				for t in 13:
+					var q := a.lerp(b, t / 12.0)
+					pts2.append(vista.posicao_na_tela(Vector3(q.x, _terreno.altura_em(q.x, q.y) + 0.05, q.y)))
+			_sobre.draw_polyline(pts2, cor, 2.0, true)
