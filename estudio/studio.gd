@@ -796,6 +796,9 @@ func _rodar_teste() -> void:
 		"materiais64":
 			if _quadro == 10:
 				_teste_materiais64()
+		"qualidade":
+			if _quadro == 10:
+				_teste_qualidade()
 		"materiais":
 			match _quadro:
 				10:
@@ -2338,6 +2341,29 @@ func _teste_conexoes() -> void:
 	for i in 20:
 		await get_tree().process_frame
 	_foto("conexoes")
+	get_tree().quit()
+
+
+## Qualidade personalizada (COW_ESTUDIO_TESTE=qualidade, de preferência com Forward+): alta e depois
+## personalizada com a luz em metade da resolução e sem sombras. Só na memória.
+func _teste_qualidade() -> void:
+	ir_para("Mundo")
+	for i in 6:
+		await get_tree().process_frame
+	mundo.vista.config["qualidade"] = "alta"
+	mundo.vista.zoom = 22.0
+	mundo.vista.zoom_alvo = 22.0
+	for i in 10:
+		await get_tree().process_frame
+	_foto("qualidade_alta")
+	mundo.vista.config["qualidade"] = "personalizada"
+	mundo.vista.config["q_resolucao"] = 0.5
+	mundo.vista.config["q_sombras"] = false
+	mundo.vista.config["q_sombras_luzes"] = false
+	for i in 10:
+		await get_tree().process_frame
+	print("CHECAGEM luz em %s (tela %s)" % [str(mundo.vista._luz.size), str(mundo.vista._tela.size)])
+	_foto("qualidade_personalizada")
 	get_tree().quit()
 
 

@@ -1111,6 +1111,8 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   35% a 100%: mais leve; as letras continuam do tamanho certo).
 - Vale com Vulkan (no modo de compatibilidade a luz é sempre a Simples). Precisa ser medido no Ryzen 7
   7735HS / Radeon 680M para achar a melhor combinação.
+- Conferido aqui no Forward+ (Vulkan por software): com a luz em metade da resolução e sem sombras a cena
+  fica quase igual à Alta (cena de teste "qualidade").
 
 ### Desafio "Uma cesta de ovos" (0.48.1)
 
