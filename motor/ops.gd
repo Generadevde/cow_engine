@@ -7,7 +7,7 @@ extends RefCounted
 ##   "entra_fluxo", "fsai": [saídas de fluxo], "pura", "evento", "f": Callable(CowPasso)}
 ## extra: {"fixo": true} (só escrito, sem fio), {"dica": "prop"|"evento"|"modelo"|"estado"|"tecla"}, {"opcoes": [...]}
 
-const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Animação", "Som", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
+const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Animação", "Som", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Cenas", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
 const COMPARA := ["=", "≠", ">", "<", "≥", "≤"]
 
 static var _lista := {}
@@ -160,6 +160,11 @@ func _montar() -> void:
 	_op("fx.equipar", "Visual", "Equipar", "Prende uma peça num encaixe do esqueleto da entidade (espada na mão, elmo na cabeça, mochila nas costas): ela acompanha a parte quando o corpo se mexe. Os encaixes são feitos no espaço Animação › Esqueleto.", [["entidade", "entidade", null], ["encaixe", "texto", "", ENC], ["peça", "texto", "", {"dica": "peca"}]], [], ">então", f_equipar)
 	_op("fx.desequipar", "Visual", "Desequipar", "Tira a peça presa num encaixe. Vazio tira tudo.", [["entidade", "entidade", null], ["encaixe", "texto", "", ENC]], [], ">então", f_desequipar)
 	_op("fx.equipado", "Visual", "Equipado em", "A peça presa num encaixe (vazio se nenhuma).", [["entidade", "entidade", null], ["encaixe", "texto", "", ENC]], [["peça", "texto"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return str((e.props.get("equipar", {}) as Dictionary).get(p.t("encaixe"), "")) if e and e.props.get("equipar") is Dictionary else "")
+	var CENA := {"dica": "cena"}
+	_op("cena.tocar", "Cenas", "Tocar cena", "Começa uma cena (cinemática) do espaço Telas › Cenas: câmera, personagens andando, falas, sons, legendas e transições numa linha do tempo.", [["cena", "texto", "", CENA]], [], ">então", func(p: CowPasso) -> String: p.sim.tocar_cena(p.t("cena")); return "então")
+	_op("cena.parar", "Cenas", "Parar cena", "Termina a cena agora. \"pular\": quem ia andar chega direto ao lugar final.", [["pular", "sim_nao", true]], [], ">então", func(p: CowPasso) -> String: p.sim.parar_cena(p.b("pular")); return "então")
+	_op("cena.em", "Cenas", "Em cena?", "Se uma cena está tocando agora.", [], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.em_cena())
+	_op("ev.fim_cena", "Eventos", "Ao terminar a cena", "Quando uma cena chega no fim (ou é pulada). Ponha no Mundo ou em quem precisar saber.", [], [["cena", "texto"]], "*então")
 	var MATC := {"dica": "material"}
 	_op("con.parede", "Construção", "Construir parede", "Cria uma parede de um ponto a outro (para jogos com construção, ou geradores de casas). O jogo decide custos e regras antes de chamar.", [["de", "ponto", null], ["até", "ponto", null], ["altura", "num", 3.0], ["espessura", "num", 0.2], ["material", "texto", "Madeira", MATC], ["tinta", "num", 19.0]], [["parede", "entidade"]], ">então", f_con_parede)
 	_op("con.piso", "Construção", "Construir piso", "Cria um piso retangular com o meio no ponto.", [["meio", "ponto", null], ["largura", "num", 4.0], ["fundo", "num", 4.0], ["material", "texto", "Madeira", MATC], ["tinta", "num", 18.0]], [["piso", "entidade"]], ">então", f_con_piso)

@@ -27,19 +27,19 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 
 | Estúdio | Hoje |
 |---|---|
-| Lógica (caixinhas) | Não existe |
-| Arte | Cubinhos sim. Cortar, deformar, partes, hierarquia, variações: não. Materiais e tintas fixos no código |
+| Lógica (caixinhas) | Caixinhas, regras como frases, caixinhas personalizadas e laboratório (0.2.0–0.4.0) |
+| Arte | Cubinhos; materiais e tintas no espaço Materiais; partes, hierarquia e encaixes pelo esqueleto (0.10.0, 0.13.0). Cortar, deformar e variações de peça: não |
 | Animação | Esqueleto por peça, linha do tempo, camadas, marcas e movimentos automáticos (0.10.0) |
 | Som e música | Síntese por camadas, sequenciador, trilha dinâmica e som no jogo (0.11.0) |
-| Efeitos visuais | Não existe |
-| Mundos | Não existe |
-| Entidades | Não existe |
-| Interfaces | Não existe |
+| Efeitos visuais | Emissores de letras em camadas (0.5.1) |
+| Mundos | Edição manual, pincéis, carimbos, construção, geração por caixinhas e regiões, mundos grandes (0.5.2–0.12.0) |
+| Entidades | Modelos com propriedades, herança, estados e regras (0.2.0) |
+| Interfaces | HUD, menus, inventários, telas no mundo e arrastar itens (0.8.0, 0.13.0) |
 | Inteligência artificial | Não existe |
-| Narrativas e cinemáticas | Não existe |
-| Física e controles | Não existe |
-| Dados e salvamento | Só salvar e abrir um modelo |
-| Laboratório de testes | Não existe |
+| Narrativas e cinemáticas | Conversas ramificadas (0.8.0) e cenas com linha do tempo (0.15.0). Missões: não |
+| Física e controles | Colisão e força nas caixinhas de poderes (0.7.1). Mapa de controles e controle de videogame: não |
+| Dados e salvamento | Projeto inteiro salvo e exportado (0.9.0). Salvar o jogo em espaços (save): não |
+| Laboratório de testes | Laboratório de regras e mundo-arena de habilidades (0.3.0, 0.7.1) |
 | Integração e biblioteca | Projeto com recursos; biblioteca que leva qualquer recurso com as dependências (0.14.0) |
 
 ## 3. Limitações reais da arquitetura atual
@@ -516,6 +516,21 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   projeto deixa o próximo mais fácil. Testado: a árvore do exemplo, levada para um projeto vazio, leva
   a regra, as duas peças, e a regra roda lá.
 - Falta: trazer com outro nome (para ter as duas versões); hoje é guardar a sua ou trocar.
+
+### Cenas (0.15.0)
+
+- No espaço Telas, a aba **Cenas**: uma cinemática é uma linha do tempo com ações em linhas (Câmera, cada
+  personagem, Som e música, Tela, Lógica). Ações: câmera (olhar para um lugar ou seguir alguém, zoom, giro,
+  quanto tempo leva e com que curva), andar até, pôr em, virar, tocar animação, falar (balão), som,
+  música, efeito, legenda, escurecer/clarear, evento e conversa.
+- A prévia mostra o mundo no instante escolhido: quem anda já aparece no caminho, a câmera onde a cena
+  manda, balões, legenda, transição e as faixas de cinema. "Marcar no mundo" escolhe um lugar clicando
+  na prévia. Os blocos se arrastam no tempo; botão direito apaga; ações que se cruzam ficam em faixas.
+- No jogo: caixinhas **Tocar cena**, **Parar cena**, **Em cena?** e o evento **Ao terminar a cena**.
+  A cena pode segurar o jogador, Enter pula (quem ia andar chega direto ao lugar final) e uma conversa
+  no meio faz a cena esperar a escolha. "Ver no jogo" joga e toca a cena.
+- Conserto: desde a 0.13.0 os balões, avisos e a caixa de conversa do jogo só apareciam quando havia uma
+  tela no mundo (e repetiam uma vez por entidade). Voltaram ao lugar certo.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

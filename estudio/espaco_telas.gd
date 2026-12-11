@@ -5,6 +5,7 @@ extends HBoxContainer
 ## com valores de mentira; e escrever conversas ramificadas sem caixinhas.
 
 signal mudou
+signal ver_cena(cena_id: String)
 signal recado(texto: String)
 
 const PROPORCOES := [["16:9 (1920×1080)", 16.0 / 9.0], ["16:10", 1.6], ["4:3", 4.0 / 3.0], ["21:9 (ultrawide)", 21.0 / 9.0], ["Celular deitado (19,5:9)", 19.5 / 9.0]]
@@ -12,7 +13,10 @@ const PROPORCOES := [["16:9 (1920×1080)", 16.0 / 9.0], ["16:10", 1.6], ["4:3", 
 var projeto: CowProjeto
 var tela_id := ""
 var conversa_id := ""
-var modo := "telas"  ## "telas" ou "conversas"
+var modo := "telas"  ## "telas", "conversas" ou "cenas"
+var _cenas: CowEspacoCenas
+var _meio: Control
+var _direita: Control
 var escolhido := -1  ## índice do elemento escolhido
 var _sim: CowSim
 var _jogador: CowEntidade
@@ -42,9 +46,11 @@ func _ready() -> void:
 	esq.add_child(ev)
 	var abas := HBoxContainer.new()
 	ev.add_child(abas)
-	for par: Array in [["telas", "Telas"], ["conversas", "Conversas"]]:
-		var b := CowTema.botao(par[1], "")
+	var grupo := ButtonGroup.new()
+	for par: Array in [["telas", "Telas"], ["conversas", "Conversas"], ["cenas", "Cenas"]]:
+		var b := CowTema.botao(par[1], {"telas": "HUD, menus, inventários e janelas", "conversas": "Diálogos com escolhas e consequências", "cenas": "Cinemáticas: câmera, personagens, falas, sons, legendas"}[par[0]])
 		b.toggle_mode = true
+		b.button_group = grupo
 		b.button_pressed = par[0] == modo
 		b.pressed.connect(func() -> void:
 			modo = par[0]
@@ -56,6 +62,7 @@ func _ready() -> void:
 	var meio := VBoxContainer.new()
 	meio.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(meio)
+	_meio = meio
 	_centro_telas = VBoxContainer.new()
 	_centro_telas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	meio.add_child(_centro_telas)
@@ -114,6 +121,13 @@ func _ready() -> void:
 	_dir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pd.add_child(_dir)
 	add_child(sd)
+	_direita = sd
+	_cenas = CowEspacoCenas.new()
+	_cenas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cenas.visible = false
+	_cenas.mudou.connect(func() -> void: mudou.emit())
+	_cenas.ver_no_jogo.connect(func(id: String) -> void: ver_cena.emit(id))
+	add_child(_cenas)
 
 
 func usar_projeto(p: CowProjeto) -> void:
@@ -127,6 +141,7 @@ func usar_projeto(p: CowProjeto) -> void:
 		conversa_id = k
 		break
 	_novo_laboratorio()
+	_cenas.usar_projeto(p)
 	_montar()
 
 
@@ -158,6 +173,12 @@ func _novo_laboratorio() -> void:
 func _montar() -> void:
 	for c in _lista.get_children():
 		c.queue_free()
+	_meio.visible = modo != "cenas"
+	_direita.visible = modo != "cenas"
+	_cenas.visible = modo == "cenas"
+	if modo == "cenas":
+		_montar_cenas()
+		return
 	_centro_telas.visible = modo == "telas"
 	_centro_conversas.visible = modo == "conversas"
 	var d: Dictionary = projeto.telas if modo == "telas" else projeto.conversas
@@ -359,6 +380,36 @@ func _desenhar_sobre() -> void:
 			_sobre.draw_line(Vector2(0, dl.y + float(g[1]) * k), Vector2(_sobre.size.x, dl.y + float(g[1]) * k), Color(CowTema.VERDE, 0.7), 1.0)
 	if els.is_empty():
 		_sobre.draw_string(get_theme_default_font(), Vector2(30, 50), "Tela vazia: use os botões \"+\" acima para pôr uma barra, um texto, um botão...", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, CowTema.APAGADO)
+
+
+func _montar_cenas() -> void:
+	for k: String in projeto.cenas:
+		var b := CowTema.botao(str(projeto.cenas[k].get("nome", k)), "")
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.toggle_mode = true
+		b.button_pressed = k == _cenas.cena_id
+		b.pressed.connect(func() -> void:
+			_cenas.escolher(k)
+			_montar())
+		_lista.add_child(b)
+	var bn := CowTema.botao("+ Cena nova", "")
+	bn.pressed.connect(func() -> void:
+		_cenas.nova_cena()
+		_montar())
+	_lista.add_child(bn)
+	var ba := CowTema.botao("Apagar cena", "")
+	ba.pressed.connect(func() -> void:
+		projeto.cenas.erase(_cenas.cena_id)
+		var prox := ""
+		for k2: String in projeto.cenas:
+			prox = k2
+			break
+		_cenas.escolher(prox)
+		mudou.emit()
+		_montar())
+	_lista.add_child(ba)
+	_lista.add_child(CowTema.explica("\nNo jogo: caixinha \"Tocar cena\" (grupo Cenas) e o evento \"Ao terminar a cena\"."))
+	_cenas.montar()
 
 
 # --- painel da direita (telas) ----------------------------------------------------------------

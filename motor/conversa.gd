@@ -56,6 +56,7 @@ static func _ir(sim: CowSim, fala_id: String) -> void:
 static func terminar(sim: CowSim) -> void:
 	var npc: Variant = sim.conversa.get("npc")
 	sim.conversa = {}
+	sim.conversa_acabou = sim.tempo
 	sim.emitir("fim da conversa", null, {}, null, 0.0, npc if npc is CowEntidade else null)
 
 

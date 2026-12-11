@@ -163,6 +163,14 @@ func _tecla(ev: InputEvent) -> void:
 			CowConversa.escolher(sim, 0)
 			accept_event()
 			return
+	# numa cena que segura o jogador: Enter pula (se a cena deixa); as outras teclas não chegam no jogo
+	if sim.em_cena() and sim.conversa.is_empty():
+		var c: Dictionary = projeto.cenas.get(sim.cena.get("id", ""), {})
+		if bool(c.get("bloqueia", true)):
+			if ev.pressed and ev.keycode in [KEY_ENTER, KEY_KP_ENTER] and bool(c.get("pular", true)):
+				sim.parar_cena(true)
+			accept_event()
+			return
 	if ev.keycode == KEY_F3 and ev.pressed:
 		sim.depurar = not sim.depurar
 		sim.marcas.clear()
@@ -182,7 +190,8 @@ func _tecla(ev: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if sim == null:
 		return
-	sim.teclas = _apertadas.duplicate()
+	var segura := sim.em_cena() and bool(projeto.cenas.get(sim.cena.get("id", ""), {}).get("bloqueia", true))
+	sim.teclas = {} if segura else _apertadas.duplicate()
 	sim.avancar(minf(delta, 0.1))
 	# o chão mudou pelas regras (cavar, construir terreno...): refaz a malha, no máximo 10 vezes por segundo
 	_t_chao -= delta
@@ -210,6 +219,12 @@ func _process(delta: float) -> void:
 	else:
 		_alvo_base = vista.alvo
 	vista.alvo = _alvo_base
+	# numa cena, a câmera segue a linha do tempo dela
+	var cam_cena := sim.camera_da_cena()
+	if not cam_cena.is_empty():
+		var ca: Vector3 = cam_cena["alvo"]
+		vista.alvo = Vector3(ca.x, (vista.terreno.altura_em(ca.x, ca.z) if vista.terreno else 0.0) + ca.y, ca.z)
+		_alvo_base = vista.alvo
 	var tr: Variant = sim.camera.get("tremor")
 	if tr is Array and sim.tempo < float(tr[1]):
 		var forca := float(tr[0]) * clampf((float(tr[1]) - sim.tempo) / 0.4, 0.0, 1.0)
@@ -219,7 +234,12 @@ func _process(delta: float) -> void:
 	sim.camera["zoom"] = vista.limitar(float(sim.camera.get("zoom", 16.0)))
 	vista.zoom_alvo = sim.camera["zoom"]
 	vista.giro = float(sim.camera.get("giro", 45.0))
+	if not cam_cena.is_empty():
+		vista.zoom_alvo = vista.limitar(float(cam_cena["zoom"]))
+		vista.pular_zoom(vista.zoom_alvo)
+		vista.giro = float(cam_cena["giro"])
 	_topo.text = "Dia %d · %02d h · %s        Esc para parar · F3 %s áreas e números" % [sim.dia(), sim.hora(), sim.estacao(), "esconde" if sim.depurar else "mostra"]
+	_topo.visible = not sim.em_cena()
 	var txt := []
 	for l: Array in _linhas:
 		l[1] -= delta

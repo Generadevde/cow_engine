@@ -38,6 +38,7 @@ func _init() -> void:
 	_teste_escala()
 	_teste_equipar_e_telas_no_mundo()
 	_teste_biblioteca()
+	_teste_cenas()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -1614,6 +1615,82 @@ func _teste_biblioteca() -> void:
 	pa.animacoes["passo"] = an
 	var pk2 := CowBiblioteca.pacote(pa, [["musica", "tema"], ["animacao", "passo"]])
 	_ok(pk2["recursos"]["som"].has("bip") and pk2["recursos"]["musica"].has("tema") and pk2["recursos"]["animacao"].has("passo"), "música e animação levam o som que usam")
+
+
+## Cenas: câmera, andar, falar, legenda, evento, transição, conversa que pausa, fim e pular.
+func _teste_cenas() -> void:
+	var p := CowProjeto.new()
+	p.modelos["pessoa"] = CowProjeto.novo_modelo_vazio("pessoa", "Pessoa")
+	p.modelos[CowProjeto.MUNDO]["propriedades"] = [{"nome": "chegou", "tipo": "num", "inicial": 0.0}, {"nome": "fim", "tipo": "texto", "inicial": ""}]
+	p.modelos[CowProjeto.MUNDO]["regras"] = ["ouvir"]
+	var g := CowGrafo.new()
+	g.id = "ouvir"
+	var ev := g.novo_no("ev.receber", {"evento": "chegou"})
+	g.ligar(ev, "então", g.novo_no("dado.somar", {"propriedade": "chegou", "quanto": 1.0}), ">")
+	var fc := g.novo_no("ev.fim_cena")
+	var mf := g.novo_no("dado.mudar", {"propriedade": "fim"})
+	g.ligar(fc, "então", mf, ">")
+	g.ligar(fc, "cena", mf, "valor")
+	p.regras["ouvir"] = g
+	var cv := CowConversa.nova("oi", "Oi")
+	p.conversas["oi"] = cv
+	var c := CowCena.nova("chegada", "Chegada")
+	c["duracao"] = 3.0
+	var cam := CowCena.acao("camera", 0.0)
+	cam["seguir"] = "Ana"
+	cam["zoom"] = 8.0
+	cam["dur"] = 1.0
+	var an := CowCena.acao("andar", 0.5)
+	an["quem"] = "Ana"
+	an["destino"] = [5.0, 0.0, 0.0]
+	an["velocidade"] = 5.0
+	var fa := CowCena.acao("falar", 1.0)
+	fa["quem"] = "Ana"
+	fa["texto"] = "Cheguei!"
+	var le := CowCena.acao("legenda", 1.0)
+	le["texto"] = "No dia seguinte..."
+	var evt := CowCena.acao("evento", 1.6)
+	evt["evento"] = "chegou"
+	var tr := CowCena.acao("transicao", 1.8)
+	var co := CowCena.acao("conversa", 2.0)
+	co["conversa"] = "Oi"
+	co["quem"] = "Ana"
+	c["acoes"] = [cam, an, fa, le, evt, tr, co]
+	CowCena.ordenar(c)
+	p.cenas["chegada"] = c
+	var s := CowSim.new(p)
+	var heroi := s.criar("pessoa", {"posicao": Vector3(0, 0, 5)}, "Herói")
+	var ana := s.criar("pessoa", {"posicao": Vector3.ZERO}, "Ana")
+	s.camera["seguir"] = heroi
+	s.avancar(0.0)
+	_ok(s.tocar_cena("Chegada") and s.em_cena(), "tocar a cena pelo nome")
+	s.avancar(1.05)
+	var pa: Vector3 = ana.props["posicao"]
+	_ok(pa.x > 2.0 and pa.x < 3.2, "Ana anda até o destino (x = %.2f no meio do caminho)" % pa.x)
+	var cm := s.camera_da_cena()
+	_ok(not cm.is_empty() and is_equal_approx(float(cm["zoom"]), 8.0) and (cm["alvo"] as Vector3).distance_to(pa) < 0.01, "a câmera chega no zoom e segue a Ana")
+	_ok(not s.legenda.is_empty() and s.baloes.size() == 1, "legenda e balão aparecem")
+	s.avancar(0.8)
+	_ok(is_equal_approx(float(s.mundo.props["chegou"]), 1.0) and not s.transicao.is_empty(), "o evento da cena chega nas regras; a tela começa a escurecer")
+	_ok(_perto(ana.props["posicao"], Vector3(5, 0, 0)), "Ana chegou")
+	s.avancar(0.2)
+	_ok(not s.conversa.is_empty(), "a conversa começa")
+	var parada := s.tempo_cena()
+	s.avancar(2.0)
+	_ok(is_equal_approx(s.tempo_cena(), parada) and s.em_cena(), "a cena espera a conversa acabar (%.2f)" % s.tempo_cena())
+	CowConversa.terminar(s)
+	s.avancar(1.2)
+	_ok(not s.em_cena() and str(s.mundo.props["fim"]) == "Chegada", "depois da conversa a cena acaba e avisa \"Ao terminar a cena\"")
+	# pular: quem ia andar chega direto
+	s.mudar(ana, "posicao", Vector3.ZERO)
+	s.tocar_cena("chegada")
+	s.avancar(0.1)
+	s.parar_cena(true)
+	_ok(not s.em_cena() and _perto(ana.props["posicao"], Vector3(5, 0, 0)), "pular a cena põe todo mundo no lugar final")
+	# prévia sem regras: onde cada um está em cada instante
+	var pos := CowCena.posicoes_em(c, 1.0, {"Ana": {"pos": Vector3.ZERO, "giro": 0.0}})
+	_ok(_perto(pos["Ana"]["pos"], Vector3(2.5, 0, 0)) and is_equal_approx(float(pos["Ana"]["giro"]), 90.0), "prévia: no meio do caminho, olhando para onde vai (%s)" % pos["Ana"])
+	_sem_avisos(s, "cenas")
 
 
 func _teste_scripts_do_studio() -> void:

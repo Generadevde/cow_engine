@@ -86,6 +86,12 @@ func _draw() -> void:
 			ic = str(it.get("texto", "?")).left(1).to_upper() if it is Dictionary else "?"
 		draw_rect(Rect2(_mouse - Vector2(22, 22), Vector2(44, 44)), Color(0.1, 0.1, 0.1, 0.7))
 		draw_string(fonte, _mouse + Vector2(-22, 10), ic, HORIZONTAL_ALIGNMENT_CENTER, 44, 26, CowTema.AMBAR)
+	if previa:
+		return
+	_baloes(fonte)
+	_avisos(fonte, k)
+	_cena(fonte, k)
+	_conversa(fonte, k)
 
 
 ## Uma tela inteira: "base" é o tamanho em que os elementos se arrumam (a tela de 1920 ou a caixa de
@@ -150,12 +156,6 @@ func _telas_no_mundo(t: Dictionary, caixa: Vector2, k: float, fonte: Font, agora
 		CowTela.contexto = e
 		_desenhar_tela(t, caixa, ponto - Vector2(caixa.x * 0.5, caixa.y) * k, k, fonte, _memoria_ent[e.id], agora, relogio)
 		CowTela.contexto = null
-
-	if previa:
-		return
-	_baloes(fonte)
-	_avisos(fonte, k)
-	_conversa(fonte, k)
 
 
 func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary) -> void:
@@ -253,6 +253,36 @@ func _avisos(fonte: Font, k: float) -> void:
 		draw_rect(r, Color(0.95, 0.72, 0.29, alfa), false, 2.0)
 		draw_string(fonte, r.position + Vector2(24 * k, 31 * k), str(a["texto"]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(24 * k), Color(1, 1, 1, alfa))
 		y += 56 * k
+
+
+## Numa cena: faixas pretas em cima e embaixo, a legenda e a transição (escurecer ou clarear).
+func _cena(fonte: Font, k: float) -> void:
+	if sim.em_cena():
+		var c: Dictionary = sim.projeto.cenas.get(sim.cena.get("id", ""), {})
+		if bool(c.get("barras", true)):
+			var h := size.y * 0.09
+			draw_rect(Rect2(0, 0, size.x, h), Color(0, 0, 0, 0.92))
+			draw_rect(Rect2(0, size.y - h, size.x, h), Color(0, 0, 0, 0.92))
+		if bool(c.get("pular", true)) and bool(c.get("bloqueia", true)):
+			draw_string(fonte, Vector2(size.x - 220 * k, size.y - 18 * k), "Enter pula a cena", HORIZONTAL_ALIGNMENT_RIGHT, 200 * k, int(16 * k), Color(1, 1, 1, 0.45))
+	if not sim.legenda.is_empty():
+		if sim.tempo > float(sim.legenda["ate"]):
+			sim.legenda = {}
+		else:
+			var tx := str(sim.legenda["texto"])
+			var fs := int(26 * k)
+			var w := minf(fonte.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 40 * k, size.x * 0.8)
+			var r := Rect2(Vector2(size.x * 0.5 - w * 0.5, size.y * 0.80), Vector2(w, 46 * k))
+			draw_rect(r, Color(0, 0, 0, 0.55))
+			draw_string(fonte, r.position + Vector2(20 * k, 31 * k), tx, HORIZONTAL_ALIGNMENT_CENTER, w - 40 * k, fs, Color(1, 1, 0.92))
+	if not sim.transicao.is_empty():
+		var u := clampf((sim.tempo - float(sim.transicao["de"])) / float(sim.transicao["dur"]), 0.0, 1.0)
+		var a := u if str(sim.transicao["tipo"]) == "escurecer" else 1.0 - u
+		var cor := Color.WHITE if str(sim.transicao["cor"]) == "branco" else Color.BLACK
+		if a > 0.001:
+			draw_rect(Rect2(Vector2.ZERO, size), Color(cor, a))
+		elif str(sim.transicao["tipo"]) == "clarear":
+			sim.transicao = {}
 
 
 func _conversa(fonte: Font, k: float) -> void:

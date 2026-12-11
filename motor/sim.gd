@@ -33,6 +33,10 @@ var sons: Array = []
 var musica := {}
 ## Quem mudou desde que quem desenha olhou (id -> true): só essas são redesenhadas.
 var mudados := {}
+## A cena tocando (veja CowCena), a legenda na tela e a transição (escurecer, clarear).
+var cena := {}
+var legenda := {}  ## {"texto", "ate"}
+var transicao := {}  ## {"tipo", "cor", "de", "dur"}
 var _aparencias := {}
 ## O chão do mundo (para as caixinhas de Terreno). Quem desenha olha terreno_versao para saber se mudou.
 var terreno: CowTerreno
@@ -50,6 +54,7 @@ var telas_abertas := {}
 var avisos_tela: Array = []  ## {"texto", "ate"}
 var baloes: Array = []  ## {"ent", "texto", "ate"}
 var conversa := {}  ## {"id", "fala", "npc", "jogador"} ou vazio
+var conversa_acabou := -1.0  ## quando a última conversa acabou (para a cena continuar do instante certo)
 ## Coisas que se movem sozinhas (propriedade "velocidade"): projéteis, empurrões, quedas.
 var _moveis := {}
 ## Com depurar ligado, as regras deixam marcas para ver (áreas, trajetórias, números que mudam).
@@ -340,6 +345,8 @@ func _chave(no: Dictionary) -> String:
 			return "marca:" + Catalogo.simples(str(v.get("marca", "")))
 		"ev.fim_animacao":
 			return "_fim_anim"
+		"ev.fim_cena":
+			return "_fim_cena"
 	return ""
 
 
@@ -721,6 +728,7 @@ func avancar(dt: float) -> void:
 	tempo = fim
 	_fisica(dt)
 	_passo_animacoes(dt)
+	_passo_cena()
 	if _globais.has("_quadro"):
 		_fila.append(["_quadro", {"dt": dt}, null, 0])
 	_despachar()
@@ -1253,6 +1261,186 @@ func _quadro_perto(o: Array, saidas: Dictionary) -> bool:
 	e.set_meta("_dt_acum_soma", 0.0)
 	e.set_meta("_dt_acum", acum)
 	return true
+
+
+# --- cenas -------------------------------------------------------------------------
+
+## Começa uma cena. A câmera e os personagens passam a obedecer a linha do tempo dela.
+func tocar_cena(nome: String) -> bool:
+	var c := CowCena.achar(projeto.cenas, nome)
+	if c.is_empty():
+		avisar("Tocar cena: não achei a cena \"%s\"." % nome)
+		return false
+	var seg: Variant = camera.get("seguir")
+	var alvo := Vector3.ZERO
+	if seg is CowEntidade and (seg as CowEntidade).viva:
+		alvo = (seg as CowEntidade).props.get("posicao", Vector3.ZERO)
+	cena = {"id": str(c["id"]), "inicio": tempo, "pausado": -1.0, "pausas": 0.0, "feitas": {}, "andando": {},
+		"camera0": {"alvo": alvo, "zoom": float(camera.get("zoom", 14.0)), "giro": float(camera.get("giro", 45.0))}}
+	return true
+
+
+func em_cena() -> bool:
+	return not cena.is_empty()
+
+
+## Segundos dentro da cena (sem contar o tempo parado esperando uma conversa).
+func tempo_cena() -> float:
+	if cena.is_empty():
+		return 0.0
+	var parado := 0.0
+	if float(cena["pausado"]) >= 0.0:
+		parado = tempo - float(cena["pausado"])
+	return tempo - float(cena["inicio"]) - float(cena["pausas"]) - parado
+
+
+func _ator(nome: String) -> CowEntidade:
+	if nome == "" or nome == "jogador":
+		var s: Variant = camera.get("seguir")
+		return s if s is CowEntidade and (s as CowEntidade).viva else null
+	return achar_nome(nome)
+
+
+## A câmera da cena agora ({"alvo", "zoom", "giro"}), ou vazio se a cena não mexe nela.
+func camera_da_cena() -> Dictionary:
+	if cena.is_empty():
+		return {}
+	var c: Dictionary = projeto.cenas.get(cena["id"], {})
+	return CowCena.camera_em(c, tempo_cena(), cena["camera0"], func(n: String) -> Variant:
+		var e := _ator(n)
+		return e.props.get("posicao") if e else null)
+
+
+func _passo_cena() -> void:
+	if cena.is_empty():
+		return
+	var c: Dictionary = projeto.cenas.get(cena["id"], {})
+	if c.is_empty():
+		cena = {}
+		return
+	# esperando uma conversa acabar
+	if float(cena["pausado"]) >= 0.0:
+		if not conversa.is_empty():
+			return
+		var volta := conversa_acabou if conversa_acabou >= float(cena["pausado"]) else tempo
+		cena["pausas"] = float(cena["pausas"]) + volta - float(cena["pausado"])
+		cena["pausado"] = -1.0
+	var e := tempo_cena()
+	var acoes: Array = c.get("acoes", [])
+	for i in acoes.size():
+		var a: Dictionary = acoes[i]
+		if cena["feitas"].has(i) or float(a["t"]) > e:
+			continue
+		cena["feitas"][i] = true
+		_fazer_acao(a, i)
+		if float(cena["pausado"]) >= 0.0:
+			return
+	# quem está andando anda
+	for i: int in cena["andando"].keys():
+		var an: Array = cena["andando"][i]
+		var ent: CowEntidade = an[0]
+		if not ent.viva:
+			cena["andando"].erase(i)
+			continue
+		var u := 1.0 if float(an[4]) <= 0.0 else clampf((e - float(an[3])) / float(an[4]), 0.0, 1.0)
+		mudar(ent, "posicao", (an[1] as Vector3).lerp(an[2], u))
+		if u >= 1.0:
+			cena["andando"].erase(i)
+			if str(an[5]) != "":
+				parar_animacao(ent, str(an[5]), 0.2)
+	if e >= float(c.get("duracao", 0.0)) and cena["andando"].is_empty():
+		_fim_cena(str(c.get("nome", "")))
+
+
+func _fazer_acao(a: Dictionary, i: int) -> void:
+	var ent := _ator(str(a.get("quem", "")))
+	match str(a["tipo"]):
+		"andar":
+			if ent:
+				var de: Vector3 = ent.props.get("posicao", Vector3.ZERO)
+				var para := CowCena.vetor(a.get("destino"))
+				var dur := de.distance_to(para) / maxf(float(a.get("velocidade", 3.0)), 0.1)
+				var d := para - de
+				if Vector2(d.x, d.z).length() > 0.01:
+					mudar(ent, "giro", rad_to_deg(atan2(d.x, d.z)))
+				var anim := str(a.get("animacao", ""))
+				if anim != "":
+					tocar_animacao(ent, anim, -1.0, true)
+				cena["andando"][i] = [ent, de, para, float(a["t"]), dur, anim]
+		"por":
+			if ent:
+				mudar(ent, "posicao", CowCena.vetor(a.get("onde")))
+				mudar(ent, "giro", float(a.get("giro", 0.0)))
+		"virar":
+			if ent:
+				mudar(ent, "giro", float(a.get("giro", 0.0)))
+		"animacao":
+			if ent:
+				tocar_animacao(ent, str(a.get("animacao", "")))
+		"falar":
+			if ent:
+				baloes.append({"ent": ent, "texto": str(a.get("texto", "")), "ate": tempo + float(a.get("segundos", 3.0))})
+		"som":
+			pedir_som(str(a.get("som", "")), ent if str(a.get("quem", "")) != "" else null)
+		"musica":
+			musica = {"id": str(CowMusica.achar(projeto.musicas, str(a.get("musica", ""))).get("id", "")), "desde": tempo, "trans": float(a.get("segundos", 1.0))}
+		"efeito":
+			var pedido := {"efeito": str(a.get("efeito", "")), "duracao": 0.0, "seguir": false}
+			if ent and str(a.get("quem", "")) != "":
+				pedido["entidade"] = ent
+				pedido["ponto"] = ent.props.get("posicao", Vector3.ZERO)
+			else:
+				pedido["ponto"] = CowCena.vetor(a.get("onde"))
+			visuais.append(pedido)
+		"legenda":
+			legenda = {"texto": str(a.get("texto", "")), "ate": tempo + float(a.get("segundos", 3.0))}
+		"transicao":
+			transicao = {"tipo": str(a.get("tipo_transicao", "escurecer")), "cor": str(a.get("cor", "preto")), "de": tempo, "dur": maxf(float(a.get("segundos", 1.0)), 0.01)}
+		"evento":
+			emitir(str(a.get("evento", "")))
+		"conversa":
+			var cv: Dictionary = projeto.conversas.get(str(a.get("conversa", "")), {})
+			if cv.is_empty():
+				for k: String in projeto.conversas:
+					if Catalogo.simples(str(projeto.conversas[k].get("nome", ""))) == Catalogo.simples(str(a.get("conversa", ""))):
+						cv = projeto.conversas[k]
+			if not cv.is_empty():
+				CowConversa.comecar(self, cv, ent if ent else mundo, _ator("jogador"))
+				cena["pausado"] = tempo
+
+
+## Pula ou para a cena. Pulando, quem ia andar ou ser posto chega direto ao lugar final.
+func parar_cena(pular := false) -> void:
+	if cena.is_empty():
+		return
+	var c: Dictionary = projeto.cenas.get(cena["id"], {})
+	if pular:
+		var acoes: Array = c.get("acoes", [])
+		for i in acoes.size():
+			var a: Dictionary = acoes[i]
+			var ent := _ator(str(a.get("quem", "")))
+			if ent == null:
+				continue
+			match str(a["tipo"]):
+				"andar":
+					if not cena["feitas"].has(i) or cena["andando"].has(i):
+						mudar(ent, "posicao", CowCena.vetor(a.get("destino")))
+				"por":
+					if not cena["feitas"].has(i):
+						mudar(ent, "posicao", CowCena.vetor(a.get("onde")))
+		for an: Array in cena["andando"].values():
+			if str(an[5]) != "":
+				parar_animacao(an[0], str(an[5]), 0.2)
+		if not conversa.is_empty():
+			conversa = {}
+		legenda = {}
+	_fim_cena(str(c.get("nome", "")))
+
+
+func _fim_cena(nome: String) -> void:
+	cena = {}
+	if _globais.has("_fim_cena"):
+		_fila.append(["_fim_cena", {"cena": nome}, null, _geracao + 1])
 
 
 # --- som ---------------------------------------------------------------------------

@@ -110,6 +110,10 @@ func _ready() -> void:
 	telas.visible = false
 	telas.mudou.connect(func() -> void: _sujo = true)
 	telas.recado.connect(avisar)
+	telas.ver_cena.connect(func(id: String) -> void:
+		testar()
+		if jogar.sim:
+			jogar.sim.tocar_cena(id))
 	_conteudo.add_child(telas)
 	mundo = CowEspacoMundo.new()
 	mundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -159,7 +163,7 @@ func _barra() -> Control:
 			"Efeitos": "Fogo, fumaça, magia, explosões: efeitos feitos de camadas de letras.",
 			"Animação": "Separar uma peça em partes que se mexem e criar animações com linha do tempo.",
 			"Som": "Criar sons por síntese (sem arquivo) e músicas num sequenciador, com trilhas que mudam com o jogo.",
-			"Telas": "HUD, menus, inventários e janelas, e as conversas com os personagens.",
+			"Telas": "HUD, menus, inventários e janelas, as conversas com os personagens e as cenas (cinemáticas).",
 			"Mundo": "Pintar o chão, levantar morros e pôr as coisas no lugar.",
 			"Lógica": "As regras do jogo com caixinhas, e o laboratório para testar."}[nome]
 		b.add_theme_stylebox_override("normal", CowTema.caixa(Color.TRANSPARENT, Color.TRANSPARENT, 8, 8))
@@ -695,6 +699,9 @@ func _rodar_teste() -> void:
 		"biblioteca":
 			if _quadro == 10:
 				_teste_biblioteca()
+		"cenas":
+			if _quadro == 10:
+				_teste_cenas()
 		"materiais":
 			match _quadro:
 				10:
@@ -1411,4 +1418,80 @@ func _teste_biblioteca() -> void:
 	for i in 6:
 		await get_tree().process_frame
 	_foto("biblioteca_trazer")
+	get_tree().quit()
+
+
+## Fotos do editor de cenas e de uma cena no jogo (COW_ESTUDIO_TESTE=cenas). A cena é criada só aqui.
+func _teste_cenas() -> void:
+	var c := CowCena.nova("fogo", "Perto do fogo")
+	c["duracao"] = 6.0
+	var cam := CowCena.acao("camera", 0.0)
+	cam["seguir"] = "Herói"
+	cam["zoom"] = 9.0
+	cam["giro"] = 20.0
+	cam["dur"] = 2.0
+	var le := CowCena.acao("legenda", 0.3)
+	le["texto"] = "Na clareira, ao anoitecer"
+	var an := CowCena.acao("andar", 0.8)
+	an["quem"] = "Herói"
+	an["destino"] = [4.2, 0.0, 3.4]
+	an["velocidade"] = 1.5
+	var fa := CowCena.acao("falar", 2.4)
+	fa["quem"] = "Herói"
+	fa["texto"] = "Que frio... ainda bem que tem fogo."
+	var ev := CowCena.acao("evento", 4.0)
+	ev["evento"] = "descansou"
+	var tr := CowCena.acao("transicao", 4.5)
+	tr["segundos"] = 1.5
+	c["acoes"] = [cam, le, an, fa, ev, tr]
+	projeto.cenas["fogo"] = c
+	ir_para("Telas")
+	telas.modo = "cenas"
+	telas._cenas.usar_projeto(projeto)
+	telas._cenas.escolher("fogo")
+	telas._montar()
+	telas._cenas._sel = 2
+	telas._cenas.montar()
+	telas._cenas.ir_para(2.6)
+	for i in 12:
+		await get_tree().process_frame
+	# marcar no mundo: clicar na prévia muda o destino de "andar"
+	var ce := telas._cenas
+	var antes: Variant = an["destino"]
+	ce._pegar = "destino"
+	var clique := InputEventMouseButton.new()
+	clique.button_index = MOUSE_BUTTON_LEFT
+	clique.pressed = true
+	clique.position = ce.vista.size * Vector2(0.3, 0.6)
+	ce._mouse_vista(clique)
+	print("CHECAGEM marcar: ", antes, " -> ", an["destino"], " pegar=", ce._pegar)
+	an["destino"] = antes
+	# arrastar o bloco da fala 1 s para a direita
+	var bl: Array = ce._blocos().filter(func(b: Array) -> bool: return b[0] == (c["acoes"] as Array).find(fa))[0]
+	var r: Rect2 = bl[1]
+	var desce := InputEventMouseButton.new()
+	desce.button_index = MOUSE_BUTTON_LEFT
+	desce.pressed = true
+	desce.position = r.get_center()
+	ce._mouse_tl(desce)
+	var mexe := InputEventMouseMotion.new()
+	mexe.position = r.get_center() + Vector2(ce._x(1.0) - ce._x(0.0), 0)
+	ce._mouse_tl(mexe)
+	var sobe := InputEventMouseButton.new()
+	sobe.button_index = MOUSE_BUTTON_LEFT
+	sobe.pressed = false
+	sobe.position = mexe.position
+	ce._mouse_tl(sobe)
+	print("CHECAGEM arrastar: fala em ", fa["t"], " (era 2.4)")
+	fa["t"] = 2.4
+	CowCena.ordenar(c)
+	ce._sel = (c["acoes"] as Array).find(an)
+	ce.montar()
+	for i in 4:
+		await get_tree().process_frame
+	_foto("cenas_editor")
+	telas.ver_cena.emit("fogo")
+	for i in 40:
+		await get_tree().process_frame
+	_foto("cenas_jogo")
 	get_tree().quit()
