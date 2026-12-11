@@ -1449,6 +1449,57 @@ func _teste_o_que_faltava() -> void:
 	_ok(n_d == 2 and (hd.props["posicao"] as Vector3) == Vector3(1, 0, 3) and float(hd.props.get("vida", 0.0)) == 42.0 and hd.props.get("tem_chave") == true, "condições: onde nasce e propriedades")
 	_ok(inv.size() == 2 and CowItens.quantos(sd, inv, "Poção") == 3.0, "condições: itens no inventário (%s)" % str(inv))
 
+	# caminhos: formas, comprimento, andar, repetir, vai e volta, relativo, alvo
+	var reta := CowCaminho.novo("r", "Reta", "pontos")
+	reta["pontos"] = [[0, 0, 0], [10, 0, 0]]
+	_ok(absf(CowCaminho.comprimento(reta) - 10.0) < 0.05 and CowCaminho.ponto(reta, 5.0).distance_to(Vector3(5, 0, 0)) < 0.05, "caminho reto: 10 m, o meio em 5")
+	var orb := CowCaminho.novo("o", "Órbita", "orbita")
+	orb["centro"] = [0, 2, 0]
+	orb["raio"] = 5.0
+	_ok(absf(CowCaminho.comprimento(orb) - TAU * 5.0) < 0.6, "órbita de raio 5: %.2f m" % CowCaminho.comprimento(orb))
+	var esp := CowCaminho.novo("e", "Espiral", "espiral")
+	esp["raio"] = 3.0
+	esp["voltas"] = 2.0
+	esp["subida"] = 4.0
+	var fim_e := CowCaminho.ponto(esp, CowCaminho.comprimento(esp))
+	_ok(absf(fim_e.y - (1.0 + 8.0)) < 0.1, "espiral sobe 4 m por volta (fim em %.2f)" % fim_e.y)
+	var arc := CowCaminho.novo("a", "Arco", "arco")
+	arc["raio"] = 4.0
+	arc["arco"] = 180.0
+	_ok(absf(CowCaminho.comprimento(arc) - PI * 4.0) < 0.4, "arco de meia volta")
+	var curva := CowCaminho.novo("c", "Curva", "pontos")
+	curva["pontos"] = [[0, 0, 0], [5, 0, 5], [10, 0, 0], [15, 0, 5]]
+	_ok(CowCaminho.comprimento(curva) > 20.0 and CowCaminho.ponto(curva, 0.0).distance_to(Vector3.ZERO) < 0.05, "curva suave pelos pontos")
+	var pc := CowProjeto.new()
+	pc.modelos["bola"] = CowProjeto.novo_modelo_vazio("bola", "Bola")
+	pc.mundos["m"] = {"id": "m", "nome": "M", "caminhos": [reta, orb], "entidades": []}
+	pc.mundo_inicial = "m"
+	var sc2 := CowSim.new(pc, 1)
+	sc2.iniciar("m")
+	var bola := sc2.criar("bola", {"posicao": Vector3.ZERO})
+	sc2.seguir_caminho(bola, reta, {"vel": 2.0})
+	for i in 25:
+		sc2.avancar(0.1)
+	_ok(absf((bola.props["posicao"] as Vector3).x - 5.0) < 0.15 and absf(float(bola.props.get("giro", 0.0)) - 90.0) < 1.0, "anda no caminho a 2 m/s e vira para a frente (%s)" % str(bola.props["posicao"]))
+	for i in 40:
+		sc2.avancar(0.1)
+	_ok(not sc2._em_caminho.has(bola.id) and absf((bola.props["posicao"] as Vector3).x - 10.0) < 0.05, "chega ao fim e para (uma vez)")
+	var b2 := sc2.criar("bola", {"posicao": Vector3.ZERO})
+	sc2.seguir_caminho(b2, reta, {"duracao": 2.0, "repetir": "vai e volta"})
+	for i in 30:
+		sc2.avancar(0.1)
+	_ok(absf((b2.props["posicao"] as Vector3).x - 5.0) < 0.3 and float(sc2._em_caminho[b2.id]["sentido"]) < 0.0, "duração 2 s e vai e volta: voltando no meio (%s)" % str(b2.props["posicao"]))
+	var b3 := sc2.criar("bola", {"posicao": Vector3(20, 0, 20), "giro": 0.0})
+	sc2.seguir_caminho(b3, reta, {"vel": 5.0, "relativo": true})
+	sc2.avancar(1.0)
+	_ok((b3.props["posicao"] as Vector3).distance_to(Vector3(20, 0, 25)) < 0.2, "a partir de onde está: a reta sai para a frente dele (%s)" % str(b3.props["posicao"]))
+	var b4 := sc2.criar("bola", {"posicao": Vector3(0, 0, 0)})
+	var alvo4 := sc2.criar("bola", {"posicao": Vector3(4, 0, 6)})
+	sc2.seguir_caminho(b4, reta, {"duracao": 1.0, "levar_ao_alvo": true, "alvo": alvo4})
+	for i in 12:
+		sc2.avancar(0.1)
+	_ok(Vector2((b4.props["posicao"] as Vector3).x, (b4.props["posicao"] as Vector3).z).distance_to(Vector2(4, 6)) < 0.3, "levar o fim até o alvo: chega nele (%s)" % str(b4.props["posicao"]))
+	# fontes
 	var pf := CowProjeto.new()
 	pf.nome = "Fontes"
 	var pasta_f := OS.get_temp_dir().path_join("cow_teste_fontes_u")

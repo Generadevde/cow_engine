@@ -7,8 +7,8 @@ signal mudou
 signal recado(texto: String)
 signal testar_regiao(regiao: Dictionary)
 
-enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO, CONSTRUIR, REGIAO, GERAR, BIOMA, CAMERA }
-const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos", "Construir", "Regiões", "Gerar", "Biomas", "Câmeras"]
+enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO, CONSTRUIR, REGIAO, GERAR, BIOMA, CAMERA, CAMINHO }
+const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos", "Construir", "Regiões", "Gerar", "Biomas", "Câmeras", "Caminhos"]
 const DICAS := [
 	"Clique numa coisa para escolher. Arraste para mudar de lugar. Delete apaga. R gira.",
 	"Clique e arraste para pintar o chão do tipo escolhido.",
@@ -23,9 +23,10 @@ const DICAS := [
 	"Gera o mundo (ou a área marcada) com as suas regras \"Ao gerar o mundo\". As áreas protegidas não mudam.",
 	"Os seus biomas (à direita). Arraste para pintar o bioma escolhido; \"Gerar com os biomas\" faz o mundo todo.",
 	"As câmeras do jogo: crie, ajuste e veja por elas. Arraste no mapa para marcar até onde a câmera vai; com a câmera fixa, clique para pôr onde ela olha.",
+	"Caminhos (trajetórias): clique no mapa para pôr pontos, arraste um ponto para mover, Delete apaga o escolhido. Arcos, espirais e órbitas: clique para pôr o meio.",
 ]
 ## As ferramentas agrupadas pelo que se quer fazer.
-const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR, F.PINCEL, F.CARIMBO]], ["Construir", [F.CONSTRUIR]], ["Regiões e geração", [F.REGIAO, F.GERAR, F.BIOMA]], ["Câmeras", [F.CAMERA]], ["Apagar", [F.APAGAR]]]
+const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR, F.PINCEL, F.CARIMBO]], ["Construir", [F.CONSTRUIR]], ["Regiões e geração", [F.REGIAO, F.GERAR, F.BIOMA]], ["Câmeras e caminhos", [F.CAMERA, F.CAMINHO]], ["Apagar", [F.APAGAR]]]
 const MODOS_CONSTRUIR := [["sala", "Sala", "Piso com quatro paredes (arraste)"], ["parede", "Parede", "Uma parede (arraste de uma ponta à outra)"],
 	["piso", "Piso", "Só o piso (arraste)"], ["telhado", "Telhado", "Telhado de duas águas em cima das paredes deste andar (arraste)"],
 	["porta", "Porta", "Clique numa parede: abre um buraco e põe uma porta que abre com E"], ["janela", "Janela", "Clique numa parede: abre um buraco com janela"],
@@ -87,6 +88,12 @@ var _reg_b: Variant = null
 var camera_escolhida := ""  ## id da câmera do projeto escolhida em Câmeras
 var _ver_camera := false  ## a vista do editor olha pela câmera escolhida
 var _cam_teste := {}  ## o teste de transição andando: {"t0", "de", "para", "dur"}
+var caminho_escolhido := ""  ## id do caminho escolhido em Caminhos
+var _cmh_ponto := -1  ## o ponto escolhido do caminho
+var _cmh_arrastando := -1
+var _cmh_altura := 0.5  ## a altura dos pontos novos (metros acima do chão)
+var _cmh_previa := -1.0  ## o ponto da prévia andando (metros; -1 = parada)
+var _cmh_vel := 3.0
 var _cam_a: Variant = null  ## o canto do limite sendo arrastado
 var _cam_b: Variant = null
 var _con_a: Variant = null
@@ -471,6 +478,8 @@ func escolher_ferramenta(f: int) -> void:
 			_painel_construir_esq()
 		F.CAMERA:
 			_cameras_esq()
+		F.CAMINHO:
+			_caminhos_esq()
 		F.REGIAO:
 			var hf := HBoxContainer.new()
 			_esq_extra.add_child(hf)
@@ -653,6 +662,15 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 				_area_b = null
 				_sobre.queue_redraw()
 				_mostrar_dir()
+		KEY_DELETE when ferramenta == F.CAMINHO:
+			var cd := _caminho_atual()
+			if not cd.is_empty() and _cmh_ponto >= 0 and _cmh_ponto < (cd["pontos"] as Array).size():
+				_lembrar()
+				(cd["pontos"] as Array).remove_at(_cmh_ponto)
+				_cmh_ponto = -1
+				mudou.emit()
+				_sobre.queue_redraw()
+				_mostrar_dir()
 		KEY_DELETE:
 			if _escolhido >= 0:
 				_lembrar()
@@ -708,6 +726,9 @@ func _comecar(pos: Vector2) -> void:
 		_mostrar_dir()
 		return
 	match ferramenta:
+		F.CAMINHO:
+			_caminho_clique(pos, no_chao)
+			return
 		F.CAMERA:
 			if no_chao == null or not projeto.cameras.has(camera_escolhida):
 				return
@@ -779,6 +800,8 @@ func _continuar(pos: Vector2) -> void:
 	if p == null:
 		return
 	match ferramenta:
+		F.CAMINHO:
+			_caminho_arraste(p)
 		F.CAMERA:
 			if _cam_a != null:
 				_cam_b = Vector2(p.x, p.z)
@@ -1323,6 +1346,9 @@ func _terminar() -> void:
 		_regiao_arraste()
 	if ferramenta == F.CAMERA and _cam_a != null:
 		_camera_arraste()
+	if ferramenta == F.CAMINHO and _cmh_arrastando >= 0:
+		_cmh_arrastando = -1
+		mudou.emit()
 	if _malha_suja:
 		vista.usar_terreno(_terreno)
 		_malha_suja = false
@@ -1338,6 +1364,11 @@ func _process(delta: float) -> void:
 		return
 	if not _cam_teste.is_empty():
 		_passo_teste_camera()
+	if _cmh_previa >= 0.0:
+		var cp := _caminho_atual()
+		var L := CowCaminho.comprimento(cp) if not cp.is_empty() else 0.0
+		_cmh_previa = fposmod(_cmh_previa + delta * _cmh_vel, maxf(L, 0.01)) if L > 0.0 else -1.0
+		_sobre.queue_redraw()
 	_sobre.queue_redraw()
 	_t_malha -= delta
 	if _malha_suja and _t_malha <= 0.0:
@@ -1414,6 +1445,9 @@ func _mostrar_dir() -> void:
 		return
 	if ferramenta == F.CAMERA:
 		_painel_camera()
+		return
+	if ferramenta == F.CAMINHO:
+		_painel_caminho()
 		return
 	if ferramenta == F.GERAR:
 		_painel_gerar()
@@ -1993,6 +2027,8 @@ func _desenhar_sobre() -> void:
 		return
 	if ferramenta == F.CAMERA:
 		_desenhar_camera()
+	if ferramenta == F.CAMINHO or _cmh_previa >= 0.0:
+		_desenhar_caminhos()
 	if ver_bloqueios:
 		_desenhar_bloqueios()
 	var cor := Color(CowTema.AMBAR, 0.9)
@@ -3500,6 +3536,9 @@ const DICAS_CAM := {
 	"livre": "Não segue ninguém: as setas do teclado andam com ela",
 	"mouse_girar": "Arrastar com o botão direito do mouse gira (e inclina) a câmera",
 	"roda_zoom": "A roda do mouse aproxima e afasta (na terceira pessoa, muda a distância)",
+	"no_chao": "Ligado: a altura dos pontos é contada do chão embaixo deles. Desligado: do zero do mundo",
+	"suave": "A curva passa pelos pontos com alças automáticas (Bézier); desligado, retas entre eles",
+	"fechado": "O fim volta ao começo (ronda, pista)",
 	"prender_mouse": "No jogo, o primeiro clique prende o mouse e ele olha em volta sem botão; Esc solta (o segundo Esc para)",
 	"inverter_x": "O mouse para a direita gira para a esquerda",
 	"inverter_y": "O mouse para cima olha para baixo (como num avião)",
@@ -3765,3 +3804,217 @@ func _texto_cond(c: Dictionary, chave: String, nome: String, dica: String, varia
 			c[chave] = t
 			mudou.emit())
 		_dir.add_child(le)
+
+
+# --- caminhos -------------------------------------------------------------------------------------
+
+func _caminhos() -> Array:
+	var w: Dictionary = projeto.mundos[mundo_id]
+	if not (w.get("caminhos") is Array):
+		w["caminhos"] = []
+	return w["caminhos"]
+
+
+func _caminho_atual() -> Dictionary:
+	for c: Dictionary in _caminhos():
+		if str(c.get("id", "")) == caminho_escolhido:
+			return c
+	return {}
+
+
+func _caminhos_esq() -> void:
+	_esq_extra.add_child(CowTema.titulo("Caminhos"))
+	for c: Dictionary in _caminhos():
+		var id: String = c["id"]
+		var b := CowTema.botao(("● " if id == caminho_escolhido else "") + str(c.get("nome", id)), "Escolher este caminho")
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(func() -> void:
+			caminho_escolhido = id
+			_cmh_ponto = -1
+			escolher_ferramenta(F.CAMINHO)
+			_mostrar_dir())
+		_esq_extra.add_child(b)
+	_esq_extra.add_child(CowTema.rotulo("Novo:", 12, CowTema.APAGADO))
+	var g := GridContainer.new()
+	g.columns = 2
+	_esq_extra.add_child(g)
+	for f: Array in [["pontos", "Curva por pontos"], ["reta", "Reta"], ["arco", "Arco"], ["espiral", "Espiral"], ["orbita", "Órbita"]]:
+		var b2 := CowTema.botao(str(f[1]), "")
+		b2.pressed.connect(func() -> void:
+			_lembrar()
+			var id2 := CowProjeto.id_de("caminho", {})
+			var n := _caminhos().size() + 1
+			var c2 := CowCaminho.novo("cmh_%d_%d" % [n, randi() % 10000], "%s %d" % [f[1], n], str(f[0]))
+			c2["centro"] = [snappedf(vista.alvo.x, 0.5), 1.0, snappedf(vista.alvo.z, 0.5)]
+			if str(f[0]) == "reta":
+				c2["pontos"] = [[vista.alvo.x - 4.0, 0.5, vista.alvo.z], [vista.alvo.x + 4.0, 0.5, vista.alvo.z]]
+			_caminhos().append(c2)
+			caminho_escolhido = str(c2["id"])
+			mudou.emit()
+			escolher_ferramenta(F.CAMINHO)
+			_mostrar_dir())
+		g.add_child(b2)
+
+
+func _painel_caminho() -> void:
+	_dir.add_child(CowTema.titulo("Caminho"))
+	var c := _caminho_atual()
+	if c.is_empty():
+		_dir.add_child(CowTema.explica("Um caminho é uma trajetória no mundo: por onde anda uma patrulha, uma plataforma, um elevador, um projétil, a câmera numa cena, as partículas de um efeito. Crie um à esquerda. As regras usam \"Seguir caminho\", \"Câmera pelo caminho\" e \"Ponto do caminho\"."))
+		return
+	var muda := func() -> void:
+		mudou.emit()
+		_sobre.queue_redraw()
+	_dir.add_child(CowPainelModelo._campo_texto(str(c.get("nome", "")), func(t: String) -> void:
+		if t.strip_edges() != "":
+			c["nome"] = t.strip_edges()
+			mudou.emit()
+			escolher_ferramenta(F.CAMINHO), 120, "Nome do caminho (as regras usam este nome)"))
+	var L := CowCaminho.comprimento(c)
+	_dir.add_child(CowTema.rotulo("%.1f m · %d pontos" % [L, CowCaminho.controle(c).size()], 12, CowTema.APAGADO))
+	_opcoes_cam(c, "forma", "Forma", CowCaminho.FORMAS, func() -> void:
+		muda.call()
+		_mostrar_dir())
+	var forma := str(c.get("forma", "pontos"))
+	if forma in ["pontos", "reta"]:
+		_dir.add_child(CowTema.explica("Clique no mapa para pôr um ponto no fim; arraste um ponto para mover; Delete apaga o escolhido."))
+		if forma == "pontos":
+			_caixa_cam(c, "suave", "Curva suave (Bézier)", muda, false)
+			_caixa_cam(c, "fechado", "Fechado", muda, false)
+		_desl_cam("Altura nova", "Metros acima do chão dos pontos que você puser", _cmh_altura, 0.0, 30.0, 0.25, func(v: float) -> void: _cmh_altura = v)
+		var pts: Array = c.get("pontos", [])
+		if _cmh_ponto >= 0 and _cmh_ponto < pts.size():
+			var pp: Array = pts[_cmh_ponto]
+			_dir.add_child(CowTema.secao("Ponto %d" % (_cmh_ponto + 1)))
+			_desl_cam("Altura", "Metros acima do chão deste ponto", float(pp[1]), -10.0, 60.0, 0.25, func(v: float) -> void:
+				pp[1] = v
+				muda.call())
+	else:
+		_dir.add_child(CowTema.explica("Clique no mapa para pôr o meio."))
+		var ce: Array = c.get("centro", [0, 1, 0])
+		_desl_cam("Altura", "Metros acima do chão", float(ce[1]), -10.0, 60.0, 0.25, func(v: float) -> void:
+			ce[1] = v
+			muda.call())
+		_desl_cam("Raio", "Metros do meio até o caminho", float(c.get("raio", 6.0)), 0.5, 100.0, 0.5, func(v: float) -> void:
+			c["raio"] = v
+			muda.call())
+		if forma == "arco":
+			_desl_cam("Arco (°)", "Quanto da volta", float(c.get("arco", 180.0)), 10.0, 360.0, 5.0, func(v: float) -> void:
+				c["arco"] = v
+				muda.call())
+		if forma == "espiral":
+			_desl_cam("Voltas", "", float(c.get("voltas", 3.0)), 0.25, 20.0, 0.25, func(v: float) -> void:
+				c["voltas"] = v
+				muda.call())
+			_desl_cam("Subida", "Metros que sobe a cada volta (negativo desce)", float(c.get("subida", 2.0)), -20.0, 20.0, 0.25, func(v: float) -> void:
+				c["subida"] = v
+				muda.call())
+		_desl_cam("Começo (°)", "Onde o caminho começa na volta", float(c.get("inicio", 0.0)), 0.0, 359.0, 5.0, func(v: float) -> void:
+			c["inicio"] = v
+			muda.call())
+		_opcoes_cam(c, "sentido", "Sentido", [[1.0, "Horário"], [-1.0, "Anti-horário"]], muda)
+	_caixa_cam(c, "no_chao", "Altura a partir do chão", muda, false)
+	_dir.add_child(CowTema.secao("Prévia"))
+	_desl_cam("Velocidade", "A bolinha da prévia anda nesta velocidade", _cmh_vel, 0.2, 40.0, 0.2, func(v: float) -> void: _cmh_vel = v)
+	_botao_dir("■ Parar a prévia" if _cmh_previa >= 0.0 else "▶ Ver passando", "Uma bolinha anda pelo caminho (%.1f s para o caminho inteiro nesta velocidade)" % (L / maxf(_cmh_vel, 0.01)), func() -> void:
+		_cmh_previa = -1.0 if _cmh_previa >= 0.0 else 0.0
+		_sobre.queue_redraw()
+		_mostrar_dir())
+	_botao_dir("Apagar caminho", "", func() -> void:
+		_lembrar()
+		_caminhos().erase(c)
+		caminho_escolhido = ""
+		_cmh_previa = -1.0
+		mudou.emit()
+		escolher_ferramenta(F.CAMINHO)
+		_mostrar_dir())
+
+
+## Onde um ponto do caminho fica no mundo (para desenhar e clicar).
+func _cmh_mundo(c: Dictionary, p: Vector3) -> Vector3:
+	return Vector3(p.x, (_terreno.altura_em(p.x, p.z) if bool(c.get("no_chao", true)) else 0.0) + p.y, p.z)
+
+
+func _caminho_clique(pos: Vector2, no_chao: Variant) -> void:
+	var c := _caminho_atual()
+	if c.is_empty():
+		return
+	var forma := str(c.get("forma", "pontos"))
+	# perto de um ponto: escolhe e começa a arrastar
+	var pts: Array = c.get("pontos", [])
+	for i in pts.size():
+		if vista.posicao_na_tela(_cmh_mundo(c, CowCaminho._v(pts[i]))).distance_to(pos) < 12.0:
+			_cmh_ponto = i
+			_cmh_arrastando = i
+			_mostrar_dir()
+			_sobre.queue_redraw()
+			return
+	if no_chao == null:
+		return
+	var nc: Vector3 = no_chao
+	if forma in ["pontos", "reta"]:
+		if forma == "reta" and pts.size() >= 2:
+			pts[1] = [snappedf(nc.x, 0.1), _cmh_altura, snappedf(nc.z, 0.1)]
+			_cmh_ponto = 1
+		else:
+			pts.append([snappedf(nc.x, 0.1), _cmh_altura, snappedf(nc.z, 0.1)])
+			_cmh_ponto = pts.size() - 1
+		c["pontos"] = pts
+		_cmh_arrastando = _cmh_ponto
+	else:
+		var ce: Array = c.get("centro", [0, 1, 0])
+		c["centro"] = [snappedf(nc.x, 0.1), float(ce[1]), snappedf(nc.z, 0.1)]
+	mudou.emit()
+	_sobre.queue_redraw()
+	_mostrar_dir()
+
+
+func _caminho_arraste(p: Vector3) -> void:
+	var c := _caminho_atual()
+	if c.is_empty() or _cmh_arrastando < 0 or _cmh_arrastando >= (c.get("pontos", []) as Array).size():
+		return
+	var pp: Array = c["pontos"][_cmh_arrastando]
+	c["pontos"][_cmh_arrastando] = [snappedf(p.x, 0.1), float(pp[1]), snappedf(p.z, 0.1)]
+	_sobre.queue_redraw()
+
+
+## Os caminhos do mundo no mapa: o escolhido forte, com os pontos, as setas do sentido e a prévia.
+func _desenhar_caminhos() -> void:
+	for c: Dictionary in _caminhos():
+		var esc := str(c.get("id", "")) == caminho_escolhido
+		var cor := Color(0.35, 0.9, 1.0, 0.95) if esc else Color(0.35, 0.9, 1.0, 0.35)
+		var am := CowCaminho.amostras(c, 0.5)
+		var tela := PackedVector2Array()
+		for q: Vector3 in am:
+			tela.append(vista.posicao_na_tela(_cmh_mundo(c, q)))
+		if tela.size() >= 2:
+			_sobre.draw_polyline(tela, cor, 2.5 if esc else 1.5, true)
+			# a sombra no chão, para ver a altura
+			if esc:
+				var sombra := PackedVector2Array()
+				for q2: Vector3 in am:
+					sombra.append(vista.posicao_na_tela(Vector3(q2.x, _terreno.altura_em(q2.x, q2.z) + 0.05, q2.z)))
+				_sobre.draw_polyline(sombra, Color(0, 0, 0, 0.35), 1.0, true)
+			# setas do sentido
+			var L := CowCaminho.comprimento(c)
+			var n := clampi(int(L / 4.0), 1, 30)
+			for k in n:
+				var s := L * (float(k) + 0.5) / float(n)
+				var a := vista.posicao_na_tela(_cmh_mundo(c, CowCaminho.ponto(c, s)))
+				var b := vista.posicao_na_tela(_cmh_mundo(c, CowCaminho.ponto(c, minf(s + 0.4, L))))
+				var d := (b - a).normalized()
+				if d.length() > 0.5:
+					_sobre.draw_line(a, a - d * 7.0 + Vector2(-d.y, d.x) * 4.0, cor, 1.5)
+					_sobre.draw_line(a, a - d * 7.0 - Vector2(-d.y, d.x) * 4.0, cor, 1.5)
+		if esc:
+			var pts: Array = c.get("pontos", []) if str(c.get("forma", "pontos")) in ["pontos", "reta"] else []
+			for i in pts.size():
+				var sp := vista.posicao_na_tela(_cmh_mundo(c, CowCaminho._v(pts[i])))
+				_sobre.draw_circle(sp, 6.0 if i == _cmh_ponto else 4.0, CowTema.AMBAR if i == _cmh_ponto else Color.WHITE)
+			if not str(c.get("forma", "pontos")) in ["pontos", "reta"]:
+				var ce := CowCaminho._v(c.get("centro", [0, 1, 0]))
+				_sobre.draw_circle(vista.posicao_na_tela(_cmh_mundo(c, ce)), 5.0, CowTema.AMBAR)
+			if _cmh_previa >= 0.0:
+				var bp := vista.posicao_na_tela(_cmh_mundo(c, CowCaminho.ponto(c, _cmh_previa)))
+				_sobre.draw_circle(bp, 7.0, Color(1.0, 0.85, 0.3))
+				_sobre.draw_arc(bp, 11.0, 0.0, TAU, 20, Color(1.0, 0.85, 0.3, 0.6), 1.5)

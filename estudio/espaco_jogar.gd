@@ -18,6 +18,7 @@ var _versao_chao := 0
 var _alvo_base := Vector3.ZERO
 var _dist_col := 0.0  ## a distância da câmera depois de desviar do que está no meio
 var _giro_desvio := 0.0  ## graus que a câmera girou para desviar
+var _giro_trilho := NAN  ## o giro da câmera andando num caminho (NAN = não está)
 var _incl_desvio := 0.0  ## graus que a câmera subiu para desviar
 var _mouse_falta := Vector2.ZERO  ## o giro do mouse que ainda vai acontecer (suavizado)
 var _mouse_soltou_por_tela := false
@@ -504,7 +505,7 @@ func _process(delta: float) -> void:
 		vista.pular_zoom(_limitar_zoom(float(cz["zoom"])))
 	else:
 		vista.zoom_alvo = sim.camera["zoom"]
-	vista.giro = float(cz["giro"]) + _giro_desvio
+	vista.giro = (float(cz["giro"]) + _giro_desvio) if is_nan(_giro_trilho) else _giro_trilho
 	if not cam_cena.is_empty():
 		vista.zoom_alvo = vista.limitar(float(cam_cena["zoom"]))
 		vista.pular_zoom(vista.zoom_alvo)
@@ -539,6 +540,9 @@ func _process(delta: float) -> void:
 ## A câmera universal (CowCamera): quem ela segue, de que jeito, com que suavidade, até onde, e o que a vista
 ## faz com a perspectiva, a distância, a primeira pessoa e o que tapa a vista.
 func _aplicar_camera(delta: float, seg: Variant) -> void:
+	_giro_trilho = NAN
+	if sim.camera.get("trilho") is Dictionary and _camera_no_trilho(seg):
+		return
 	var c := CowCamera.agora(sim)
 	var vivo := seg is CowEntidade and (seg as CowEntidade).viva
 	var alt := func(p: Vector3) -> float: return vista.terreno.altura_em(p.x, p.z) if vista.terreno else 0.0
@@ -740,6 +744,41 @@ func _distancia_livre_de(alvo: Vector3, g: float, inc: float, dist: float, quem:
 		if bateu:
 			return maxf(dist * float(i - 1) / float(passos) - 0.1, 0.5)
 	return dist
+
+
+## "Câmera pelo caminho": a câmera anda no caminho olhando para alguém, um ponto ou quem ela segue.
+## Devolve false quando acabou (a câmera volta a ser a de sempre).
+func _camera_no_trilho(seg: Variant) -> bool:
+	var tr: Dictionary = sim.camera["trilho"]
+	var c: Dictionary = tr["c"]
+	var u := (sim.tempo - float(tr["t0"])) / float(tr["dur"])
+	if u >= 1.0 and not bool(tr.get("repetir", false)):
+		sim.camera.erase("trilho")
+		return false
+	var L := CowCaminho.comprimento(c)
+	var pc := CowCaminho.ponto(c, fposmod(u, 1.0) * L if bool(tr.get("repetir", false)) else clampf(u, 0.0, 1.0) * L)
+	var chao := func(p: Vector3) -> float: return vista.terreno.altura_em(p.x, p.z) if vista.terreno else 0.0
+	var cam := Vector3(pc.x, chao.call(pc) + pc.y, pc.z) if bool(c.get("no_chao", true)) else pc
+	var ol: Variant = tr.get("olhar")
+	var alvo := _alvo_base
+	if ol is CowEntidade and (ol as CowEntidade).viva:
+		var po: Vector3 = (ol as CowEntidade).props.get("posicao", Vector3.ZERO)
+		alvo = Vector3(po.x, chao.call(po) + po.y + 1.0, po.z)
+	elif ol is Vector3:
+		alvo = Vector3((ol as Vector3).x, chao.call(ol) + (ol as Vector3).y, (ol as Vector3).z)
+	elif seg is CowEntidade and (seg as CowEntidade).viva:
+		var ps: Vector3 = (seg as CowEntidade).props.get("posicao", Vector3.ZERO)
+		alvo = Vector3(ps.x, chao.call(ps) + ps.y + 1.0, ps.z)
+	var d := cam - alvo
+	var dist := maxf(d.length(), 0.5)
+	vista.alvo = alvo
+	vista.perspectiva = true
+	vista.primeira_pessoa = false
+	vista.distancia_cam = dist
+	vista.inclinacao = clampf(rad_to_deg(asin(clampf(d.y / dist, -1.0, 1.0))), 1.0, 89.9)
+	_giro_trilho = rad_to_deg(atan2(d.x, d.z))
+	vista.linha_visao = {}
+	return true
 
 
 ## O zoom dentro dos limites da câmera em uso (ou dos de Letras e zoom).

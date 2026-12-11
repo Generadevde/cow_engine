@@ -106,6 +106,7 @@ func _camada(k: Dictionary, dt: float) -> void:
 	var com_chao := bate != "nao" and chao.is_valid()
 	var quique := clampf(float(c.get("quique", 0.4)), 0.0, 1.0)
 	var respingos: Array = []  ## [ponto local] onde soltar o respingo depois do laço
+	var anda_linha := str(c.get("forma", "")) == "caminho" and bool(c.get("andar_na_linha", false))
 	var i := 0
 	while i < p.size():
 		idade[i] += dt
@@ -121,6 +122,11 @@ func _camada(k: Dictionary, dt: float) -> void:
 			idade.resize(u)
 			vida.resize(u)
 			bateu.resize(u)
+			continue
+		if anda_linha:
+			# anda pela linha do começo ao fim durante a vida (a velocidade guarda o desvio de cada uma)
+			p[i] = origem + _na_linha(k, c, idade[i] / vida[i]) + v[i]
+			i += 1
 			continue
 		v[i] += Vector3(0, -grav, 0) * dt
 		if puxar != 0.0:
@@ -208,6 +214,19 @@ func _nascer(k: Dictionary, c: Dictionary, base: Variant = null) -> void:
 			pos += _aleatoria() * r
 		"quadrado":
 			pos += Vector3(_rng.randf_range(-r, r), 0, _rng.randf_range(-r, r))
+		"caminho":
+			# um ponto qualquer da linha (ou o começo, se as partículas andam por ela)
+			var anda := bool(c.get("andar_na_linha", false))
+			var jit := _aleatoria() * r * _rng.randf()
+			if anda:
+				var vel0: Array = c.get("velocidade", [0, 0, 0])
+				k["p"].append(pos + _na_linha(k, c, 0.0) + jit)
+				k["v"].append(jit)
+				k["idade"].append(0.0)
+				k["vida"].append(maxf(float(c.get("vida", 1.0)) * (1.0 + _rng.randf_range(-1.0, 1.0) * float(c.get("vida_var", 0.0))), 0.05))
+				k["bateu"].append(0)
+				return
+			pos += _na_linha(k, c, _rng.randf()) + jit
 	var vel: Array = c.get("velocidade", [0, 1, 0])
 	var v := Vector3(vel[0], vel[1], vel[2]) + _aleatoria() * float(c.get("espalhar", 0.0)) * _rng.randf()
 	var vida := maxf(float(c.get("vida", 1.0)) * (1.0 + _rng.randf_range(-1.0, 1.0) * float(c.get("vida_var", 0.0))), 0.05)
@@ -216,6 +235,26 @@ func _nascer(k: Dictionary, c: Dictionary, base: Variant = null) -> void:
 	k["idade"].append(0.0)
 	k["vida"].append(vida)
 	k["bateu"].append(0)
+
+
+## O ponto "u" (0 a 1, pelo comprimento) da linha da camada (c["linha"], pontos relativos ao começo).
+func _na_linha(k: Dictionary, c: Dictionary, u: float) -> Vector3:
+	var pts: Array = c.get("linha", [])
+	if pts.size() < 2:
+		return Vector3.ZERO
+	if not k.has("_linha_l") or int(k.get("_linha_n", -1)) != pts.size():
+		var acum := PackedFloat32Array([0.0])
+		for j in range(1, pts.size()):
+			acum.append(acum[j - 1] + CowCaminho._v(pts[j]).distance_to(CowCaminho._v(pts[j - 1])))
+		k["_linha_l"] = acum
+		k["_linha_n"] = pts.size()
+	var ac: PackedFloat32Array = k["_linha_l"]
+	var alvo := clampf(u, 0.0, 1.0) * ac[ac.size() - 1]
+	var j2 := 1
+	while j2 < ac.size() - 1 and ac[j2] < alvo:
+		j2 += 1
+	var t := (alvo - ac[j2 - 1]) / maxf(ac[j2] - ac[j2 - 1], 0.0001)
+	return CowCaminho._v(pts[j2 - 1]).lerp(CowCaminho._v(pts[j2]), clampf(t, 0.0, 1.0))
 
 
 func _aleatoria() -> Vector3:

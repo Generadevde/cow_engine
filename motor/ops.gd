@@ -78,6 +78,8 @@ func _montar() -> void:
 	# --- Eventos: onde uma regra começa --------------------------------------------
 	_op("ev.nascer", "Eventos", "Ao nascer", "Quando a entidade passa a existir (ou quando o jogo começa, para as que já estão no mundo).", [], [], "*então")
 	_op("ev.morrer", "Eventos", "Ao ser destruída", "Logo antes de a entidade deixar de existir.", [], [], "*então")
+	_op("ev.fim_caminho", "Eventos", "Ao chegar ao fim do caminho", "Quando esta entidade (na regra do Mundo, qualquer uma: \"quem andava\") chega ao fim de um caminho que não repete.", [], [["caminho", "texto"], ["quem andava", "entidade"]], "*então")
+	_op("ev.bateu_caminho", "Eventos", "Ao bater andando no caminho", "Quando quem anda num caminho bate em algo (com \"se bater\" diferente de atravessar). \"quem\": no que bateu.", [], [["quem", "entidade"], ["caminho", "texto"], ["quem andava", "entidade"]], "*então")
 	_op("ev.cada", "Eventos", "A cada", "Repete sozinho, para sempre, a cada tantos segundos do jogo. \"passou\": quantos segundos passaram desde a última vez (mais que \"segundos\" quando a entidade está longe do jogador e o modelo diz para ela rodar mais devagar).", [["segundos", "num", 1.0]], [["passou", "num"]], "*então")
 	_op("ev.quadro", "Eventos", "A cada quadro", "Toda vez que a tela é desenhada. Use para movimento suave. \"dt\" é o tempo desde o último quadro.", [], [["dt", "num"]], "*então")
 	_op("ev.receber", "Eventos", "Ao receber evento", "Quando alguém emite um evento com este nome para esta entidade ou para todos.", [["evento", "texto", "", EVT]], [["valor", "qualquer"], ["dados", "tabela"], ["origem", "entidade"]], "*então")
@@ -440,6 +442,7 @@ func _montar() -> void:
 		if p.sim.camera.has("foco"):
 			p.sim.camera["voltando"] = {"t0": p.sim.tempo, "dur": maxf(p.n("volta"), 0.0), "de": p.sim.camera.get("olhando", Vector3.ZERO)}
 		p.sim.camera.erase("foco")
+		p.sim.camera.erase("trilho")
 		return "então")
 	_op("jog.prender_mouse", "Câmera", "Prender ou soltar o mouse", "Prende o mouse no jogo (ele olha em volta sem botão, na câmera que deixa), solta (para clicar num menu) ou alterna.", [["como", "opcao", "soltar", {"opcoes": ["prender", "soltar", "alternar"]}]], [], ">então", func(p: CowPasso) -> String:
 		p.sim.camera["mouse_pedido"] = p.t("como")
@@ -634,6 +637,37 @@ func _montar() -> void:
 	_op("esp.dentro", "Espaço", "Está na área", "Sim se o ponto está a até \"raio\" metros do centro.", [["ponto", "qualquer", null], ["centro", "qualquer", null], ["raio", "num", 5.0]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.p("ponto").distance_to(p.p("centro")) <= p.n("raio"))
 	_op("esp.mover", "Espaço", "Mover", "Anda com a entidade nesta direção, esta distância.", [["entidade", "entidade", null], ["direção", "ponto", null], ["distância", "num", 1.0]], [], ">então", f_mover)
 	_op("esp.ir_para", "Espaço", "Ir em direção a", "Anda um passo em direção ao destino. Segue por \"chegou\" quando estiver lá.", [["entidade", "entidade", null], ["destino", "qualquer", null], ["passo", "num", 1.0]], [], ">andando,chegou", f_ir_para)
+	var CAM := ["caminho", "texto", "", {"dica": "caminho", "fixo": false}]
+	_op("esp.seguir_caminho", "Espaço", "Seguir caminho", "Anda num caminho desenhado em Mundo › Caminhos (reta, curva, arco, espiral, órbita). Serve para gente, bicho, plataforma, elevador, projétil (ligue no \"projétil\" de Lançar), efeito. \"a partir de onde está\": a forma do caminho começa nela e vira para onde ela olha (bom para projéteis). \"duração\" (se > 0) troca a velocidade: o caminho inteiro nesse tempo. \"levar o fim até o alvo\": o fim do caminho vai atrás do alvo (teleguiado).", [["entidade", "entidade", null], CAM, ["velocidade", "num", 3.0], ["aceleração", "num", 0.0], ["duração", "num", 0.0], ["repetir", "opcao", "uma vez", {"opcoes": ["uma vez", "repetir", "vai e volta"]}], ["virar", "opcao", "caminho", {"opcoes": ["caminho", "alvo", "nada"]}], ["alvo", "entidade", null], ["levar o fim até o alvo", "sim_nao", false], ["se bater", "opcao", "atravessar", {"opcoes": ["atravessar", "parar", "desviar", "ricochetear", "evento"]}], ["a partir de onde está", "sim_nao", false]], [], ">então", func(p: CowPasso) -> String:
+		var e := p.e("entidade")
+		var c := CowCaminho.achar(p.sim.caminhos, p.t("caminho"))
+		if c.is_empty():
+			p.sim.avisar("Não existe caminho chamado \"%s\" neste mundo (Mundo › Caminhos)." % p.t("caminho"), p.q.grafo.id, p.no_id, p.q.eu)
+			return "então"
+		var al: Variant = p.v("alvo")
+		p.sim.seguir_caminho(e, c, {"vel": p.n("velocidade"), "acel": p.n("aceleração"), "duracao": p.n("duração"), "repetir": p.t("repetir"), "orientar": p.t("virar"),
+			"alvo": al if al is CowEntidade else null, "levar_ao_alvo": p.v("levar o fim até o alvo") == true, "obstaculo": p.t("se bater"), "relativo": p.v("a partir de onde está") == true})
+		return "então")
+	_op("esp.parar_caminho", "Espaço", "Parar de seguir caminho", "Para no lugar onde está.", [["entidade", "entidade", null]], [], ">então", func(p: CowPasso) -> String:
+		p.sim.parar_caminho(p.e("entidade"))
+		return "então")
+	_op("esp.no_caminho", "Espaço", "Andando no caminho?", "Se a entidade está andando num caminho, e quanto já andou (metros e de 0 a 1).", [["entidade", "entidade", null]], [["andando", "sim_nao"], ["metros", "num"], ["fração", "num"]], "", func(p: CowPasso) -> Variant:
+		var e := p.e("entidade")
+		var est: Dictionary = p.sim._em_caminho.get(e.id, {}) if e else {}
+		var L := CowCaminho.comprimento(est["c"]) if not est.is_empty() else 0.0
+		return {"andando": not est.is_empty(), "metros": float(est.get("s", 0.0)), "fração": float(est.get("s", 0.0)) / L if L > 0.0 else 0.0})
+	_op("esp.ponto_caminho", "Espaço", "Ponto do caminho", "Um ponto do caminho: na fração (0 = começo, 1 = fim) ou a tantos metros do começo. Sai também a direção e o tamanho do caminho.", [CAM, ["fração", "num", 0.5], ["em metros", "num", -1.0]], [["ponto", "ponto"], ["direção", "ponto"], ["tamanho", "num"]], "", func(p: CowPasso) -> Variant:
+		var c := CowCaminho.achar(p.sim.caminhos, p.t("caminho"))
+		var L := CowCaminho.comprimento(c)
+		var s := p.n("em metros") if p.n("em metros") >= 0.0 else p.n("fração") * L
+		return {"ponto": CowCaminho.ponto(c, s), "direção": CowCaminho.direcao(c, s), "tamanho": L})
+	_op("jog.camera_caminho", "Câmera", "Câmera pelo caminho", "A câmera passa pelo caminho em tantos segundos olhando para alguém ou um ponto (sem ninguém: para quem ela segue) — o voo da câmera numa cena, a volta em torno do castelo. \"repetir\" para rodar sem parar; \"Câmera voltar a seguir\" sai.", [CAM, ["segundos", "num", 6.0], ["olhar para", "entidade", null], ["ponto", "ponto", null], ["repetir", "sim_nao", false]], [], ">então", func(p: CowPasso) -> String:
+		var c := CowCaminho.achar(p.sim.caminhos, p.t("caminho"))
+		if c.is_empty():
+			return "então"
+		var ol: Variant = p.v("olhar para")
+		p.sim.camera["trilho"] = {"c": c, "t0": p.sim.tempo, "dur": maxf(p.n("segundos"), 0.1), "olhar": ol if ol is CowEntidade else (p.v("ponto") if p.v("ponto") is Vector3 else null), "repetir": p.v("repetir") == true}
+		return "então")
 	_op("esp.colocar", "Espaço", "Pôr em", "Põe a entidade neste lugar.", [["entidade", "entidade", null], ["ponto", "ponto", null]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "posicao", p.p("ponto")); return "então")
 
 	# --- Tempo ---------------------------------------------------------------------

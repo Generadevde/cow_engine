@@ -17,8 +17,8 @@ const CAMADA := {
 ## O que a letra faz quando bate no chão (ou no alto de uma peça com forma sólida).
 const BATER := ["nao", "para", "quica", "some"]
 const NOMES_BATER := {"nao": "Atravessa o chão", "para": "Para no chão (fica lá até sumir)", "quica": "Quica", "some": "Some ao bater"}
-const FORMAS := ["ponto", "disco", "anel", "esfera", "quadrado", "casca"]
-const NOMES_FORMAS := {"ponto": "Um ponto", "disco": "Um disco no chão", "anel": "Um anel", "esfera": "Uma bola", "quadrado": "Uma área quadrada (chuva, neve)", "casca": "A casca de uma bola (bolha, campo de força)"}
+const FORMAS := ["ponto", "disco", "anel", "esfera", "quadrado", "casca", "caminho"]
+const NOMES_FORMAS := {"ponto": "Um ponto", "disco": "Um disco no chão", "anel": "Um anel", "esfera": "Uma bola", "quadrado": "Uma área quadrada (chuva, neve)", "casca": "A casca de uma bola (bolha, campo de força)", "caminho": "Ao longo de um caminho (desenhado no Mundo)"}
 
 const PRONTOS := ["Vazio", "Fogo", "Fogo pegando", "Fumaça", "Faíscas", "Magia", "Chuva", "Explosão", "Cachoeira", "Neve", "Névoa rasteira",
 	"Folhas ao vento", "Vagalumes", "Poeira", "Raio", "Portal", "Campo de força", "Sangue", "Areia soprada", "Tornado"]

@@ -1536,6 +1536,9 @@ func _rodar_teste() -> void:
 		"fontes":
 			if _quadro == 10:
 				_teste_fontes()
+		"caminhos":
+			if _quadro == 10:
+				_teste_caminhos()
 		"laboratorio_visual":
 			if _quadro == 10:
 				_teste_laboratorio_visual()
@@ -3438,6 +3441,48 @@ func _teste_fontes() -> void:
 		await get_tree().process_frame
 	_foto("fontes_letras_mundo")
 	Catalogo.usar_folha(null)
+	get_tree().quit()
+
+
+## Caminhos (COW_ESTUDIO_TESTE=caminhos): uma curva por pontos, uma espiral e uma órbita no Mundo (foto da
+## ferramenta), um bicho andando na curva e a câmera pelo caminho (fotos do jogo). Cópia temporária.
+func _teste_caminhos() -> void:
+	_projeto_temporario("cow_teste_caminhos")
+	var w: Dictionary = projeto.mundos[projeto.mundo_inicial]
+	var curva := CowCaminho.novo("cmh_curva", "Patrulha", "pontos")
+	curva["pontos"] = [[-6.0, 0.3, -2.0], [-2.0, 0.3, 4.0], [3.0, 0.3, 2.0], [6.0, 0.3, 7.0]]
+	var esp := CowCaminho.novo("cmh_esp", "Espiral", "espiral")
+	esp["centro"] = [3.0, 0.5, 2.0]
+	esp["raio"] = 3.0
+	esp["voltas"] = 2.5
+	esp["subida"] = 1.5
+	var orb := CowCaminho.novo("cmh_orb", "Volta da câmera", "orbita")
+	orb["centro"] = [1.0, 6.0, 3.0]
+	orb["raio"] = 12.0
+	w["caminhos"] = [curva, esp, orb]
+	ir_para("Mundo")
+	mundo.caminho_escolhido = "cmh_curva"
+	mundo.escolher_ferramenta(CowEspacoMundo.F.CAMINHO)
+	mundo._cmh_previa = 6.0
+	mundo.vista.alvo = Vector3(0, 0, 2)
+	mundo.vista.pular_zoom(26.0)
+	for i in 20:
+		await get_tree().process_frame
+	_foto("caminhos_editor")
+	mundo._cmh_previa = -1.0
+	testar()
+	var s := jogar.sim
+	var h: CowEntidade = s.camera.get("seguir")
+	var lobo := s.criar(str(h.modelo), {"posicao": Vector3(-6, 0, -2)})
+	s.seguir_caminho(lobo, curva, {"vel": 2.5, "repetir": "vai e volta"})
+	for i in 50:
+		await get_tree().process_frame
+	print("CHECAGEM andando: ", lobo.props["posicao"], " giro ", lobo.props.get("giro"))
+	_foto("caminhos_jogo")
+	s.camera["trilho"] = {"c": orb, "t0": s.tempo, "dur": 20.0, "olhar": null, "repetir": true}
+	for i in 30:
+		await get_tree().process_frame
+	_foto("caminhos_camera")
 	get_tree().quit()
 
 

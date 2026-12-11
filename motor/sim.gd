@@ -69,6 +69,8 @@ var _t_povoar := 0.0
 var regioes: Array = []
 var _dentro := {}  ## id -> {nome: true}
 var _entrou_em := {}  ## id -> {nome: tempo em que entrou}
+var caminhos: Array = []  ## os caminhos do mundo (CowCaminho)
+var _em_caminho := {}  ## id -> o estado de quem anda num caminho
 var origem_def := {}  ## id -> a posição em "Quem existe no começo" do mundo (para testar só uma parte)
 var _prox_na_regiao := 0.0
 ## Gerando o mundo (editor): as coisas criadas não rodam as regras delas. "progresso" (0 a 1) é
@@ -184,6 +186,7 @@ func iniciar(mundo_id := "") -> void:
 	if w.has("terreno"):
 		terreno = CowTerreno.de_json(w["terreno"])
 	regioes = w.get("regioes", [])
+	caminhos = w.get("caminhos", [])
 	var aberto_ligado := CowMundoAberto.ligado(w)
 	if aberto_ligado:
 		aberto = CowMundoAberto.new(self, mundo_id)
@@ -318,6 +321,7 @@ func _adormecer_uma(e: CowEntidade) -> void:
 	_moveis.erase(e.id)
 	_dentro.erase(e.id)
 	_entrou_em.erase(e.id)
+	_em_caminho.erase(e.id)
 	if _solidos.has(e.id):
 		_ver_solido(e)
 	if not e.ia.is_empty():
@@ -643,6 +647,10 @@ func _chave(no: Dictionary) -> String:
 			return "_acordar"
 		"ev.morrer":
 			return "_morrer"
+		"ev.fim_caminho":
+			return "_caminho_fim"
+		"ev.bateu_caminho":
+			return "_caminho_bateu"
 		"ev.quadro":
 			return "_quadro"
 		"ev.receber":
@@ -759,6 +767,8 @@ func _fisica(dt: float) -> void:
 				_moveis.erase(e.id)
 				destruir(e)
 				continue
+			if _em_caminho.has(e.id):
+				continue  # quem anda num caminho não cai nem é empurrado: o caminho manda
 			var v: Vector3 = e.props.get("velocidade", Vector3.ZERO)
 			var pos: Vector3 = e.props.get("posicao", Vector3.ZERO)
 			v.y -= float(e.props.get("gravidade", 0.0)) * h
@@ -1043,6 +1053,132 @@ func bloqueio(quem: CowEntidade, pos: Vector3, raio := 0.3, y := NAN) -> CowEnti
 				return o2
 			i += 1
 	return null
+
+
+# --- caminhos -------------------------------------------------------------------------------------
+
+## "e" passa a andar no caminho "c". cfg: "vel" (m/s), "acel" (m/s²), "vel_max", "duracao" (segundos para o
+## caminho inteiro: troca a velocidade), "repetir" ("uma vez", "repetir", "vai e volta"), "orientar"
+## ("caminho", "alvo", "nada"), "alvo" (entidade), "levar_ao_alvo" (o fim do caminho vai até o alvo, que se
+## mexe: projétil teleguiado), "obstaculo" ("atravessar", "parar", "desviar", "ricochetear", "evento"),
+## "relativo" (a forma do caminho começa onde "e" está, girada para onde ele olha), "de" (metros já andados).
+func seguir_caminho(e: CowEntidade, c: Dictionary, cfg: Dictionary) -> void:
+	if e == null or not e.viva or c.is_empty():
+		return
+	var L := CowCaminho.comprimento(c)
+	var est := cfg.duplicate()
+	est["c"] = c
+	if float(cfg.get("duracao", 0.0)) > 0.0 and L > 0.0:
+		est["vel"] = L / float(cfg["duracao"])
+	est["s"] = clampf(float(cfg.get("de", 0.0)), 0.0, L)
+	est["sentido"] = 1.0
+	if bool(cfg.get("relativo", false)):
+		est["origem"] = e.props.get("posicao", Vector3.ZERO)
+		est["giro_base"] = float(e.props.get("giro", 0.0)) if e.props.get("giro") is float else 0.0
+		est["p0"] = CowCaminho.ponto(c, 0.0)
+		est["d0"] = CowCaminho.direcao(c, 0.0)
+	_em_caminho[e.id] = est
+	_moveis[e.id] = e
+
+
+func parar_caminho(e: CowEntidade) -> void:
+	if e:
+		_em_caminho.erase(e.id)
+
+
+## Onde fica, no mundo, o ponto "s" do caminho de quem anda (com "relativo" e "levar ao alvo").
+func _ponto_caminho(est: Dictionary, s: float) -> Vector3:
+	var c: Dictionary = est["c"]
+	var p := CowCaminho.ponto(c, s)
+	if bool(est.get("relativo", false)):
+		# a forma do caminho, começando em quem anda e virada para a frente dele
+		var d0: Vector3 = est["d0"]
+		var g := deg_to_rad(float(est["giro_base"])) - atan2(d0.x, d0.z)
+		p = (est["origem"] as Vector3) + (p - (est["p0"] as Vector3)).rotated(Vector3.UP, g)
+	var alvo: Variant = est.get("alvo")
+	if bool(est.get("levar_ao_alvo", false)) and alvo is CowEntidade and (alvo as CowEntidade).viva:
+		var L := CowCaminho.comprimento(c)
+		var fim := _ponto_caminho_sem_alvo(est, L)
+		var ta: Vector3 = (alvo as CowEntidade).props.get("posicao", Vector3.ZERO) + Vector3(0, 0.9, 0)
+		p += (ta - fim) * (s / maxf(L, 0.001))
+	return p
+
+
+func _ponto_caminho_sem_alvo(est: Dictionary, s: float) -> Vector3:
+	var e2 := est.duplicate()
+	e2["levar_ao_alvo"] = false
+	return _ponto_caminho(e2, s)
+
+
+func _passo_caminhos(dt: float) -> void:
+	if _em_caminho.is_empty() or dt <= 0.0:
+		return
+	for id: Variant in _em_caminho.keys():
+		var e: CowEntidade = entidades.get(id)
+		var est: Dictionary = _em_caminho.get(id, {})
+		if e == null or not e.viva or est.is_empty():
+			_em_caminho.erase(id)
+			continue
+		var c: Dictionary = est["c"]
+		var r := CowCaminho.andar(c, est, dt)
+		var antes: Vector3 = e.props.get("posicao", Vector3.ZERO)
+		var novo := _ponto_caminho(est, float(r["s"]))
+		var obst := str(est.get("obstaculo", "atravessar"))
+		if obst != "atravessar":
+			var b := bloqueio(e, novo, 0.3, novo.y if novo.y > 0.4 else NAN)
+			if b != null:
+				var dados := {"quem": b, "caminho": str(c.get("nome", ""))}
+				match obst:
+					"parar":
+						_em_caminho.erase(id)
+						_evento_caminho(e, "_caminho_bateu", dados)
+						continue
+					"ricochetear":
+						r["sentido"] = -float(r["sentido"])
+						r["s"] = float(est.get("s", 0.0))
+						novo = antes
+						_evento_caminho(e, "_caminho_bateu", dados)
+					"desviar":
+						var dir := CowCaminho.direcao(c, float(r["s"]))
+						var lado := Vector3(-dir.z, 0, dir.x).normalized()
+						var achou := false
+						for k: float in [0.6, -0.6, 1.2, -1.2]:
+							if bloqueio(e, novo + lado * k, 0.3, novo.y if novo.y > 0.4 else NAN) == null:
+								novo += lado * k
+								achou = true
+								break
+						if not achou:
+							novo = antes
+							r["s"] = float(est.get("s", 0.0))
+					_:
+						_evento_caminho(e, "_caminho_bateu", dados)
+		est["s"] = r["s"]
+		est["vel"] = r["vel"]
+		est["sentido"] = r["sentido"]
+		mudar(e, "posicao", novo)
+		match str(est.get("orientar", "caminho")):
+			"caminho":
+				var mv := (novo - antes) if novo.distance_to(antes) > 0.0001 else CowCaminho.direcao(c, float(r["s"])) * float(r["sentido"])
+				if Vector2(mv.x, mv.z).length() > 0.0001:
+					mudar(e, "giro", rad_to_deg(atan2(mv.x, mv.z)))
+			"alvo":
+				var al: Variant = est.get("alvo")
+				if al is CowEntidade and (al as CowEntidade).viva:
+					var ap: Vector3 = (al as CowEntidade).props.get("posicao", Vector3.ZERO)
+					if Vector2(ap.x - novo.x, ap.z - novo.z).length() > 0.01:
+						mudar(e, "giro", rad_to_deg(atan2(ap.x - novo.x, ap.z - novo.z)))
+		if bool(r["acabou"]):
+			_em_caminho.erase(id)
+			_evento_caminho(e, "_caminho_fim", {"caminho": str(c.get("nome", ""))})
+
+
+func _evento_caminho(e: CowEntidade, chave: String, dados: Dictionary) -> void:
+	if e.ouvintes.has(chave):
+		_fila.append([chave, dados, e, _geracao + 1])
+	if mundo and mundo != e and mundo.ouvintes.has(chave):
+		var d2 := dados.duplicate()
+		d2["quem andava"] = e
+		_fila.append([chave, d2, mundo, _geracao + 1])
 
 
 ## Testar só uma parte do mundo (tudo é desta partida: o projeto não muda). "cfg":
@@ -1771,6 +1907,7 @@ func avancar(dt: float) -> void:
 	tempo = fim
 	_passo_na_regiao()
 	_fisica(dt)
+	_passo_caminhos(dt)
 	_passo_animacoes(dt)
 	if not _mentes.is_empty():
 		CowIA.passo(self)

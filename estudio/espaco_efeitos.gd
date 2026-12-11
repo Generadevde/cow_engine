@@ -285,8 +285,39 @@ func _camada(camadas: Array, i: int) -> void:
 	forma.select(maxi(CowEfeito.FORMAS.find(str(c.get("forma", "ponto"))), 0))
 	forma.item_selected.connect(func(k: int) -> void:
 		c["forma"] = CowEfeito.FORMAS[k]
-		_mexeu())
+		_mexeu()
+		_painel.call_deferred())
 	v.add_child(forma)
+	if str(c.get("forma", "")) == "caminho":
+		# a linha vem de um caminho desenhado no Mundo (a forma dele, começando aqui)
+		var nomes_c: Array = ["(escolha um caminho)"]
+		var lista_c: Array = [{}]
+		for mid: String in projeto.mundos:
+			for cm: Dictionary in projeto.mundos[mid].get("caminhos", []):
+				nomes_c.append("%s › %s" % [projeto.mundos[mid].get("nome", mid), cm.get("nome", "")])
+				lista_c.append(cm)
+		var oc := OptionButton.new()
+		for nc: String in nomes_c:
+			oc.add_item(nc)
+		oc.item_selected.connect(func(k2: int) -> void:
+			if k2 <= 0:
+				return
+			var am := CowCaminho.amostras(lista_c[k2], 0.4)
+			var l: Array = []
+			for pt: Vector3 in am:
+				var rel := pt - am[0]
+				l.append([snappedf(rel.x, 0.01), snappedf(rel.y, 0.01), snappedf(rel.z, 0.01)])
+			c["linha"] = l
+			_mexeu())
+		v.add_child(oc)
+		v.add_child(CowTema.explica("A forma do caminho, começando no efeito (%d pontos). Desenhe caminhos em Mundo › Caminhos." % (c.get("linha", []) as Array).size()))
+		var ca := CheckBox.new()
+		ca.text = "Andam pelo caminho (do começo ao fim, na vida delas)"
+		ca.button_pressed = bool(c.get("andar_na_linha", false))
+		ca.toggled.connect(func(on: bool) -> void:
+			c["andar_na_linha"] = on
+			_mexeu())
+		v.add_child(ca)
 	_num(v, c, "raio", "Tamanho", 0.0, 10.0, 0.05, "O raio do disco, anel, bola ou área.")
 	_vec(v, c, "origem", 1, "Altura", -1.0, 8.0, 0.05, "Quanto acima do chão nascem.")
 	v.add_child(CowTema.secao("Quantas e quanto vivem"))
