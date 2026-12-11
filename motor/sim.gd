@@ -130,6 +130,10 @@ var marcas: Array = []  ## {"tipo": "area"|"rastro"|"numero", ..., "ate": tempo}
 ## e quem tem movimentos automáticos no modelo (andar quando anda, parado quando para...).
 var _animados := {}
 var _mentes := {}  ## id -> entidade com mente (veja CowIA)
+var _ia_mov := {}  ## id -> entidade numa ação da mente que anda sozinha (CowDecisao.passo_mover)
+var ordens := {}  ## grupo -> {"ordem", "alvo", "de", "quando"}: a ordem do grupo (CowIA.dar_ordem)
+var lideres := {}  ## grupo -> id de quem manda nele
+var ia_por_quadro := 0  ## no máximo tantas mentes decidem por quadro (0 = sem limite); as outras esperam o próximo
 var _mente_cache := {}  ## modelo -> mente
 var grupos := {}  ## nome do grupo -> {id: entidade}
 var _auto := {}
@@ -323,6 +327,7 @@ func _adormecer_uma(e: CowEntidade) -> void:
 	_animados.erase(e.id)
 	_auto.erase(e.id)
 	_mentes.erase(e.id)
+	_ia_mov.erase(e.id)
 	_moveis.erase(e.id)
 	_dentro.erase(e.id)
 	_entrou_em.erase(e.id)
@@ -518,6 +523,7 @@ func destruir(e: CowEntidade, quieto := false) -> void:
 	_animados.erase(e.id)
 	_auto.erase(e.id)
 	_mentes.erase(e.id)
+	_ia_mov.erase(e.id)
 	if _solidos.has(e.id):
 		_ver_solido(e)
 	if not e.ia.is_empty():
@@ -720,6 +726,10 @@ func _chave(no: Dictionary) -> String:
 			return "_perder"
 		"ev.saber":
 			return "_saber"
+		"ev.planejou":
+			return "_planejou"
+		"ev.estado_mente":
+			return "_estado_mente"
 	return ""
 
 
@@ -2165,6 +2175,8 @@ func avancar(dt: float) -> void:
 	_passo_animacoes(dt)
 	if not _mentes.is_empty():
 		CowIA.passo(self)
+	if not _ia_mov.is_empty():
+		CowDecisao.passo_mover(self, dt)
 	if not missoes.is_empty():
 		_t_missoes -= dt
 		if _t_missoes <= 0.0:
@@ -2800,6 +2812,9 @@ func limpar_para_carregar() -> void:
 	_solidos.clear()
 	_esp_solidos.clear()
 	_mentes.clear()
+	_ia_mov.clear()
+	ordens.clear()
+	lideres.clear()
 	_moveis.clear()
 	_animados.clear()
 	_auto.clear()

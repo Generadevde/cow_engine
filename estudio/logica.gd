@@ -707,7 +707,7 @@ func _sugestoes(dica: String) -> Array:
 						r.append([x, x])
 			if dica == "estado":  # os comportamentos das mentes viram estados
 				for mt3: Dictionary in projeto.mentes.values():
-					for bn3: String in CowMente.nomes_comportamentos(mt3):
+					for bn3: String in CowMente.nomes_comportamentos(mt3) + CowDecisao.acoes_usadas(mt3):
 						if bn3 != "" and not vistos.has(bn3):
 							vistos[bn3] = true
 							r.append(["%s   (mente %s)" % [bn3, mt3.get("nome", "")], bn3])

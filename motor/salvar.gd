@@ -60,6 +60,7 @@ static func foto(sim: CowSim, descricao := "") -> Dictionary:
 		"historico": CowTipos.para_json(sim.historico),
 		"contagens": sim.contagens.duplicate(),
 		"missoes": sim.missoes.duplicate(true), "ordem_missao": sim._ordem_missao, "conversas_feitas": sim.conversas_feitas.duplicate(true),
+		"ordens": CowTipos.para_json(sim.ordens), "lideres": sim.lideres.duplicate(),
 	}
 
 
@@ -72,18 +73,28 @@ static func _props_json(props: Dictionary) -> Dictionary:
 	return r
 
 
+static func _plano_json(gp: Dictionary) -> Dictionary:
+	if gp.is_empty():
+		return {}
+	return {"objetivo": str(gp.get("objetivo", "")), "passos": (gp.get("passos", []) as Array).duplicate(), "i": int(gp.get("i", 0)), "custo": float(gp.get("custo", 0.0)), "vezes": int(gp.get("vezes", 0))}
+
+
 static func _ent_json(e: CowEntidade) -> Dictionary:
 	var d := {"id": e.id, "modelo": e.modelo, "nome": e.nome, "props": _props_json(e.props), "feitos": e.feitos.duplicate()}
 	if not e.ia.is_empty():
 		var mem := {}
 		for k: String in e.ia["mem"]:
 			var l: Dictionary = e.ia["mem"][k]
-			mem[k] = {"valor": CowTipos.para_json(l["valor"]), "quando": l["quando"], "ate": SEMPRE if is_inf(float(l["ate"])) else l["ate"]}
+			mem[k] = {"valor": CowTipos.para_json(l["valor"]), "quando": l["quando"], "ate": SEMPRE if is_inf(float(l["ate"])) else l["ate"],
+				"imp": float(l.get("imp", 1.0)), "cert": float(l.get("cert", 1.0)), "fonte": int(l.get("fonte", -1))}
 		var rel := {}
 		for id: int in e.ia["rel"]:
 			rel[str(id)] = (e.ia["rel"][id] as Dictionary).duplicate()
 		d["ia"] = {"mem": mem, "rel": rel, "apr": (e.ia["apr"] as Dictionary).duplicate(), "grupos": (e.ia["grupos"] as Dictionary).keys(),
-			"ligada": e.ia.get("ligada", true), "desde": e.ia.get("desde", 0.0)}
+			"ligada": e.ia.get("ligada", true), "desde": e.ia.get("desde", 0.0),
+			# a máquina de estados, o plano e os sinais continuam de onde estavam (a árvore recomeça da raiz)
+			"fsm": (e.ia.get("fsm", {}) as Dictionary).duplicate(), "sinais": (e.ia.get("sinais", {}) as Dictionary).duplicate(),
+			"gp": _plano_json(e.ia.get("gp", {})), "hist": (e.ia.get("hist", []) as Array).duplicate(true)}
 	return d
 
 
@@ -205,12 +216,19 @@ static func restaurar(sim: CowSim, lista: Array, avisar_falta := false) -> Array
 			var di := CowIA.dados(e)
 			for k: String in ia.get("mem", {}):
 				var l: Dictionary = ia["mem"][k]
-				di["mem"][k] = {"valor": CowTipos.de_json(l["valor"], achar), "quando": float(l["quando"]), "ate": INF if float(l["ate"]) == SEMPRE else float(l["ate"])}
+				di["mem"][k] = {"valor": CowTipos.de_json(l["valor"], achar), "quando": float(l["quando"]), "ate": INF if float(l["ate"]) == SEMPRE else float(l["ate"]),
+					"imp": float(l.get("imp", 1.0)), "cert": float(l.get("cert", 1.0)), "fonte": int(l.get("fonte", -1))}
 			for k: String in ia.get("rel", {}):
 				di["rel"][int(k)] = (ia["rel"][k] as Dictionary).duplicate()
 			di["apr"] = (ia.get("apr", {}) as Dictionary).duplicate()
 			di["ligada"] = bool(ia.get("ligada", true))
 			di["desde"] = float(ia.get("desde", sim.tempo))
+			di["fsm"] = (ia.get("fsm", {}) as Dictionary).duplicate()
+			di["sinais"] = (ia.get("sinais", {}) as Dictionary).duplicate()
+			di["hist"] = (ia.get("hist", []) as Array).duplicate(true)
+			var gp: Dictionary = ia.get("gp", {})
+			if not gp.is_empty():
+				di["gp"] = {"objetivo": str(gp.get("objetivo", "")), "passos": (gp.get("passos", []) as Array).map(func(x: Variant) -> int: return int(x)), "i": int(gp.get("i", 0)), "custo": float(gp.get("custo", 0.0)), "vezes": int(gp.get("vezes", 0))}
 			for g: Variant in ia.get("grupos", []):
 				CowIA.entrar_grupo(sim, e, str(g))
 		r.append(e)
@@ -275,6 +293,9 @@ static func aplicar(sim: CowSim, d: Dictionary) -> void:
 	sim.missoes = (d.get("missoes", {}) as Dictionary).duplicate(true)
 	sim._ordem_missao = int(d.get("ordem_missao", 0))
 	sim.conversas_feitas = (d.get("conversas_feitas", []) as Array).duplicate(true)
+	var ords: Variant = CowTipos.de_json(d.get("ordens", {}), achar)
+	sim.ordens = ords if ords is Dictionary else {}
+	sim.lideres = (d.get("lideres", {}) as Dictionary).duplicate()
 
 
 # --- configurações (valem para todos os saves) -------------------------------------------------

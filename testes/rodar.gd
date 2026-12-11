@@ -1399,10 +1399,272 @@ func _teste_representacao() -> void:
 	_teste_cameras_interiores()
 	_teste_o_que_faltava()
 	_teste_criacao()
+	_teste_decisao()
 
 
 ## O que faltava da revisão (2.3.0): região sozinha, fontes, caminhos, ligações, turnos, criação de
 ## personagem e árvore de comportamento.
+func _t(entrada: String, campo: String, valor_campo: Variant, comparar: String, valor: float) -> Dictionary:
+	var t := CowDecisao.teste_novo(entrada)
+	if campo != "":
+		t[campo] = valor_campo
+	t["comparar"] = comparar
+	t["valor"] = valor
+	return t
+
+
+func _sim_mente(m: Dictionary, props: Array = []) -> CowSim:
+	var p := CowProjeto.new()
+	p.mentes[str(m["id"])] = m
+	var md := CowProjeto.novo_modelo_vazio("bicho", "Bicho")
+	md["mente"] = str(m["id"])
+	md["propriedades"] = props
+	p.modelos["bicho"] = md
+	p.modelos["comida"] = CowProjeto.novo_modelo_vazio("comida", "Comida")
+	p.modelos["intruso"] = CowProjeto.novo_modelo_vazio("intruso", "Intruso")
+	p.mundos["m"] = {"id": "m", "nome": "M", "entidades": []}
+	p.mundo_inicial = "m"
+	var s := CowSim.new(p, 5)
+	s.iniciar("m")
+	return s
+
+
+## Árvores de comportamento, máquina de estados, plano (GOAP), memória, ordens e o save.
+func _teste_decisao() -> void:
+	# árvore: com fome come (por 1 s), senão vaga; a fome que volta interrompe o vagar
+	var m := CowMente.nova("bt", "BT")
+	m["pensar"] = 0.1
+	m["decisao"] = "arvore"
+	var raiz := CowDecisao.no(m, "seletor")
+	var seq := CowDecisao.no(m, "sequencia")
+	var cond := CowDecisao.no(m, "condicao")
+	cond["teste"] = _t("propriedade", "prop", "fome", "≥", 60.0)
+	var comer := CowDecisao.no(m, "acao")
+	comer["estado"] = "comer"
+	comer["dura"] = 1.0
+	var desc := CowDecisao.no(m, "mudar")
+	desc["prop"] = "fome"
+	desc["valor"] = "0"
+	seq["filhos"] = [cond, comer, desc]
+	var vagar := CowDecisao.no(m, "acao")
+	vagar["estado"] = "vagar"
+	raiz["filhos"] = [seq, vagar]
+	m["arvore"] = raiz
+	var s := _sim_mente(m, [{"nome": "fome", "tipo": "num", "inicial": 0.0}])
+	var b := s.criar("bicho", {"posicao": Vector3.ZERO})
+	for i in 3:
+		s.avancar(0.1)
+	_ok(str(b.props.get("estado")) == "vagar", "árvore: sem fome, a condição falha e o \"Prioridades\" cai no vagar")
+	s.mudar(b, "fome", 80.0)
+	for i in 3:
+		s.avancar(0.1)
+	_ok(str(b.props.get("estado")) == "comer", "árvore: a fome volta e o galho de cima interrompe o vagar")
+	for i in 14:
+		s.avancar(0.1)
+	_ok(float(b.props.get("fome")) == 0.0 and str(b.props.get("estado")) == "vagar", "árvore: a ação dura 1 s, depois o \"Em ordem\" segue (fome 0) e ela volta a vagar")
+	var vis: Dictionary = b.ia.get("vis", {})
+	_ok(vis.get(str(raiz["id"])) == CowDecisao.RODANDO and vis.get(str(cond["id"])) == CowDecisao.FALHOU, "árvore: o resultado de cada nó fica guardado para ver ao vivo")
+	_ok((b.ia.get("hist", []) as Array).size() >= 3 and str(b.ia["hist"][-1][1]).contains("Prioridades"), "histórico com o motivo (o caminho na árvore): " + str(b.ia["hist"][-1][1]))
+	# decoradores
+	var c := CowDecisao.contexto(s, b, m, func(_t2: Dictionary) -> float: return 0.0)
+	var inv := CowDecisao.no(m, "inverter")
+	var falso := CowDecisao.no(m, "condicao")
+	falso["teste"] = _t("propriedade", "prop", "nada", "≥", 1.0)
+	inv["filhos"] = [falso]
+	_ok(CowDecisao.tick(c, inv, "x") == CowDecisao.CERTO, "\"Ao contrário\" troca falhou por certo")
+	var rep := CowDecisao.no(m, "repetir")
+	rep["vezes"] = 3.0
+	var mu := CowDecisao.no(m, "mudar")
+	mu["prop"] = "contas"
+	mu["valor"] = "1"
+	mu["somar"] = true
+	rep["filhos"] = [mu]
+	var r1 := CowDecisao.tick(c, rep, "x")
+	var r2 := CowDecisao.tick(c, rep, "x")
+	var r3 := CowDecisao.tick(c, rep, "x")
+	_ok(r1 == CowDecisao.RODANDO and r2 == CowDecisao.RODANDO and r3 == CowDecisao.CERTO and float(b.props.get("contas", 0.0)) == 3.0, "\"Repetir\" 3 vezes")
+	var rec := CowDecisao.no(m, "recarga")
+	rec["segundos"] = 5.0
+	var ok1 := CowDecisao.no(m, "mudar")
+	ok1["prop"] = "x"
+	rec["filhos"] = [ok1]
+	_ok(CowDecisao.tick(c, rec, "x") == CowDecisao.CERTO and CowDecisao.tick(c, rec, "x") == CowDecisao.FALHOU, "\"Recarga\": depois de dar certo, falha até passar o tempo")
+	# terminar ação pela regra e andar sozinha até a comida
+	var m2 := CowMente.nova("anda", "Anda")
+	m2["pensar"] = 0.1
+	m2["decisao"] = "arvore"
+	var sq2 := CowDecisao.no(m2, "sequencia")
+	var ir := CowDecisao.no(m2, "acao")
+	ir["estado"] = "ir_comer"
+	ir["mover"] = {"para": "modelo", "modelo": "Comida", "chegar": 1.0, "velocidade": 4.0}
+	var mastigar := CowDecisao.no(m2, "acao")
+	mastigar["estado"] = "mastigar"
+	var fim := CowDecisao.no(m2, "acao")
+	fim["estado"] = "satisfeito"
+	sq2["filhos"] = [ir, mastigar, fim]
+	m2["arvore"] = sq2
+	var s2 := _sim_mente(m2)
+	var b2 := s2.criar("bicho", {"posicao": Vector3.ZERO})
+	var comida := s2.criar("comida", {"posicao": Vector3(8, 0, 0)})
+	for i in 40:
+		s2.avancar(0.1)
+	var dist := (b2.props["posicao"] as Vector3).distance_to(comida.props["posicao"])
+	_ok(str(b2.props.get("estado")) == "mastigar" and dist <= 1.3, "ação que anda sozinha: chega na comida (%.2f m) e passa para a próxima" % dist)
+	for i in 5:
+		s2.avancar(0.1)
+	var ainda := str(b2.props.get("estado")) == "mastigar"
+	CowDecisao.terminar(s2, b2, true)
+	s2.avancar(0.1)
+	s2.avancar(0.1)
+	_ok(ainda and str(b2.props.get("estado")) == "satisfeito", "ação sem tempo espera a caixinha \"Terminar ação\"")
+	# máquina de estados: patrulha → persegue quem percebe → volta; sinal; fugir de qualquer estado
+	var m3 := CowMente.nova("guarda", "Guarda")
+	m3["pensar"] = 0.1
+	m3["decisao"] = "estados"
+	m3["percepcao"]["percebe"] = ["Intruso"]
+	m3["percepcao"]["ver"] = 15.0
+	m3["percepcao"]["angulo"] = 360.0
+	var pat := CowDecisao.estado_novo("Patrulhar")
+	var per := CowDecisao.estado_novo("Perseguir")
+	var inv2 := CowDecisao.estado_novo("Investigar")
+	var fug := CowDecisao.estado_novo("Fugir")
+	var t1 := CowDecisao.transicao_nova("Perseguir")
+	t1["se"] = [_t("percebidos", "modelo", "Intruso", "≥", 1.0)]
+	var t2 := CowDecisao.transicao_nova("Investigar")
+	t2["se"] = [_t("sinal", "assunto", "barulho", "≤", 2.0)]
+	pat["transicoes"] = [t1, t2]
+	var t3 := CowDecisao.transicao_nova("Patrulhar")
+	t3["se"] = [_t("percebidos", "modelo", "Intruso", "<", 1.0)]
+	t3["depois"] = 0.5
+	per["transicoes"] = [t3]
+	var t4 := CowDecisao.transicao_nova("Patrulhar")
+	t4["depois"] = 1.0
+	inv2["transicoes"] = [t4]
+	var tq := CowDecisao.transicao_nova("Fugir")
+	tq["se"] = [_t("propriedade", "prop", "vida", "≤", 20.0)]
+	tq["prioridade"] = 10.0
+	m3["estados"] = {"inicial": "Patrulhar", "lista": [pat, per, inv2, fug], "qualquer": [tq]}
+	var s3 := _sim_mente(m3, [{"nome": "vida", "tipo": "num", "inicial": 100.0}])
+	var g := s3.criar("bicho", {"posicao": Vector3.ZERO})
+	for i in 3:
+		s3.avancar(0.1)
+	var e1 := str(g.props.get("estado"))
+	var intr := s3.criar("intruso", {"posicao": Vector3(5, 0, 0)})
+	for i in 3:
+		s3.avancar(0.1)
+	var e2 := str(g.props.get("estado"))
+	s3.destruir(intr)
+	for i in 3:
+		s3.avancar(0.1)
+	var e3 := str(g.props.get("estado"))
+	for i in 6:
+		s3.avancar(0.1)
+	_ok(e1 == "Patrulhar" and e2 == "Perseguir" and e3 == "Perseguir" and str(g.props.get("estado")) == "Patrulhar", "estados: patrulha, persegue quem vê, espera o tempo mínimo e volta (%s, %s, %s, %s)" % [e1, e2, e3, g.props.get("estado")])
+	CowIA.sinal(s3, g, "barulho")
+	s3.avancar(0.1)
+	s3.avancar(0.1)
+	var e4 := str(g.props.get("estado"))
+	for i in 14:
+		s3.avancar(0.1)
+	_ok(e4 == "Investigar" and str(g.props.get("estado")) == "Patrulhar" and not (g.ia["sinais"] as Dictionary).has("barulho"), "estados: o sinal faz investigar (e é gasto); depois de 1 s volta a patrulhar")
+	s3.mudar(g, "vida", 10.0)
+	s3.avancar(0.1)
+	s3.avancar(0.1)
+	_ok(str(g.props.get("estado")) == "Fugir", "estados: a transição de qualquer estado (prioridade 10) interrompe")
+	# plano: esquentar = pegar machado → cortar → acender (mais barato que cortar com a mão)
+	var acoes := []
+	for a: Array in [["pegar_machado", "", "tem_machado", 2.0, 0.0], ["cortar", "tem_machado", "tem_madeira", 2.0, 0.0], ["cortar_com_mao", "", "tem_madeira", 8.0, 0.0], ["acender", "tem_madeira", "fogo", 1.0, 0.0]]:
+		var ac := CowDecisao.acao_plano(str(a[0]))
+		ac["precisa"] = a[1]
+		ac["faz"] = a[2]
+		ac["custo"] = a[3]
+		acoes.append(ac)
+	var fatos := {"tem_machado": false, "tem_madeira": false, "fogo": false}
+	var pl := CowDecisao.planejar(fatos, acoes, {"fogo": true})
+	_ok(bool(pl["ok"]) and pl["passos"] == [0, 1, 3] and float(pl["custo"]) == 5.0, "plano: o caminho mais barato (pegar machado → cortar → acender, custo 5): %s" % str(pl["passos"]))
+	(acoes[0] as Dictionary)["risco"] = 5.0
+	var pl2 := CowDecisao.planejar(fatos, acoes, {"fogo": true}, 300, 8, 1.0)
+	_ok(pl2["passos"] == [2, 3], "plano: com risco alto no machado, prefere a mão: %s" % str(pl2["passos"]))
+	(acoes[0] as Dictionary)["risco"] = 0.0
+	var pl3 := CowDecisao.planejar(fatos, acoes, {"fogo": true, "voar": true})
+	_ok(not bool(pl3["ok"]), "plano impossível: não acha (e para no limite)")
+	_ok(CowDecisao.fatos_de("tem_semente, não cansado") == {"tem_semente": true, "cansado": false}, "fatos escritos: \"não\" = falso")
+	var m4 := CowMente.nova("lenhador", "Lenhador")
+	m4["pensar"] = 0.1
+	m4["decisao"] = "plano"
+	var pf: Dictionary = m4["plano"]
+	for f: Array in [["tem_machado", "machado"], ["tem_madeira", "madeira"], ["fogo", "fogo"]]:
+		pf["fatos"].append({"nome": f[0], "teste": _t("propriedade", "prop", f[1], "≥", 1.0)})
+	pf["acoes"] = acoes
+	pf["objetivos"] = [{"nome": "Esquentar", "quer": "fogo", "peso": 1.0, "consideracoes": []}]
+	var s4 := _sim_mente(m4, [{"nome": "machado", "tipo": "num", "inicial": 0.0}, {"nome": "madeira", "tipo": "num", "inicial": 0.0}, {"nome": "fogo", "tipo": "num", "inicial": 0.0}])
+	var l := s4.criar("bicho", {"posicao": Vector3.ZERO})
+	var feitos: Array = []
+	var falhou_uma := false
+	for i in 60:
+		s4.avancar(0.1)
+		var est := str(l.props.get("estado", ""))
+		if est != "" and (feitos.is_empty() or feitos[-1] != est):
+			feitos.append(est)
+		# as "regras" de mentira: cada ação faz o que diz e termina (cortar falha na primeira vez)
+		var ac2: Dictionary = l.ia.get("acao", {})
+		if not ac2.is_empty() and str(ac2.get("fim", "")) == "":
+			match est:
+				"pegar_machado":
+					s4.mudar(l, "machado", 1.0)
+					CowDecisao.terminar(s4, l, true)
+				"cortar":
+					if not falhou_uma:
+						falhou_uma = true
+						CowDecisao.terminar(s4, l, false)
+					else:
+						s4.mudar(l, "madeira", 1.0)
+						CowDecisao.terminar(s4, l, true)
+				"acender":
+					s4.mudar(l, "fogo", 1.0)
+					CowDecisao.terminar(s4, l, true)
+	var hs := " | ".join((l.ia.get("hist", []) as Array).map(func(x: Array) -> String: return str(x[1])))
+	_ok(float(l.props.get("fogo", 0.0)) == 1.0 and feitos.has("pegar_machado") and hs.count("plano para") >= 2 and hs.contains("falhou"), "plano no jogo: faz as ações, planeja de novo quando uma falha e cumpre o objetivo (%s)" % ", ".join(feitos))
+	# memória: limite, importância, esquecer; crença ao contar
+	var m5 := CowMente.nova("mem", "Mem")
+	m5["memoria"] = {"limite": 2.0, "esquece_por_hora": 0.0}
+	var s5 := _sim_mente(m5)
+	var a5 := s5.criar("bicho", {"posicao": Vector3.ZERO})
+	var b5 := s5.criar("bicho", {"posicao": Vector3(2, 0, 0)})
+	s5.avancar(0.1)
+	CowIA.lembrar(s5, a5, "lobo", Vector3(9, 0, 9), 0.0, 5.0)
+	CowIA.lembrar(s5, a5, "flor", 1.0, 0.0, 0.5)
+	CowIA.lembrar(s5, a5, "rio", 2.0, 0.0, 2.0)
+	_ok((a5.ia["mem"] as Dictionary).has("lobo") and (a5.ia["mem"] as Dictionary).has("rio") and not (a5.ia["mem"] as Dictionary).has("flor"), "memória cheia: esquece a menos importante")
+	CowIA.contar(s5, a5, "lobo", 5.0)
+	var lb := CowIA.lembranca(s5, b5, "lobo")
+	_ok(not lb.is_empty() and _perto(float(lb["cert"]), 0.7) and int(lb["fonte"]) == a5.id, "quem ouve acredita menos (certeza 0,7) e sabe quem contou")
+	# ordens e reputação
+	CowIA.entrar_grupo(s5, a5, "vila")
+	CowIA.entrar_grupo(s5, b5, "vila")
+	CowIA.dar_ordem(s5, "vila", "colher", Vector3(3, 0, 3))
+	_ok(str(CowIA.ordem_de(s5, b5).get("ordem")) == "colher" and (b5.ia["sinais"] as Dictionary).has("ordem"), "ordem do grupo chega em todos (com o sinal \"ordem\")")
+	var forasteiro := s5.criar("comida", {"posicao": Vector3(1, 0, 0)})
+	CowIA.mudar_relacao(a5, forasteiro, "amizade", 40.0)
+	CowIA.mudar_relacao(b5, forasteiro, "amizade", -20.0)
+	_ok(_perto(CowIA.reputacao(s5, forasteiro, "vila", "amizade"), 10.0), "reputação: a média do grupo")
+	_ok(CowIA.lider(s5, "vila") == a5, "líder: o primeiro, sem escolha")
+	# save: a máquina de estados e o plano continuam
+	var foto := CowSalvar.foto(s3)
+	var s6 := _sim_mente(m3, [{"nome": "vida", "tipo": "num", "inicial": 100.0}])
+	CowSalvar.aplicar(s6, JSON.parse_string(JSON.stringify(foto)))
+	var g6: CowEntidade = null
+	for e6: CowEntidade in s6.entidades.values():
+		if e6.modelo == "bicho":
+			g6 = e6
+	_ok(g6 != null and str((g6.ia.get("fsm", {}) as Dictionary).get("atual", "")) == "Fugir", "save: a máquina de estados volta no mesmo estado")
+	# laboratório: prévia sem jogo
+	var pv := CowDecisao.previa(m, {}, func(t5: Dictionary) -> float: return 70.0 if str(t5.get("prop", "")) == "fome" else 0.0)
+	_ok(str(pv["acao"]) == "comer", "laboratório: com fome 70 a árvore escolhe comer")
+	var pv2 := CowDecisao.previa(m4, {}, func(_t6: Dictionary) -> float: return 0.0)
+	_ok((pv2["gp"].get("passos", []) as Array).size() == 3, "laboratório: mostra o plano")
+
+
 ## Criação de personagem: seletor (cada jeito de mudar), atributos com pontos, campo de texto, a tela
 ## pronta e a demonstração.
 func _teste_criacao() -> void:

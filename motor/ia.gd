@@ -1,11 +1,14 @@
 class_name CowIA
 extends RefCounted
 ## A parte das mentes que roda no jogo (veja CowMente): necessidades e emoções mudando com o tempo,
-## percepção (ver e ouvir), decisão por pontuação, memórias, relações, grupos e aprendizado.
+## percepção (ver e ouvir), decisão (pontuação aqui; árvore, estados e plano em CowDecisao), memórias
+## e crenças, relações, reputação, grupos, ordens e aprendizado.
 ## Tudo fica em e.ia (de qualquer entidade, com mente ou não):
 ##   {"prox", "ult", "desde", "ligada", "pts": {comportamento: nota}, "vistos": {id: ent},
-##    "mem": {assunto: {"valor", "quando", "ate"}}, "rel": {id: {tipo: valor}}, "grupos": {nome: true},
-##    "apr": {comportamento: quanto aprendeu}}
+##    "mem": {assunto: {"valor", "quando", "ate", "imp" (importância), "cert" (certeza: 1 = viu, menos =
+##    ouviu dizer), "fonte" (id de quem contou, -1 = ela mesma)}}, "rel": {id: {tipo: valor}},
+##    "grupos": {nome: true}, "apr": {comportamento: quanto aprendeu}, "sinais": {nome: quando},
+##    "hist": [[quando, o que decidiu e por quê]], "acao", "bt", "vis", "fsm", "gp" (CowDecisao)}
 
 const REL_MIN := -100.0
 const REL_MAX := 100.0
@@ -13,7 +16,8 @@ const REL_MAX := 100.0
 
 static func dados(e: CowEntidade) -> Dictionary:
 	if e.ia.is_empty():
-		e.ia = {"prox": 0.0, "ult": 0.0, "desde": 0.0, "ligada": true, "pts": {}, "vistos": {}, "mem": {}, "rel": {}, "grupos": {}, "apr": {}}
+		e.ia = {"prox": 0.0, "ult": 0.0, "desde": 0.0, "ligada": true, "pts": {}, "vistos": {}, "mem": {}, "rel": {}, "grupos": {}, "apr": {},
+			"sinais": {}, "hist": [], "bt": {}, "vis": {}}
 	return e.ia
 
 
@@ -38,10 +42,15 @@ static func nascer(sim: CowSim, e: CowEntidade, m: Dictionary, escritas: Diction
 
 static func passo(sim: CowSim) -> void:
 	var sph := float(sim.projeto.calendario["segundos_por_hora"])
+	var feitas := 0
 	for e: CowEntidade in sim._mentes.values():
 		var d: Dictionary = e.ia
 		if sim.tempo < float(d["prox"]) or not e.viva or sim.pausados.has(e.id):
 			continue
+		# orçamento: passou do limite deste quadro, ela pensa no próximo
+		if sim.ia_por_quadro > 0 and feitas >= sim.ia_por_quadro:
+			break
+		feitas += 1
 		var m := sim.mente_do(e)
 		if m.is_empty():
 			continue
@@ -75,6 +84,16 @@ static func _taxas(sim: CowSim, e: CowEntidade, m: Dictionary, horas: float) -> 
 		if v2 is float or v2 is int:
 			sim.mudar(e, x["nome"], move_toward(float(v2), float(x.get("repouso", 0.0)), float(x.get("volta_por_hora", 0.0)) * horas))
 	sim.depurar = dep
+	# esquecer: a importância das lembranças cai com as horas; a de importância 0 some
+	var mm: Dictionary = m.get("memoria", {})
+	var cai := float(mm.get("esquece_por_hora", 0.0))
+	if cai > 0.0 and not e.ia.is_empty():
+		var mem: Dictionary = e.ia["mem"]
+		for k: String in mem.keys():
+			var l: Dictionary = mem[k]
+			l["imp"] = float(l.get("imp", 1.0)) - cai * horas
+			if float(l["imp"]) <= 0.0:
+				mem.erase(k)
 
 
 ## Um ator da cena que está tocando não decide sozinho (a cena manda nele).
@@ -123,6 +142,7 @@ static func perceber(sim: CowSim, e: CowEntidade, m: Dictionary) -> void:
 				lista.append_array(sim.perto(pos, raio, mid, e))
 	var frente3 := CowOps._frente(e)
 	var frente := Vector2(frente3.x, frente3.z)
+	var lembra := bool(pc.get("lembrar", false))
 	var agora := {}
 	var antes: Dictionary = d["vistos"]
 	var solidos: Array = []  # os sólidos por perto, juntados uma vez só (não para cada um que ela vê)
@@ -143,8 +163,16 @@ static func perceber(sim: CowSim, e: CowEntidade, m: Dictionary) -> void:
 		if sentido == "":
 			continue
 		agora[o.id] = o
-		if not antes.has(o.id) and e.ouvintes.has("_perceber"):
-			sim._fila.append(["_perceber", {"quem": o, "sentido": sentido, "metros": dist}, e, sim._geracao + 1])
+		if lembra:
+			# o que ela viu: onde e quando (o lugar é o daquela hora; ele pode ter saído de lá)
+			var nm := str(sim.projeto.modelos.get(o.modelo, {}).get("nome", o.modelo))
+			lembrar(sim, e, "viu " + nm, p, float(pc.get("lembrar_por", 0.0)), float(pc.get("lembrar_imp", 1.0)))
+			(d["mem"]["viu " + nm] as Dictionary)["quem"] = o
+		if not antes.has(o.id):
+			if bool(pc.get("reagir", true)):
+				d["prox"] = minf(float(d["prox"]), sim.tempo)  # alguém novo: pensa já, sem esperar a vez
+			if e.ouvintes.has("_perceber"):
+				sim._fila.append(["_perceber", {"quem": o, "sentido": sentido, "metros": dist}, e, sim._geracao + 1])
 	for id: int in antes:
 		if not agora.has(id) and e.ouvintes.has("_perder"):
 			sim._fila.append(["_perder", {"quem": antes[id]}, e, sim._geracao + 1])
@@ -197,18 +225,25 @@ static func decidir(sim: CowSim, e: CowEntidade, m: Dictionary) -> String:
 	var d := dados(e)
 	var atual := str(e.props.get("estado", ""))
 	var medidas := {}  # a mesma medida (a distância até o lobo) usada por vários comportamentos: mede uma vez
+	if str(m.get("decisao", "pontuacao")) != "pontuacao":
+		return CowDecisao.decidir(sim, e, m, medidas)
 	var pts := CowMente.pontuar(m, func(c: Dictionary, nome: String) -> float: return _medida(sim, e, c, nome, medidas), d["apr"], atual, sim.rng)
 	d["pts"] = pts
 	var esc := CowMente.escolher(pts)
 	if esc != "" and esc != atual:
 		d["desde"] = sim.tempo
 		sim.mudar_estado(e, esc)
+		if d.has("hist"):
+			var nt := float(pts[esc])
+			(d["hist"] as Array).append([sim.tempo, "%s (nota %.2f%s)" % [esc, nt, (", antes " + atual) if atual != "" else ""]])
+			if (d["hist"] as Array).size() > CowDecisao.HIST_MAX:
+				(d["hist"] as Array).pop_front()
 	return esc if esc != "" else atual
 
 
 static func _medida(sim: CowSim, e: CowEntidade, c: Dictionary, nome: String, medidas: Dictionary) -> float:
 	var en := str(c.get("entrada", ""))
-	if en == "acaso" or en == "tempo_nele":
+	if en in ["acaso", "tempo_nele", "sinal", "fim"]:
 		return medir(sim, e, c, nome)
 	var k := CowMente.chave(c)
 	if en == "distancia":
@@ -258,6 +293,19 @@ static func medir(sim: CowSim, e: CowEntidade, c: Dictionary, comportamento := "
 			return _num(sim._calcular_caixinha(cx, e)) if cx != "" else 0.0
 		"acaso":
 			return sim.rng.randf()
+		"sinal":
+			var q: Variant = (dados(e)["sinais"] as Dictionary).get(str(c.get("assunto", "")))
+			return sim.tempo - float(q) if q != null else 1e9
+		"ordem":
+			return 1.0 if str(ordem_de(sim, e).get("ordem", "")) == str(c.get("assunto", "")) else 0.0
+		"fim":
+			var uf: Array = dados(e).get("ult_fim", [])
+			if uf.is_empty():
+				return 0.0
+			var desde := float((dados(e).get("fsm", {}) as Dictionary).get("desde", -INF))
+			var quer := str(c.get("assunto", ""))
+			var res := "sucesso" if str(uf[1]) == CowDecisao.CERTO else "falha"
+			return 1.0 if float(uf[2]) >= desde and (quer == "" or quer == res) else 0.0
 	return 0.0
 
 
@@ -297,11 +345,28 @@ static func _mais_perto(sim: CowSim, e: CowEntidade, pos: Vector3, raio: float, 
 
 # --- memória -----------------------------------------------------------------------------------
 
-## Guarda uma lembrança. "por" segundos (0 = para sempre).
-static func lembrar(sim: CowSim, e: CowEntidade, assunto: String, valor: Variant, por := 0.0) -> void:
+## Guarda uma lembrança. "por" segundos (0 = para sempre). "imp": importância (as menos importantes
+## são esquecidas primeiro quando passa do limite da mente). "cert": certeza (1 = viu com os olhos;
+## quem ouviu dizer acredita menos). "fonte": quem contou (null = ela mesma).
+static func lembrar(sim: CowSim, e: CowEntidade, assunto: String, valor: Variant, por := 0.0, imp := 1.0, cert := 1.0, fonte: CowEntidade = null) -> void:
 	if e == null or assunto == "":
 		return
-	dados(e)["mem"][assunto] = {"valor": valor, "quando": sim.tempo, "ate": sim.tempo + por if por > 0.0 else INF}
+	var mem: Dictionary = dados(e)["mem"]
+	mem[assunto] = {"valor": valor, "quando": sim.tempo, "ate": sim.tempo + por if por > 0.0 else INF, "imp": imp, "cert": clampf(cert, 0.0, 1.0), "fonte": fonte.id if fonte else -1}
+	var limite := int(float(sim.mente_do(e).get("memoria", {}).get("limite", 0.0))) if sim._mentes.has(e.id) else 0
+	if limite > 0 and mem.size() > limite:
+		# esquece a menos importante (e, entre iguais, a mais antiga)
+		var pior := ""
+		var pv := INF
+		for k: String in mem:
+			if k == assunto:
+				continue
+			var l: Dictionary = mem[k]
+			var v := float(l.get("imp", 1.0)) * 1e6 + float(l["quando"])
+			if v < pv:
+				pv = v
+				pior = k
+		mem.erase(pior)
 
 
 ## A lembrança (vazia se não tem ou se já passou).
@@ -320,7 +385,7 @@ static func lembranca(sim: CowSim, e: CowEntidade, assunto: String) -> Dictionar
 
 ## Conta uma lembrança para quem está perto (com mente, ou do modelo dado). Cada um passa a lembrar
 ## (pelo tempo que ainda faltava) e recebe "Ao ficar sabendo". Devolve quantos ouviram.
-static func contar(sim: CowSim, quem: CowEntidade, assunto: String, raio: float, modelo := "") -> int:
+static func contar(sim: CowSim, quem: CowEntidade, assunto: String, raio: float, modelo := "", confianca := 0.7) -> int:
 	var l := lembranca(sim, quem, assunto)
 	var pos: Variant = quem.props.get("posicao") if quem else null
 	if l.is_empty() or not (pos is Vector3):
@@ -331,7 +396,11 @@ static func contar(sim: CowSim, quem: CowEntidade, assunto: String, raio: float,
 		if mid == "" and not sim._mentes.has(o.id):
 			continue
 		var resta := float(l["ate"]) - sim.tempo
-		lembrar(sim, o, assunto, l["valor"], resta if resta < INF else 0.0)
+		# quem ouve acredita, mas um pouco menos (o que aconteceu × o que ela acha que aconteceu)
+		var ja := lembranca(sim, o, assunto)
+		if not ja.is_empty() and float(ja.get("cert", 1.0)) > float(l.get("cert", 1.0)) * confianca:
+			continue  # ela já sabia melhor
+		lembrar(sim, o, assunto, l["valor"], resta if resta < INF else 0.0, float(l.get("imp", 1.0)), float(l.get("cert", 1.0)) * confianca, quem)
 		n += 1
 		if o.ouvintes.has("_saber"):
 			sim._fila.append(["_saber", {"assunto": assunto, "valor": l["valor"], "quem": quem}, o, sim._geracao + 1])
@@ -440,3 +509,65 @@ static func bando(sim: CowSim, e: CowEntidade, grupo: String, passo: float, vizi
 	sim.mudar(e, "posicao", sim.mover_sem_atravessar(e, pos, pos + dir * passo))
 	sim.mudar(e, "giro", rad_to_deg(atan2(dir.x, dir.z)))
 	return true
+
+
+
+# --- sinais, ordens, líderes e reputação ---------------------------------------------------------
+
+## Avisa a mente de algo (barulho, foi atacada, ordem): as condições "sinal" veem há quanto tempo, e
+## ela pensa já.
+static func sinal(sim: CowSim, e: CowEntidade, nome: String) -> void:
+	if e == null or nome == "":
+		return
+	var d := dados(e)
+	(d["sinais"] as Dictionary)[nome] = sim.tempo
+	d["prox"] = minf(float(d.get("prox", 0.0)), sim.tempo)
+
+
+## Uma ordem para o grupo todo (atacar, voltar, colher): fica valendo até outra. Cada membro recebe o
+## sinal "ordem" e pensa já.
+static func dar_ordem(sim: CowSim, grupo: String, ordem: String, alvo: Variant = null, de: CowEntidade = null) -> int:
+	if grupo == "":
+		return 0
+	sim.ordens[grupo] = {"ordem": ordem, "alvo": alvo, "de": de.id if de else -1, "quando": sim.tempo}
+	var n := 0
+	for o: CowEntidade in membros(sim, grupo):
+		sinal(sim, o, "ordem")
+		n += 1
+	return n
+
+
+## A ordem que vale para ela (do grupo mais recente que deu ordem). Vazio se nenhuma.
+static func ordem_de(sim: CowSim, e: CowEntidade) -> Dictionary:
+	if e == null or e.ia.is_empty():
+		return {}
+	var melhor := {}
+	for g: String in e.ia["grupos"]:
+		var o: Dictionary = sim.ordens.get(g, {})
+		if not o.is_empty() and (melhor.is_empty() or float(o["quando"]) > float(melhor["quando"])):
+			melhor = o.duplicate()
+			melhor["grupo"] = g
+	return melhor
+
+
+## Quem manda no grupo: o escolhido, ou (sem escolha) o primeiro membro.
+static func lider(sim: CowSim, grupo: String) -> CowEntidade:
+	var id: Variant = sim.lideres.get(grupo)
+	if id != null:
+		var e := sim.achar(int(id))
+		if e and e.viva and (sim.grupos.get(grupo, {}) as Dictionary).has(e.id):
+			return e
+	var ms := membros(sim, grupo)
+	return ms[0] if not ms.is_empty() else null
+
+
+## A reputação de alguém num grupo: a média do que os membros sentem por ele (num tipo de relação).
+static func reputacao(sim: CowSim, alvo: CowEntidade, grupo: String, tipo: String) -> float:
+	var soma := 0.0
+	var n := 0
+	for o: CowEntidade in membros(sim, grupo):
+		if o == alvo:
+			continue
+		soma += relacao(o, alvo, tipo)
+		n += 1
+	return soma / n if n > 0 else 0.0

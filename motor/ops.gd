@@ -428,10 +428,10 @@ func _montar() -> void:
 	_op("ia.ligar", "IA", "Ligar ou desligar a mente", "Desligada, a mente não escolhe comportamento (as necessidades e a percepção continuam). Para o jogador controlar alguém, ou para um estado posto pelas regras ficar.", [["entidade", "entidade", null], ["ligada", "sim_nao", true]], [], ">então", f_ligar_mente)
 	_op("ia.percebe", "IA", "Percebe?", "Se a entidade está vendo ou ouvindo o alvo agora.", [["entidade", "entidade", null], ["alvo", "entidade", null]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return e != null and CowIA.percebe(e, p.e("alvo")))
 	_op("ia.percebidos", "IA", "Quem percebe", "Todos que a entidade vê ou ouve agora. Com modelo, só desse modelo.", [["entidade", "entidade", null], ["modelo", "texto", "", MOD]], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return CowIA.percebidos(p.sim, e, p.t("modelo")) if e else [])
-	_op("ia.lembrar", "IA", "Lembrar", "Guarda uma lembrança: um assunto com um valor (um lugar, alguém, um número). \"por\": quantos segundos ela dura (0 = para sempre).", [["entidade", "entidade", null], ["assunto", "texto", "", ASS], ["valor", "qualquer", null], ["por", "num", 0.0]], [], ">então", func(p: CowPasso) -> String: CowIA.lembrar(p.sim, p.e("entidade"), p.t("assunto"), p.v("valor"), p.n("por")); return "então")
-	_op("ia.lembranca", "IA", "Lembrança", "O que a entidade lembra deste assunto e há quantos segundos.", [["entidade", "entidade", null], ["assunto", "texto", "", ASS]], [["tem", "sim_nao"], ["valor", "qualquer"], ["há", "num"]], "", f_lembranca)
+	_op("ia.lembrar", "IA", "Lembrar", "Guarda uma lembrança: um assunto com um valor (um lugar, alguém, um número). \"por\": quantos segundos ela dura (0 = para sempre). \"importância\": as menos importantes são esquecidas primeiro (limite e esquecimento da mente).", [["entidade", "entidade", null], ["assunto", "texto", "", ASS], ["valor", "qualquer", null], ["por", "num", 0.0], ["importância", "num", 1.0]], [], ">então", func(p: CowPasso) -> String: CowIA.lembrar(p.sim, p.e("entidade"), p.t("assunto"), p.v("valor"), p.n("por"), p.n("importância")); return "então")
+	_op("ia.lembranca", "IA", "Lembrança", "O que a entidade lembra deste assunto, há quantos segundos, com que certeza (1 = viu; menos = ouviu dizer) e quem contou.", [["entidade", "entidade", null], ["assunto", "texto", "", ASS]], [["tem", "sim_nao"], ["valor", "qualquer"], ["há", "num"], ["certeza", "num"], ["quem contou", "entidade"], ["importância", "num"]], "", f_lembranca)
 	_op("ia.esquecer", "IA", "Esquecer", "Apaga a lembrança deste assunto.", [["entidade", "entidade", null], ["assunto", "texto", "", ASS]], [], ">então", f_esquecer)
-	_op("ia.contar", "IA", "Contar para quem está perto", "Passa uma lembrança para quem tem mente (ou é do modelo) até tantos metros. Eles passam a lembrar e recebem \"Ao ficar sabendo\". Boato, alarme, fofoca.", [["entidade", "entidade", null], ["assunto", "texto", "", ASS], ["raio", "num", 8.0], ["modelo", "texto", "", MOD]], [["ouviram", "num"]], ">então", func(p: CowPasso) -> String: var e := p.e("entidade"); p.sai("ouviram", float(CowIA.contar(p.sim, e, p.t("assunto"), p.n("raio"), p.t("modelo"))) if e else 0.0); return "então")
+	_op("ia.contar", "IA", "Contar para quem está perto", "Passa uma lembrança para quem tem mente (ou é do modelo) até tantos metros. Eles passam a lembrar (acreditando um pouco menos: certeza vezes \"confiança\") e recebem \"Ao ficar sabendo\". Boato, alarme, fofoca.", [["entidade", "entidade", null], ["assunto", "texto", "", ASS], ["raio", "num", 8.0], ["modelo", "texto", "", MOD], ["confiança", "num", 0.7]], [["ouviram", "num"]], ">então", func(p: CowPasso) -> String: var e := p.e("entidade"); p.sai("ouviram", float(CowIA.contar(p.sim, e, p.t("assunto"), p.n("raio"), p.t("modelo"), p.n("confiança"))) if e else 0.0); return "então")
 	_op("ia.relacao", "IA", "Relação", "O que uma entidade sente pela outra, de −100 a 100, num tipo que você escolhe (amizade, medo, respeito, dívida...). Começa em 0.", [["de", "entidade", null], ["com", "entidade", null], ["tipo", "texto", "amizade", REL]], [["valor", "num"]], "", func(p: CowPasso) -> Variant: return CowIA.relacao(p.e("de"), p.e("com"), p.t("tipo")))
 	_op("ia.mudar_relacao", "IA", "Mudar relação", "Soma na relação (ela fica entre −100 e 100). \"mútua\": muda nos dois sentidos.", [["de", "entidade", null], ["com", "entidade", null], ["tipo", "texto", "amizade", REL], ["quanto", "num", 10.0], ["mútua", "sim_nao", false]], [], ">então", func(p: CowPasso) -> String: CowIA.mudar_relacao(p.e("de"), p.e("com"), p.t("tipo"), p.n("quanto"), p.b("mútua")); return "então")
 	_op("ia.preferido", "IA", "Quem mais (ou menos) sente", "Entre quem a entidade conhece, quem tem a relação maior neste tipo (ou a menor, sem \"mais\"). O melhor amigo, o maior inimigo.", [["entidade", "entidade", null], ["tipo", "texto", "amizade", REL], ["mais", "sim_nao", true]], [["entidade", "entidade"], ["valor", "num"]], "", f_preferido)
@@ -442,6 +442,40 @@ func _montar() -> void:
 	_op("ia.bando", "IA", "Andar em bando", "Um passo junto com o grupo: chega perto dos outros, não encosta (\"espaço\" em metros), vira para onde eles viram e, com alvo (ponto ou entidade), vai junto para lá. Use em \"A cada quadro\" ou \"A cada\".", [["entidade", "entidade", null], ["grupo", "texto", "", GRP], ["passo", "num", 0.1], ["vizinhos", "num", 8.0], ["espaço", "num", 1.5], ["alvo", "qualquer", null]], [], ">andou,parado", func(p: CowPasso) -> String: var e := p.e("entidade"); return "andou" if e and CowIA.bando(p.sim, e, p.t("grupo"), p.n("passo"), p.n("vizinhos"), p.n("espaço"), p.v("alvo")) else "parado")
 	_op("ia.fugir", "IA", "Fugir de", "Um passo para longe de um ponto ou de alguém (sem atravessar paredes). Segue por \"longe\" quando já está a tantos metros.", [["entidade", "entidade", null], ["de", "qualquer", null], ["passo", "num", 0.2], ["distância", "num", 12.0]], [], ">fugindo,longe", f_fugir)
 	_op("ia.reforcar", "IA", "Aprender", "A entidade passa a gostar mais (quanto > 0) ou menos (quanto < 0) de um comportamento: a nota dele vai vezes 1 + o que ela aprendeu. Ex.: comeu e passou mal, −0,3 em \"comer\".", [["entidade", "entidade", null], ["comportamento", "texto", "", CMP], ["quanto", "num", 0.1]], [], ">então", f_reforcar)
+	_op("ia.terminar", "IA", "Terminar ação", "A ação que a mente mandou fazer (árvore, estados ou plano) acabou: deu certo ou falhou. Ponha no fim do que a regra faz em \"Ao entrar no estado\" (comeu, chegou, abriu a porta).", [["entidade", "entidade", null], ["deu certo", "sim_nao", true]], [], ">então", func(p: CowPasso) -> String: CowDecisao.terminar(p.sim, p.e("entidade"), p.b("deu certo")); return "então")
+	_op("ia.sinal", "IA", "Avisar a mente", "Dá um sinal para a mente (ouviu barulho, foi atacada, viu fogo): as condições \"sinal\" das árvores, estados e planos veem há quanto tempo, e ela pensa já.", [["entidade", "entidade", null], ["sinal", "texto", "barulho"]], [], ">então", func(p: CowPasso) -> String: CowIA.sinal(p.sim, p.e("entidade"), p.t("sinal")); return "então")
+	_op("ia.dar_ordem", "IA", "Dar ordem ao grupo", "Uma ordem para todos do grupo (atacar, recuar, colher, voltar para a vila), com um alvo opcional (alguém ou um lugar). Vale até a próxima. As mentes veem pela condição \"ordem do grupo\" e podem andar até o alvo.", [["grupo", "texto", "", GRP], ["ordem", "texto", "atacar"], ["alvo", "qualquer", null], ["quem manda", "entidade", null]], [["receberam", "num"]], ">então", func(p: CowPasso) -> String: p.sai("receberam", float(CowIA.dar_ordem(p.sim, p.t("grupo"), p.t("ordem"), p.v("alvo"), p.e("quem manda")))); return "então")
+	_op("ia.ordem", "IA", "Ordem que recebeu", "A ordem do grupo que vale para a entidade (a mais nova entre os grupos dela).", [["entidade", "entidade", null]], [["ordem", "texto"], ["alvo", "qualquer"], ["grupo", "texto"], ["há", "num"]], "", f_ordem)
+	_op("ia.lider", "IA", "Líder do grupo", "Quem manda no grupo (o escolhido, ou o primeiro que entrou).", [["grupo", "texto", "", GRP]], [["entidade", "entidade"]], "", func(p: CowPasso) -> Variant: return CowIA.lider(p.sim, p.t("grupo")))
+	_op("ia.escolher_lider", "IA", "Escolher líder", "Põe alguém como quem manda no grupo (ele entra no grupo se não estava).", [["grupo", "texto", "", GRP], ["entidade", "entidade", null]], [], ">então", func(p: CowPasso) -> String:
+		var e := p.e("entidade")
+		if e and p.t("grupo") != "":
+			CowIA.entrar_grupo(p.sim, e, p.t("grupo"))
+			p.sim.lideres[p.t("grupo")] = e.id
+		return "então")
+	_op("ia.reputacao", "IA", "Reputação", "O que um grupo acha de alguém: a média da relação dos membros com ele (num tipo: amizade, respeito, medo...). Para vilas, reinos, guildas, facções.", [["alvo", "entidade", null], ["grupo", "texto", "", GRP], ["tipo", "texto", "amizade", REL]], [["valor", "num"]], "", func(p: CowPasso) -> Variant: return CowIA.reputacao(p.sim, p.e("alvo"), p.t("grupo"), p.t("tipo")))
+	_op("ia.plano", "IA", "Plano dela", "O objetivo que a mente escolheu, as ações do plano e a da vez (mente com Plano).", [["entidade", "entidade", null]], [["objetivo", "texto"], ["ações", "lista"], ["agora", "texto"]], "", f_plano)
+	_op("ia.estado_mente", "IA", "Estado da mente", "Em que estado da máquina de estados ela está (mente com Estados).", [["entidade", "entidade", null]], [["estado", "texto"], ["há", "num"]], "", func(p: CowPasso) -> Variant:
+		var e := p.e("entidade")
+		var st: Dictionary = e.ia.get("fsm", {}) if e and not e.ia.is_empty() else {}
+		return {"estado": str(st.get("atual", "")), "há": p.sim.tempo - float(st.get("desde", p.sim.tempo))})
+	_op("ia.ir_estado", "IA", "Mudar estado da mente", "Põe a máquina de estados dela neste estado agora (ignora as transições).", [["entidade", "entidade", null], ["estado", "texto", "", EST]], [], ">então", func(p: CowPasso) -> String:
+		var e := p.e("entidade")
+		if e:
+			var c := CowDecisao.contexto(p.sim, e, p.sim.mente_do(e), func(_t: Dictionary) -> float: return 0.0)
+			if not (c["d"] as Dictionary).has("fsm"):
+				(c["d"] as Dictionary)["fsm"] = {}
+			CowDecisao._entrar(c, p.t("estado"), "regra")
+			e.ia["prox"] = p.sim.tempo
+		return "então")
+	_op("ia.por_que", "IA", "Por que está fazendo", "O caminho da decisão de agora (ex.: \"Prioridades › Fugir\") e a última coisa que ela decidiu.", [["entidade", "entidade", null]], [["motivo", "texto"], ["última", "texto"]], "", func(p: CowPasso) -> Variant:
+		var e := p.e("entidade")
+		if e == null or e.ia.is_empty():
+			return {"motivo": "", "última": ""}
+		var h: Array = e.ia.get("hist", [])
+		return {"motivo": str(e.ia.get("mot", "")), "última": str(h[-1][1]) if not h.is_empty() else ""})
+	_op("ev.planejou", "Eventos", "Ao fazer um plano", "Quando a mente (com Plano) faz um plano novo: o objetivo e as ações em ordem.", [], [["objetivo", "texto"], ["passos", "lista"]], "*então")
+	_op("ev.estado_mente", "Eventos", "Ao mudar o estado da mente", "Quando a máquina de estados da mente muda de estado (de \"antes\" para \"depois\").", [], [["antes", "texto"], ["depois", "texto"]], "*então")
 	_op("ia.aprendido", "IA", "O que aprendeu", "Quanto a entidade aprendeu a gostar (+) ou não (−) de um comportamento.", [["entidade", "entidade", null], ["comportamento", "texto", "", CMP]], [["valor", "num"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return float(e.ia.get("apr", {}).get(p.t("comportamento"), 0.0)) if e else 0.0)
 	_op("ev.fim_cena", "Eventos", "Ao terminar a cena", "Quando uma cena chega no fim (ou é pulada). Ponha no Mundo ou em quem precisar saber.", [], [["cena", "texto"]], "*então")
 	var MATC := {"dica": "material"}
@@ -1728,8 +1762,28 @@ func f_comportamento(p: CowPasso) -> Variant:
 func f_lembranca(p: CowPasso) -> Variant:
 	var l := CowIA.lembranca(p.sim, p.e("entidade"), p.t("assunto"))
 	if l.is_empty():
-		return {"tem": false, "valor": null, "há": 0.0}
-	return {"tem": true, "valor": l["valor"], "há": p.sim.tempo - float(l["quando"])}
+		return {"tem": false, "valor": null, "há": 0.0, "certeza": 0.0, "quem contou": null, "importância": 0.0}
+	var f := int(l.get("fonte", -1))
+	return {"tem": true, "valor": l["valor"], "há": p.sim.tempo - float(l["quando"]), "certeza": float(l.get("cert", 1.0)),
+		"quem contou": p.sim.achar(f) if f >= 0 else null, "importância": float(l.get("imp", 1.0))}
+
+
+func f_ordem(p: CowPasso) -> Variant:
+	var o := CowIA.ordem_de(p.sim, p.e("entidade"))
+	if o.is_empty():
+		return {"ordem": "", "alvo": null, "grupo": "", "há": 0.0}
+	return {"ordem": str(o["ordem"]), "alvo": o.get("alvo"), "grupo": str(o["grupo"]), "há": p.sim.tempo - float(o["quando"])}
+
+
+func f_plano(p: CowPasso) -> Variant:
+	var e := p.e("entidade")
+	var gp: Dictionary = e.ia.get("gp", {}) if e and not e.ia.is_empty() else {}
+	if gp.is_empty():
+		return {"objetivo": "", "ações": [], "agora": ""}
+	var acoes: Array = (p.sim.mente_do(e).get("plano", {}) as Dictionary).get("acoes", [])
+	var nomes: Array = (gp.get("passos", []) as Array).map(func(i: int) -> String: return str(acoes[i].get("nome", "")) if i < acoes.size() else "")
+	var i := int(gp.get("i", 0))
+	return {"objetivo": str(gp.get("objetivo", "")), "ações": nomes, "agora": str(nomes[i]) if i < nomes.size() else ""}
 
 
 func f_preferido(p: CowPasso) -> Variant:
@@ -1768,18 +1822,23 @@ func f_caminhar(p: CowPasso) -> String:
 	var e := p.e("entidade")
 	if e == null:
 		return "sem caminho"
-	var alvo := p.p("destino")
+	return passo_ate(p.sim, e, p.p("destino"), p.n("passo"))
+
+
+## Um passo até o destino, achando caminho em volta de paredes ("andando", "chegou" ou "sem caminho").
+static func passo_ate(sim: CowSim, e: CowEntidade, destino: Vector3, passo: float) -> String:
+	var alvo := destino
 	var pos: Vector3 = e.props.get("posicao", Vector3.ZERO)
 	var quer := alvo  # com a altura: em cima do piso ou embaixo dele são lugares diferentes
 	alvo.y = pos.y
-	if pos.distance_to(alvo) <= p.n("passo") and (p.sim._volumes.is_empty() or absf(pos.y - p.sim.apoio(quer.x, quer.z, quer.y, e)) <= 0.6):
-		p.sim.mudar(e, "posicao", alvo)
+	if pos.distance_to(alvo) <= passo and (sim._volumes.is_empty() or absf(pos.y - sim.apoio(quer.x, quer.z, quer.y, e)) <= 0.6):
+		sim.mudar(e, "posicao", alvo)
 		if e.has_meta("_caminho"):
 			e.remove_meta("_caminho")
 		return "chegou"
 	var m: Dictionary = e.get_meta("_caminho", {})
 	if m.is_empty() or (m["alvo"] as Vector3).distance_to(quer) > 1.0:
-		m = {"alvo": quer, "pts": p.sim.caminho(e, pos, quer if not p.sim._volumes.is_empty() else alvo), "i": 0}
+		m = {"alvo": quer, "pts": sim.caminho(e, pos, quer if not sim._volumes.is_empty() else alvo), "i": 0}
 		e.set_meta("_caminho", m)
 	var pts: Array = m["pts"]
 	if pts.is_empty():
@@ -1788,15 +1847,15 @@ func f_caminhar(p: CowPasso) -> String:
 	var prox: Vector3 = pts[mini(i, pts.size() - 1)]
 	prox.y = pos.y
 	var d := prox - pos
-	if d.length() <= p.n("passo"):
+	if d.length() <= passo:
 		m["i"] = i + 1
-		p.sim.mudar(e, "posicao", p.sim.mover_sem_atravessar(e, pos, prox))
+		sim.mudar(e, "posicao", sim.mover_sem_atravessar(e, pos, prox))
 		return "andando"
-	var novo := p.sim.mover_sem_atravessar(e, pos, pos + d.normalized() * p.n("passo"))
+	var novo := sim.mover_sem_atravessar(e, pos, pos + d.normalized() * passo)
 	if novo.is_equal_approx(pos):
 		e.remove_meta("_caminho")  # travou: acha outro caminho na próxima vez
-	p.sim.mudar(e, "posicao", novo)
-	p.sim.mudar(e, "giro", rad_to_deg(atan2(d.x, d.z)))
+	sim.mudar(e, "posicao", novo)
+	sim.mudar(e, "giro", rad_to_deg(atan2(d.x, d.z)))
 	return "andando"
 
 

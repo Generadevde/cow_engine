@@ -12,11 +12,13 @@ extends RefCounted
 ##   fazendo, "acaso": 0..1 de sorte na decisão, "necessidades": [{"nome", "inicio", "por_hora", "min",
 ##   "max"}], "tracos": [{"nome", "de", "ate"}], "emocoes": [{"nome", "repouso", "volta_por_hora"}],
 ##   "percepcao": {"ver", "angulo", "ouvir", "paredes", "percebe": [modelos]},
-##   "comportamentos": [{"nome", "peso", "ligado", "consideracoes": [consideração]}]}
+##   "comportamentos": [{"nome", "peso", "ligado", "consideracoes": [consideração]}],
+##   "decisao", "arvore", "estados", "plano" (os outros jeitos de decidir: veja CowDecisao),
+##   "memoria": {"limite": quantas lembranças cabem (0 = sem limite), "esquece_por_hora"}}
 ## consideração = {"entrada", "prop", "modelo", "raio", "tipo", "assunto", "medida", "caixinha",
 ##   "de", "ate", "curva"}
 
-const ENTRADAS := ["propriedade", "distancia", "quantos", "percebidos", "hora", "relacao", "lembranca", "tempo_nele", "caixinha", "acaso"]
+const ENTRADAS := ["propriedade", "distancia", "quantos", "percebidos", "hora", "relacao", "lembranca", "tempo_nele", "caixinha", "acaso", "sinal", "ordem", "fim"]
 const NOME_ENTRADA := {
 	"propriedade": "Uma propriedade dela",
 	"distancia": "Distância até o mais perto de um modelo",
@@ -28,6 +30,9 @@ const NOME_ENTRADA := {
 	"tempo_nele": "Há quanto tempo está neste comportamento",
 	"caixinha": "Uma caixinha de cálculo sua",
 	"acaso": "Sorte (um número ao acaso)",
+	"sinal": "Há quanto tempo recebeu um sinal (s)",
+	"ordem": "A ordem do grupo é esta (1 = sim)",
+	"fim": "A ação acabou de terminar (1 = sim)",
 }
 const CURVAS := ["sobe", "desce", "sobe devagar", "sobe rápido", "desce devagar", "desce rápido", "meio", "pontas", "degrau", "dentro", "fora"]
 const NOME_CURVA := {
@@ -41,7 +46,9 @@ const NOME_CURVA := {
 static func nova(id: String, nome: String) -> Dictionary:
 	return {"id": id, "nome": nome, "pensar": 0.5, "inercia": 0.15, "acaso": 0.0,
 		"necessidades": [], "tracos": [], "emocoes": [],
-		"percepcao": {"ver": 12.0, "angulo": 140.0, "ouvir": 4.0, "paredes": true, "percebe": []},
+		"percepcao": {"ver": 12.0, "angulo": 140.0, "ouvir": 4.0, "paredes": true, "percebe": [], "reagir": true, "lembrar": false},
+		"memoria": {"limite": 0.0, "esquece_por_hora": 0.0},
+		"decisao": "pontuacao", "arvore": {}, "estados": {"inicial": "", "lista": [], "qualquer": []}, "plano": CowDecisao.plano_novo(),
 		"comportamentos": []}
 
 
@@ -83,6 +90,11 @@ static func consideracao(entrada := "propriedade") -> Dictionary:
 			c["ate"] = 30.0
 			c["curva"] = "desce"
 		"acaso":
+			c["ate"] = 1.0
+		"sinal":
+			c["ate"] = 10.0
+			c["curva"] = "desce"
+		"ordem", "fim":
 			c["ate"] = 1.0
 	return c
 
@@ -148,6 +160,8 @@ static func chave(c: Dictionary) -> String:
 			return "lembranca:%s:%s" % [c.get("assunto", ""), c.get("medida", "")]
 		"caixinha":
 			return "caixinha:" + str(c.get("caixinha", ""))
+		"sinal", "ordem", "fim":
+			return "%s:%s" % [c["entrada"], c.get("assunto", "")]
 	return str(c.get("entrada", ""))
 
 
