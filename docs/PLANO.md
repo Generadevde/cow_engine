@@ -335,6 +335,31 @@ Depois disso volta o Estúdio de Mundos, na ordem de prioridade da diretriz de M
 - Falta: progresso e cancelar durante uma geração longa (hoje ela roda de uma vez, com o limite de proteção),
   mundos maiores que um chão só (chunks).
 
+### Poderes e combate (0.7.1)
+
+Análise pela diretriz de poderes: já existiam propriedades livres (vida, mana, fúria, qualquer uma), eventos,
+estados (para combos, bloqueio, esquiva, atordoado), esperar e "a cada" (golpes com tempo, veneno), sorte,
+fórmulas, perto e mais perto, mover, efeitos visuais, trocar material e emitir eventos. Faltava o que não dá
+para montar só com isso: coisas que voam e acertam, áreas de impacto com forma, empurrão com física,
+mudar por um tempo e voltar, recarga, interromper, tremer a tela e um jeito de ver o que acontece.
+
+Feito (nada de atributo, fórmula de dano ou tipo de poder fixo):
+- "Lançar": cria um projétil de qualquer modelo (com efeito, se o modelo tiver), com velocidade, gravidade
+  (arco), alcance, raio e "atravessa". Ele acerta coisas, bate em paredes e no chão. Eventos "Ao acertar"
+  (no projétil), "Ao ser acertado" (no alvo, com o dono) e "Ao bater" (com a parede, se foi nela; a parede
+  também recebe "Ao ser acertado", para estruturas que quebram).
+- "Quem está na área": círculo, cone, linha ou quadrado, com filtro de modelo; devolve a lista.
+- "Empurrar": força numa direção (e para cima); desliza, para aos poucos pelo atrito e não atravessa paredes.
+- "Mudar por um tempo": soma e depois tira (lentidão, força extra, veneno com "A cada").
+- "Recarga pronta?": habilidade de tantos em tantos segundos (segue por "pode" ou "ainda não").
+- "Interromper": cancela o que a entidade estava esperando para fazer.
+- "Para onde olha" e "Tremer a câmera".
+- Testar: no jogo, F3 mostra as áreas de impacto, as trajetórias dos projéteis e os números que mudam
+  (vida −25) subindo em cima de quem mudou. Um mundo "arena" com alvos serve de laboratório de habilidades.
+- Uma habilidade inteira (custo, recarga, golpe, efeito, tremor) vira caixinha reutilizável pela Fábrica.
+- Falta: animações e sons sincronizados (os estúdios de Animação e Som ainda não existem) e uma tela de
+  configuração rápida de poderes (hoje é pelas caixinhas).
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

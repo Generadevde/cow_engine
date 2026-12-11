@@ -579,6 +579,9 @@ func _rodar_teste() -> void:
 		"gerar":
 			if _quadro == 10:
 				_teste_gerar()
+		"combate":
+			if _quadro == 10:
+				_teste_combate()
 		"materiais":
 			match _quadro:
 				10:
@@ -929,4 +932,51 @@ func _teste_gerar() -> void:
 	for i in 8:
 		await get_tree().process_frame
 	_foto("gerar_area")
+	get_tree().quit()
+
+
+## Fotos do combate com F3 ligado (COW_ESTUDIO_TESTE=combate). Os modelos são criados só aqui.
+func _teste_combate() -> void:
+	var bola := CowProjeto.novo_modelo_vazio("bola_teste", "Bola de fogo")
+	bola["propriedades"] = [{"nome": "efeito", "tipo": "texto", "inicial": "fogo"}]
+	projeto.modelos["bola_teste"] = bola
+	var alvo := CowProjeto.novo_modelo_vazio("alvo_teste", "Alvo")
+	alvo["aparencia"] = "pedra"
+	alvo["propriedades"] = [{"nome": "vida", "tipo": "num", "inicial": 100.0}]
+	alvo["regras"] = ["alvo_teste"]
+	projeto.modelos["alvo_teste"] = alvo
+	var g := CowGrafo.new()
+	g.id = "alvo_teste"
+	g.nome = "Alvo leva dano"
+	var at := g.novo_no("ev.ser_acertado")
+	var da := g.novo_no("dado.somar", {"propriedade": "vida", "quanto": -25.0})
+	var tr := g.novo_no("jog.tremer", {"força": 0.3, "segundos": 0.3})
+	g.ligar(at, "então", da, ">")
+	g.ligar(da, "então", tr, ">")
+	projeto.regras["alvo_teste"] = g
+	ir_para("Mundo")
+	testar()
+	for i in 10:
+		await get_tree().process_frame
+	var s: CowSim = jogar.sim
+	s.depurar = true
+	var h: CowEntidade = s.todas("heroi")[0]
+	var hp: Vector3 = h.props["posicao"]
+	for k in 3:
+		s.criar("alvo_teste", {"posicao": hp + Vector3(6 + k * 0.6, 0, -3 + k * 3)})
+	h.props["giro"] = 90.0
+	var q := CowQuadro.new(CowGrafo.new(), h)
+	var lanca := q.grafo.novo_no("cmb.lancar", {"modelo": "bola_teste", "velocidade": 7.0, "altura": 1.0})
+	q.grafo.ligar(q.grafo.novo_no("ent.eu"), "entidade", lanca, "de")
+	var area := q.grafo.novo_no("cmb.area", {"forma": "cone", "alcance": 9.0, "ângulo": 70.0, "modelo": "alvo_teste"})
+	q.grafo.ligar(q.grafo.novo_no("ent.eu"), "entidade", area, "centro")
+	s._correr(q, lanca)
+	s._calcular(q, area, s.meta(q.grafo, area))
+	for i in 12:
+		await get_tree().process_frame
+	_foto("combate_voo")
+	for i in 30:
+		s._calcular(q, area, s.meta(q.grafo, area))
+		await get_tree().process_frame
+	_foto("combate_acerto")
 	get_tree().quit()

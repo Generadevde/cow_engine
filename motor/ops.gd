@@ -7,7 +7,7 @@ extends RefCounted
 ##   "entra_fluxo", "fsai": [saídas de fluxo], "pura", "evento", "f": Callable(CowPasso)}
 ## extra: {"fixo": true} (só escrito, sem fio), {"dica": "prop"|"evento"|"modelo"|"estado"|"tecla"}, {"opcoes": [...]}
 
-const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Construção", "Terreno", "Regiões", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
+const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Construção", "Terreno", "Regiões", "Combate", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
 const COMPARA := ["=", "≠", ">", "<", "≥", "≤"]
 
 static var _lista := {}
@@ -162,6 +162,17 @@ func _montar() -> void:
 	_op("reg.em", "Regiões", "Regiões no ponto", "As regiões que têm este ponto (a de maior prioridade primeiro).", [["ponto", "ponto", null]], [["regiões", "lista"], ["principal", "texto"]], "", f_regioes_em)
 	_op("reg.dentro", "Regiões", "Está na região?", "Se a entidade está dentro da região.", [["entidade", "entidade", null], ["região", "texto", "", REG]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.e("entidade") != null and p.sim.regioes_de(p.e("entidade")).has(Catalogo.simples(p.t("região"))))
 	_op("reg.valor", "Regiões", "Valor da região", "Lê uma propriedade escrita na região (no espaço Mundo › Regiões).", [["região", "texto", "", REG], ["propriedade", "texto", ""]], [["valor", "qualquer"]], "", func(p: CowPasso) -> Variant: return CowRegiao.achar(p.sim.regioes, p.t("região")).get("props", {}).get(p.t("propriedade")))
+	_op("ev.acertar", "Eventos", "Ao acertar", "Num projétil: quando ele acerta alguém (\"alvo\").", [], [["alvo", "entidade"]], "*então")
+	_op("ev.ser_acertado", "Eventos", "Ao ser acertado", "Quando um projétil acerta esta entidade. \"dono\": quem lançou.", [], [["projétil", "entidade"], ["dono", "entidade"]], "*então")
+	_op("ev.bater", "Eventos", "Ao bater", "Num projétil: quando ele bate numa parede, no chão ou chega no alcance. \"em\": a parede ou coisa sólida (se foi nela).", [], [["onde", "ponto"], ["em", "entidade"]], "*então")
+	_op("cmb.lancar", "Combate", "Lançar", "Cria um projétil (flecha, bola de fogo, pedra, magia...) que voa e acerta coisas. Use \"Ao acertar\" e \"Ao bater\" no modelo dele para dizer o que acontece. Sem direção, vai para onde quem lança está olhando.", [["modelo", "texto", "", MOD], ["de", "entidade", null], ["direção", "ponto", null], ["velocidade", "num", 14.0], ["gravidade", "num", 0.0], ["alcance", "num", 20.0], ["raio", "num", 0.3], ["altura", "num", 1.2], ["atravessa", "sim_nao", false]], [["projétil", "entidade"]], ">então", f_lancar)
+	_op("cmb.area", "Combate", "Quem está na área", "As entidades numa área de impacto: círculo em volta, cone na frente, linha reta ou quadrado. Para golpes, explosões, auras e magias.", [["forma", "opcao", "círculo", {"opcoes": ["círculo", "cone", "linha", "quadrado"]}], ["centro", "entidade", null], ["direção", "ponto", null], ["alcance", "num", 3.0], ["ângulo", "num", 90.0], ["largura", "num", 1.0], ["modelo", "texto", "", MOD], ["sem quem lança", "sim_nao", true]], [["entidades", "lista"], ["quantas", "num"]], "", f_area)
+	_op("cmb.empurrar", "Combate", "Empurrar", "Dá um empurrão (força numa direção): a coisa desliza e para aos poucos, sem atravessar paredes.", [["entidade", "entidade", null], ["direção", "ponto", null], ["força", "num", 8.0], ["para cima", "num", 0.0]], [], ">então", f_empurrar)
+	_op("cmb.mudar_por", "Combate", "Mudar por um tempo", "Soma um valor numa propriedade por alguns segundos e depois tira (veneno, força extra, lentidão). Para sempre, use \"Somar\".", [["entidade", "entidade", null], ["propriedade", "texto", "", PROP], ["quanto", "num", 1.0], ["segundos", "num", 5.0]], [], ">então", f_mudar_por)
+	_op("cmb.pronto", "Combate", "Recarga pronta?", "Uma habilidade só pode ser usada de tantos em tantos segundos. Segue por \"pode\" (e começa a recarga) ou \"ainda não\".", [["entidade", "entidade", null], ["habilidade", "texto", "golpe"], ["recarga", "num", 1.0]], [["falta", "num"]], ">pode,ainda não", f_pronto)
+	_op("cmb.interromper", "Combate", "Interromper", "Cancela o que esta entidade estava esperando para fazer (golpe que ia sair, magia sendo carregada).", [["entidade", "entidade", null]], [], ">então", func(p: CowPasso) -> String: p.sim.interromper(p.e("entidade")); return "então")
+	_op("cmb.olhando", "Combate", "Para onde olha", "A direção para onde a entidade está virada.", [["entidade", "entidade", null]], [["direção", "ponto"]], "", func(p: CowPasso) -> Variant: return _frente(p.e("entidade")))
+	_op("jog.tremer", "Jogador", "Tremer a câmera", "Treme a tela (golpe forte, explosão, terremoto).", [["força", "num", 0.4], ["segundos", "num", 0.4]], [], ">então", func(p: CowPasso) -> String: p.sim.camera["tremor"] = [p.n("força"), p.sim.tempo + p.n("segundos")]; return "então")
 	_op("jog.camera", "Jogador", "Câmera seguir", "A câmera passa a acompanhar esta entidade.", [["entidade", "entidade", null], ["zoom", "num", 14.0]], [], ">então", func(p: CowPasso) -> String: p.sim.camera["seguir"] = p.e("entidade"); p.sim.camera["zoom"] = p.n("zoom"); return "então")
 	_op("jog.aparencia", "Jogador", "Mudar aparência", "Troca a peça de cubinhos que desenha a entidade (ex.: árvore vira toco). Vazio volta para a do modelo.", [["entidade", "entidade", null], ["peça", "texto", "", {"dica": "peca"}]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "aparencia", p.t("peça")); return "então")
 
@@ -457,6 +468,108 @@ func f_regioes_em(p: CowPasso) -> Variant:
 	var pt := p.p("ponto")
 	var l := CowRegiao.em(p.sim.regioes, Vector2(pt.x, pt.z))
 	return {"regiões": l, "principal": l[0] if not l.is_empty() else ""}
+
+
+static func _frente(e: CowEntidade) -> Vector3:
+	if e == null:
+		return Vector3(0, 0, 1)
+	var g := deg_to_rad(float(e.props.get("giro", 0.0)) if e.props.get("giro") is float else 0.0)
+	return Vector3(sin(g), 0, cos(g))
+
+
+func f_lancar(p: CowPasso) -> String:
+	var de := p.e("de")
+	if de == null:
+		return "então"
+	var modelo := p.sim.projeto.resolver_modelo(p.t("modelo"))
+	if modelo == "":
+		p.avisar("Lançar: não achei o modelo \"%s\" do projétil." % p.t("modelo"))
+		return "então"
+	var dir := p.p("direção") if p.ligada("direção") or p.escrito("direção", null) != null else _frente(de)
+	if dir.length() < 0.0001:
+		dir = _frente(de)
+	dir = dir.normalized()
+	var pos: Vector3 = de.props.get("posicao", Vector3.ZERO)
+	var inicio := pos + Vector3(0, p.n("altura"), 0) + Vector3(dir.x, 0, dir.z).normalized() * 0.6
+	var pr := p.sim.criar(modelo, {"posicao": inicio, "velocidade": dir * p.n("velocidade"), "gravidade": p.n("gravidade"), "alcance": p.n("alcance"),
+		"raio": p.n("raio"), "acerta": true, "atravessa": p.b("atravessa"), "dono": de, "_origem": inicio, "giro": rad_to_deg(atan2(dir.x, dir.z))})
+	p.sai("projétil", pr)
+	return "então"
+
+
+func f_area(p: CowPasso) -> Variant:
+	var c := p.e("centro")
+	var centro: Vector3 = c.props.get("posicao", Vector3.ZERO) if c else Vector3.ZERO
+	var dir := p.p("direção") if p.ligada("direção") or p.escrito("direção", null) != null else _frente(c)
+	var d2 := Vector2(dir.x, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.0001 else Vector2(0, 1)
+	var alc := p.n("alcance")
+	var forma := p.t("forma")
+	var modelo := p.sim.projeto.resolver_modelo(p.t("modelo")) if p.t("modelo") != "" else ""
+	var r := []
+	for e: CowEntidade in p.sim.perto(centro, alc + 1.0, modelo):
+		if p.b("sem quem lança") and e == c:
+			continue
+		if e.props.get("acerta", false):
+			continue
+		var ep: Vector3 = e.props["posicao"]
+		var rel := Vector2(ep.x - centro.x, ep.z - centro.z)
+		var dentro := false
+		match forma:
+			"cone":
+				dentro = rel.length() <= alc and (rel.length() < 0.01 or absf(rad_to_deg(d2.angle_to(rel))) <= p.n("ângulo") * 0.5)
+			"linha":
+				var ao := rel.dot(d2)
+				dentro = ao >= 0.0 and ao <= alc and absf(rel.dot(Vector2(-d2.y, d2.x))) <= p.n("largura") * 0.5
+			"quadrado":
+				dentro = absf(rel.x) <= alc and absf(rel.y) <= alc
+			_:
+				dentro = rel.length() <= alc
+		if dentro:
+			r.append(e)
+	if p.sim.depurar:
+		p.sim.marcas.append({"tipo": "area", "forma": forma, "centro": centro, "dir": d2, "alcance": alc, "angulo": p.n("ângulo"), "largura": p.n("largura"), "ate": p.sim.tempo + 0.6})
+	return {"entidades": r, "quantas": float(r.size())}
+
+
+func f_empurrar(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e == null:
+		return "então"
+	var d := p.p("direção")
+	d.y = 0.0
+	if d.length() < 0.0001:
+		d = _frente(e)
+	var v: Vector3 = e.props.get("velocidade", Vector3.ZERO) if e.props.get("velocidade") is Vector3 else Vector3.ZERO
+	p.sim.mudar(e, "velocidade", v + d.normalized() * p.n("força") + Vector3(0, p.n("para cima"), 0))
+	return "então"
+
+
+func f_mudar_por(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	var nome := p.t("propriedade")
+	if e == null or nome == "":
+		return "então"
+	var q := p.n("quanto")
+	var sim: CowSim = p.sim  # o passo é reaproveitado; a função de depois guarda o simulador
+	sim.mudar(e, nome, float(sim.ler(e, nome) if sim.ler(e, nome) is float else 0.0) + q)
+	sim.depois(p.n("segundos"), func() -> void:
+		if e.viva:
+			sim.mudar(e, nome, float(sim.ler(e, nome) if sim.ler(e, nome) is float else 0.0) - q))
+	return "então"
+
+
+func f_pronto(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e == null:
+		return "ainda não"
+	var chave := "_recarga_" + p.t("habilidade")
+	var quando := float(e.get_meta(chave, -INF))
+	if p.sim.tempo >= quando:
+		e.set_meta(chave, p.sim.tempo + p.n("recarga"))
+		p.sai("falta", 0.0)
+		return "pode"
+	p.sai("falta", quando - p.sim.tempo)
+	return "ainda não"
 
 
 func f_zoom(p: CowPasso) -> String:

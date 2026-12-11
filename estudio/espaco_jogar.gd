@@ -15,6 +15,8 @@ var _topo: Label
 var _linhas: Array = []
 var _apertadas := {}
 var _versao_chao := 0
+var _alvo_base := Vector3.ZERO
+var _marcas: Control  ## desenha as áreas, trajetórias e números (F3)
 var _t_chao := 0.0
 
 
@@ -40,6 +42,11 @@ func _ready() -> void:
 	_registro.add_theme_constant_override("shadow_offset_x", 1)
 	_registro.add_theme_constant_override("shadow_offset_y", 1)
 	add_child(_registro)
+	_marcas = Control.new()
+	_marcas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_marcas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marcas.draw.connect(_desenhar_marcas)
+	add_child(_marcas)
 	_dica = CowTema.rotulo("", 15, CowTema.AMBAR)
 	_dica.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_dica.add_theme_color_override("font_shadow_color", Color.BLACK)
@@ -65,6 +72,7 @@ func comecar(p: CowProjeto, mid: String) -> void:
 	_linhas.clear()
 	_registro.text = ""
 	vista.alvo = Vector3.ZERO
+	_alvo_base = Vector3.ZERO
 	vista.pular_zoom(16.0)
 	focus_mode = Control.FOCUS_ALL
 	if is_visible_in_tree():
@@ -130,6 +138,11 @@ func _tecla(ev: InputEvent) -> void:
 		parou.emit()
 		accept_event()
 		return
+	if ev.keycode == KEY_F3 and ev.pressed:
+		sim.depurar = not sim.depurar
+		sim.marcas.clear()
+		accept_event()
+		return
 	var nome := nome_da_tecla(ev)
 	if ev.pressed:
 		_apertadas[nome] = true
@@ -167,11 +180,20 @@ func _process(delta: float) -> void:
 	if seg is CowEntidade and seg.viva:
 		var pos: Vector3 = seg.props.get("posicao", Vector3.ZERO)
 		foco = Vector3(pos.x, vista.terreno.altura_em(pos.x, pos.z) if vista.terreno else 0.0, pos.z)
-		vista.alvo = vista.alvo.lerp(foco, clampf(delta * 6.0, 0.0, 1.0))
+		_alvo_base = _alvo_base.lerp(foco, clampf(delta * 6.0, 0.0, 1.0))
+	else:
+		_alvo_base = vista.alvo
+	vista.alvo = _alvo_base
+	var tr: Variant = sim.camera.get("tremor")
+	if tr is Array and sim.tempo < float(tr[1]):
+		var forca := float(tr[0]) * clampf((float(tr[1]) - sim.tempo) / 0.4, 0.0, 1.0)
+		vista.alvo += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * forca
+	if sim.depurar:
+		_marcas.queue_redraw()
 	sim.camera["zoom"] = vista.limitar(float(sim.camera.get("zoom", 16.0)))
 	vista.zoom_alvo = sim.camera["zoom"]
 	vista.giro = float(sim.camera.get("giro", 45.0))
-	_topo.text = "Dia %d · %02d h · %s        Esc para parar" % [sim.dia(), sim.hora(), sim.estacao()]
+	_topo.text = "Dia %d · %02d h · %s        Esc para parar · F3 %s áreas e números" % [sim.dia(), sim.hora(), sim.estacao(), "esconde" if sim.depurar else "mostra"]
 	var txt := []
 	for l: Array in _linhas:
 		l[1] -= delta
@@ -192,3 +214,56 @@ func _process(delta: float) -> void:
 				_dica.position = p - Vector2(80, 10)
 				_dica.size = Vector2(160, 20)
 				break
+
+
+
+## F3: o que as regras de combate e poderes fazem, desenhado por cima (áreas, trajetórias, números).
+func _desenhar_marcas() -> void:
+	if sim == null or not sim.depurar:
+		return
+	var fonte := get_theme_default_font()
+	for m: Dictionary in sim.marcas:
+		var falta := float(m["ate"]) - sim.tempo
+		match str(m["tipo"]):
+			"rastro":
+				var a := _tela(m["de"])
+				var b := _tela(m["para"])
+				_marcas.draw_line(a, b, Color(1, 0.85, 0.3, clampf(falta, 0.1, 1.0)), 2.0)
+			"numero":
+				var p0: Vector3 = m["onde"]
+				var subida := (1.2 - falta) * 0.8
+				var sp := _tela(Vector3(p0.x, p0.y + 2.2 + subida, p0.z))
+				var cor := Color(1, 0.4, 0.35) if str(m["texto"]).contains("-") else Color(0.5, 1, 0.6)
+				cor.a = clampf(falta / 0.6, 0.0, 1.0)
+				_marcas.draw_string(fonte, sp - Vector2(30, 0), str(m["texto"]), HORIZONTAL_ALIGNMENT_CENTER, 60, 15, cor)
+			"area":
+				var c: Vector3 = m["centro"]
+				var d: Vector2 = m["dir"]
+				var alc := float(m["alcance"])
+				var pts := PackedVector2Array()
+				match str(m["forma"]):
+					"cone":
+						var meio := float(m["angulo"]) * 0.5
+						pts.append(_tela(c))
+						for k in 13:
+							var ang := deg_to_rad(-meio + meio * 2.0 * k / 12.0)
+							var v := d.rotated(ang) * alc
+							pts.append(_tela(c + Vector3(v.x, 0, v.y)))
+						pts.append(_tela(c))
+					"linha":
+						var lado := Vector2(-d.y, d.x) * float(m["largura"]) * 0.5
+						for q: Vector2 in [lado, lado + d * alc, -lado + d * alc, -lado, lado]:
+							pts.append(_tela(c + Vector3(q.x, 0, q.y)))
+					"quadrado":
+						for q2: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1)]:
+							pts.append(_tela(c + Vector3(q2.x * alc, 0, q2.y * alc)))
+					_:
+						for k2 in 33:
+							var a2 := k2 / 32.0 * TAU
+							pts.append(_tela(c + Vector3(cos(a2) * alc, 0, sin(a2) * alc)))
+				_marcas.draw_polyline(pts, Color(1, 0.3, 0.3, clampf(falta / 0.6, 0.15, 1.0)), 2.0, true)
+
+
+func _tela(p: Vector3) -> Vector2:
+	var y := vista.terreno.altura_em(p.x, p.z) if vista.terreno else 0.0
+	return vista.posicao_na_tela(Vector3(p.x, y + p.y, p.z))

@@ -29,6 +29,7 @@ func _init() -> void:
 	_teste_pincel_e_carimbo()
 	_teste_construcao()
 	_teste_geracao_e_regioes()
+	_teste_combate()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
 		var pasta := ProjectSettings.globalize_path("res://projetos/exemplo")
@@ -825,3 +826,88 @@ func _teste_geracao_e_regioes() -> void:
 	_ok(via.props.get("tempo_aqui") == 0.5, "ao entrar na região leu o valor dela: %s" % str(via.props.get("tempo_aqui")))
 	s.avancar(6.0)
 	_ok(via.props.get("saiu") == 1.0, "ao sair da região contou: %s" % str(via.props.get("saiu")))
+
+
+func _teste_combate() -> void:
+	var p := CowProjeto.new()
+	CowConstrucao.preparar(p)
+	for k in ["mago", "alvo", "flecha"]:
+		p.modelos[k] = CowProjeto.novo_modelo_vazio(k, k.capitalize())
+	p.modelos["alvo"]["propriedades"] = [{"nome": "vida", "tipo": "num", "inicial": 100.0}, {"nome": "velocidade_andar", "tipo": "num", "inicial": 4.0}]
+	p.modelos["alvo"]["regras"] = ["levar"]
+	p.modelos["flecha"]["regras"] = ["flecha"]
+	var g := CowGrafo.new()
+	g.id = "levar"
+	var at := g.novo_no("ev.ser_acertado")
+	var dano := g.novo_no("dado.somar", {"propriedade": "vida", "quanto": -10.0})
+	g.ligar(at, "então", dano, ">")
+	p.regras["levar"] = g
+	var f := CowGrafo.new()
+	f.id = "flecha"
+	var ac := f.novo_no("ev.acertar")
+	var reg := f.novo_no("com.registrar", {"texto": "acertei"})
+	f.ligar(ac, "então", reg, ">")
+	var ba := f.novo_no("ev.bater")
+	var reg2 := f.novo_no("com.registrar", {"texto": "bati"})
+	f.ligar(ba, "então", reg2, ">")
+	p.regras["flecha"] = f
+	var s := CowSim.new(p)
+	var mago := s.criar("mago", {"posicao": Vector3(0, 0, 0), "giro": 0.0})
+	var alvo := s.criar("alvo", {"posicao": Vector3(0, 0, 8)})
+	var q := CowQuadro.new(CowGrafo.new(), mago)
+	var lanca := q.grafo.novo_no("cmb.lancar", {"modelo": "flecha", "velocidade": 16.0, "altura": 1.0})
+	q.grafo.ligar(q.grafo.novo_no("ent.eu"), "entidade", lanca, "de")
+	s.correr_porta(q, "", "")  # nada: só para montar
+	s._correr(q, lanca)
+	s.avancar(1.5)
+	_ok(alvo.props["vida"] == 90.0, "a flecha voou e acertou: vida %s" % alvo.props["vida"])
+	_ok(s.registro.any(func(l: String) -> bool: return l.contains("acertei")) and s.todas("flecha").is_empty(), "Ao acertar rodou e a flecha sumiu")
+	# na parede, bate
+	s.criar("parede", {"posicao": Vector3(4, 0, 0), "giro": 90.0, "comprimento": 6.0})
+	mago.props["giro"] = 90.0
+	s._correr(q, lanca)
+	s.avancar(1.0)
+	_ok(s.registro.any(func(l: String) -> bool: return l.contains("bati")), "na parede, Ao bater")
+	# área em cone: na frente sim, atrás não
+	var a1 := s.criar("alvo", {"posicao": Vector3(2, 0, 0)})
+	var a2 := s.criar("alvo", {"posicao": Vector3(-2, 0, 0)})
+	var qa := CowQuadro.new(CowGrafo.new(), mago)
+	var area := qa.grafo.novo_no("cmb.area", {"forma": "cone", "alcance": 3.0, "ângulo": 90.0, "modelo": "alvo"})
+	qa.grafo.ligar(qa.grafo.novo_no("ent.eu"), "entidade", area, "centro")
+	var dentro: Array = s.valor(qa, area, "entidades") if false else s._calcular(qa, area, s.meta(qa.grafo, area))["entidades"]
+	_ok(dentro.has(a1) and not dentro.has(a2), "área em cone pega só quem está na frente")
+	# empurrão: desliza, para, e não atravessa a parede
+	var emp := s.criar("alvo", {"posicao": Vector3(2.5, 0, 2)})
+	var qe := CowQuadro.new(CowGrafo.new(), emp)
+	var ne := qe.grafo.novo_no("cmb.empurrar", {"direção": Vector3(1, 0, 0), "força": 10.0})
+	s._correr(qe, ne)
+	s.avancar(2.0)
+	var px: float = emp.props["posicao"].x
+	_ok(px > 3.0 and px < 4.0 and not s._moveis.has(emp.id), "o empurrão para na parede e acaba: x = %.2f" % px)
+	# por um tempo
+	var qm := CowQuadro.new(CowGrafo.new(), a1)
+	var nm := qm.grafo.novo_no("cmb.mudar_por", {"propriedade": "velocidade_andar", "quanto": -2.0, "segundos": 1.0})
+	s._correr(qm, nm)
+	_ok(a1.props["velocidade_andar"] == 2.0, "lentidão aplicada")
+	s.avancar(1.1)
+	_ok(a1.props["velocidade_andar"] == 4.0, "e tirada depois do tempo")
+	# recarga
+	var qr := CowQuadro.new(CowGrafo.new(), mago)
+	var pr := qr.grafo.novo_no("cmb.pronto", {"habilidade": "raio", "recarga": 2.0})
+	var conta := qr.grafo.novo_no("dado.somar", {"propriedade": "usos", "quanto": 1.0})
+	qr.grafo.ligar(pr, "pode", conta, ">")
+	s._correr(qr, pr)
+	s._correr(qr, pr)
+	s.avancar(2.1)
+	s._correr(qr, pr)
+	_ok(mago.props.get("usos") == 2.0, "recarga: usou, esperou, usou de novo: %s" % mago.props.get("usos"))
+	# interromper: o golpe que ia sair não sai
+	var qi := CowQuadro.new(CowGrafo.new(), mago)
+	var es := qi.grafo.novo_no("ctl.esperar", {"segundos": 1.0})
+	var gol := qi.grafo.novo_no("dado.somar", {"propriedade": "golpes", "quanto": 1.0})
+	qi.grafo.ligar(es, "depois", gol, ">")
+	s._correr(qi, es)
+	s.avancar(0.5)
+	s.interromper(mago)
+	s.avancar(1.0)
+	_ok(not mago.props.has("golpes"), "interromper cancela o golpe que estava esperando")

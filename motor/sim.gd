@@ -35,7 +35,12 @@ var terreno_versao := 0
 var regioes: Array = []
 var _dentro := {}  ## id -> {nome: true}
 ## Gerando o mundo (editor): as coisas criadas não rodam as regras delas.
-var gerando := false  ## modelo -> aparência (para colisão com construções)
+var gerando := false
+## Coisas que se movem sozinhas (propriedade "velocidade"): projéteis, empurrões, quedas.
+var _moveis := {}
+## Com depurar ligado, as regras deixam marcas para ver (áreas, trajetórias, números que mudam).
+var depurar := false
+var marcas: Array = []  ## {"tipo": "area"|"rastro"|"numero", ..., "ate": tempo}  ## modelo -> aparência (para colisão com construções)
 
 ## Para o laboratório
 var rastrear := false
@@ -113,6 +118,8 @@ func _nova_entidade(modelo: String, props: Dictionary, nome := "") -> CowEntidad
 		_por_modelo[modelo] = {}
 	_por_modelo[modelo][e.id] = e
 	_ligar_ouvintes(e)
+	if e.props.get("velocidade") is Vector3 and (e.props["velocidade"] as Vector3).length() > 0.0001:
+		_moveis[e.id] = e
 	if e.props.get("posicao") is Vector3:
 		_espaco_por(e)
 		if not regioes.is_empty():
@@ -208,6 +215,13 @@ func mudar(e: CowEntidade, nome: String, valor: Variant) -> void:
 	if typeof(antes) == typeof(valor) and antes == valor and not (valor is Array or valor is Dictionary):
 		return
 	e.props[nome] = valor
+	if nome == "velocidade":
+		if valor is Vector3 and (valor as Vector3).length() > 0.0001:
+			_moveis[e.id] = e
+		else:
+			_moveis.erase(e.id)
+	if depurar and (valor is float) and (antes is float) and nome != "posicao" and e.props.get("posicao") is Vector3:
+		marcas.append({"tipo": "numero", "onde": e.props["posicao"], "texto": "%s %+.0f" % [nome, valor - antes] if absf(valor - antes) >= 1.0 else "%s %+.2f" % [nome, valor - antes], "ate": tempo + 1.2, "ent": e.id})
 	if nome == "posicao" and valor is Vector3:
 		_espaco_por(e)
 		if not regioes.is_empty():
@@ -264,6 +278,12 @@ func _chave(no: Dictionary) -> String:
 			return "tecla:" + str(v.get("tecla", "")).to_upper()
 		"ev.gerar":
 			return "_gerar"
+		"ev.acertar":
+			return "_acertou"
+		"ev.ser_acertado":
+			return "_atingido"
+		"ev.bater":
+			return "_bateu"
 		"ev.entrar_regiao":
 			return "entra_reg:" + Catalogo.simples(str(v.get("região", "")))
 		"ev.sair_regiao":
@@ -311,6 +331,82 @@ func _enfileirar(chave: String, saidas: Dictionary, para: Variant) -> void:
 				_fila.append([chave, saidas, x, _geracao + 1])
 	else:
 		_fila.append([chave, saidas, para, _geracao + 1])
+
+
+## Move o que tem velocidade: projéteis (que acertam coisas e batem em paredes e no chão) e
+## coisas empurradas (que param aos poucos pelo atrito). Passos de no máximo 1/30 s.
+func _fisica(dt: float) -> void:
+	if _moveis.is_empty():
+		return
+	var resto := dt
+	while resto > 0.00001:
+		var h := minf(resto, 1.0 / 30.0)
+		resto -= h
+		for e: CowEntidade in _moveis.values():
+			if not e.viva:
+				_moveis.erase(e.id)
+				continue
+			if e.props.get("_some", false):
+				_moveis.erase(e.id)
+				destruir(e)
+				continue
+			var v: Vector3 = e.props.get("velocidade", Vector3.ZERO)
+			var pos: Vector3 = e.props.get("posicao", Vector3.ZERO)
+			v.y -= float(e.props.get("gravidade", 0.0)) * h
+			var novo := pos + v * h
+			var projetil := bool(e.props.get("acerta", false))
+			if not projetil:
+				# empurrado: anda sem atravessar paredes e para aos poucos
+				novo = mover_sem_atravessar(e, pos, novo)
+				novo.y = maxf(novo.y, 0.0)
+				var atr := float(e.props.get("atrito", 4.0))
+				v = v * maxf(1.0 - atr * h, 0.0)
+				v.y = 0.0 if novo.y <= 0.0 else v.y
+				mudar(e, "velocidade", v if v.length() > 0.05 else Vector3.ZERO)
+				mudar(e, "posicao", novo)
+				continue
+			# projétil
+			if depurar:
+				marcas.append({"tipo": "rastro", "de": pos, "para": novo, "ate": tempo + 0.8})
+			var dono: Variant = e.props.get("dono")
+			var raio := float(e.props.get("raio", 0.3))
+			var acertou: CowEntidade = null
+			for o: CowEntidade in perto(novo, raio + 1.5, "", e):
+				if o == dono or o.props.get("acerta", false) or _solido(o):
+					continue
+				var op: Vector3 = o.props["posicao"]
+				var ro := float(o.props.get("raio", 0.5)) if o.props.get("raio") is float else 0.5
+				if Vector2(op.x - novo.x, op.z - novo.z).length() <= raio + ro and novo.y >= op.y - 0.2 and novo.y <= op.y + float(o.props.get("altura_corpo", 2.0)):
+					acertou = o
+					break
+			var parar := false
+			if acertou:
+				if e.ouvintes.has("_acertou"):
+					_fila.append(["_acertou", {"alvo": acertou}, e, _geracao + 1])
+				if acertou.ouvintes.has("_atingido"):
+					_fila.append(["_atingido", {"projétil": e, "dono": dono}, acertou, _geracao + 1])
+				parar = not bool(e.props.get("atravessa", false))
+			else:
+				var parede := bloqueio(e, novo, raio, novo.y)
+				if novo.y < 0.0 or parede:
+					if e.ouvintes.has("_bateu"):
+						_fila.append(["_bateu", {"onde": novo, "em": parede}, e, _geracao + 1])
+					if parede and parede.ouvintes.has("_atingido"):
+						_fila.append(["_atingido", {"projétil": e, "dono": dono}, parede, _geracao + 1])
+					parar = true
+			var origem: Vector3 = e.props.get("_origem", pos)
+			if not parar and float(e.props.get("alcance", 0.0)) > 0.0 and novo.distance_to(origem) > float(e.props["alcance"]):
+				if e.ouvintes.has("_bateu"):
+					_fila.append(["_bateu", {"onde": novo}, e, _geracao + 1])
+				parar = true
+			e.props["velocidade"] = v
+			mudar(e, "posicao", novo)
+			if parar:
+				e.props["_some"] = true
+				e.props["acerta"] = false
+		_despachar()
+	if depurar:
+		marcas = marcas.filter(func(m: Dictionary) -> bool: return float(m["ate"]) > tempo)
 
 
 ## Roda as regras "Ao gerar o mundo" (no Mundo). area vazia = o mundo todo.
@@ -368,14 +464,22 @@ func aparencia_de(e: CowEntidade) -> String:
 ## Se uma entidade de raio "raio" cabe neste ponto (sem bater em paredes, portas fechadas e
 ## coisas com a propriedade "solido").
 func livre(quem: CowEntidade, pos: Vector3, raio := 0.3) -> bool:
+	return bloqueio(quem, pos, raio) == null
+
+
+## O sólido em que uma coisa de raio "raio" bateria neste ponto (parede, porta fechada, coisa "solido"), ou null.
+func bloqueio(quem: CowEntidade, pos: Vector3, raio := 0.3, y := NAN) -> CowEntidade:
 	var pt := Vector2(pos.x, pos.z)
 	for o: CowEntidade in perto(pos, 12.0, "", quem):
-		var forma := aparencia_de(o)
-		if not forma.begins_with("@") and not o.props.get("solido", false):
+		if not _solido(o):
 			continue
-		if CowConstrucao.bate(o.props, forma, pt, raio, pos.y + 0.5):
-			return false
-	return true
+		if CowConstrucao.bate(o.props, aparencia_de(o), pt, raio, (pos.y + 0.5) if is_nan(y) else y):
+			return o
+	return null
+
+
+func _solido(o: CowEntidade) -> bool:
+	return aparencia_de(o).begins_with("@") or bool(o.props.get("solido", false))
 
 
 ## Anda de "de" até "para" sem atravessar sólidos: se bater, tenta escorregar ao longo da parede.
@@ -477,6 +581,7 @@ func avancar(dt: float) -> void:
 		else:
 			break
 	tempo = fim
+	_fisica(dt)
 	if _globais.has("_quadro"):
 		_fila.append(["_quadro", {"dt": dt}, null, 0])
 	_despachar()
@@ -491,12 +596,14 @@ func _rodar_agendado(a: Array) -> void:
 				_disparar(e, a[3], a[4], {})
 		1:  # continuar depois de "Esperar": a2 = quadro, a3 = no, a4 = porta
 			var q: CowQuadro = a[2]
-			if q.eu.viva:
+			if q.eu.viva and int(q.eu.get_meta("interrompido", 0)) == int(a[5] if a[5] != null else 0):
 				_passos = 0
 				abortado = false
 				correr_porta(q, a[3], a[4])
 		2:  # evento com atraso: a2 = chave, a3 = saidas, a4 = para
 			_enfileirar(a[2], a[3], a[4])
+		3:  # função marcada para depois: a2 = Callable
+			(a[2] as Callable).call()
 
 
 ## Quando acontece a próxima coisa marcada (ou -1 se não há nada).
@@ -514,7 +621,18 @@ func proximo_instante() -> float:
 
 
 func continuar_depois(q: CowQuadro, no_id: String, porta: String, segundos: float) -> void:
-	_agendar(tempo + segundos, 1, q, no_id, porta, null)
+	_agendar(tempo + segundos, 1, q, no_id, porta, int(q.eu.get_meta("interrompido", 0)) if q.eu else 0)
+
+
+## Roda uma função daqui a alguns segundos (usado por "Mudar por um tempo").
+func depois(segundos: float, f: Callable) -> void:
+	_agendar(tempo + maxf(segundos, 0.0), 3, f, null, null, null)
+
+
+## Cancela tudo o que esta entidade estava esperando para fazer (golpe interrompido, magia cortada).
+func interromper(e: CowEntidade) -> void:
+	if e:
+		e.set_meta("interrompido", int(e.get_meta("interrompido", 0)) + 1)
 
 
 func _agendar(t: float, tipo: int, a: Variant, b: Variant, c: Variant, d: Variant) -> void:
