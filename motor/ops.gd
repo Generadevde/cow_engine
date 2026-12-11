@@ -7,7 +7,7 @@ extends RefCounted
 ##   "entra_fluxo", "fsai": [saídas de fluxo], "pura", "evento", "f": Callable(CowPasso)}
 ## extra: {"fixo": true} (só escrito, sem fio), {"dica": "prop"|"evento"|"modelo"|"estado"|"tecla"}, {"opcoes": [...]}
 
-const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Construção", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
+const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Construção", "Terreno", "Regiões", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
 const COMPARA := ["=", "≠", ">", "<", "≥", "≤"]
 
 static var _lista := {}
@@ -144,6 +144,24 @@ func _montar() -> void:
 	_op("con.telhado", "Construção", "Construir telhado", "Cria um telhado de duas águas sobre um retângulo. \"altura\": onde ele começa (em cima das paredes).", [["meio", "ponto", null], ["largura", "num", 4.0], ["fundo", "num", 4.0], ["altura", "num", 3.0], ["inclinação", "num", 0.7], ["material", "texto", "Telha", MATC], ["tinta", "num", 16.0]], [["telhado", "entidade"]], ">então", f_con_telhado)
 	_op("con.abertura", "Construção", "Abrir porta ou janela", "Abre um buraco na parede perto do ponto e põe uma porta (que abre com E) ou uma janela.", [["parede", "entidade", null], ["ponto", "ponto", null], ["tipo", "opcao", "porta", {"opcoes": ["porta", "janela"]}]], [["coisa", "entidade"]], ">então", f_con_abertura)
 	_op("con.livre", "Construção", "Cabe aqui?", "Se uma coisa de tal raio cabe neste ponto sem bater em paredes, portas fechadas ou coisas sólidas.", [["ponto", "ponto", null], ["raio", "num", 0.3]], [["cabe", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.livre(null, p.p("ponto"), p.n("raio")))
+	var CHAOS := {"opcoes": CowTerreno.TIPOS.map(func(t: Dictionary) -> String: return t["nome"])}
+	var REG := {"dica": "regiao"}
+	_op("ev.gerar", "Eventos", "Ao gerar o mundo", "Quando o mundo é gerado (botão Gerar no espaço Mundo). Ponha esta regra no Mundo. \"canto_a\" e \"canto_b\": a área sendo gerada.", [], [["semente", "num"], ["tamanho", "num"], ["canto_a", "ponto"], ["canto_b", "ponto"]], "*então")
+	_op("ev.entrar_regiao", "Eventos", "Ao entrar na região", "Quando esta entidade (ou, na regra do Mundo, qualquer uma) entra na região desenhada no mapa.", [["região", "texto", "", {"dica": "regiao", "fixo": true}]], [["quem", "entidade"]], "*então")
+	_op("ev.sair_regiao", "Eventos", "Ao sair da região", "Quando esta entidade (ou, na regra do Mundo, qualquer uma) sai da região.", [["região", "texto", "", {"dica": "regiao", "fixo": true}]], [["quem", "entidade"]], "*então")
+	_op("ter.altura", "Terreno", "Altura do chão", "A altura do chão neste ponto.", [["ponto", "ponto", null]], [["altura", "num"]], "", func(p: CowPasso) -> Variant: return p.sim.terreno.altura_em(p.p("ponto").x, p.p("ponto").z) if p.sim.terreno else 0.0)
+	_op("ter.chao", "Terreno", "Tipo de chão", "O nome do tipo de chão neste ponto (Grama, Terra, Areia...).", [["ponto", "ponto", null]], [["chão", "texto"]], "", func(p: CowPasso) -> Variant: return CowTerreno.TIPOS[p.sim.terreno.tipo_em(p.p("ponto").x, p.p("ponto").z)]["nome"] if p.sim.terreno else "")
+	_op("ter.inclinacao", "Terreno", "Inclinação do chão", "0 = plano; 1 = 45 graus.", [["ponto", "ponto", null]], [["inclinação", "num"]], "", func(p: CowPasso) -> Variant: return p.sim.terreno.inclinacao_em(p.p("ponto").x, p.p("ponto").z) if p.sim.terreno else 0.0)
+	_op("ter.ruido", "Terreno", "Ruído", "Um número de 0 a 1 que muda devagar pelo mundo: a base de morros, ilhas, biomas, temperatura e umidade. \"escala\": de quantos em quantos metros ele muda. Sementes diferentes dão mapas diferentes.", [["ponto", "ponto", null], ["escala", "num", 20.0], ["semente", "num", 1.0], ["camadas", "num", 4.0]], [["valor", "num"]], "", f_ruido)
+	_op("ter.tamanho", "Terreno", "Tamanho do mundo", "Quantos metros o chão tem de lado.", [], [["metros", "num"]], "", func(p: CowPasso) -> Variant: return p.sim.terreno.n * p.sim.terreno.cel if p.sim.terreno else 0.0)
+	_op("ter.mudar_altura", "Terreno", "Mudar altura do chão", "Muda a altura do chão em volta do ponto. \"modo\": definir, somar, no mínimo (só sobe) ou no máximo (só desce).", [["ponto", "ponto", null], ["altura", "num", 0.0], ["raio", "num", 0.0], ["modo", "opcao", "definir", {"opcoes": ["definir", "somar", "no mínimo", "no máximo"]}]], [], ">então", f_mudar_altura)
+	_op("ter.pintar", "Terreno", "Pintar o chão", "Pinta o chão em volta do ponto (raio 0 = só a casa do ponto).", [["ponto", "ponto", null], ["chão", "opcao", "Grama", CHAOS], ["raio", "num", 0.0]], [], ">então", f_pintar_chao)
+	_op("ter.cada_casa", "Terreno", "Para cada casa do chão", "Passa por todo o chão de \"passo\" em \"passo\" metros e faz o que está em \"cada casa\" com o ponto de cada uma.", [["passo", "num", 1.0]], [["ponto", "ponto"]], ">cada casa,fim", f_cada_casa)
+	_op("ter.pincel", "Terreno", "Usar pincel", "Passa um pincel de coisas do espaço Mundo neste ponto (para gerar florestas, vilas...).", [["ponto", "ponto", null], ["pincel", "texto", "", {"dica": "pincel"}], ["raio", "num", 6.0]], [["quantas", "num"]], ">então", f_usar_pincel)
+	_op("ter.carimbo", "Terreno", "Usar carimbo", "Põe um carimbo do espaço Mundo neste ponto.", [["ponto", "ponto", null], ["carimbo", "texto", "", {"dica": "carimbo"}], ["giro", "num", 0.0]], [], ">então", f_usar_carimbo)
+	_op("reg.em", "Regiões", "Regiões no ponto", "As regiões que têm este ponto (a de maior prioridade primeiro).", [["ponto", "ponto", null]], [["regiões", "lista"], ["principal", "texto"]], "", f_regioes_em)
+	_op("reg.dentro", "Regiões", "Está na região?", "Se a entidade está dentro da região.", [["entidade", "entidade", null], ["região", "texto", "", REG]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.e("entidade") != null and p.sim.regioes_de(p.e("entidade")).has(Catalogo.simples(p.t("região"))))
+	_op("reg.valor", "Regiões", "Valor da região", "Lê uma propriedade escrita na região (no espaço Mundo › Regiões).", [["região", "texto", "", REG], ["propriedade", "texto", ""]], [["valor", "qualquer"]], "", func(p: CowPasso) -> Variant: return CowRegiao.achar(p.sim.regioes, p.t("região")).get("props", {}).get(p.t("propriedade")))
 	_op("jog.camera", "Jogador", "Câmera seguir", "A câmera passa a acompanhar esta entidade.", [["entidade", "entidade", null], ["zoom", "num", 14.0]], [], ">então", func(p: CowPasso) -> String: p.sim.camera["seguir"] = p.e("entidade"); p.sim.camera["zoom"] = p.n("zoom"); return "então")
 	_op("jog.aparencia", "Jogador", "Mudar aparência", "Troca a peça de cubinhos que desenha a entidade (ex.: árvore vira toco). Vazio volta para a do modelo.", [["entidade", "entidade", null], ["peça", "texto", "", {"dica": "peca"}]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "aparencia", p.t("peça")); return "então")
 
@@ -311,6 +329,134 @@ func f_con_abertura(p: CowPasso) -> String:
 	var e := _construir(p, r["modelo"], r["props"])
 	p.sai("coisa", e)
 	return "então"
+
+
+static var _ruidos := {}
+
+func f_ruido(p: CowPasso) -> Variant:
+	var sem := int(p.n("semente"))
+	var cam := clampi(int(p.n("camadas")), 1, 8)
+	var k := Vector2i(sem, cam)
+	if not _ruidos.has(k):
+		var r := FastNoiseLite.new()
+		r.seed = sem
+		r.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		r.fractal_octaves = cam
+		r.frequency = 1.0
+		_ruidos[k] = r
+	var pt := p.p("ponto")
+	var esc := maxf(p.n("escala"), 0.01)
+	return clampf((_ruidos[k] as FastNoiseLite).get_noise_2d(pt.x / esc, pt.z / esc) * 0.5 + 0.5, 0.0, 1.0)
+
+
+func f_mudar_altura(p: CowPasso) -> String:
+	var t := p.sim.terreno
+	if t == null:
+		return "então"
+	var pt := p.p("ponto")
+	var r := maxf(p.n("raio"), t.cel * 0.72)
+	var h := p.n("altura")
+	var modo := p.t("modo")
+	var i0 := clampi(int(floor((pt.x - r + t.meio()) / t.cel)), 0, t.n)
+	var i1 := clampi(int(ceil((pt.x + r + t.meio()) / t.cel)), 0, t.n)
+	var j0 := clampi(int(floor((pt.z - r + t.meio()) / t.cel)), 0, t.n)
+	var j1 := clampi(int(ceil((pt.z + r + t.meio()) / t.cel)), 0, t.n)
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			if Vector2(i * t.cel - t.meio() - pt.x, j * t.cel - t.meio() - pt.z).length() > r:
+				continue
+			var k := j * (t.n + 1) + i
+			match modo:
+				"somar":
+					t.alturas[k] += h
+				"no mínimo":
+					t.alturas[k] = maxf(t.alturas[k], h)
+				"no máximo":
+					t.alturas[k] = minf(t.alturas[k], h)
+				_:
+					t.alturas[k] = h
+	p.sim.terreno_versao += 1
+	return "então"
+
+
+func f_pintar_chao(p: CowPasso) -> String:
+	var t := p.sim.terreno
+	if t == null:
+		return "então"
+	var tipo := 0
+	for i in CowTerreno.TIPOS.size():
+		if Catalogo.simples(CowTerreno.TIPOS[i]["nome"]) == Catalogo.simples(p.t("chão")):
+			tipo = i
+	var pt := p.p("ponto")
+	if p.n("raio") <= 0.0:
+		var i := clampi(int((pt.x + t.meio()) / t.cel), 0, t.n - 1)
+		var j := clampi(int((pt.z + t.meio()) / t.cel), 0, t.n - 1)
+		t.chao[j * t.n + i] = tipo
+	else:
+		t.pintar_pincel(pt, p.n("raio"), tipo, "redondo", 0.0)
+	p.sim.terreno_versao += 1
+	return "então"
+
+
+func f_cada_casa(p: CowPasso) -> String:
+	var t := p.sim.terreno
+	if t == null:
+		return "fim"
+	var passo := maxf(p.n("passo"), t.cel * 0.25)
+	var n := int(floor(t.n * t.cel / passo))
+	for j in n:
+		for i in n:
+			p.sai("ponto", Vector3(-t.meio() + (i + 0.5) * passo, 0.0, -t.meio() + (j + 0.5) * passo))
+			p.seguir("cada casa")
+			if p.q.interromper or p.sim.abortado:
+				p.q.interromper = false
+				return "fim"
+	return "fim"
+
+
+func f_usar_pincel(p: CowPasso) -> String:
+	var pc: Dictionary = {}
+	for k: String in p.sim.projeto.pinceis:
+		var x: Dictionary = p.sim.projeto.pinceis[k]
+		if k == p.t("pincel") or Catalogo.simples(str(x.get("nome", ""))) == Catalogo.simples(p.t("pincel")):
+			pc = x
+	if pc.is_empty():
+		p.avisar("Usar pincel: não achei o pincel \"%s\"." % p.t("pincel"))
+		return "então"
+	var pt := p.p("ponto")
+	var perto := []
+	for e: CowEntidade in p.sim.perto(pt, p.n("raio") + float(pc.get("espaco", 1.5)) + 1.0):
+		perto.append({"props": {"posicao": e.props["posicao"]}})
+	var novas := CowPincel.planejar(p.sim.projeto, pc, p.sim.terreno, perto, pt, p.n("raio"), p.sim)
+	for d: Dictionary in novas:
+		p.sim.criar(d["modelo"], d["props"])
+	p.sai("quantas", float(novas.size()))
+	return "então"
+
+
+func f_usar_carimbo(p: CowPasso) -> String:
+	var c: Dictionary = {}
+	for k: String in p.sim.projeto.carimbos:
+		var x: Dictionary = p.sim.projeto.carimbos[k]
+		if k == p.t("carimbo") or Catalogo.simples(str(x.get("nome", ""))) == Catalogo.simples(p.t("carimbo")):
+			c = x
+	if c.is_empty():
+		p.avisar("Usar carimbo: não achei o carimbo \"%s\"." % p.t("carimbo"))
+		return "então"
+	var pt := p.p("ponto")
+	if p.sim.terreno and is_zero_approx(p.n("giro")) and not (c.get("terreno", {}) as Dictionary).is_empty():
+		var tam: Array = c["tam"]
+		p.sim.terreno.colar_regiao(c["terreno"], Vector2(pt.x, pt.z) - Vector2(float(tam[0]), float(tam[1])) * 0.5)
+		p.sim.terreno_versao += 1
+	for d: Dictionary in CowCarimbo.planejar(c, Vector2(pt.x, pt.z), p.n("giro"), 1.0, p.sim.rng.randi()):
+		p.sim.criar(d["modelo"], d["props"], str(d.get("nome", "")))
+	return "então"
+
+
+func f_regioes_em(p: CowPasso) -> Variant:
+	var pt := p.p("ponto")
+	var l := CowRegiao.em(p.sim.regioes, Vector2(pt.x, pt.z))
+	return {"regiões": l, "principal": l[0] if not l.is_empty() else ""}
 
 
 func f_zoom(p: CowPasso) -> String:

@@ -6,8 +6,8 @@ extends HBoxContainer
 signal mudou
 signal recado(texto: String)
 
-enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO, CONSTRUIR }
-const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos", "Construir"]
+enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO, CONSTRUIR, REGIAO, GERAR }
+const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos", "Construir", "Regiões", "Gerar"]
 const DICAS := [
 	"Clique numa coisa para escolher. Arraste para mudar de lugar. Delete apaga. R gira.",
 	"Clique e arraste para pintar o chão do tipo escolhido.",
@@ -18,9 +18,11 @@ const DICAS := [
 	"Arraste para espalhar as coisas do pincel (os pontinhos mostram onde vão cair). Botão direito tira.",
 	"Clique para pôr o carimbo. R gira 90 graus. O contorno mostra onde ele fica.",
 	"Sala, piso e telhado: arraste um retângulo. Parede: arraste de uma ponta à outra. Porta e janela: clique numa parede. Escada: clique (R gira).",
+	"Arraste para desenhar uma região (cidade, reino, zona perigosa). Clique numa região para escolher e dar valores a ela.",
+	"Gera o mundo (ou a área marcada) com as suas regras \"Ao gerar o mundo\". As áreas protegidas não mudam.",
 ]
 ## As ferramentas agrupadas pelo que se quer fazer.
-const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR, F.PINCEL, F.CARIMBO]], ["Construir", [F.CONSTRUIR]], ["Apagar", [F.APAGAR]]]
+const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR, F.PINCEL, F.CARIMBO]], ["Construir", [F.CONSTRUIR]], ["Regiões e geração", [F.REGIAO, F.GERAR]], ["Apagar", [F.APAGAR]]]
 const MODOS_CONSTRUIR := [["sala", "Sala", "Piso com quatro paredes (arraste)"], ["parede", "Parede", "Uma parede (arraste de uma ponta à outra)"],
 	["piso", "Piso", "Só o piso (arraste)"], ["telhado", "Telhado", "Telhado de duas águas em cima das paredes deste andar (arraste)"],
 	["porta", "Porta", "Clique numa parede: abre um buraco e põe uma porta que abre com E"], ["janela", "Janela", "Clique numa parede: abre um buraco com janela"],
@@ -72,6 +74,12 @@ var ver_um_andar := true
 var inclinacao := 0.7
 var escada_giro := 0.0
 var materiais_con := {"parede": [5, 19], "piso": [5, 18], "telhado": [15, 16]}  ## material e tinta
+var forma_regiao := "retangulo"
+var regiao_escolhida := -1
+var semente_gerar := 1
+var limpar_antes := true
+var _reg_a: Variant = null
+var _reg_b: Variant = null
 var _con_a: Variant = null
 var _con_b: Variant = null
 var _semente := 1
@@ -329,6 +337,25 @@ func escolher_ferramenta(f: int) -> void:
 			_controle_pincel()
 		F.CONSTRUIR:
 			_painel_construir_esq()
+		F.REGIAO:
+			var hf := HBoxContainer.new()
+			_esq_extra.add_child(hf)
+			for fm: Array in [["retangulo", "Retângulo"], ["circulo", "Círculo"]]:
+				var b := CowTema.botao(fm[1], "Formato da região nova")
+				b.toggle_mode = true
+				b.button_pressed = fm[0] == forma_regiao
+				b.pressed.connect(func() -> void:
+					forma_regiao = fm[0]
+					escolher_ferramenta(F.REGIAO))
+				hf.add_child(b)
+			var regs := _regioes()
+			for i in regs.size():
+				var b2 := CowTema.botao(("● " if i == regiao_escolhida else "") + str(regs[i].get("nome", "")), "")
+				b2.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				b2.pressed.connect(func() -> void:
+					regiao_escolhida = i
+					escolher_ferramenta(F.REGIAO))
+				_esq_extra.add_child(b2)
 		F.PINCEL:
 			_lista_recursos(projeto.pinceis, pincel_id, "+ Pincel novo", func(id: String) -> void:
 				pincel_id = id
@@ -530,6 +557,12 @@ func _comecar(pos: Vector2) -> void:
 		_arrastando = false
 		return
 	match ferramenta:
+		F.REGIAO:
+			if no_chao == null:
+				return
+			_reg_a = Vector2(no_chao.x, no_chao.z)
+			_reg_b = _reg_a
+			return
 		F.CONSTRUIR:
 			if no_chao == null:
 				return
@@ -587,6 +620,9 @@ func _continuar(pos: Vector2) -> void:
 	if p == null:
 		return
 	match ferramenta:
+		F.REGIAO:
+			if _reg_a != null:
+				_reg_b = Vector2(p.x, p.z)
 		F.CONSTRUIR:
 			if _con_a != null:
 				_con_b = _encaixar(Vector2(p.x, p.z))
@@ -629,6 +665,8 @@ func _entidade_livre(pos: Vector2) -> Variant:
 func _terminar() -> void:
 	if ferramenta == F.CONSTRUIR and _con_a != null:
 		_construir_arraste()
+	if ferramenta == F.REGIAO and _reg_a != null:
+		_regiao_arraste()
 	if _malha_suja:
 		vista.usar_terreno(_terreno)
 		_malha_suja = false
@@ -708,6 +746,12 @@ func _mostrar_dir() -> void:
 		return
 	if ferramenta == F.CONSTRUIR:
 		_painel_construir_dir()
+		return
+	if ferramenta == F.REGIAO:
+		_painel_regiao()
+		return
+	if ferramenta == F.GERAR:
+		_painel_gerar()
 		return
 	if ferramenta == F.CARIMBO:
 		_painel_carimbo()
@@ -1149,6 +1193,32 @@ func _desenhar_sobre() -> void:
 			var pp: Vector3 = e["props"]["posicao"]
 			var sp := vista.posicao_na_tela(Vector3(pp.x, _terreno.altura_em(pp.x, pp.z) + pp.y + 0.05, pp.z))
 			_sobre.draw_circle(sp, 3.0, Color(CowTema.VERDE, 0.95))
+	if ferramenta == F.REGIAO or ferramenta == F.GERAR:
+		var regs := _regioes()
+		for i in regs.size():
+			var r: Dictionary = regs[i]
+			var pts6 := PackedVector2Array()
+			var cont := CowRegiao.contorno(r)
+			for k in cont.size() - 1:
+				for t4 in 5:
+					var q4 := cont[k].lerp(cont[k + 1], t4 / 4.0)
+					pts6.append(vista.posicao_na_tela(Vector3(q4.x, _terreno.altura_em(q4.x, q4.y) + 0.05, q4.y)))
+			if pts6.size() > 1:
+				var corr := CowTema.AMBAR if i == regiao_escolhida else (Color("e0675c") if r.get("protegida", false) else Color("6fb0d0"))
+				_sobre.draw_polyline(pts6, corr, 2.0, true)
+				var mm := pts6[0]
+				for q5 in pts6:
+					if q5.y < mm.y:
+						mm = q5
+				_sobre.draw_string(get_theme_default_font(), mm + Vector2(-20, -6), str(r.get("nome", "")) + ("  (protegida)" if r.get("protegida", false) else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, corr)
+		if _reg_a != null and _reg_b != null:
+			var prev := CowRegiao.nova("", "", forma_regiao, [[_reg_a.x, _reg_a.y], [_reg_b.x, _reg_b.y]])
+			var cont2 := CowRegiao.contorno(prev)
+			var pts7 := PackedVector2Array()
+			for q6 in cont2:
+				pts7.append(vista.posicao_na_tela(Vector3(q6.x, _terreno.altura_em(q6.x, q6.y) + 0.05, q6.y)))
+			if pts7.size() > 1:
+				_sobre.draw_polyline(pts7, CowTema.VERDE, 2.0, true)
 	if ferramenta == F.CONSTRUIR and _con_a != null and _con_b != null:
 		var a: Vector2 = _con_a
 		var b: Vector2 = _con_b
@@ -1699,3 +1769,228 @@ func _posicao_encaixada(modelo: String, p: Vector3) -> Vector3:
 			melhor = dist
 			alvo = cand
 	return alvo
+
+
+
+# --- regiões ----------------------------------------------------------------------------
+
+func _regioes() -> Array:
+	var w: Dictionary = projeto.mundos[mundo_id]
+	if not (w.get("regioes") is Array):
+		w["regioes"] = []
+	return w["regioes"]
+
+
+func _regiao_arraste() -> void:
+	var a: Vector2 = _reg_a
+	var b: Vector2 = _reg_b if _reg_b != null else _reg_a
+	_reg_a = null
+	_reg_b = null
+	var regs := _regioes()
+	if a.distance_to(b) < 0.4:
+		# clique: escolhe a região de cima que tem o ponto
+		regiao_escolhida = -1
+		var melhor := -INF
+		for i in regs.size():
+			if CowRegiao.contem(regs[i], a) and float(regs[i].get("prioridade", 0.0)) > melhor:
+				melhor = float(regs[i].get("prioridade", 0.0))
+				regiao_escolhida = i
+		escolher_ferramenta(F.REGIAO)
+		return
+	var nome := "Região %d" % (regs.size() + 1)
+	regs.append(CowRegiao.nova(CowProjeto.id_de(nome, {}), nome, forma_regiao, [[a.x, a.y], [b.x, b.y]]))
+	regiao_escolhida = regs.size() - 1
+	mudou.emit()
+	escolher_ferramenta(F.REGIAO)
+
+
+func _painel_regiao() -> void:
+	_dir.add_child(CowTema.titulo("Região"))
+	var regs := _regioes()
+	if regiao_escolhida < 0 or regiao_escolhida >= regs.size():
+		_dir.add_child(CowTema.explica("Regiões são áreas com nome e valores seus: uma cidade, um reino, uma zona de combate, uma floresta mágica. As regras sabem quando alguém entra ou sai (\"Ao entrar na região\") e leem os valores (\"Valor da região\"). Arraste no mapa para desenhar uma."))
+		return
+	var r: Dictionary = regs[regiao_escolhida]
+	_dir.add_child(CowPainelModelo._campo_texto(str(r.get("nome", "")), func(t: String) -> void:
+		if t.strip_edges() != "":
+			r["nome"] = t.strip_edges()
+			_sobre.queue_redraw()
+			mudou.emit(), 200, "Nome da região (as regras usam este nome)"))
+	_deslizante(_dir, "Prioridade", "Quando regiões se sobrepõem, a de prioridade maior vem primeiro", float(r.get("prioridade", 0.0)), -10.0, 10.0, 1.0, func(v: float) -> void:
+		r["prioridade"] = v
+		mudou.emit())
+	var cp := CheckBox.new()
+	cp.text = "Protegida (a geração não mexe aqui)"
+	cp.tooltip_text = "Para guardar o que você fez à mão quando gerar ou regenerar o mundo"
+	cp.button_pressed = bool(r.get("protegida", false))
+	cp.toggled.connect(func(on: bool) -> void:
+		r["protegida"] = on
+		_sobre.queue_redraw()
+		mudou.emit())
+	_dir.add_child(cp)
+	_dir.add_child(CowTema.rotulo("Valores da região", 13, CowTema.AMBAR))
+	_dir.add_child(CowTema.explica("Invente o que quiser: temperatura, perigo, dono, música, gravidade..."))
+	var props: Dictionary = r.get("props", {})
+	r["props"] = props
+	for k: String in props.keys():
+		var h := HBoxContainer.new()
+		var ln := CowTema.rotulo(k, 13)
+		ln.custom_minimum_size.x = 100
+		h.add_child(ln)
+		var cv := CowPainelModelo._campo_texto(CowTipos.texto(props[k]), func(t: String) -> void:
+			props[k] = t.replace(",", ".").to_float() if t.replace(",", ".").is_valid_float() else t
+			mudou.emit(), 110)
+		h.add_child(cv)
+		var bx := CowTema.botao("✕", "Tirar este valor")
+		bx.pressed.connect(func() -> void:
+			props.erase(k)
+			mudou.emit()
+			_mostrar_dir())
+		h.add_child(bx)
+		_dir.add_child(h)
+	var hn := HBoxContainer.new()
+	var nn := LineEdit.new()
+	nn.placeholder_text = "nome do valor"
+	nn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hn.add_child(nn)
+	var bn := CowTema.botao("+", "Pôr um valor novo nesta região")
+	bn.pressed.connect(func() -> void:
+		if nn.text.strip_edges() != "":
+			props[nn.text.strip_edges()] = 0.0
+			mudou.emit()
+			_mostrar_dir())
+	hn.add_child(bn)
+	_dir.add_child(hn)
+	_botao_dir("Apagar região", "", func() -> void:
+		regs.remove_at(regiao_escolhida)
+		regiao_escolhida = -1
+		mudou.emit()
+		escolher_ferramenta(F.REGIAO))
+
+
+# --- gerar --------------------------------------------------------------------------------
+
+## As regras do Mundo que têm "Ao gerar o mundo".
+func _regras_de_gerar() -> Array:
+	var r := []
+	for rid: String in projeto.regras_de(CowProjeto.MUNDO):
+		var g: CowGrafo = projeto.regras.get(rid)
+		if g and g.nos.values().any(func(n: Dictionary) -> bool: return n["op"] == "ev.gerar"):
+			r.append(g)
+	return r
+
+
+func _painel_gerar() -> void:
+	_dir.add_child(CowTema.titulo("Gerar"))
+	var regras := _regras_de_gerar()
+	if regras.is_empty():
+		_dir.add_child(CowTema.explica("Gerar usa regras suas: no espaço Lógica, uma regra do Mundo com \"Ao gerar o mundo\" e as caixinhas de Terreno (Para cada casa do chão, Ruído, Mudar altura, Pintar o chão, Usar pincel, Usar carimbo)."))
+		_botao_dir("Criar um gerador para começar", "Cria uma regra simples (morros, lagos, pedras e árvores) para você mudar como quiser", func() -> void:
+			_gerador_exemplo()
+			_mostrar_dir())
+		return
+	_dir.add_child(CowTema.explica("Regras que geram: " + ", ".join(regras.map(func(g: CowGrafo) -> String: return g.nome)) + ". Mude-as no espaço Lógica."))
+	var hs := HBoxContainer.new()
+	hs.add_child(CowTema.rotulo("Semente", 13, CowTema.APAGADO))
+	var sp := SpinBox.new()
+	sp.min_value = 0
+	sp.max_value = 999999
+	sp.value = semente_gerar
+	sp.tooltip_text = "A mesma semente gera o mesmo mundo"
+	sp.value_changed.connect(func(v: float) -> void: semente_gerar = int(v))
+	hs.add_child(sp)
+	var bs := CowTema.botao("Sortear", "")
+	bs.pressed.connect(func() -> void:
+		semente_gerar = randi() % 1000000
+		_mostrar_dir())
+	hs.add_child(bs)
+	_dir.add_child(hs)
+	var cl := CheckBox.new()
+	cl.text = "Tirar as coisas antes (fora das protegidas)"
+	cl.button_pressed = limpar_antes
+	cl.toggled.connect(func(on: bool) -> void: limpar_antes = on)
+	_dir.add_child(cl)
+	_botao_dir("Gerar o mundo todo", "Ctrl+Z desfaz", func() -> void: _gerar(Rect2()))
+	var ret := _area_rect()
+	if ret.size != Vector2.ZERO:
+		_botao_dir("Gerar só na área marcada (%.0f × %.0f m)" % [ret.size.x, ret.size.y], "A área marcada com Selecionar área", func() -> void: _gerar(ret))
+	else:
+		_dir.add_child(CowTema.explica("Para gerar só um pedaço: marque uma área com \"Selecionar área\" e volte aqui."))
+	var prot := _regioes().filter(func(r: Dictionary) -> bool: return r.get("protegida", false)).size()
+	_dir.add_child(CowTema.explica("Regiões protegidas: %d (desenhe em Regiões e marque \"Protegida\" para guardar o que você fez à mão)." % prot))
+
+
+func _gerar(area: Rect2) -> void:
+	_lembrar()
+	var w: Dictionary = projeto.mundos[mundo_id]
+	w["terreno"] = _terreno.para_json()
+	var prot := _regioes().filter(func(r: Dictionary) -> bool: return r.get("protegida", false))
+	var r := CowGerador.gerar(projeto, mundo_id, semente_gerar, area, prot)
+	var ents := _entidades()
+	if area.size == Vector2.ZERO:
+		if limpar_antes:
+			for i in range(ents.size() - 1, -1, -1):
+				var pos: Variant = ents[i].get("props", {}).get("posicao")
+				if pos is Vector3 and not CowGerador._protegido(prot, Vector2(pos.x, pos.z)) and not _camada_info(camada_de(ents[i])).get("travada", false):
+					ents.remove_at(i)
+	else:
+		var apagar: Array = r["apagar"]
+		apagar.reverse()
+		for i: int in apagar:
+			ents.remove_at(i)
+	for e: Dictionary in r["entidades"]:
+		ents.append(e)
+	_terreno = CowTerreno.de_json(r["terreno"])
+	vista.usar_terreno(_terreno)
+	_escolhido = -1
+	_terminar()
+	var av: Array = r["avisos"]
+	recado.emit("Gerado em %d ms: %d coisas novas.%s" % [r["ms"], (r["entidades"] as Array).size(), "" if av.is_empty() else " Aviso: " + str(av[0]["texto"])])
+
+
+## Uma regra de geração simples para começar: morros pelo ruído, água no baixo, pedra no alto, árvores ao acaso.
+func _gerador_exemplo() -> void:
+	var g := CowGrafo.new()
+	g.id = CowProjeto.id_de("Gerar morros", projeto.regras)
+	g.nome = "Gerar morros, lagos e árvores"
+	g.descricao = "Um gerador para começar: mude o ruído, as alturas, os chãos e o que nasce."
+	var ev := g.novo_no("ev.gerar", {}, Vector2(0, 0))
+	var cada := g.novo_no("ter.cada_casa", {"passo": 1.0}, Vector2(220, 0))
+	var ru := g.novo_no("ter.ruido", {"escala": 18.0}, Vector2(220, 200))
+	var al := g.novo_no("mat.formula", {"fórmula": "a * 8 - 2.5"}, Vector2(460, 200))
+	var mu := g.novo_no("ter.mudar_altura", {"raio": 0.8}, Vector2(700, 0))
+	var se1 := g.novo_no("ctl.se", {}, Vector2(940, 0))
+	var c1 := g.novo_no("log.comparar", {"comparação": "<", "b": 0.0}, Vector2(700, 200))
+	var agua := g.novo_no("ter.pintar", {"chão": "Água"}, Vector2(1180, -60))
+	var se2 := g.novo_no("ctl.se", {}, Vector2(1180, 120))
+	var c2 := g.novo_no("log.comparar", {"comparação": ">", "b": 3.5}, Vector2(940, 260))
+	var pedra := g.novo_no("ter.pintar", {"chão": "Pedra"}, Vector2(1420, 60))
+	var sorte := g.novo_no("ctl.chance", {"chance": 0.02}, Vector2(1420, 220))
+	var modelo := _primeiro_modelo()
+	var cria := g.novo_no("ent.criar", {"modelo": modelo}, Vector2(1660, 220))
+	g.ligar(ev, "então", cada, ">")
+	g.ligar(ev, "semente", ru, "semente")
+	g.ligar(cada, "ponto", ru, "ponto")
+	g.ligar(ru, "valor", al, "a")
+	g.ligar(cada, "cada casa", mu, ">")
+	g.ligar(cada, "ponto", mu, "ponto")
+	g.ligar(al, "resultado", mu, "altura")
+	g.ligar(mu, "então", se1, ">")
+	g.ligar(al, "resultado", c1, "a")
+	g.ligar(c1, "sim", se1, "condição")
+	g.ligar(se1, "sim", agua, ">")
+	g.ligar(cada, "ponto", agua, "ponto")
+	g.ligar(se1, "não", se2, ">")
+	g.ligar(al, "resultado", c2, "a")
+	g.ligar(c2, "sim", se2, "condição")
+	g.ligar(se2, "sim", pedra, ">")
+	g.ligar(cada, "ponto", pedra, "ponto")
+	g.ligar(se2, "não", sorte, ">")
+	g.ligar(sorte, "sim", cria, ">")
+	g.ligar(cada, "ponto", cria, "posição")
+	projeto.regras[g.id] = g
+	var m: Dictionary = projeto.modelos[CowProjeto.MUNDO]
+	if not (m["regras"] as Array).has(g.id):
+		m["regras"].append(g.id)
+	mudou.emit()
+	recado.emit("Regra \"%s\" criada no Mundo. Aperte Gerar; depois mude ela no espaço Lógica." % g.nome)

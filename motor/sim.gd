@@ -4,6 +4,7 @@ extends RefCounted
 ## Funciona igual no Cow Studio (para testar) e no jogo exportado.
 
 const LIMITE_PASSOS := 200000  ## caixinhas por acontecimento antes de parar (protege de repetição sem fim)
+var limite_passos := LIMITE_PASSOS  ## a geração de mundos usa um limite maior
 const LIMITE_GERACOES := 64  ## eventos que disparam eventos que disparam eventos...
 const LIMITE_PROFUNDIDADE := 64  ## caixinhas personalizadas uma dentro da outra
 const CEL := 4.0  ## tamanho da casa do índice de espaço, em metros
@@ -26,7 +27,15 @@ var teclas := {}  ## nome da tecla em maiúsculas -> true
 var camera := {"seguir": null, "zoom": 14.0, "giro": 45.0}
 ## Pedidos para a tela (efeitos para mostrar uma vez). Quem desenha lê e esvazia.
 var visuais: Array = []
-var _aparencias := {}  ## modelo -> aparência (para colisão com construções)
+var _aparencias := {}
+## O chão do mundo (para as caixinhas de Terreno). Quem desenha olha terreno_versao para saber se mudou.
+var terreno: CowTerreno
+var terreno_versao := 0
+## As regiões do mundo (veja CowRegiao) e em quais cada entidade está.
+var regioes: Array = []
+var _dentro := {}  ## id -> {nome: true}
+## Gerando o mundo (editor): as coisas criadas não rodam as regras delas.
+var gerando := false  ## modelo -> aparência (para colisão com construções)
 
 ## Para o laboratório
 var rastrear := false
@@ -65,6 +74,9 @@ func iniciar(mundo_id := "") -> void:
 	if mundo_id == "":
 		mundo_id = projeto.mundo_inicial
 	var w: Dictionary = projeto.mundos.get(mundo_id, {})
+	if w.has("terreno"):
+		terreno = CowTerreno.de_json(w["terreno"])
+	regioes = w.get("regioes", [])
 	for d: Dictionary in w.get("entidades", []):
 		for i in int(d.get("quantidade", 1)):
 			var mid := projeto.resolver_modelo(str(d.get("modelo", "")))
@@ -103,6 +115,11 @@ func _nova_entidade(modelo: String, props: Dictionary, nome := "") -> CowEntidad
 	_ligar_ouvintes(e)
 	if e.props.get("posicao") is Vector3:
 		_espaco_por(e)
+		if not regioes.is_empty():
+			var d := {}
+			for nm: String in CowRegiao.em(regioes, Vector2(e.props["posicao"].x, e.props["posicao"].z)):
+				d[Catalogo.simples(nm)] = true
+			_dentro[e.id] = d
 	return e
 
 
@@ -193,6 +210,8 @@ func mudar(e: CowEntidade, nome: String, valor: Variant) -> void:
 	e.props[nome] = valor
 	if nome == "posicao" and valor is Vector3:
 		_espaco_por(e)
+		if not regioes.is_empty():
+			_checar_regioes(e, valor)
 	var k := "mud:" + nome
 	if e.ouvintes.has(k):
 		_fila.append([k, {"antes": antes, "depois": valor}, e, _geracao + 1])
@@ -243,10 +262,18 @@ func _chave(no: Dictionary) -> String:
 			return "_interagir"
 		"ev.tecla":
 			return "tecla:" + str(v.get("tecla", "")).to_upper()
+		"ev.gerar":
+			return "_gerar"
+		"ev.entrar_regiao":
+			return "entra_reg:" + Catalogo.simples(str(v.get("região", "")))
+		"ev.sair_regiao":
+			return "sai_reg:" + Catalogo.simples(str(v.get("região", "")))
 	return ""
 
 
 func _ligar_ouvintes(e: CowEntidade) -> void:
+	if gerando and e.modelo != CowProjeto.MUNDO:
+		return
 	for rid in projeto.regras_de(e.modelo):
 		var g: CowGrafo = projeto.regras.get(rid)
 		if g == null:
@@ -284,6 +311,44 @@ func _enfileirar(chave: String, saidas: Dictionary, para: Variant) -> void:
 				_fila.append([chave, saidas, x, _geracao + 1])
 	else:
 		_fila.append([chave, saidas, para, _geracao + 1])
+
+
+## Roda as regras "Ao gerar o mundo" (no Mundo). area vazia = o mundo todo.
+func gerar(semente: int, area := Rect2()) -> void:
+	if terreno == null:
+		terreno = CowTerreno.novo(48, 1.0)
+	var t := terreno.n * terreno.cel
+	_fila.append(["_gerar", {"semente": float(semente), "tamanho": t, "canto_a": Vector3(area.position.x, 0, area.position.y) if area.size != Vector2.ZERO else Vector3(-t * 0.5, 0, -t * 0.5),
+		"canto_b": Vector3(area.end.x, 0, area.end.y) if area.size != Vector2.ZERO else Vector3(t * 0.5, 0, t * 0.5)}, mundo, 0])
+	_despachar()
+
+
+func _checar_regioes(e: CowEntidade, pos: Vector3) -> void:
+	var agora := {}
+	for nm: String in CowRegiao.em(regioes, Vector2(pos.x, pos.z)):
+		agora[Catalogo.simples(nm)] = true
+	var antes: Dictionary = _dentro.get(e.id, {})
+	if agora == antes:
+		return
+	_dentro[e.id] = agora
+	for nm: String in agora:
+		if not antes.has(nm):
+			_evento_regiao("entra_reg:" + nm, e)
+	for nm: String in antes:
+		if not agora.has(nm):
+			_evento_regiao("sai_reg:" + nm, e)
+
+
+func _evento_regiao(chave: String, e: CowEntidade) -> void:
+	if e.ouvintes.has(chave):
+		_fila.append([chave, {"quem": e}, e, _geracao + 1])
+	if mundo and mundo != e and mundo.ouvintes.has(chave):
+		_fila.append([chave, {"quem": e}, mundo, _geracao + 1])
+
+
+## As regiões em que uma entidade está agora (nomes simplificados).
+func regioes_de(e: CowEntidade) -> Dictionary:
+	return _dentro.get(e.id, {})
 
 
 ## A aparência de uma entidade (dela ou do modelo).
@@ -650,9 +715,9 @@ func _correr(q: CowQuadro, no_id: String) -> void:
 func _executar(q: CowQuadro, no_id: String) -> Array:
 	_passos += 1
 	n_caixinhas += 1
-	if _passos > LIMITE_PASSOS:
+	if _passos > limite_passos:
 		abortado = true
-		avisar("A regra \"%s\" passou de %d caixinhas de uma vez e foi parada. Provavelmente há uma repetição que não termina." % [q.grafo.nome, LIMITE_PASSOS], q.grafo.id, no_id, q.eu)
+		avisar("A regra \"%s\" passou de %d caixinhas de uma vez e foi parada. Provavelmente há uma repetição que não termina." % [q.grafo.nome, limite_passos], q.grafo.id, no_id, q.eu)
 		return []
 	if not q.grafo.nos.has(no_id):
 		return []
@@ -777,7 +842,7 @@ func valor(q: CowQuadro, no_id: String, porta: String, m: Dictionary = {}) -> Va
 func _calcular(q: CowQuadro, no_id: String, m: Dictionary) -> Dictionary:
 	_passos += 1
 	n_caixinhas += 1
-	if _passos > LIMITE_PASSOS:
+	if _passos > limite_passos:
 		abortado = true
 		return {}
 	var op: String = q.grafo.nos[no_id]["op"]

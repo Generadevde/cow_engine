@@ -576,6 +576,9 @@ func _rodar_teste() -> void:
 		"construir":
 			if _quadro == 10:
 				_teste_construir()
+		"gerar":
+			if _quadro == 10:
+				_teste_gerar()
 		"materiais":
 			match _quadro:
 				10:
@@ -882,4 +885,48 @@ func _teste_construir() -> void:
 	for i in 20:
 		await get_tree().process_frame
 	_foto("construir_dentro")
+	get_tree().quit()
+
+
+## Fotos da geração e das regiões (COW_ESTUDIO_TESTE=gerar).
+func _teste_gerar() -> void:
+	ir_para("Mundo")
+	mundo._novo_mundo()
+	var v := mundo.vista
+	v.pular_zoom(52.0)
+	v.hora = 11.0
+	mundo.escolher_ferramenta(CowEspacoMundo.F.GERAR)
+	mundo._gerador_exemplo()
+	mundo.semente_gerar = 4
+	mundo._gerar(Rect2())
+	mundo._mostrar_dir()
+	for i in 8:
+		await get_tree().process_frame
+	_foto("gerar_mundo")
+	mundo.escolher_ferramenta(CowEspacoMundo.F.REGIAO)
+	mundo._reg_a = Vector2(-20, -20)
+	mundo._reg_b = Vector2(-6, -8)
+	mundo._regiao_arraste()
+	var r: Dictionary = mundo._regioes()[0]
+	r["nome"] = "Vila protegida"
+	r["protegida"] = true
+	r["props"] = {"perigo": 0.0, "dono": "Reino do Sul"}
+	mundo.forma_regiao = "circulo"
+	mundo._reg_a = Vector2(10, 8)
+	mundo._reg_b = Vector2(18, 8)
+	mundo._regiao_arraste()
+	mundo._regioes()[1]["nome"] = "Floresta Temporal"
+	mundo.regiao_escolhida = 1
+	mundo.escolher_ferramenta(CowEspacoMundo.F.REGIAO)
+	for i in 8:
+		await get_tree().process_frame
+	_foto("gerar_regioes")
+	mundo._area_a = Vector2(-24, -24)
+	mundo._area_b = Vector2(4, 4)
+	mundo.semente_gerar = 77
+	mundo.escolher_ferramenta(CowEspacoMundo.F.GERAR)
+	mundo._gerar(mundo._area_rect())
+	for i in 8:
+		await get_tree().process_frame
+	_foto("gerar_area")
 	get_tree().quit()

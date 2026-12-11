@@ -315,6 +315,26 @@ Depois disso volta o Estúdio de Mundos, na ordem de prioridade da diretriz de M
 - Falta: NPCs acharem caminho em volta das paredes (hoje eles escorregam, mas não contornam), luz de dentro
   separada da de fora, mobília pronta (é só pôr coisas do projeto dentro).
 
+### Mundos — geração por caixinhas e regiões (0.7.0)
+
+- Evento "Ao gerar o mundo" (regra do Mundo) e caixinhas de Terreno: Para cada casa do chão, Ruído (0 a 1,
+  com escala, semente e camadas: a base de morros, ilhas, biomas, temperatura e umidade), Altura do chão,
+  Mudar altura (definir, somar, no mínimo, no máximo), Pintar o chão, Tipo de chão, Inclinação, Tamanho do
+  mundo, Usar pincel e Usar carimbo (os pincéis e carimbos que você criou viram parte do gerador).
+- Ferramenta "Gerar": semente (a mesma semente dá o mesmo mundo), gerar o mundo todo ou só a área marcada,
+  tirar as coisas antes ou não; Ctrl+Z desfaz. Sem regra de geração ainda, um botão cria uma regra simples
+  (morros, lagos, pedras e árvores) para começar e mudar à vontade.
+- As coisas criadas pela geração não rodam as regras delas durante a geração. Limite de caixinhas maior na
+  geração (5 milhões), com aviso se passar.
+- Regiões: ferramenta "Regiões" desenha retângulos e círculos com nome, prioridade, "protegida" e valores
+  inventados (temperatura, dono, perigo...). A geração não mexe nas regiões protegidas (chão e coisas).
+- Regras: "Ao entrar na região" e "Ao sair da região" (na entidade, ou no Mundo para qualquer uma, com
+  "quem"), "Está na região?", "Regiões no ponto" e "Valor da região".
+- O chão também é do jogo: as caixinhas de Terreno funcionam ao jogar (cavar, aterrar, pintar) e a tela
+  refaz o chão quando ele muda.
+- Falta: progresso e cancelar durante uma geração longa (hoje ela roda de uma vez, com o limite de proteção),
+  mundos maiores que um chão só (chunks).
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

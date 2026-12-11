@@ -28,6 +28,7 @@ func _init() -> void:
 	_teste_terreno()
 	_teste_pincel_e_carimbo()
 	_teste_construcao()
+	_teste_geracao_e_regioes()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
 		var pasta := ProjectSettings.globalize_path("res://projetos/exemplo")
@@ -735,3 +736,92 @@ func _teste_construcao() -> void:
 	_ok(s2.todas("piso").size() == 1 and s2.todas("parede").size() == 1 and s2.todas("janela").size() == 1 and s2.todas("telhado").size() == 1, "as caixinhas de construção constroem uma casinha")
 	_ok((s2.todas("parede")[0].props.get("aberturas") as Array).size() == 1, "a janela abriu o buraco na parede")
 	_ok(s2.avisos.is_empty(), "sem avisos: %s" % str(s2.avisos))
+
+
+func _teste_geracao_e_regioes() -> void:
+	var p := CowProjeto.new()
+	p.modelos["arvore"] = CowProjeto.novo_modelo_vazio("arvore", "Árvore")
+	p.mundos["m"] = {"id": "m", "nome": "M", "entidades": [], "terreno": CowTerreno.novo(32, 1.0).para_json()}
+	# gerador: morros pelo ruído, pedra no alto, árvores ao acaso no baixo
+	var g := CowGrafo.new()
+	g.id = "gerar"
+	var ev := g.novo_no("ev.gerar")
+	var cada := g.novo_no("ter.cada_casa", {"passo": 1.0})
+	var ru := g.novo_no("ter.ruido", {"escala": 12.0, "semente": 3.0})
+	var mu := g.novo_no("mat.multiplicar", {"b": 6.0})
+	var alt := g.novo_no("ter.mudar_altura", {"raio": 0.6})
+	var se := g.novo_no("ctl.se")
+	var cmp := g.novo_no("log.comparar", {"comparação": ">", "b": 3.5})
+	var pinta := g.novo_no("ter.pintar", {"chão": "Pedra"})
+	var sorte := g.novo_no("ctl.chance", {"chance": 0.1})
+	var cria := g.novo_no("ent.criar", {"modelo": "arvore"})
+	g.ligar(ev, "então", cada, ">")
+	g.ligar(cada, "ponto", ru, "ponto")
+	g.ligar(ev, "semente", ru, "semente")
+	g.ligar(ru, "valor", mu, "a")
+	g.ligar(mu, "resultado", alt, "altura")
+	g.ligar(cada, "ponto", alt, "ponto")
+	g.ligar(cada, "cada casa", alt, ">")
+	g.ligar(alt, "então", se, ">")
+	g.ligar(mu, "resultado", cmp, "a")
+	g.ligar(cmp, "sim", se, "condição")
+	g.ligar(cada, "ponto", pinta, "ponto")
+	g.ligar(se, "sim", pinta, ">")
+	g.ligar(se, "não", sorte, ">")
+	g.ligar(sorte, "sim", cria, ">")
+	g.ligar(cada, "ponto", cria, "posição")
+	p.regras["gerar"] = g
+	p.modelos[CowProjeto.MUNDO]["regras"] = ["gerar"]
+	_ok(p.checar(g).is_empty(), "regra de geração sem problemas: %s" % str(p.checar(g)))
+	var r := CowGerador.gerar(p, "m", 7)
+	var t := CowTerreno.de_json(r["terreno"])
+	var mx := 0.0
+	var pedras := 0
+	for h in t.alturas:
+		mx = maxf(mx, h)
+	for c in t.chao:
+		if c == 3:
+			pedras += 1
+	_ok(mx > 3.5 and pedras > 0, "gerou morros (até %.1f m) e pedra no alto (%d casas)" % [mx, pedras])
+	_ok((r["entidades"] as Array).size() > 10 and r["avisos"].is_empty(), "gerou árvores: %d (avisos: %s)" % [(r["entidades"] as Array).size(), str(r["avisos"])])
+	var r2 := CowGerador.gerar(p, "m", 7)
+	_ok(r2["terreno"]["alturas"] == r["terreno"]["alturas"], "a mesma semente gera o mesmo chão")
+	# regenerar só uma área, sem mexer numa protegida
+	p.mundos["m"]["terreno"] = r["terreno"]
+	var area := Rect2(-8, -8, 8, 8)
+	var prot := [Rect2(-8, -8, 3, 3)]
+	var r3 := CowGerador.gerar(p, "m", 99, area, prot)
+	var t3 := CowTerreno.de_json(r3["terreno"])
+	_ok(is_equal_approx(t3.altura_em(6, 6), t.altura_em(6, 6)) and is_equal_approx(t3.altura_em(-7, -7), t.altura_em(-7, -7)), "fora da área e na área protegida o chão fica igual")
+	_ok(not is_equal_approx(t3.altura_em(-2, -2), t.altura_em(-2, -2)) or not is_equal_approx(t3.altura_em(-3, -4), t.altura_em(-3, -4)), "dentro da área o chão mudou")
+	_ok((r3["entidades"] as Array).all(func(e: Dictionary) -> bool: return area.has_point(Vector2(e["props"]["posicao"].x, e["props"]["posicao"].z))), "coisas novas só dentro da área")
+	# regiões: entrar e sair
+	var p2 := CowProjeto.new()
+	var m := CowProjeto.novo_modelo_vazio("viajante", "Viajante")
+	m["regras"] = ["viagem"]
+	p2.modelos["viajante"] = m
+	var reg := CowRegiao.nova("f", "Floresta Temporal", "retangulo", [[0, 0], [10, 10]])
+	reg["props"] = {"tempo": 0.5}
+	p2.mundos["m"] = {"id": "m", "nome": "M", "entidades": [{"modelo": "viajante", "props": {"posicao": Vector3(-5, 0, 5)}}], "regioes": [reg]}
+	p2.mundo_inicial = "m"
+	var v := CowGrafo.new()
+	v.id = "viagem"
+	var cada2 := v.novo_no("ev.cada", {"segundos": 0.5})
+	var mv := v.novo_no("esp.mover", {"direção": Vector3(1, 0, 0), "distância": 1.0})
+	v.ligar(cada2, "então", mv, ">")
+	var en := v.novo_no("ev.entrar_regiao", {"região": "floresta temporal"})
+	var le := v.novo_no("reg.valor", {"região": "Floresta Temporal", "propriedade": "tempo"})
+	var gu := v.novo_no("dado.mudar", {"propriedade": "tempo_aqui"})
+	v.ligar(en, "então", gu, ">")
+	v.ligar(le, "valor", gu, "valor")
+	var sa := v.novo_no("ev.sair_regiao", {"região": "Floresta Temporal"})
+	var conta := v.novo_no("dado.somar", {"propriedade": "saiu", "quanto": 1.0})
+	v.ligar(sa, "então", conta, ">")
+	p2.regras["viagem"] = v
+	var s := CowSim.new(p2)
+	s.iniciar("m")
+	var via: CowEntidade = s.todas("viajante")[0]
+	s.avancar(4.0)
+	_ok(via.props.get("tempo_aqui") == 0.5, "ao entrar na região leu o valor dela: %s" % str(via.props.get("tempo_aqui")))
+	s.avancar(6.0)
+	_ok(via.props.get("saiu") == 1.0, "ao sair da região contou: %s" % str(via.props.get("saiu")))

@@ -14,6 +14,8 @@ var _dica: Label
 var _topo: Label
 var _linhas: Array = []
 var _apertadas := {}
+var _versao_chao := 0
+var _t_chao := 0.0
 
 
 func _ready() -> void:
@@ -57,6 +59,9 @@ func comecar(p: CowProjeto, mid: String) -> void:
 	sim = CowSim.new(p, randi())
 	sim.registrou.connect(_novo_registro)
 	sim.iniciar(mundo_id)
+	if sim.terreno:
+		vista.usar_terreno(sim.terreno)
+	_versao_chao = sim.terreno_versao
 	_linhas.clear()
 	_registro.text = ""
 	vista.alvo = Vector3.ZERO
@@ -141,6 +146,12 @@ func _process(delta: float) -> void:
 		return
 	sim.teclas = _apertadas.duplicate()
 	sim.avancar(minf(delta, 0.1))
+	# o chão mudou pelas regras (cavar, construir terreno...): refaz a malha, no máximo 10 vezes por segundo
+	_t_chao -= delta
+	if sim.terreno and sim.terreno_versao != _versao_chao and _t_chao <= 0.0:
+		_versao_chao = sim.terreno_versao
+		_t_chao = 0.1
+		vista.usar_terreno(sim.terreno)
 	var quem: Variant = sim.camera.get("seguir")
 	vista.esconder_por = quem.props.get("posicao") if (quem is CowEntidade and quem.viva) else null
 	vista.sincronizar(sim.entidades.values())

@@ -426,6 +426,21 @@ func _sugestoes(dica: String) -> Array:
 		"tecla":
 			for t in ["E", "F", "Q", "R", "ESPAÇO", "1", "2", "3", "SHIFT", "ENTER", "TAB"]:
 				r.append([t, t])
+		"regiao":
+			var vistos := {}
+			for w: Dictionary in projeto.mundos.values():
+				for rg: Dictionary in w.get("regioes", []):
+					var nm := str(rg.get("nome", ""))
+					if nm != "":
+						vistos[nm] = true
+			for nm: String in vistos:
+				r.append([nm, nm])
+		"pincel":
+			for k: String in projeto.pinceis:
+				r.append([str(projeto.pinceis[k].get("nome", k)), str(projeto.pinceis[k].get("nome", k))])
+		"carimbo":
+			for k: String in projeto.carimbos:
+				r.append([str(projeto.carimbos[k].get("nome", k)), str(projeto.carimbos[k].get("nome", k))])
 		"efeito":
 			for k: String in projeto.efeitos:
 				var nm: String = projeto.efeitos[k].get("nome", k)
