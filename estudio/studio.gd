@@ -904,6 +904,9 @@ func _rodar_teste() -> void:
 		"volumes":
 			if _quadro == 10:
 				_teste_volumes()
+		"desfazer":
+			if _quadro == 10:
+				_teste_desfazer_tela()
 		"qualidade":
 			if _quadro == 10:
 				_teste_qualidade()
@@ -2508,6 +2511,38 @@ func _teste_materiais64() -> void:
 	for i in 14:
 		await get_tree().process_frame
 	_foto("mat64_mundo")
+	get_tree().quit()
+
+
+## Desfazer geral (COW_ESTUDIO_TESTE=desfazer): muda algo em cada espaço sem desfazer próprio, desfaz,
+## refaz e confere que o espaço se monta de novo sem erro. Só na memória.
+func _teste_desfazer_tela() -> void:
+	var casos := [["Materiais", "", func() -> void: projeto.cores[40] = {"nome": "Teste", "cor": Color(1, 0, 1)}, func() -> bool: return not projeto.cores.has(40)],
+		["Efeitos", "", func() -> void: projeto.efeitos["ef_teste"] = CowEfeito.novo("ef_teste", "Efeito de teste", "Fogo"), func() -> bool: return not projeto.efeitos.has("ef_teste")],
+		["Som", "", func() -> void: projeto.sons["som_teste"] = CowSom.novo("som_teste", "Som de teste"), func() -> bool: return not projeto.sons.has("som_teste")],
+		["IA", "", func() -> void: projeto.mentes["mente_teste"] = CowMente.nova("mente_teste", "Mente de teste"), func() -> bool: return not projeto.mentes.has("mente_teste")],
+		["Telas", "cenas", func() -> void: projeto.cenas["cena_teste"] = CowCena.nova("cena_teste", "Cena de teste"), func() -> bool: return not projeto.cenas.has("cena_teste")],
+		["Telas", "missoes", func() -> void: projeto.missoes["missao_teste"] = CowMissao.nova("missao_teste", "Missão de teste"), func() -> bool: return not projeto.missoes.has("missao_teste")],
+		["Telas", "conversas", func() -> void: projeto.conversas["conv_teste"] = CowConversa.nova("conv_teste", "Conversa de teste"), func() -> bool: return not projeto.conversas.has("conv_teste")]]
+	for c: Array in casos:
+		ir_para(c[0])
+		if c[1] != "":
+			telas.modo = c[1]
+			_desf.comecar(c[1])
+		for i in 3:
+			await get_tree().process_frame
+		(c[2] as Callable).call()
+		_desf.mudou(_chave_desfazer())
+		desfazer_geral()
+		for i in 3:
+			await get_tree().process_frame
+		var voltou: bool = (c[3] as Callable).call()
+		refazer_geral()
+		for i in 3:
+			await get_tree().process_frame
+		var refez: bool = not (c[3] as Callable).call()
+		print("CHECAGEM desfazer %s %s: voltou %s, refez %s" % [c[0], c[1], voltou, refez])
+	telas.modo = "telas"
 	get_tree().quit()
 
 
