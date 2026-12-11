@@ -1017,6 +1017,9 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   o nome da tela) e fecha a tela, se ela estiver marcada "Cancelar fecha esta tela".
 - A rodinha do mouse sobre um painel que recorta rola o que está dentro, sem passar do começo nem do fim.
 - Arrastar e soltar já existia (0.13.0): "item arrastado" e "item solto fora".
+- Vários escolhidos (Shift + clique): "Alinhar" (esquerda, meio, direita, em cima, no meio, embaixo) e
+  "Distribuir" (espaço igual na horizontal ou na vertical, mesmo tamanho); cada um continua com a âncora
+  dele (0.40.1).
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

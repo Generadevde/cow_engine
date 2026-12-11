@@ -775,6 +775,9 @@ func _rodar_teste() -> void:
 		"recortes":
 			if _quadro == 10:
 				_teste_recortes()
+		"alinhar":
+			if _quadro == 10:
+				_teste_alinhar()
 		"materiais":
 			match _quadro:
 				10:
@@ -2263,6 +2266,40 @@ func _teste_biomas() -> void:
 	for i in 6:
 		await get_tree().process_frame
 	_foto("biomas_climas_painel")
+	get_tree().quit()
+
+
+## Alinhar e distribuir (COW_ESTUDIO_TESTE=alinhar): três botões soltos, com âncoras diferentes,
+## alinhados por cima e com o mesmo espaço entre eles. Só na memória.
+func _teste_alinhar() -> void:
+	var t := CowTela.nova("alinhar_teste", "Alinhar de teste")
+	var a := _el_teste("botao", "topo_esq", [200, 300], [200, 60])
+	a["texto"] = "Um"
+	var b := _el_teste("botao", "meio", [-100, 80], [160, 60])
+	b["texto"] = "Dois"
+	var c := _el_teste("botao", "baixo_dir", [300, 250], [240, 60])
+	c["texto"] = "Três"
+	t["elementos"] = [a, b, c]
+	projeto.telas["alinhar_teste"] = t
+	ir_para("Telas")
+	telas.modo = "telas"
+	telas.tela_id = "alinhar_teste"
+	telas._previa.telas_previa = ["alinhar_teste"]
+	telas.escolhido = -1
+	telas._marcados = [0, 1, 2]
+	telas._montar()
+	for i in 6:
+		await get_tree().process_frame
+	telas._arrumar([0, 1, 2], "topo")
+	telas._arrumar([0, 1, 2], "dist_x")
+	var base := telas._base()
+	var ps: Array = []
+	for el: Dictionary in t["elementos"]:
+		ps.append(CowTela.posicao(el, base))
+	print("CHECAGEM alinhar: ", ps)
+	for i in 12:
+		await get_tree().process_frame
+	_foto("alinhar")
 	get_tree().quit()
 
 

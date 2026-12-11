@@ -1036,6 +1036,20 @@ func _painel_marcados() -> void:
 	var idx := _escolhidos()
 	_dir.add_child(CowTema.titulo("%d escolhidos" % idx.size()))
 	_dir.add_child(CowTema.explica("Shift + clique põe ou tira elementos. Clique sem Shift volta a escolher um só."))
+	_dir.add_child(CowTema.rotulo("Alinhar", 13, CowTema.AMBAR))
+	var ha := HFlowContainer.new()
+	for par: Array in [["Esquerda", "esq"], ["Meio", "meio_x"], ["Direita", "dir"], ["Em cima", "topo"], ["No meio", "meio_y"], ["Embaixo", "baixo"]]:
+		var b := CowTema.botao(par[0], "Alinha os escolhidos pela borda (ou pelo meio) do grupo")
+		b.pressed.connect(func() -> void: _arrumar(idx, par[1]))
+		ha.add_child(b)
+	_dir.add_child(ha)
+	_dir.add_child(CowTema.rotulo("Distribuir", 13, CowTema.AMBAR))
+	var hd := HFlowContainer.new()
+	for par2: Array in [["Espaço igual na horizontal", "dist_x"], ["Espaço igual na vertical", "dist_y"], ["Mesmo tamanho", "tam"]]:
+		var b2 := CowTema.botao(par2[0], "Com 3 ou mais: o mesmo espaço entre eles, do primeiro ao último. \"Mesmo tamanho\": todos do tamanho do primeiro escolhido.")
+		b2.pressed.connect(func() -> void: _arrumar(idx, par2[1]))
+		hd.add_child(b2)
+	_dir.add_child(hd)
 	var bf := CowTema.botao("Fazer componente com os escolhidos", "Viram um componente (lista à esquerda); no lugar deles fica um elemento que usa o componente")
 	bf.pressed.connect(_fazer_componente)
 	_dir.add_child(bf)
@@ -1051,6 +1065,63 @@ func _painel_marcados() -> void:
 		mudou.emit()
 		_painel_tela())
 	_dir.add_child(ba)
+
+
+## Alinha ou distribui os elementos escolhidos (em pixels da tela; cada um continua com a âncora dele).
+func _arrumar(idx: Array, modo: String) -> void:
+	var els: Array = _tela()["elementos"]
+	var base := _base()
+	if not base.is_finite() or base.x <= 0.0:
+		return
+	var caixas: Array = []
+	for i: int in idx:
+		var el: Dictionary = els[i]
+		caixas.append([el, Rect2(CowTela.posicao(el, base), Vector2(float(el["tam"][0]), float(el["tam"][1])))])
+	if caixas.size() < 2:
+		return
+	_lembrar()
+	var tudo: Rect2 = caixas[0][1]
+	for c: Array in caixas:
+		tudo = tudo.merge(c[1])
+	match modo:
+		"dist_x", "dist_y":
+			var eixo := 0 if modo == "dist_x" else 1
+			caixas.sort_custom(func(a: Array, b: Array) -> bool: return (a[1] as Rect2).position[eixo] < (b[1] as Rect2).position[eixo])
+			var soma := 0.0
+			for c2: Array in caixas:
+				soma += (c2[1] as Rect2).size[eixo]
+			var vao := (tudo.size[eixo] - soma) / float(caixas.size() - 1)
+			var p := tudo.position[eixo]
+			for c3: Array in caixas:
+				var r: Rect2 = c3[1]
+				r.position[eixo] = p
+				p += r.size[eixo] + vao
+				c3[1] = r
+		"tam":
+			var t0: Vector2 = (caixas[0][1] as Rect2).size
+			for c4: Array in caixas:
+				c4[1] = Rect2((c4[1] as Rect2).position, t0)
+				c4[0]["tam"] = [t0.x, t0.y]
+		_:
+			for c5: Array in caixas:
+				var r2: Rect2 = c5[1]
+				match modo:
+					"esq":
+						r2.position.x = tudo.position.x
+					"dir":
+						r2.position.x = tudo.end.x - r2.size.x
+					"meio_x":
+						r2.position.x = tudo.get_center().x - r2.size.x * 0.5
+					"topo":
+						r2.position.y = tudo.position.y
+					"baixo":
+						r2.position.y = tudo.end.y - r2.size.y
+					"meio_y":
+						r2.position.y = tudo.get_center().y - r2.size.y * 0.5
+				c5[1] = r2
+	for c6: Array in caixas:
+		c6[0]["pos"] = CowTela.pos_de(c6[0], (c6[1] as Rect2).position, base)
+	mudou.emit()
 
 
 ## O componente aberto, sem elemento escolhido: nome, caixa e parâmetros.
