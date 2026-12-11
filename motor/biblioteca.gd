@@ -328,9 +328,13 @@ static func conflitos(projeto: CowProjeto, pac: Dictionary) -> Array:
 
 
 ## Traz o pacote. Os que já existem iguais ficam; os que existem diferentes ficam como estão, a não
-## ser com "substituir". Devolve {"novos", "iguais", "substituidos", "mantidos"} (listas de "tipo:id").
-static func importar(projeto: CowProjeto, pac: Dictionary, substituir := false) -> Dictionary:
-	var rel := {"novos": [], "iguais": [], "substituidos": [], "mantidos": []}
+## ser com "substituir", ou entram com outro nome com "renomear" (ficam os dois: "Árvore (2)", e o que
+## veio junto passa a apontar para o novo). Devolve {"novos", "iguais", "substituidos", "mantidos",
+## "renomeados"} (listas de "tipo:id"; renomeados: "tipo:id -> id novo").
+static func importar(projeto: CowProjeto, pac: Dictionary, substituir := false, renomear := false) -> Dictionary:
+	var rel := {"novos": [], "iguais": [], "substituidos": [], "mantidos": [], "renomeados": []}
+	if renomear:
+		pac = _com_nomes_novos(projeto, pac, rel)
 	var rec: Dictionary = pac.get("recursos", {})
 	for tipo: String in rec:
 		for id: String in rec[tipo]:
@@ -350,6 +354,149 @@ static func importar(projeto: CowProjeto, pac: Dictionary, substituir := false) 
 			_por(projeto, tipo, id, dados)
 	projeto.aplicar_catalogo()
 	return rel
+
+
+## Uma cópia do pacote em que o que bate de frente com o projeto (mesmo id, conteúdo diferente) ganha
+## id e nome novos, e todas as referências dentro do pacote apontam para os novos.
+static func _com_nomes_novos(projeto: CowProjeto, pac: Dictionary, rel: Dictionary) -> Dictionary:
+	var novo: Dictionary = pac.duplicate(true)
+	var rec: Dictionary = novo.get("recursos", {})
+	var ids := {}  # tipo -> {id velho: id novo}
+	var nomes := {}  # tipo -> {nome velho: nome novo}
+	for c: Array in conflitos(projeto, pac):
+		var tipo: String = c[0]
+		var id: String = c[1]
+		if tipo in ["material", "esqueleto"]:
+			continue  # material é um número de 0 a 31 e o esqueleto segue a peça
+		var dados: Variant = rec[tipo][id]
+		var nome_velho := _nome_rec(tipo, id, dados)
+		var n := 2
+		var id_novo := "%s_%d" % [id, n]
+		while _dados(projeto, tipo, id_novo) != null or (rec[tipo] as Dictionary).has(id_novo):
+			n += 1
+			id_novo = "%s_%d" % [id, n]
+		var nome_novo := "%s (%d)" % [nome_velho, n] if tipo != "peca" else id_novo
+		if not ids.has(tipo):
+			ids[tipo] = {}
+			nomes[tipo] = {}
+		ids[tipo][id] = id_novo
+		nomes[tipo][nome_velho] = nome_novo
+		rel["renomeados"].append("%s:%s -> %s" % [tipo, id, id_novo])
+	if ids.is_empty():
+		return novo
+	# a peça renomeada leva o esqueleto dela
+	if ids.has("peca") and rec.has("esqueleto"):
+		for velho: String in ids["peca"]:
+			if (rec["esqueleto"] as Dictionary).has(velho):
+				rec["esqueleto"][ids["peca"][velho]] = rec["esqueleto"][velho]
+				rec["esqueleto"].erase(velho)
+	var troca := func(tipo: String, v: Variant) -> Variant:
+		if not (v is String) or not ids.has(tipo):
+			return v
+		if ids[tipo].has(v):
+			return ids[tipo][v]
+		if nomes[tipo].has(v):
+			return nomes[tipo][v]
+		return v
+	for tipo: String in rec:
+		var lista: Dictionary = rec[tipo]
+		for id: String in lista.keys():
+			var d: Variant = lista[id]
+			_trocar_refs(tipo, d, troca)
+			if ids.has(tipo) and ids[tipo].has(id):
+				if d is Dictionary:
+					if (d as Dictionary).has("id"):
+						d["id"] = ids[tipo][id]
+					if (d as Dictionary).has("nome") and tipo != "peca":
+						d["nome"] = nomes[tipo].get(str(d["nome"]), str(d["nome"]))
+				lista[ids[tipo][id]] = d
+				lista.erase(id)
+	return novo
+
+
+static func _nome_rec(tipo: String, id: String, dados: Variant) -> String:
+	if dados is Dictionary and (dados as Dictionary).has("nome") and tipo != "peca":
+		return str(dados["nome"])
+	return id
+
+
+## Troca as referências de um recurso (no formato do pacote) pelo que "troca" devolver.
+static func _trocar_refs(tipo: String, d: Variant, troca: Callable) -> void:
+	if not (d is Dictionary):
+		return
+	match tipo:
+		"modelo":
+			d["herda"] = troca.call("modelo", d.get("herda", ""))
+			d["regras"] = (d.get("regras", []) as Array).map(func(r: Variant) -> Variant: return troca.call("regra", r))
+			d["aparencia"] = troca.call("peca", d.get("aparencia", ""))
+			if d.has("mente"):
+				d["mente"] = troca.call("mente", d["mente"])
+			for mv: Dictionary in d.get("movimentos", []):
+				mv["animacao"] = troca.call("animacao", mv.get("animacao", ""))
+			for pr: Dictionary in d.get("propriedades", []):
+				match str(pr.get("nome", "")):
+					"efeito":
+						pr["inicial"] = troca.call("efeito", pr.get("inicial"))
+					"som":
+						pr["inicial"] = troca.call("som", pr.get("inicial"))
+					"aparencia":
+						pr["inicial"] = troca.call("peca", pr.get("inicial"))
+		"regra", "caixinha":
+			for no: Dictionary in (d.get("nos", {}) as Dictionary).values():
+				var op := str(no.get("op", ""))
+				if op.begins_with("cx:"):
+					no["op"] = "cx:" + str(troca.call("caixinha", op.substr(3)))
+				var meta: Dictionary = CowOps.lista().get(op, {})
+				var v: Dictionary = no.get("v", {})
+				for e: Array in meta.get("ent", []):
+					var extra: Variant = e[3]
+					if extra is Dictionary and extra.has("dica") and v.has(e[0]):
+						for t: String in DICAS:
+							if DICAS[t] == str(extra["dica"]):
+								v[e[0]] = troca.call(t, v[e[0]])
+		"animacao":
+			for mc: Dictionary in d.get("marcas", []):
+				mc["som"] = troca.call("som", mc.get("som", ""))
+		"musica":
+			for pi: Dictionary in d.get("pistas", []):
+				pi["som"] = troca.call("som", pi.get("som", ""))
+		"tela":
+			for el: Dictionary in d.get("elementos", []):
+				var cl: Variant = el.get("clique")
+				if cl is Dictionary and cl.has("som"):
+					cl["som"] = troca.call("som", cl["som"])
+		"pincel":
+			for el2: Dictionary in d.get("elementos", []):
+				el2["modelo"] = troca.call("modelo", el2.get("modelo", ""))
+			d["caixinha"] = troca.call("caixinha", d.get("caixinha", ""))
+		"carimbo":
+			for e2: Dictionary in d.get("entidades", []):
+				e2["modelo"] = troca.call("modelo", e2.get("modelo", ""))
+		"mente":
+			for b: Dictionary in d.get("comportamentos", []):
+				for c: Dictionary in b.get("consideracoes", []):
+					c["caixinha"] = troca.call("caixinha", c.get("caixinha", ""))
+					c["modelo"] = troca.call("modelo", c.get("modelo", ""))
+		"cena":
+			for a: Dictionary in d.get("acoes", []):
+				for par: Array in [["animacao", "animacao"], ["som", "som"], ["musica", "musica"], ["efeito", "efeito"], ["conversa", "conversa"]]:
+					if a.has(par[1]):
+						a[par[1]] = troca.call(par[0], a[par[1]])
+		"missao":
+			d["proxima"] = troca.call("missao", d.get("proxima", ""))
+			for o: Dictionary in (d.get("objetivos", []) as Array) + (d.get("falha", []) as Array):
+				match str(o.get("tipo", "")):
+					"conversa":
+						o["nome"] = troca.call("conversa", o.get("nome", ""))
+					"caixinha":
+						o["nome"] = troca.call("caixinha", o.get("nome", ""))
+		"conversa":
+			for fl: Dictionary in (d.get("falas", {}) as Dictionary).values():
+				for rp: Dictionary in fl.get("respostas", []):
+					for k: String in ["missao", "se_missao"]:
+						var x: Variant = rp.get(k)
+						if x is Dictionary and x.has("nome"):
+							x["nome"] = troca.call("missao", x["nome"])
 
 
 ## Iguais depois de passar pelo JSON (no arquivo os números inteiros viram decimais).

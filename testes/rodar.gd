@@ -47,6 +47,7 @@ func _init() -> void:
 	_teste_caixa_conversa()
 	_teste_pecas_formas()
 	_teste_acompanhar_eventos()
+	_teste_biblioteca_renomear()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -2450,3 +2451,42 @@ func _teste_acompanhar_eventos() -> void:
 	var nomes: Array = s.eventos_vistos.map(func(x: Array) -> String: return "%s|%s" % [x[1], x[2]])
 	_ok(nomes.has("nasceu|Ana") and nomes.has("evento \"porta aberta\"|Ana") and nomes.has("tecla E|para todos"), "eventos acompanhados com nome em português (%s)" % [nomes])
 	_ok(not nomes.any(func(x: String) -> bool: return x.begins_with("|")), "\"A cada quadro\" não enche a lista")
+
+
+## Biblioteca: trazer com outro nome (ficam os dois) e as referências do pacote acompanham.
+func _teste_biblioteca_renomear() -> void:
+	var a := CowProjeto.new()
+	a.modelos["arvore"] = CowProjeto.novo_modelo_vazio("arvore", "Árvore")
+	a.modelos["arvore"]["regras"] = ["crescer"]
+	a.modelos["arvore"]["propriedades"] = [{"nome": "altura", "tipo": "num", "inicial": 2.0}]
+	var g := CowGrafo.new()
+	g.id = "crescer"
+	g.nome = "Crescer"
+	g.ligar(g.novo_no("ev.novo_dia"), "então", g.novo_no("ent.criar", {"modelo": "Árvore"}), ">")
+	a.regras["crescer"] = g
+	var mi := CowMissao.nova("plantar", "Plantar")
+	mi["proxima"] = "Colher"
+	a.missoes["plantar"] = mi
+	a.missoes["colher"] = CowMissao.nova("colher", "Colher")
+	var pac := CowBiblioteca.pacote(a, [["modelo", "arvore"], ["missao", "plantar"]])
+	# o outro projeto tem uma Árvore, uma regra Crescer e uma missão Colher diferentes
+	var b := CowProjeto.new()
+	b.modelos["arvore"] = CowProjeto.novo_modelo_vazio("arvore", "Árvore")
+	var gb := CowGrafo.new()
+	gb.id = "crescer"
+	gb.nome = "Crescer"
+	gb.novo_no("ev.nascer")
+	b.regras["crescer"] = gb
+	var cb := CowMissao.nova("colher", "Colher")
+	cb["descricao"] = "a minha"
+	b.missoes["colher"] = cb
+	var rel := CowBiblioteca.importar(b, pac, false, true)
+	_ok(b.modelos.has("arvore") and b.modelos.has("arvore_2") and b.modelos["arvore_2"]["nome"] == "Árvore (2)", "a árvore do pacote entra como Árvore (2); a minha fica")
+	_ok(b.modelos["arvore_2"]["regras"] == ["crescer_2"] and b.regras.has("crescer_2") and b.regras["crescer_2"].nome == "Crescer (2)", "o modelo novo aponta para a regra nova")
+	var cria := ""
+	for no: Dictionary in b.regras["crescer_2"].nos.values():
+		if no["op"] == "ent.criar":
+			cria = str(no["v"].get("modelo", ""))
+	_ok(cria == "Árvore (2)" and b.regras["crescer"].nos.size() == 1, "a caixinha dentro da regra nova cria a Árvore (2) (a minha regra não mudou)")
+	_ok(str(b.missoes["plantar"]["proxima"]) == "Colher (2)" and str(b.missoes["colher"]["descricao"]) == "a minha", "a missão do pacote segue para a Colher (2)")
+	_ok(rel["renomeados"].size() == 3, "três com outro nome (%s)" % [rel["renomeados"]])

@@ -19,7 +19,7 @@ var _o_origem: OptionButton
 var _o_tipo2: OptionButton
 var _lista2: ItemList
 var _info_trazer: Label
-var _subst: CheckBox
+var _subst: OptionButton
 var _origens: Array = []  ## "" = biblioteca, ou a pasta de um projeto
 var _outro: CowProjeto = null
 var _pacotes: Array = []
@@ -89,9 +89,11 @@ func _ready() -> void:
 	_lista2.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_lista2.multi_selected.connect(func(_i: int, _s: bool) -> void: _ver_conflitos())
 	tz.add_child(_lista2)
-	_subst = CheckBox.new()
-	_subst.text = "Trocar os que já existem aqui e estão diferentes"
-	_subst.tooltip_text = "Desligado: o que você já tem fica como está (só o que falta é trazido)"
+	_subst = OptionButton.new()
+	_subst.add_item("O que já existe aqui e está diferente: fica o meu")
+	_subst.add_item("O que já existe aqui e está diferente: troca pelo do pacote")
+	_subst.add_item("O que já existe aqui e está diferente: traz com outro nome (ficam os dois)")
+	_subst.tooltip_text = "Com outro nome: \"Árvore\" do pacote vira \"Árvore (2)\", e o que veio junto passa a usar a nova"
 	tz.add_child(_subst)
 	var bt := CowTema.botao("Trazer para este projeto", "", CowTema.VERDE)
 	bt.pressed.connect(_trazer)
@@ -216,6 +218,6 @@ func _trazer() -> void:
 	if pk.is_empty():
 		_info_trazer.text = "Escolha o que trazer."
 		return
-	var rel := CowBiblioteca.importar(projeto, pk, _subst.button_pressed)
-	_info_trazer.text = "Pronto: %d novos, %d trocados, %d já eram iguais, %d mantidos como estavam." % [rel["novos"].size(), rel["substituidos"].size(), rel["iguais"].size(), rel["mantidos"].size()]
+	var rel := CowBiblioteca.importar(projeto, pk, _subst.selected == 1, _subst.selected == 2)
+	_info_trazer.text = "Pronto: %d novos, %d trocados, %d com outro nome, %d já eram iguais, %d mantidos como estavam." % [rel["novos"].size() - rel["renomeados"].size(), rel["substituidos"].size(), rel["renomeados"].size(), rel["iguais"].size(), rel["mantidos"].size()]
 	trouxe.emit(rel)

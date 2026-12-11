@@ -515,7 +515,7 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - Assim um sistema inteiro (combate, sobrevivência, clima, vila) passa de um jogo para outro, e cada
   projeto deixa o próximo mais fácil. Testado: a árvore do exemplo, levada para um projeto vazio, leva
   a regra, as duas peças, e a regra roda lá.
-- Falta: trazer com outro nome (para ter as duas versões); hoje é guardar a sua ou trocar.
+- Trazer com outro nome veio na 0.25.0 (ficam as duas versões).
 
 ### Cenas (0.15.0)
 
@@ -747,6 +747,18 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   caixinha, o quadro se redesenha, e tudo desfaz com Ctrl + Z.
 - Conferido na regra "Fome e sede" do exemplo: o valor muda pela frase, a caixinha nova entra entre as
   duas e apagar volta a ligação original.
+
+### Biblioteca: trazer com outro nome (0.25.0)
+
+- Em "Trazer", para o que já existe no projeto e está diferente: fica o meu, troca pelo do pacote, ou
+  **traz com outro nome** (ficam os dois). "Árvore" do pacote vira "Árvore (2)" (id arvore_2).
+- Tudo o que veio no pacote passa a apontar para o novo:
+  - o modelo para a regra nova, a regra para o modelo novo (até dentro das caixinhas, como "Criar
+    entidade");
+  - a missão para a próxima, a conversa para a missão;
+  - a cena para a animação, o som e a música;
+  - a peça leva o esqueleto dela.
+- O que já era do projeto não muda. Materiais (números de 0 a 31) não ganham outro nome: ficam ou trocam.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
