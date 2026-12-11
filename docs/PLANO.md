@@ -1400,6 +1400,19 @@ Etapa 6.
 - **Efeitos prontos novos**: Cachoeira (água caindo, espuma e névoa embaixo), Neve, Névoa rasteira,
   Folhas ao vento, Vagalumes e Poeira. Jeito pronto "Água caindo" para a parede da cachoeira.
 
+### Luz e cor da cena (1.8.0)
+
+Etapa 7.
+- **Cor da cena** (como num filme): exposição, temperatura, saturação, contraste, vinheta e névoa baixa
+  (perto do chão). Cada bioma e cada clima têm a sua (a tempestade esfria, desbota e fecha os cantos;
+  a neblina tem névoa baixa); caixinhas novas "Cor da cena" e "Cor da cena do lugar"; tudo muda aos
+  poucos, junto com a luz e o vento.
+- **Cor da hora**: quente no nascer e no pôr do sol, fria de noite; o sol baixo é alaranjado.
+- **Luz de preenchimento**: uma luz fraca e azulada do lado oposto ao sol (o lado na sombra não some).
+- **Sombras coloridas**: o escuro puxa para uma cor (azul por padrão).
+- Mundo › Letras e zoom › "Luz e cor da cena": exposição, saturação, contraste, vinheta, cor da hora,
+  preenchimento, sombras coloridas e a cor delas, para o mundo todo.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

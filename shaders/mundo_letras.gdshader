@@ -51,7 +51,17 @@ uniform vec3 vento = vec3(0.95, 0.3, 0.3);  // xy = para onde o vento sopra na t
 uniform vec4 pisadas[16];  // quem anda no capim: xy = onde (pixels da tela), z = raio (pixels)
 uniform int n_pisadas = 0;
 uniform float chuva = 0.0;  // 0 seco, 1 chuva forte: o chão escurece e a água ganha os anéis das gotas
-uniform float transicao = 0.6;  // metros: a passagem entre dois chãos (terra e grama, duas tintas) é quebrada, não uma linha
+uniform float transicao = 0.6;
+// a cor da cena (como num filme), por cima de tudo: veja graduar()
+uniform float exposicao = 1.0;
+uniform float temperatura = 0.0;  // -1 frio (azul), 1 quente (laranja)
+uniform float saturacao_cena = 1.0;
+uniform float contraste_cena = 1.0;
+uniform float vinheta = 0.15;
+uniform float nevoa_baixa = 0.0;  // névoa perto do chão (só com luz de verdade: a altura vem dos dados)
+uniform float nevoa_baixa_alt = 1.5;
+uniform vec3 sombra_tom = vec3(0.32, 0.4, 0.7);  // a cor que as sombras puxam
+uniform float sombra_forca = 0.3;  // metros: a passagem entre dois chãos (terra e grama, duas tintas) é quebrada, não uma linha
 const int TERRA[6] = {1, 2, 6, 97, 103, 7};
 
 // sorteio fixo por célula, sem seno (o seno de números grandes varia de placa para placa)
@@ -534,18 +544,38 @@ vec3 com_ar(vec3 c, vec2 uv) {
 	return mix(c, nevoa_cor * (0.25 + 0.6 * dia), nevoa * 0.6);
 }
 
+// A cor da cena por cima de tudo: névoa baixa, sombras coloridas, exposição, temperatura, saturação,
+// contraste e vinheta. Fora do mundo (preto) só a vinheta.
+vec3 graduar(vec3 c, vec2 uv) {
+	if (mat(uv) != 0) {
+		if (nevoa_baixa > 0.0 && com_luz) {
+			float k = clamp((nevoa_baixa_alt - altura(uv)) / max(nevoa_baixa_alt, 0.3), 0.0, 1.0) * nevoa_baixa;
+			c = mix(c, nevoa_cor * (0.2 + 0.45 * dia), k * 0.5);
+		}
+		float l0 = dot(c, vec3(0.3, 0.55, 0.15));
+		c += sombra_tom * sombra_forca * 0.07 * (1.0 - smoothstep(0.02, 0.3, l0)) * smoothstep(0.0, 0.02, l0);
+		c *= exposicao;
+		c *= vec3(1.0 + 0.13 * temperatura, 1.0 + 0.02 * temperatura, 1.0 - 0.15 * temperatura);
+		float l = dot(c, vec3(0.3, 0.55, 0.15));
+		c = mix(vec3(l), c, saturacao_cena);
+		c = max((c - 0.22) * contraste_cena + 0.22, vec3(0.0));
+	}
+	float d = length((uv - 0.5) * vec2(tam.x / tam.y, 1.0));
+	return c * (1.0 - vinheta * smoothstep(0.35, 0.95, d));
+}
+
 void fragment() {
 	vec2 pix = UV * tam;
 	if (modo == 0) {
 		int m; int t; float luz; float fogo;
 		vec2 uvd = n_dist > 0 ? distorcer(UV) : UV;
 		ler(uvd, m, t, luz, fogo);
-		COLOR = vec4(com_ar(com_luz ? texture(cor_luz, uvd).rgb : (m == 0 ? vec3(0.0) : pintar(t, luz, fogo) * 1.3), uvd), 1.0);
+		COLOR = vec4(graduar(com_ar(com_luz ? texture(cor_luz, uvd).rgb : (m == 0 ? vec3(0.0) : pintar(t, luz, fogo) * 1.3), uvd), uvd), 1.0);
 	} else {
 		vec3 c = celula(pix, cel_a);
 		if (mistura > 0.002) {
 			c = mix(c, celula(pix, cel_b), mistura);
 		}
-		COLOR = vec4(com_ar(c, UV), 1.0);
+		COLOR = vec4(graduar(com_ar(c, UV), UV), 1.0);
 	}
 }

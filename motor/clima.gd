@@ -24,9 +24,9 @@ static func exemplos() -> Array:
 	var n := novo("neve", "Neve caindo")
 	n.merge({"luz": "#e8f0ff", "luz_forca": 0.2, "nevoa": 0.35, "nevoa_cor": "#dfe6ee", "horas_min": 2.0, "horas_max": 5.0, "vento": 0.4}, true)
 	var b := novo("neblina", "Neblina")
-	b.merge({"nevoa": 0.6, "nevoa_cor": "#c8ced4", "horas_min": 1.0, "horas_max": 2.0}, true)
+	b.merge({"nevoa": 0.6, "nevoa_cor": "#c8ced4", "horas_min": 1.0, "horas_max": 2.0, "nevoa_baixa": 0.45, "saturacao": 0.8}, true)
 	var t := novo("tempestade", "Tempestade")
-	t.merge({"luz": "#5a6680", "luz_forca": 0.5, "nevoa": 0.35, "nevoa_cor": "#56606e", "efeito_ar": "Chuva", "horas_min": 0.5, "horas_max": 1.5, "vento": 1.2, "chuva": 1.0}, true)
+	t.merge({"luz": "#5a6680", "luz_forca": 0.5, "nevoa": 0.35, "nevoa_cor": "#56606e", "efeito_ar": "Chuva", "horas_min": 0.5, "horas_max": 1.5, "vento": 1.2, "chuva": 1.0, "saturacao": 0.7, "contraste": 1.15, "temperatura": -0.3, "vinheta": 0.35}, true)
 	return [c, n, b, t]
 
 
@@ -122,4 +122,7 @@ static func juntar(lugar: Dictionary, clima: Dictionary) -> Dictionary:
 		r["vento"] = clima["vento"]
 	if clima.has("chuva"):
 		r["chuva"] = clima["chuva"]
+	for k: String in CowBioma.COR_CENA:
+		if clima.has(k):
+			r[k] = clima[k]
 	return r

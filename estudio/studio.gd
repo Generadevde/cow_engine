@@ -1505,6 +1505,9 @@ func _rodar_teste() -> void:
 		"agua2":
 			if _quadro == 10:
 				_teste_agua2()
+		"atmosfera":
+			if _quadro == 10:
+				_teste_atmosfera()
 		"qualidade":
 			if _quadro == 10:
 				_teste_qualidade()
@@ -3121,6 +3124,28 @@ func _teste_espacos() -> void:
 		for i in 30:
 			await get_tree().process_frame
 		_foto("espaco_" + CowProjeto.id_de(nome, {}))
+	get_tree().quit()
+
+
+## Fotos da luz e da cor da cena: amanhecer, meio-dia, pôr do sol, tempestade e névoa baixa
+## (COW_ESTUDIO_TESTE=atmosfera). Não salva.
+func _teste_atmosfera() -> void:
+	ir_para("Mundo")
+	mundo.area.abrir("esq", false)
+	mundo.area.abrir("dir", false)
+	var v := mundo.vista
+	v.alvo = Vector3.ZERO
+	v.pular_zoom(26.0)
+	for c: Array in [["atm_amanhecer", 6.8, {}], ["atm_dia", 11.0, {}], ["atm_por", 17.8, {}],
+			["atm_tempestade", 13.0, CowClima.juntar({}, CowClima.exemplos()[3])], ["atm_nevoa", 8.0, CowClima.juntar({}, CowClima.exemplos()[2])]]:
+		v.hora = c[1]
+		v.ar = CowBioma.ar_normal(c[2]) if not (c[2] as Dictionary).is_empty() else {}
+		for i in 10:
+			await get_tree().process_frame
+		_foto(c[0])
+	v.ar = {}
+	mundo.area.abrir("esq", true)
+	mundo.area.abrir("dir", true)
 	get_tree().quit()
 
 

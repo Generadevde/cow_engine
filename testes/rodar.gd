@@ -1392,6 +1392,39 @@ func _teste_representacao() -> void:
 	_teste_vegetacao()
 	_teste_mascaras()
 	_teste_agua_fenomenos()
+	_teste_luz_atmosfera()
+
+
+## Etapa 7: a cor da cena (bioma, clima, caixinhas) e as opções de luz do projeto.
+func _teste_luz_atmosfera() -> void:
+	var a := CowBioma.ar_normal({})
+	_ok(a["exposicao"] == 1.0 and a["temperatura"] == 0.0 and a["vinheta"] == 0.15 and a["nevoa_baixa"] == 0.0, "a cor da cena começa neutra")
+	var m := CowBioma.ar_misturar(CowBioma.ar_normal({"temperatura": -1.0, "saturacao": 0.0}), CowBioma.ar_normal({"temperatura": 1.0, "saturacao": 1.0}), 0.5)
+	_ok(absf(float(m["temperatura"])) < 0.001 and is_equal_approx(float(m["saturacao"]), 0.5), "a cor da cena muda aos poucos")
+	var tem: Dictionary = CowClima.exemplos()[3]
+	var j := CowClima.juntar({"temperatura": 0.5}, tem)
+	_ok(float(j["saturacao"]) < 1.0 and float(j["temperatura"]) < 0.0 and float(j["vinheta"]) > 0.15, "a tempestade esfria, desbota e fecha os cantos")
+	_ok(CowProjeto.LETRAS_PADRAO.has("preenchimento") and CowProjeto.LETRAS_PADRAO.has("cor_hora") and CowProjeto.LETRAS_PADRAO.has("sombra_cor"), "opções de luz e cor no projeto")
+	var pj := CowProjeto.new()
+	var md := CowProjeto.novo_modelo_vazio("memoria", "Memória")
+	md["regras"] = ["lembranca"]
+	pj.modelos["memoria"] = md
+	var g := CowGrafo.new()
+	g.id = "lembranca"
+	var n1 := g.novo_no("ev.nascer", {}, Vector2.ZERO)
+	var n2 := g.novo_no("fx.cor_cena", {"saturação": 0.2, "temperatura": 0.6, "vinheta": 0.5, "segundos": 1.0}, Vector2(300, 0))
+	g.ligar(n1, "então", n2, ">")
+	pj.regras["lembranca"] = g
+	var s := CowSim.new(pj, 1)
+	s.criar("memoria")
+	for i in 30:
+		s.avancar(0.1)
+	_ok(absf(float(s.ar.get("saturacao", 1.0)) - 0.2) < 0.03 and absf(float(s.ar.get("temperatura", 0.0)) - 0.6) < 0.03, "a caixinha \"Cor da cena\": %s" % str(s.ar.get("saturacao")))
+	s.cor_regra = {}
+	s.ar_volta = 0.5
+	for i in 20:
+		s.avancar(0.1)
+	_ok(absf(float(s.ar.get("saturacao", 0.0)) - 1.0) < 0.03, "e volta à do lugar")
 
 
 ## Etapa 6: o fundo da água, chuva molhando, efeitos prontos novos (cachoeira, neve...).

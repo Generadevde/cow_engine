@@ -81,6 +81,9 @@ var _terreno_visto := -1
 var _mundo3d: World3D
 var _luz: SubViewport
 var luz_de_estudio := false
+var _dia := 1.0  ## 1 = dia claro, 0 = noite (o desta hora)
+var _claro := 1.0  ## a altura do sol (0 no horizonte, 1 a pino)
+var _preench: DirectionalLight3D  ## a luz de preenchimento: do lado oposto ao sol, fraca e azulada (o lado na sombra não some)
 var _pisou := {}  ## quem andou no chão há pouco: chave -> [onde, quando] (o capim amassa em volta)  ## prévias (Materiais): luz de lado e pouco ambiente, para a forma aparecer
 var _cam_luz: Camera3D
 var _sol: DirectionalLight3D
@@ -175,6 +178,12 @@ func _montar_luz() -> void:
 	_sol.shadow_bias = 0.04
 	_sol.shadow_normal_bias = 1.2
 	_luz.add_child(_sol)
+	_preench = DirectionalLight3D.new()
+	_preench.light_cull_mask = 2
+	_preench.layers = 2
+	_preench.shadow_enabled = false
+	_preench.light_specular = 0.0
+	_luz.add_child(_preench)
 	for i in 8:
 		var o := OmniLight3D.new()
 		o.light_cull_mask = 2
@@ -1226,6 +1235,8 @@ func _process(delta: float) -> void:
 	var de_dia := hora >= 6.0 and hora <= 18.0
 	var claro := clampf(sin(sol_ang), 0.0, 1.0) if de_dia else 0.0
 	var dia := smoothstep(0.0, 0.35, claro)
+	_dia = dia
+	_claro = claro
 	var dir_sol := Vector3(-cos(sol_ang), maxf(sin(sol_ang), 0.25), 0.45).normalized() if de_dia else Vector3(-0.4, 0.7, 0.55).normalized()
 	if luz_de_estudio and _camera:
 		# prévia: a luz vem sempre da esquerda e um pouco da frente da câmera (a altura segue a hora),
@@ -1375,6 +1386,21 @@ func _usar_ar(_dia: float) -> void:
 	sd = sd.normalized()
 	_m_letras.set_shader_parameter("vento", Vector3(sd.x, sd.y, float(a.get("vento", 0.3))))
 	_m_letras.set_shader_parameter("chuva", float(a.get("chuva", 0.0)))
+	# a cor da cena: a do lugar (bioma, clima, regras) mais a cor da hora (quente no nascer e no pôr do sol,
+	# fria de noite), na força de "Cor da hora"
+	var ch := clampf(float(config.get("cor_hora", 0.6)), 0.0, 1.0)
+	var quente := exp(-pow((hora - 6.6) / 1.1, 2.0)) + exp(-pow((hora - 18.2) / 1.3, 2.0))
+	var frio := 1.0 - _dia
+	_m_letras.set_shader_parameter("temperatura", clampf(float(a.get("temperatura", 0.0)) + ch * (0.75 * quente - 0.35 * frio), -1.0, 1.0))
+	_m_letras.set_shader_parameter("exposicao", float(a.get("exposicao", 1.0)) * float(config.get("exposicao", 1.0)))
+	_m_letras.set_shader_parameter("saturacao_cena", float(a.get("saturacao", 1.0)) * float(config.get("saturacao", 1.0)))
+	_m_letras.set_shader_parameter("contraste_cena", float(a.get("contraste", 1.0)) * float(config.get("contraste", 1.0)))
+	_m_letras.set_shader_parameter("vinheta", clampf(float(a.get("vinheta", 0.15)) * float(config.get("vinheta", 1.0)), 0.0, 1.0))
+	_m_letras.set_shader_parameter("nevoa_baixa", float(a.get("nevoa_baixa", 0.0)))
+	_m_letras.set_shader_parameter("nevoa_baixa_alt", float(a.get("nevoa_baixa_altura", 1.5)))
+	var stc := Color.from_string(str(config.get("sombra_cor", "#5266b3")), Color(0.32, 0.4, 0.7))
+	_m_letras.set_shader_parameter("sombra_tom", Vector3(stc.r, stc.g, stc.b))
+	_m_letras.set_shader_parameter("sombra_forca", float(config.get("sombra_forca", 0.3)))
 	var c: Color = a["cor"]
 	var cn: Color = a["cor_nevoa"]
 	_m_letras.set_shader_parameter("ar_cor", Vector3(c.r, c.g, c.b))
@@ -1425,9 +1451,18 @@ func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
 	_sol.global_transform = Transform3D(Basis.looking_at(-dir_sol), Vector3.ZERO)
 	# o sol desenha a forma (lado claro × lado na sombra); o ambiente só segura o escuro
 	_sol.light_energy = lerpf(0.3, 1.1, dia)
-	_sol.light_color = Color(1.0, 0.95, 0.86).lerp(Color(0.55, 0.65, 1.0), 1.0 - dia) if de_dia else Color(0.55, 0.65, 1.0)
+	# o sol baixo (nascer e pôr) é alaranjado; a pino, quase branco; de noite, a lua azulada
+	_sol.light_color = Color(1.0, 0.68, 0.42).lerp(Color(1.0, 0.96, 0.88), smoothstep(0.0, 0.55, _claro)) if de_dia else Color(0.55, 0.65, 1.0)
 	_sol.light_angular_distance = 1.5 if q.call("q_suaves", alta) else 0.0
 	_sol.directional_shadow_max_distance = 120.0 + zoom * 1.6
+	# preenchimento: do lado oposto ao sol, de cima, azulado como o céu
+	var op := Vector3(-dir_sol.x, 0.0, -dir_sol.z)
+	if op.length() < 0.01:
+		op = Vector3(1, 0, 0)
+	var dir_p := (op.normalized() * 0.75 + Vector3.UP * 0.66).normalized()
+	_preench.global_transform = Transform3D(Basis.looking_at(-dir_p), Vector3.ZERO)
+	_preench.light_energy = clampf(float(config.get("preenchimento", 0.3)), 0.0, 1.0) * lerpf(0.25, 0.6, dia)
+	_preench.light_color = Color(0.62, 0.72, 0.95).lerp(Color(0.45, 0.55, 0.9), 1.0 - dia)
 	_env_luz.ambient_light_color = Color(0.16, 0.2, 0.34).lerp(Color(0.62, 0.7, 0.85), dia)
 	_env_luz.ambient_light_energy = lerpf(0.32, 0.42, dia)
 	if luz_de_estudio:

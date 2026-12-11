@@ -814,6 +814,7 @@ func _luz_e_ar_bioma(b: Dictionary) -> void:
 		b["vento"] = v
 		ver.call()
 		mudou.emit())
+	_sliders_cor_cena(b, ver)
 	var he := HBoxContainer.new()
 	he.add_child(CowTema.rotulo("Efeito no ar", 13, CowTema.APAGADO))
 	var nomes_ef: Array = [""] + projeto.efeitos.keys().map(func(k: String) -> String: return str(projeto.efeitos[k].get("nome", k)))
@@ -1166,6 +1167,7 @@ func _painel_climas_projeto() -> void:
 			c["chuva"] = v
 			_ar_previa()
 			mudou.emit())
+		_sliders_cor_cena(c, _ar_previa)
 		var he := HBoxContainer.new()
 		var oe := OptionButton.new()
 		for n: String in nomes_ef:
@@ -1765,6 +1767,24 @@ func _painel_area() -> void:
 		_area_b = null
 		_sobre.queue_redraw()
 		_mostrar_dir())
+
+
+## A cor da cena de um bioma ou clima (exposição, temperatura, saturação, contraste, vinheta, névoa baixa).
+func _sliders_cor_cena(d: Dictionary, ver: Callable) -> void:
+	var dob := CowTema.dobravel("Cor da cena", false)
+	_dir.add_child(dob[0])
+	var c: VBoxContainer = dob[1]
+	for par: Array in [["Exposição", "exposicao", 0.3, 2.0, "Mais claro ou mais escuro"], ["Temperatura", "temperatura", -1.0, 1.0, "-1 frio (azul), 1 quente (laranja)"],
+			["Saturação", "saturacao", 0.0, 2.0, "0 = cinza, 1 = normal"], ["Contraste", "contraste", 0.4, 1.8, "A diferença entre o claro e o escuro"],
+			["Vinheta", "vinheta", 0.0, 1.0, "Escurece os cantos da tela"], ["Névoa baixa", "nevoa_baixa", 0.0, 1.0, "Névoa perto do chão (pântano, vale, manhã fria)"],
+			["Altura da névoa baixa", "nevoa_baixa_altura", 0.3, 10.0, "Até quantos metros do chão ela vai"]]:
+		var k: String = par[1]
+		var tem := d.has(k)
+		var padrao := float(CowBioma.COR_CENA[k])
+		_deslizante(c, par[0], par[4] + ("" if tem else " (padrão)"), float(d.get(k, padrao)), par[2], par[3], 0.05, func(v: float) -> void:
+			d[k] = v
+			ver.call()
+			mudou.emit())
 
 
 ## Pintar o chão por regras (máscaras): altura, inclinação, água, manchas, bioma, sobre qual chão.

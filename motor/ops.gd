@@ -373,6 +373,13 @@ func _montar() -> void:
 			if CowMascaras.aplicar(p.sim.terreno, w.get("chao_regras", [])) > 0:
 				p.sim.terreno_versao += 1
 		return "então")
+	_op("fx.cor_cena", "Visual", "Cor da cena", "Muda a cor da cena aos poucos, como num filme: exposição (1 normal), temperatura (-1 frio, 1 quente), saturação (0 cinza, 1 normal), contraste, vinheta (escurece os cantos) e névoa baixa (perto do chão). Ex.: a lembrança fica desbotada e quente; o chefe chega e tudo esfria e escurece. Fica assim até \"Cor da cena do lugar\".", [["exposição", "num", 1.0], ["temperatura", "num", 0.0], ["saturação", "num", 1.0], ["contraste", "num", 1.0], ["vinheta", "num", 0.15], ["névoa baixa", "num", 0.0], ["segundos", "num", 2.0]], [], ">então", func(p: CowPasso) -> String:
+		p.sim.cor_regra = {"exposicao": p.n("exposição"), "temperatura": p.n("temperatura"), "saturacao": p.n("saturação"), "contraste": p.n("contraste"), "vinheta": p.n("vinheta"), "nevoa_baixa": p.n("névoa baixa"), "segundos": maxf(p.n("segundos"), 0.0)}
+		return "então")
+	_op("fx.cor_cena_lugar", "Visual", "Cor da cena do lugar", "Volta à cor da cena do bioma e do clima (aos poucos).", [["segundos", "num", 2.0]], [], ">então", func(p: CowPasso) -> String:
+		p.sim.cor_regra = {}
+		p.sim.ar_volta = maxf(p.n("segundos"), 0.0)
+		return "então")
 	_op("fx.vento", "Visual", "Vento", "Muda o vento aos poucos: força (0 calmo, 1 forte, 1.5 vendaval) e direção em graus no mundo (0 = para +x, 90 = para +z). Balança o capim (com rajadas que atravessam o campo), as folhas e os panos. Fica assim até \"Vento do lugar\".", [["força", "num", 0.8], ["direção", "num", 20.0], ["segundos", "num", 3.0]], [], ">então", func(p: CowPasso) -> String:
 		p.sim.vento_regra = {"vento": clampf(p.n("força"), 0.0, 1.5), "vento_dir": p.n("direção"), "segundos": maxf(p.n("segundos"), 0.0)}
 		return "então")

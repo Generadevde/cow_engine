@@ -12,6 +12,7 @@ var _caixas := {}  ## chave -> CheckBox
 var _mexendo := false
 var _qualidade: OptionButton
 var _personalizada: VBoxContainer
+var _cor_sombra: ColorPickerButton
 const QUALIDADES := ["simples", "media", "alta", "personalizada"]
 
 
@@ -87,6 +88,32 @@ func _ready() -> void:
 	_caixa(_personalizada, "q_reflexos", "Reflexos de verdade", "Reflexos na água e no que brilha (custa mais)")
 	_caixa(_personalizada, "q_brilho", "Brilho em volta das luzes", "O que emite luz espalha um brilho")
 	_slider(_personalizada, "q_resolucao", "Resolução da luz", 0.35, 1.0, 0.05, "%.2f", "O passo de luz pode ser feito menor que a tela (mais leve); as letras continuam do tamanho certo")
+	var dl := CowTema.dobravel("Luz e cor da cena")
+	v.add_child(dl[0])
+	var lc: VBoxContainer = dl[1]
+	lc.add_child(CowTema.explica("Valem no mundo todo. Biomas, climas e a caixinha \"Cor da cena\" mudam por cima disto."))
+	_slider(lc, "exposicao", "Exposição", 0.5, 2.0, 0.05, "%.2f", "Mais claro ou mais escuro no geral")
+	_slider(lc, "saturacao", "Saturação", 0.0, 2.0, 0.05, "%.2f", "Cores mais vivas ou mais acinzentadas")
+	_slider(lc, "contraste", "Contraste", 0.5, 1.6, 0.05, "%.2f", "A diferença entre o claro e o escuro")
+	_slider(lc, "vinheta", "Vinheta", 0.0, 3.0, 0.05, "%.2f", "Escurece os cantos da tela (multiplica a do lugar; 0 = sem vinheta)")
+	_slider(lc, "cor_hora", "Cor da hora", 0.0, 1.0, 0.05, "%.2f", "Quente no nascer e no pôr do sol, fria de noite (0 = sempre neutra)")
+	_slider(lc, "preenchimento", "Luz de preenchimento", 0.0, 1.0, 0.05, "%.2f", "Uma luz fraca e azulada do lado oposto ao sol: o lado na sombra não some (personagens continuam legíveis)")
+	_slider(lc, "sombra_forca", "Sombras coloridas", 0.0, 1.0, 0.05, "%.2f", "O escuro puxa para a cor das sombras (como nos filmes)")
+	var hs := HBoxContainer.new()
+	lc.add_child(hs)
+	var rs := CowTema.rotulo("Cor das sombras", 13)
+	rs.custom_minimum_size.x = 110
+	hs.add_child(rs)
+	_cor_sombra = ColorPickerButton.new()
+	_cor_sombra.edit_alpha = false
+	_cor_sombra.custom_minimum_size = Vector2(60, 26)
+	_cor_sombra.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cor_sombra.color_changed.connect(func(c: Color) -> void:
+		if _mexendo or vista == null:
+			return
+		vista.config["sombra_cor"] = "#" + c.to_html(false)
+		mudou.emit())
+	hs.add_child(_cor_sombra)
 	var pad := CowTema.botao("Voltar ao padrão", "Põe todos os valores como vieram")
 	pad.pressed.connect(func() -> void:
 		if vista:
@@ -169,6 +196,7 @@ func atualizar() -> void:
 		_caixas[k].button_pressed = bool(vista.config.get(k, true))
 	_qualidade.select(maxi(QUALIDADES.find(str(vista.config.get("qualidade", "alta"))), 0))
 	_personalizada.visible = str(vista.config.get("qualidade", "alta")) == "personalizada"
+	_cor_sombra.color = Color.from_string(str(vista.config.get("sombra_cor", "#5266b3")), Color(0.32, 0.4, 0.7))
 	_mexendo = false
 
 

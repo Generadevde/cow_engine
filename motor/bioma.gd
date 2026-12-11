@@ -289,6 +289,15 @@ static func ar_normal(d: Dictionary = {}) -> Dictionary:
 		"vento": clampf(float(d.get("vento", 0.3)), 0.0, 1.5),
 		"vento_dir": float(d.get("vento_dir", 20.0)),
 		"chuva": clampf(float(d.get("chuva", 0.0)), 0.0, 1.0),
+		# a cor da cena (como num filme): exposição, temperatura (-1 frio, 1 quente), saturação, contraste,
+		# vinheta (escurece os cantos) e névoa baixa (perto do chão, até "nevoa_baixa_altura" metros)
+		"exposicao": clampf(float(d.get("exposicao", 1.0)), 0.2, 3.0),
+		"temperatura": clampf(float(d.get("temperatura", 0.0)), -1.0, 1.0),
+		"saturacao": clampf(float(d.get("saturacao", 1.0)), 0.0, 2.0),
+		"contraste": clampf(float(d.get("contraste", 1.0)), 0.3, 2.0),
+		"vinheta": clampf(float(d.get("vinheta", 0.15)), 0.0, 1.0),
+		"nevoa_baixa": clampf(float(d.get("nevoa_baixa", 0.0)), 0.0, 1.0),
+		"nevoa_baixa_altura": clampf(float(d.get("nevoa_baixa_altura", 1.5)), 0.2, 20.0),
 	}
 
 
@@ -312,4 +321,15 @@ static func ar_misturar(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
 		"vento": lerpf(float(a.get("vento", 0.3)), float(b.get("vento", 0.3)), t),
 		"vento_dir": rad_to_deg(lerp_angle(deg_to_rad(float(a.get("vento_dir", 20.0))), deg_to_rad(float(b.get("vento_dir", 20.0))), t)),
 		"chuva": lerpf(float(a.get("chuva", 0.0)), float(b.get("chuva", 0.0)), t),
+		"exposicao": lerpf(float(a.get("exposicao", 1.0)), float(b.get("exposicao", 1.0)), t),
+		"temperatura": lerpf(float(a.get("temperatura", 0.0)), float(b.get("temperatura", 0.0)), t),
+		"saturacao": lerpf(float(a.get("saturacao", 1.0)), float(b.get("saturacao", 1.0)), t),
+		"contraste": lerpf(float(a.get("contraste", 1.0)), float(b.get("contraste", 1.0)), t),
+		"vinheta": lerpf(float(a.get("vinheta", 0.15)), float(b.get("vinheta", 0.15)), t),
+		"nevoa_baixa": lerpf(float(a.get("nevoa_baixa", 0.0)), float(b.get("nevoa_baixa", 0.0)), t),
+		"nevoa_baixa_altura": lerpf(float(a.get("nevoa_baixa_altura", 1.5)), float(b.get("nevoa_baixa_altura", 1.5)), t),
 	}
+
+
+## Os campos da cor da cena (bioma, clima e a caixinha "Cor da cena"), com o padrão de cada um.
+const COR_CENA := {"exposicao": 1.0, "temperatura": 0.0, "saturacao": 1.0, "contraste": 1.0, "vinheta": 0.15, "nevoa_baixa": 0.0, "nevoa_baixa_altura": 1.5}
