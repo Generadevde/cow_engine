@@ -5,7 +5,7 @@
 @palavras efeito, partícula, particula, fogo, fumaça, fumaca, magia, faísca, explosão, chuva, neve, cachoeira, névoa, vagalume, folhas, poeira, vento, cor da cena, aura, brilho, luz, respingo, quicar, bater no chão, distorção, distorcao, onda de choque, calor, portal, lente, tremor
 
 ## Fazer um efeito
-1. {abrir:Efeitos} › **+ Efeito novo**. Comece de um pronto (fogo, fumaça, faíscas, magia, chuva, explosão, cachoeira, neve, névoa rasteira, folhas ao vento, vagalumes, poeira) e mude.
+1. {abrir:Efeitos} › **+ Efeito novo**. Comece do **Vazio** (uma camada simples, para fazer do zero) ou de um pronto (fogo, fumaça, faíscas, magia, chuva, explosão, cachoeira, neve, névoa rasteira, folhas ao vento, vagalumes, poeira) e mude.
 2. Um efeito tem **camadas** (+ Camada). Em cada uma:
   - **Onde nascem**: ponto, disco, anel, bola, área;
   - **Quantas e quanto vivem**;
