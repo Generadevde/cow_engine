@@ -527,6 +527,9 @@ func _rodar_teste() -> void:
 		"zoom":
 			if _quadro == 10:
 				_teste_zoom()
+		"agua":
+			if _quadro == 10:
+				_teste_agua()
 		"tutorial":
 			match _quadro:
 				10:
@@ -626,4 +629,34 @@ func _teste_zoom() -> void:
 	for i in 4:
 		await get_tree().process_frame
 	_foto("zoom_painel")
+	get_tree().quit()
+
+
+## Fotos da água e dos contornos de perto (COW_ESTUDIO_TESTE=agua).
+func _teste_agua() -> void:
+	ir_para("Mundo")
+	var v := mundo.vista
+	var t := v.terreno
+	var soma := Vector3.ZERO
+	var n := 0
+	var m := t.meio()
+	for i in t.n:
+		for j in t.n:
+			var x := (i + 0.5) * t.cel - m
+			var z := (j + 0.5) * t.cel - m
+			if t.tipo_em(x, z) == CowTerreno.AGUA:
+				soma += Vector3(x, 0, z)
+				n += 1
+	var lago := soma / maxf(n, 1)
+	var casa := Vector3.ZERO
+	for e: Dictionary in mundo._entidades():
+		if e.get("modelo") == "casa":
+			casa = e["props"]["posicao"]
+	for c: Array in [["agua_dia", lago, 13.0, 10.0], ["agua_perto", lago, 8.0, 10.0], ["agua_noite", lago, 13.0, 20.5], ["contorno_casa", casa, 11.0, 15.0]]:
+		v.alvo = c[1]
+		v.pular_zoom(c[2])
+		v.hora = c[3]
+		for i in 6:
+			await get_tree().process_frame
+		_foto(c[0])
 	get_tree().quit()

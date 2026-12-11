@@ -339,7 +339,9 @@ func _process(delta: float) -> void:
 	var claro := clampf(sin(sol_ang), 0.0, 1.0) if de_dia else 0.0
 	var dia := smoothstep(0.0, 0.35, claro)
 	var dir_sol := Vector3(-cos(sol_ang), maxf(sin(sol_ang), 0.25), 0.45).normalized() if de_dia else Vector3(-0.4, 0.7, 0.55).normalized()
+	var altura_no_g := qualidade != "simples" and letras
 	for m: ShaderMaterial in [_m_dado] + _objs.values().map(func(o: Dictionary) -> ShaderMaterial: return o["mat"]):
+		m.set_shader_parameter("altura_no_g", altura_no_g)
 		m.set_shader_parameter("sol", dir_sol)
 		m.set_shader_parameter("sol_f", lerpf(0.32, 0.78, dia))
 		m.set_shader_parameter("amb", lerpf(0.10, 0.30, dia))
@@ -358,6 +360,7 @@ func _process(delta: float) -> void:
 	_m_letras.set_shader_parameter("cel_a", Vector2(nv["a"] * asp, nv["a"]))
 	_m_letras.set_shader_parameter("cel_b", Vector2(nv["b"] * asp, nv["b"]))
 	_m_letras.set_shader_parameter("mistura", nv["w"])
+	_m_letras.set_shader_parameter("px_por_metro", size.y / maxf(zoom, 0.01))
 	_m_letras.set_shader_parameter("ancora", _camera.unproject_position(Vector3.ZERO))
 	_m_letras.set_shader_parameter("filtro", bool(config.get("filtro", true)))
 	celula_px = nv["a"] if nv["w"] < 0.5 else nv["b"]

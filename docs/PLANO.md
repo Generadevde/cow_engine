@@ -223,13 +223,17 @@ Limites fundamentais encontrados:
   (Arte ampliada).
 - As bordas só aparecem entre materiais; falta a direção da superfície.
 
+Feito depois (0.4.3):
+- Contornos: onde a luz muda de repente entre células vizinhas, a letra segue a borda (`| / - \ ( )`).
+- Água: reflete o que está acima dela usando a altura guardada no passo de dados (no isométrico o reflexo
+  de uma coisa a "a" metros de altura aparece 2a abaixo do pé dela). O reflexo usa as letras do próprio
+  material refletido, mais escuras e azuladas; ondas tremem o reflexo e trocam letras; espuma na beira.
+
 Próximos passos do renderizador, nesta ordem:
-1. Letras pela direção da superfície (normais no passo de dados → `| / - \ ( )`).
-2. Água com reflexo de espelho (personagem, árvores e lua refletidos), ondas, espuma e correnteza.
-3. Estúdio de Materiais: conjunto de letras, cor, brilho, rugosidade, metal, transparência e emissão; ligado à lógica.
-4. Capim e vegetação densa em traços.
-5. Peças mais finas e personagens com partes e equipamentos (Arte ampliada).
-6. Medir no Ryzen 7 7735HS / Radeon 680M e acertar as três qualidades.
+1. Estúdio de Materiais: conjunto de letras, cor, brilho, rugosidade, metal, transparência e emissão; ligado à lógica.
+2. Capim e vegetação densa em traços.
+3. Peças mais finas e personagens com partes e equipamentos (Arte ampliada).
+4. Medir no Ryzen 7 7735HS / Radeon 680M e acertar as três qualidades.
 
 Depois disso volta o Estúdio de Mundos, na ordem de prioridade da diretriz de Mundos.
 

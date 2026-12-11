@@ -19,6 +19,8 @@ uniform vec3 paleta[32];
 uniform int rampas[224];
 uniform float dia = 1.0;  // 1 = dia claro, 0 = noite
 uniform int modo = 1;
+uniform float px_por_metro = 50.0;  // quantos pixels da tela tem um metro (para o reflexo na água)
+uniform float contorno = 0.13;  // quanto a luz precisa mudar entre vizinhas para virar contorno
 const float N_GLIFOS = 64.0;
 const int CAPIM[6] = {3, 2, 20, 21, 4, 5};
 const int TERRA[6] = {1, 2, 6, 1, 5, 7};
@@ -46,6 +48,9 @@ void ler(vec2 uv, out int m, out int t, out float luz, out float fogo) {
 	fogo = float(clamp(tb - t * 6 - 1, 0, 3)) / 3.0;
 	luz = d.g;
 }
+// com luz de verdade, o verde do passo de dados guarda a altura do ponto (de -8 a 24 m)
+float altura(vec2 uv) { return texture(dados, uv).g * 32.0 - 8.0; }
+float lum(vec2 uv) { return dot(texture(cor_luz, uv).rgb, vec3(0.3, 0.55, 0.15)); }
 vec3 pintar(int t, float luz, float fogo) {
 	vec3 base = paleta[t];
 	vec3 ceu = mix(vec3(0.62, 0.74, 1.0), vec3(1.0, 0.98, 0.92), dia);
@@ -94,8 +99,56 @@ vec3 celula(vec2 pix, vec2 grade) {
 	} else if (m == 29) {
 		g = TERRA[int(rnd * 5.99)];
 		if (h1(cel + 5.0) < 0.45) g = 0;
-		cor = tom(t, luz, fogo, col) * (0.55 + 0.4 * rnd);
+		cor = tom(t, luz, fogo, col) * (0.55 + 0.4 * rnd) * (com_luz ? 1.5 : 1.0);
 		cheio = 0.10;
+	} else if (m == 14 && com_luz) {
+		// água: reflete o que está acima dela (marcha para cima na tela; no isométrico o reflexo de
+		// uma coisa a "a" metros de altura aparece 2a abaixo do pé dela), com ondas e espuma
+		float hw = altura(uvc);
+		float k = px_por_metro * 0.8165 / tam.y;
+		float ond = sin(TIME * 1.4 + cel.y * 0.8 + cel.x * 0.11) * 0.5 + sin(TIME * 2.3 - cel.y * 1.7) * 0.25;
+		vec2 tremido = vec2(ond * passo.x * 0.9, 0.0);
+		vec3 refl = vec3(0.0);
+		int mr = 0;
+		for (int i = 1; i <= 32; i++) {
+			float a = float(i) * 0.2;
+			vec2 p = uvc + tremido - vec2(0.0, 2.0 * a * k);
+			if (p.y < 0.0) break;
+			int mp = mat(p);
+			// o chão só tapa o reflexo se for mais alto que o raio; coisas em pé têm um pouco de folga
+			float folga = mp >= 29 ? 0.0 : 0.3;
+			if (mp != 0 && mp != 14 && mp != 28 && altura(p) - hw >= a - folga) {
+				refl = texture(cor_luz, p).rgb;
+				mr = mp;
+				break;
+			}
+		}
+		int md = mat(uvc + vec2(passo.x, 0.0));
+		int me = mat(uvc - vec2(passo.x, 0.0));
+		int mb = mat(uvc + vec2(0.0, passo.y));
+		int mc = mat(uvc - vec2(0.0, passo.y));
+		bool beira = (md != 14 && md != 0) || (me != 14 && me != 0) || (mb != 14 && mb != 0) || (mc != 14 && mc != 0);
+		float onda = 0.5 + 0.5 * sin(TIME * 1.9 + cel.x * 0.35 - cel.y * 0.6 + rnd * 3.0);
+		if (mr != 0) {
+			// o reflexo usa as letras do próprio material refletido, mais escuras e azuladas
+			float lr = clamp(pow(dot(refl, vec3(0.3, 0.55, 0.15)), 0.6) * 1.1, 0.0, 0.999);
+			// coisas refletidas usam as letras delas; o chão refletido usa as letras da água
+			g = rampas[(mr >= 29 ? 14 : mr) * 7 + int(lr * 7.0)];
+			if (onda > 0.88) g = 8;
+			cor = mix(refl * 0.75, col, 0.25) * vec3(0.75, 0.88, 1.1) + paleta[t] * 0.05;
+			cheio = 0.06;
+		} else {
+			int i = int(clamp(luz * 1.1 + (onda - 0.5) * 0.35, 0.0, 0.999) * 7.0);
+			g = rampas[m * 7 + i];
+			if (onda > 0.8 && rnd > 0.5) g = (rnd > 0.75) ? 20 : 21;
+			cor = tom(t, luz, fogo, col) * (0.75 + 0.35 * onda);
+			cheio = 0.08;
+		}
+		if (beira) {
+			// espuma na beira
+			g = (onda > 0.5) ? 8 : 9;
+			cor = mix(cor, vec3(0.75, 0.85, 0.95) * (0.45 + 0.5 * dia), 0.55);
+		}
 	} else {
 		int i = int(clamp(pow(luz, 0.7) * 1.2 + (rnd - 0.5) * 0.12, 0.0, 0.999) * 7.0);
 		g = rampas[m * 7 + i];
@@ -116,6 +169,18 @@ vec3 celula(vec2 pix, vec2 grade) {
 				else if (vert && !lado) g = 22;
 				else g = (d_ == b_) ? 20 : 21;
 				forca = 1.2;
+			} else if (com_luz && m != 13 && m != 17) {
+				// contorno pela direção da luz: onde a luz muda de repente, a letra segue a borda
+				float gx = lum(uvc + vec2(passo.x, 0.0)) - lum(uvc - vec2(passo.x, 0.0));
+				float gy = lum(uvc + vec2(0.0, passo.y)) - lum(uvc - vec2(0.0, passo.y));
+				vec2 gr = vec2(gx * 2.0, gy);
+				if (length(gr) > contorno * 2.0) {
+					float an = abs(atan(gr.y, gr.x));
+					if (an < 0.39 || an > 2.75) g = (rnd > 0.5) ? 19 : (gx > 0.0 ? 33 : 32);
+					else if (an > 1.18 && an < 1.96) g = (gy > 0.0) ? 7 : 22;
+					else g = (gx * gy > 0.0) ? 20 : 21;
+					forca = 1.1;
+				}
 			}
 		}
 		cor = tom(t, luz, fogo, col) * forca;

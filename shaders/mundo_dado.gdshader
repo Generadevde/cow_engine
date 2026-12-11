@@ -12,7 +12,8 @@ uniform int n_sombras = 0;
 uniform vec3 centro = vec3(0.0);
 uniform float nevoa_ini = 40.0;
 uniform float nevoa_fim = 90.0;
-uniform float realce = 0.0;  // > 0 deixa este objeto mais claro (escolhido no editor)
+uniform float realce = 0.0;
+uniform bool altura_no_g = false;  // com luz de verdade, o verde guarda a altura (de -8 a 24 m)  // > 0 deixa este objeto mais claro (escolhido no editor)
 varying vec3 pm;
 varying vec3 nm;
 
@@ -68,5 +69,9 @@ void fragment() {
 	float nv = smoothstep(nevoa_ini, nevoa_fim, length(pm.xz - centro.xz));
 	float parte = f / max(tot, 0.001);
 	tot *= mix(1.0, 0.2, nv);
+	if (altura_no_g) {
+		tot = (pm.y + 8.0) / 32.0;
+		parte = 0.0;
+	}
 	ALBEDO = sai(m, t, tot, parte);
 }
