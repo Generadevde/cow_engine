@@ -40,6 +40,7 @@ var _arrasto_de := Vector2.ZERO
 var _arrasto_el := {}
 var _guias: Array = []
 var _desfazer: Array = []
+var _refazer_telas: Array = []  ## o que Ctrl + Z tirou (Ctrl + Y volta)
 
 
 func _ready() -> void:
@@ -403,6 +404,18 @@ func _lembrar() -> void:
 		_desfazer.append(["c:" + comp_id if comp_id != "" else tela_id, (_tela() as Dictionary).duplicate(true)])
 		if _desfazer.size() > 60:
 			_desfazer.pop_front()
+		_refazer_telas.clear()
+
+
+## Troca a tela (ou o componente) guardada pela de agora e devolve a de agora (para a outra pilha).
+func _trocar_tela(u: Array) -> Array:
+	var chave := str(u[0])
+	var atual: Variant = projeto.componentes.get(chave.substr(2)) if chave.begins_with("c:") else projeto.telas.get(chave)
+	if chave.begins_with("c:"):
+		projeto.componentes[chave.substr(2)] = u[1]
+	else:
+		projeto.telas[chave] = u[1]
+	return [chave, (atual as Dictionary).duplicate(true) if atual is Dictionary else {}]
 
 
 func _unhandled_key_input(ev: InputEvent) -> void:
@@ -410,12 +423,13 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		return
 	if get_viewport().gui_get_focus_owner() is LineEdit or get_viewport().gui_get_focus_owner() is TextEdit:
 		return
-	if ev.keycode == KEY_Z and ev.ctrl_pressed and not ev.shift_pressed and modo == "telas" and not _desfazer.is_empty():
-		var u: Array = _desfazer.pop_back()
-		if str(u[0]).begins_with("c:"):
-			projeto.componentes[str(u[0]).substr(2)] = u[1]
+	var refaz: bool = ev.ctrl_pressed and (ev.keycode == KEY_Y or (ev.keycode == KEY_Z and ev.shift_pressed))
+	var desfaz: bool = ev.ctrl_pressed and ev.keycode == KEY_Z and not ev.shift_pressed
+	if modo == "telas" and ((desfaz and not _desfazer.is_empty()) or (refaz and not _refazer_telas.is_empty())):
+		if desfaz:
+			_refazer_telas.append(_trocar_tela(_desfazer.pop_back()))
 		else:
-			projeto.telas[u[0]] = u[1]
+			_desfazer.append(_trocar_tela(_refazer_telas.pop_back()))
 		escolhido = -1
 		_marcados.clear()
 		mudou.emit()

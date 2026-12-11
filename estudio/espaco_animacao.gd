@@ -38,6 +38,7 @@ var _vox := 0.04
 var _sel := {}  ## {"f": faixa, "k": chave} ou {"m": marca}
 var _arrasto := {}
 var _desfazer: Array = []
+var _refazer: Array = []  ## o que Ctrl + Z tirou (Ctrl + Y volta)
 var _pose_copiada := {}
 var _mouse := Vector2(-1, -1)
 var _refazer_em := -1.0  ## pintando: refaz as malhas das partes no máximo umas vezes por segundo
@@ -1959,6 +1960,7 @@ func _guardar() -> void:
 	_desfazer.append({"peca": peca, "esq": _esq().duplicate(true), "anim_id": anim_id, "anim": _anim().duplicate(true)})
 	if _desfazer.size() > 80:
 		_desfazer.pop_front()
+	_refazer.clear()
 
 
 ## Para mexidas seguidas num campo: guarda só se a última guardada foi há mais de um instante.
@@ -1973,12 +1975,32 @@ func desfazer() -> void:
 	if _desfazer.is_empty():
 		recado.emit("Nada para desfazer.")
 		return
-	var d: Dictionary = _desfazer.pop_back()
+	_refazer.append(_por_volta(_desfazer.pop_back()))
+	_depois_de_voltar()
+
+
+## Ctrl + Y (ou Ctrl + Shift + Z): refaz o que Ctrl + Z tirou.
+func refazer() -> void:
+	if _refazer.is_empty():
+		recado.emit("Nada para refazer.")
+		return
+	_desfazer.append(_por_volta(_refazer.pop_back()))
+	_depois_de_voltar()
+
+
+## Põe de volta o esqueleto e a animação guardados; devolve como estavam agora (para a outra pilha).
+func _por_volta(d: Dictionary) -> Dictionary:
+	var agora := {"peca": d["peca"], "esq": (projeto.esqueletos.get(d["peca"], {}) as Dictionary).duplicate(true),
+		"anim_id": d["anim_id"], "anim": (projeto.animacoes.get(d["anim_id"], {}) as Dictionary).duplicate(true)}
 	if not (d["esq"] as Dictionary).is_empty():
 		projeto.esqueletos[d["peca"]] = d["esq"]
 		projeto.esqueleto_mudou(d["peca"])
 	if not (d["anim"] as Dictionary).is_empty():
 		projeto.animacoes[d["anim_id"]] = d["anim"]
+	return agora
+
+
+func _depois_de_voltar() -> void:
 	_sel = {}
 	_montar_lista()
 	_montar_direita()
@@ -1992,6 +2014,10 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	var k: InputEventKey = e
 	var foco := get_viewport().gui_get_focus_owner()
 	if foco is LineEdit or foco is SpinBox or foco is TextEdit:
+		return
+	if k.ctrl_pressed and (k.keycode == KEY_Y or (k.keycode == KEY_Z and k.shift_pressed)):
+		refazer()
+		get_viewport().set_input_as_handled()
 		return
 	if k.keycode == KEY_Z and k.ctrl_pressed:
 		desfazer()

@@ -11,9 +11,11 @@
 - A roda do mouse aproxima e afasta; o botão do meio arrasta a vista.
 
 ## Peças
-- Ferramentas Pôr, Tirar, Pintar, Pegar (pega o material e a tinta de um cubinho) e Balde. Ctrl + Z desfaz cada traço.
-- **M**: espelho de lado. PgUp / PgDn sobem e descem o chão de trabalho.
-- Botão direito arrastando gira a vista; roda aproxima.
+- **1** Pôr, **2** Tirar, **3** Pintar, **4** Pegar (o material e a tinta de um cubinho; ou Alt + clique), **5** Balde.
+- **[** e **]**: tamanho do pincel. **M**: espelho. **Tab**: letras ou formas. **P**: palco.
+- **PgUp / PgDn**: sobem e descem o chão de trabalho.
+- Botão direito arrastando gira a vista; roda aproxima; botão do meio arrasta.
+- **Ctrl + Z / Ctrl + Y**: desfaz e refaz cada traço.
 
 ## Mundo
 - **Q** e **E** giram a câmera; **F** vai até a coisa escolhida.

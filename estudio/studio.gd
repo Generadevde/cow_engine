@@ -2830,6 +2830,41 @@ func _teste_desfazer_tela() -> void:
 			await get_tree().process_frame
 		var refez: bool = not (c[3] as Callable).call()
 		print("CHECAGEM desfazer %s %s: voltou %s, refez %s" % [c[0], c[1], voltou, refez])
+	# Telas (modo telas) e Animação têm o desfazer deles: agora também refazem
+	ir_para("Telas")
+	telas.modo = "telas"
+	telas._montar()
+	var tid := CowProjeto.id_de("Tela", projeto.telas)
+	projeto.telas[tid] = CowTela.nova(tid, "Tela do teste")
+	telas.tela_id = tid
+	telas._novo_elemento("texto")
+	for i in 2:
+		await get_tree().process_frame
+	var tecla := func(k: Key, shift := false) -> InputEventKey:
+		var e := InputEventKey.new()
+		e.keycode = k
+		e.ctrl_pressed = true
+		e.shift_pressed = shift
+		e.pressed = true
+		return e
+	telas._unhandled_key_input(tecla.call(KEY_Z))
+	var sem := (projeto.telas[tid]["elementos"] as Array).size()
+	telas._unhandled_key_input(tecla.call(KEY_Y))
+	var com := (projeto.telas[tid]["elementos"] as Array).size()
+	print("CHECAGEM telas desfaz e refaz: %d -> %d" % [sem, com])
+	ir_para("Animação")
+	for i in 3:
+		await get_tree().process_frame
+	animacao._guardar()
+	var nid := "anim_teste"
+	projeto.animacoes[nid] = CowAnimacao.nova(nid, "Animação de teste")
+	animacao.anim_id = nid
+	animacao._guardar()
+	projeto.animacoes[nid]["nome"] = "Mudada"
+	animacao.desfazer()
+	var voltou: String = str(projeto.animacoes[nid].get("nome", ""))
+	animacao.refazer()
+	print("CHECAGEM animação desfaz e refaz: %s -> %s" % [voltou, str(projeto.animacoes[nid].get("nome", ""))])
 	telas.modo = "telas"
 	get_tree().quit()
 

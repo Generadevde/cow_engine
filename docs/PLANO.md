@@ -1243,6 +1243,18 @@ fora ou IA é lacuna.
 - Limites que ficam: o som não pôde ser ouvido aqui (os números são conferidos nos testes); um jogo para
   Windows precisa ser exportado de um Studio rodando no Windows (ou com os modelos de exportação).
 
+### Versão 1.0.0 — consolidação e independência criativa
+
+Fecha o documento "Cow Studio 1.0" (dez/2026): liberdade 3D (0.50.0), estabilidade (0.50.1), Manual
+e demonstrações (0.51.0), teste de independência e exportar que roda sozinho (0.52.0), e a revisão de
+todas as diretrizes em `docs/REVISAO_1.0.md` (completo, parcial e falta; usável de verdade × só
+conferido por números; limitações de propósito × as que mexem na independência).
+
+- Junto: refazer (Ctrl + Y ou Ctrl + Shift + Z) também em Telas e Animação, que só desfaziam.
+- O formato do projeto fica congelado no 1 (veja 0.50.1).
+- O que precisa dele, no notebook: desempenho (F4), sombras e luz na qualidade Alta, ouvir o som,
+  o controle de videogame, e montar um jogo pequeno de verdade para achar o que ainda falta.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

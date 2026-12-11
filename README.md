@@ -1,18 +1,33 @@
-# Cow Engine
+# Cow Engine — Cow Studio 1.0
 
-Programa para criar jogos 3D em que tudo na tela é desenhado com letras. Versão 0.1.0.
-
-Por enquanto existe a primeira peça: o **editor de cubinhos**. Você monta um modelo com cubinhos, como no Minecraft, e vê ele em letras na hora.
+Programa para criar jogos 3D em que tudo na tela é desenhado com letras, sem escrever código, sem
+internet e sem inteligência artificial. Versão 1.0.0.
 
 ## Como abrir
 
 1. Instale o Godot 4.7 (versão comum, não a .NET).
 2. Abra o Godot, clique em **Importar** e escolha o arquivo `project.godot` desta pasta.
-3. Aperte **F5**.
+3. Aperte **F5**: abre o Cow Studio.
 
 Pelo terminal, dentro desta pasta: `godot --path .`
 
-## Como usar
+## Como aprender
+
+- **? Ajuda** (em cima) ou **F1**: o Manual dentro do Studio, por objetivo (primeiro mundo, personagem,
+  casa, cavernas, NPC, diálogos, poderes, combate, inventário, missões...), uma página por espaço e todas
+  as caixinhas. F1 abre a página do espaço aberto.
+- **Primeiros passos** (no começo do Manual): desafios curtos que ensinam criando.
+- **Demonstrações** (no Manual): projetos à parte para abrir, jogar e mexer (caverna e ponte, combate,
+  conversa que dá missão).
+
+## Documentos
+
+- `docs/PLANO.md`: o que foi feito em cada versão, com as escolhas e os limites.
+- `docs/REVISAO_1.0.md`: a revisão de todas as diretrizes (completo, parcial, falta) e o que ainda
+  precisa ser conferido no seu computador.
+- `docs/DIRETRIZ*.md`: as diretrizes.
+
+## Peças (o editor de cubinhos): atalhos
 
 | O que fazer | Como |
 | --- | --- |
@@ -30,14 +45,14 @@ Pelo terminal, dentro desta pasta: `godot --path .`
 | Palco | Botão **Palco**, ou tecla P: o modelo gira com luz de fogo e de lua. |
 | Começar no ar | **Altura do chão de trabalho** (PgUp e PgDn). |
 | Desfazer e refazer | Ctrl + Z e Ctrl + Y. |
-| Salvar | Dê um nome e clique **Salvar** (Ctrl + S). Vai para a pasta `modelos`. |
+| Salvar | Dê um nome e clique **Salvar** (Ctrl + S). Vai para a pasta `pecas` do projeto aberto. |
 | Montar por cima de uma foto | **Carregar foto** e use as vistas **Frente** ou **Lado**. |
 
 Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Cow Studio (0.52.0)
+## Cow Studio (1.0.0)
 
 Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio, com os espaços **Peças** (cubinhos),
 **Materiais** (quais letras e como reagem à luz, e as cores), **Efeitos** (fogo, fumaça, magia em camadas de letras), **Animação** (esqueleto das peças e animações com linha do tempo), **Som** (sons por síntese e músicas num sequenciador), **Mundo** (chão, construção, pincéis, carimbos, regiões e geração), **Lógica** (regras com caixinhas e laboratório), **IA** (mentes: o que cada um precisa, sente, percebe e como decide) e **Telas** (HUD, menus, inventários, conversas, cenas e missões). **▶ Testar**
