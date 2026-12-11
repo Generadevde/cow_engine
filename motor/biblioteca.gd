@@ -1,0 +1,357 @@
+class_name CowBiblioteca
+## A biblioteca: levar qualquer coisa de um projeto para outro, junto com tudo de que ela depende.
+## Um modelo leva o modelo de quem herda, as regras, as caixinhas, a peça (com o esqueleto), as
+## animações que tocam sozinhas, os efeitos e sons das propriedades e os modelos que as regras criam.
+## Assim um sistema inteiro (combate, sobrevivência, clima) vai de um jogo para o outro.
+##
+## Um pacote: {"formato": 1, "nome", "descricao", "itens": [[tipo, id]] (os escolhidos),
+##             "recursos": {tipo: {id: dados}}}
+## Tipos: modelo, regra, caixinha, peca, esqueleto, animacao, som, musica, efeito, tela, conversa,
+##        pincel, carimbo, material.
+
+const TIPOS := ["modelo", "peca", "animacao", "som", "musica", "efeito", "tela", "conversa", "pincel", "carimbo", "caixinha", "regra", "material"]
+const NOMES := {"modelo": "Modelos (com regras e tudo)", "peca": "Peças", "animacao": "Animações", "som": "Sons", "musica": "Músicas",
+	"efeito": "Efeitos", "tela": "Telas", "conversa": "Conversas", "pincel": "Pincéis", "carimbo": "Carimbos",
+	"caixinha": "Caixinhas", "regra": "Regras", "material": "Materiais", "esqueleto": "Esqueletos"}
+const CONTAGEM := {"modelo": ["modelo", "modelos"], "regra": ["regra", "regras"], "caixinha": ["caixinha", "caixinhas"], "peca": ["peça", "peças"],
+	"esqueleto": ["esqueleto", "esqueletos"], "animacao": ["animação", "animações"], "som": ["som", "sons"], "musica": ["música", "músicas"],
+	"efeito": ["efeito", "efeitos"], "tela": ["tela", "telas"], "conversa": ["conversa", "conversas"], "pincel": ["pincel", "pincéis"],
+	"carimbo": ["carimbo", "carimbos"], "material": ["material", "materiais"]}
+
+
+## "3 regras, 1 peça..." do que tem num pacote.
+static func resumo(pac: Dictionary) -> String:
+	var partes: Array = []
+	for t: String in pac.get("recursos", {}):
+		var n := (pac["recursos"][t] as Dictionary).size()
+		var nomes: Array = CONTAGEM.get(t, [t, t])
+		partes.append("%d %s" % [n, nomes[0] if n == 1 else nomes[1]])
+	return ", ".join(partes)
+
+
+## Entradas de caixinha que apontam para outros recursos (pela dica delas).
+const DICAS := {"modelo": "modelo", "animacao": "animacao", "som": "som", "musica": "musica", "efeito": "efeito",
+	"tela": "tela", "conversa": "conversa", "pincel": "pincel", "carimbo": "carimbo", "peca": "peca"}
+
+
+## O que existe no projeto de um tipo: [[id, nome]], em ordem de nome.
+static func itens(projeto: CowProjeto, tipo: String) -> Array:
+	var r: Array = []
+	match tipo:
+		"modelo":
+			for k: String in projeto.modelos:
+				if k != CowProjeto.MUNDO:
+					r.append([k, str(projeto.modelos[k]["nome"])])
+		"peca":
+			for k: String in projeto.pecas:
+				r.append([k, k])
+		"regra":
+			for k: String in projeto.regras:
+				r.append([k, (projeto.regras[k] as CowGrafo).nome])
+		"caixinha":
+			for k: String in projeto.caixinhas:
+				r.append([k, (projeto.caixinhas[k] as CowGrafo).nome])
+		"material":
+			for k: int in projeto.materiais:
+				r.append([str(k), str(projeto.materiais[k].get("nome", k))])
+		_:
+			var d := _dic(projeto, tipo)
+			for k: String in d:
+				r.append([k, str(d[k].get("nome", k))])
+	r.sort_custom(func(a: Array, b: Array) -> bool: return str(a[1]).naturalnocasecmp_to(str(b[1])) < 0)
+	return r
+
+
+static func _dic(projeto: CowProjeto, tipo: String) -> Dictionary:
+	match tipo:
+		"animacao":
+			return projeto.animacoes
+		"som":
+			return projeto.sons
+		"musica":
+			return projeto.musicas
+		"efeito":
+			return projeto.efeitos
+		"tela":
+			return projeto.telas
+		"conversa":
+			return projeto.conversas
+		"pincel":
+			return projeto.pinceis
+		"carimbo":
+			return projeto.carimbos
+		"esqueleto":
+			return projeto.esqueletos
+	return {}
+
+
+## Acha o id de um recurso pelo id ou pelo nome ("" se não existe).
+static func achar(projeto: CowProjeto, tipo: String, texto: String) -> String:
+	if texto == "":
+		return ""
+	match tipo:
+		"modelo":
+			return projeto.resolver_modelo(texto)
+		"peca":
+			return texto if projeto.pecas.has(texto) else ""
+		"caixinha":
+			return texto if projeto.caixinhas.has(texto) else ""
+		"regra":
+			return texto if projeto.regras.has(texto) else ""
+	var d := _dic(projeto, tipo)
+	if d.has(texto):
+		return texto
+	var alvo := CowProjeto.id_de(texto, {})
+	for k: String in d:
+		if k == alvo or CowProjeto.id_de(str(d[k].get("nome", "")), {}) == alvo:
+			return k
+	return ""
+
+
+## Junta os escolhidos e tudo de que eles dependem num pacote.
+static func pacote(projeto: CowProjeto, escolhidos: Array, nome := "", descricao := "") -> Dictionary:
+	var rec := {}
+	var fila: Array = escolhidos.duplicate()
+	var vistos := {}
+	while not fila.is_empty():
+		var it: Array = fila.pop_front()
+		var tipo: String = it[0]
+		var id: String = str(it[1])
+		var chave := tipo + ":" + id
+		if id == "" or vistos.has(chave):
+			continue
+		vistos[chave] = true
+		var dados: Variant = _dados(projeto, tipo, id)
+		if dados == null:
+			continue
+		if not rec.has(tipo):
+			rec[tipo] = {}
+		rec[tipo][id] = dados
+		fila.append_array(_dependencias(projeto, tipo, id))
+	if nome == "" and not escolhidos.is_empty():
+		var p0: Array = escolhidos[0]
+		nome = _nome_de(projeto, p0[0], str(p0[1]))
+	return {"formato": 1, "nome": nome, "descricao": descricao, "itens": escolhidos, "recursos": rec}
+
+
+static func _nome_de(projeto: CowProjeto, tipo: String, id: String) -> String:
+	for x: Array in itens(projeto, tipo):
+		if str(x[0]) == id:
+			return str(x[1])
+	return id
+
+
+static func _dados(projeto: CowProjeto, tipo: String, id: String) -> Variant:
+	match tipo:
+		"modelo":
+			return CowTipos.para_json(projeto.modelos[id]) if projeto.modelos.has(id) and id != CowProjeto.MUNDO else null
+		"regra":
+			return (projeto.regras[id] as CowGrafo).para_json() if projeto.regras.has(id) else null
+		"caixinha":
+			return (projeto.caixinhas[id] as CowGrafo).para_json() if projeto.caixinhas.has(id) else null
+		"peca":
+			if not projeto.pecas.has(id):
+				return null
+			var f := FileAccess.open(projeto.pecas[id], FileAccess.READ)
+			if f == null:
+				return null
+			var d: Variant = JSON.parse_string(f.get_as_text())
+			f.close()
+			return d
+		"material":
+			return projeto.materiais.get(int(id))
+		"carimbo":
+			return CowTipos.para_json(projeto.carimbos[id]) if projeto.carimbos.has(id) else null
+	var dd := _dic(projeto, tipo)
+	return (dd[id] as Dictionary).duplicate(true) if dd.has(id) else null
+
+
+## Do que um recurso depende: [[tipo, id]].
+static func _dependencias(projeto: CowProjeto, tipo: String, id: String) -> Array:
+	var r: Array = []
+	match tipo:
+		"modelo":
+			var m: Dictionary = projeto.modelos[id]
+			r.append(["modelo", str(m.get("herda", ""))])
+			for rid: String in m.get("regras", []):
+				r.append(["regra", rid])
+			r.append(["peca", str(m.get("aparencia", ""))])
+			for mv: Dictionary in m.get("movimentos", []):
+				r.append(["animacao", achar(projeto, "animacao", str(mv.get("animacao", "")))])
+			for pr: Dictionary in m.get("propriedades", []):
+				var v: Variant = pr.get("inicial")
+				if not (v is String) or v == "":
+					continue
+				match str(pr["nome"]):
+					"efeito":
+						r.append(["efeito", achar(projeto, "efeito", v)])
+					"som":
+						r.append(["som", achar(projeto, "som", v)])
+					"aparencia":
+						r.append(["peca", v])
+		"regra", "caixinha":
+			var g: CowGrafo = projeto.regras.get(id) if tipo == "regra" else projeto.caixinhas.get(id)
+			for u: String in g.usa():
+				r.append(["caixinha", u])
+			for no: Dictionary in g.nos.values():
+				var meta: Dictionary = CowOps.lista().get(no["op"], {})
+				for e: Array in meta.get("ent", []):
+					var extra: Variant = e[3]
+					if not (extra is Dictionary) or not extra.has("dica"):
+						continue
+					var dica := str(extra["dica"])
+					for t: String in DICAS:
+						if DICAS[t] == dica:
+							var val: Variant = no["v"].get(e[0])
+							if val is String and val != "":
+								r.append([t, achar(projeto, t, val)])
+		"peca":
+			if projeto.esqueletos.has(id):
+				r.append(["esqueleto", id])
+		"animacao":
+			for mc: Dictionary in projeto.animacoes[id].get("marcas", []):
+				r.append(["som", achar(projeto, "som", str(mc.get("som", "")))])
+		"musica":
+			for p: Dictionary in projeto.musicas[id].get("pistas", []):
+				r.append(["som", achar(projeto, "som", str(p.get("som", "")))])
+		"tela":
+			for el: Dictionary in projeto.telas[id].get("elementos", []):
+				r.append(["som", achar(projeto, "som", str(el.get("clique", {}).get("som", "")))])
+		"pincel":
+			var pc: Dictionary = projeto.pinceis[id]
+			for el2: Dictionary in pc.get("elementos", []):
+				r.append(["modelo", projeto.resolver_modelo(str(el2.get("modelo", "")))])
+			r.append(["caixinha", str(pc.get("caixinha", ""))])
+		"carimbo":
+			for e2: Dictionary in projeto.carimbos[id].get("entidades", []):
+				r.append(["modelo", projeto.resolver_modelo(str(e2.get("modelo", "")))])
+	return r.filter(func(x: Array) -> bool: return str(x[1]) != "")
+
+
+# --- arquivos -------------------------------------------------------------------------------
+
+static func salvar(pac: Dictionary, pasta: String) -> String:
+	DirAccess.make_dir_recursive_absolute(pasta)
+	var base := CowProjeto.id_de(str(pac.get("nome", "pacote")), {})
+	var caminho := pasta.path_join(base + ".cowpack.json")
+	var n := 2
+	while FileAccess.file_exists(caminho):
+		caminho = pasta.path_join("%s_%d.cowpack.json" % [base, n])
+		n += 1
+	var f := FileAccess.open(caminho, FileAccess.WRITE)
+	if f == null:
+		return ""
+	f.store_string(JSON.stringify(pac, "\t"))
+	f.close()
+	return caminho
+
+
+static func ler(caminho: String) -> Dictionary:
+	var f := FileAccess.open(caminho, FileAccess.READ)
+	if f == null:
+		return {}
+	var d: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	return d if d is Dictionary and d.has("recursos") else {}
+
+
+## Os pacotes guardados numa pasta: [{"caminho", "nome", "descricao", "quantos", "data"}].
+static func pacotes(pasta: String) -> Array:
+	var r: Array = []
+	var dir := DirAccess.open(pasta)
+	if dir == null:
+		return r
+	for f: String in dir.get_files():
+		if not f.ends_with(".cowpack.json"):
+			continue
+		var c := pasta.path_join(f)
+		var d := ler(c)
+		if d.is_empty():
+			continue
+		var n := 0
+		for t: String in d["recursos"]:
+			n += (d["recursos"][t] as Dictionary).size()
+		r.append({"caminho": c, "nome": str(d.get("nome", f)), "descricao": str(d.get("descricao", "")), "quantos": n, "data": FileAccess.get_modified_time(c)})
+	r.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["data"]) > int(b["data"]))
+	return r
+
+
+# --- trazer para o projeto ---------------------------------------------------------------------
+
+## O que o pacote traria e já existe diferente no projeto: [[tipo, id, nome]].
+static func conflitos(projeto: CowProjeto, pac: Dictionary) -> Array:
+	var r: Array = []
+	for tipo: String in pac.get("recursos", {}):
+		for id: String in pac["recursos"][tipo]:
+			var atual: Variant = _dados(projeto, tipo, id)
+			if atual == null:
+				continue
+			if not _igual(atual, pac["recursos"][tipo][id]):
+				r.append([tipo, id, _nome_de(projeto, tipo, id)])
+	return r
+
+
+## Traz o pacote. Os que já existem iguais ficam; os que existem diferentes ficam como estão, a não
+## ser com "substituir". Devolve {"novos", "iguais", "substituidos", "mantidos"} (listas de "tipo:id").
+static func importar(projeto: CowProjeto, pac: Dictionary, substituir := false) -> Dictionary:
+	var rel := {"novos": [], "iguais": [], "substituidos": [], "mantidos": []}
+	var rec: Dictionary = pac.get("recursos", {})
+	for tipo: String in rec:
+		for id: String in rec[tipo]:
+			var dados: Variant = rec[tipo][id]
+			var atual: Variant = _dados(projeto, tipo, id)
+			var chave := tipo + ":" + id
+			if atual != null:
+				if _igual(atual, dados):
+					rel["iguais"].append(chave)
+					continue
+				if not substituir:
+					rel["mantidos"].append(chave)
+					continue
+				rel["substituidos"].append(chave)
+			else:
+				rel["novos"].append(chave)
+			_por(projeto, tipo, id, dados)
+	projeto.aplicar_catalogo()
+	return rel
+
+
+## Iguais depois de passar pelo JSON (no arquivo os números inteiros viram decimais).
+static func _igual(a: Variant, b: Variant) -> bool:
+	return JSON.stringify(JSON.parse_string(JSON.stringify(a))) == JSON.stringify(JSON.parse_string(JSON.stringify(b)))
+
+
+static func _por(projeto: CowProjeto, tipo: String, id: String, dados: Variant) -> void:
+	match tipo:
+		"modelo":
+			var m := CowProjeto._modelo_limpo(CowTipos.de_json(dados))
+			m["id"] = id
+			projeto.modelos[id] = m
+		"regra":
+			var g := CowGrafo.de_json(dados)
+			g.tipo = "regra"
+			projeto.regras[id] = g
+		"caixinha":
+			var g2 := CowGrafo.de_json(dados)
+			g2.tipo = "caixinha"
+			projeto.caixinhas[id] = g2
+		"peca":
+			if projeto.pasta == "":
+				return
+			var pasta := projeto.pasta.path_join("pecas")
+			DirAccess.make_dir_recursive_absolute(pasta)
+			var caminho := pasta.path_join(id + ".cow.json")
+			var f := FileAccess.open(caminho, FileAccess.WRITE)
+			if f:
+				f.store_string(JSON.stringify(dados))
+				f.close()
+				projeto.pecas[id] = caminho
+		"material":
+			projeto.materiais[int(id)] = dados
+		"carimbo":
+			projeto.carimbos[id] = CowTipos.de_json(dados)
+		"esqueleto":
+			projeto.esqueletos[id] = dados
+			projeto.esqueleto_mudou(id)
+		_:
+			_dic(projeto, tipo)[id] = dados

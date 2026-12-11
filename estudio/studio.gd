@@ -196,10 +196,32 @@ func _barra() -> Control:
 	var bs := CowTema.botao("Salvar", "O projeto também salva sozinho a cada %d segundos (Ctrl + S)" % int(INTERVALO_SALVAR))
 	bs.pressed.connect(salvar)
 	hb.add_child(bs)
+	var bb := CowTema.botao("Biblioteca", "Levar modelos, peças, sons, animações, telas (com tudo de que dependem) para outros projetos, ou trazer de lá")
+	bb.pressed.connect(abrir_biblioteca)
+	hb.add_child(bb)
 	var be := CowTema.botao("Exportar", "Faz uma pasta com o seu jogo para jogar sem o Studio (e, se o Godot tiver os modelos de exportação, um programa)")
 	be.pressed.connect(exportar)
 	hb.add_child(be)
 	return pc
+
+
+var _biblioteca: CowJanelaBiblioteca
+
+
+func abrir_biblioteca() -> void:
+	if projeto == null:
+		return
+	if _biblioteca == null:
+		_biblioteca = CowJanelaBiblioteca.new()
+		_biblioteca.theme = theme
+		_biblioteca.pasta_biblioteca = pasta_biblioteca()
+		_biblioteca.pasta_projetos = pasta_projetos()
+		_biblioteca.trouxe.connect(func(_r: Dictionary) -> void:
+			# o projeto mudou por baixo: salva e abre de novo, para todos os espaços verem
+			salvar()
+			abrir(projeto.pasta))
+		add_child(_biblioteca)
+	_biblioteca.abrir(projeto)
 
 
 ## Exporta o jogo: uma pasta com o projeto e um atalho para abrir só o jogo. Se este Godot tiver os
@@ -670,6 +692,9 @@ func _rodar_teste() -> void:
 		"som":
 			if _quadro == 10:
 				_teste_som()
+		"biblioteca":
+			if _quadro == 10:
+				_teste_biblioteca()
 		"materiais":
 			match _quadro:
 				10:
@@ -1363,4 +1388,27 @@ func _teste_som() -> void:
 	for i in 10:
 		await get_tree().process_frame
 	_foto("som_musica")
+	get_tree().quit()
+
+
+## Fotos da janela da Biblioteca (COW_ESTUDIO_TESTE=biblioteca).
+func _teste_biblioteca() -> void:
+	abrir_biblioteca()
+	var b := _biblioteca
+	for i in b._lista.item_count:
+		if b._lista.get_item_text(i) == "Árvore":
+			b._lista.select(i, false)
+	b._sugerir_nome()
+	b._levar()
+	for i in 6:
+		await get_tree().process_frame
+	_foto("biblioteca_levar")
+	b._abas.current_tab = 1
+	b._encher_trazer()
+	if b._lista2.item_count > 0:
+		b._lista2.select(0)
+		b._ver_conflitos()
+	for i in 6:
+		await get_tree().process_frame
+	_foto("biblioteca_trazer")
 	get_tree().quit()

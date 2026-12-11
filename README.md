@@ -37,7 +37,7 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Cow Studio (0.13.0)
+## Cow Studio (0.14.0)
 
 Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio, com os espaços **Peças** (cubinhos),
 **Materiais** (quais letras e como reagem à luz, e as cores), **Efeitos** (fogo, fumaça, magia em camadas de letras), **Animação** (esqueleto das peças e animações com linha do tempo), **Som** (sons por síntese e músicas num sequenciador), **Mundo** (chão, construção, pincéis, carimbos, regiões e geração), **Lógica** (regras com caixinhas e laboratório) e **Telas** (HUD, menus, inventários e conversas). **▶ Testar**
@@ -75,6 +75,9 @@ rodarem mais devagar (ou pararem) longe. A geração do mundo roda sem travar e 
 No esqueleto, encaixes guardam onde outras peças podem ser presas (caixinha "Equipar"). Uma tela pode
 ficar em cima das entidades de um modelo (vida dos inimigos), e uma grade pode deixar arrastar itens para
 outra grade (evento "item arrastado").
+
+**Biblioteca** (na barra de cima) leva qualquer coisa do projeto (com tudo de que ela depende) para a
+sua biblioteca pessoal, e traz de lá ou de outro projeto seu.
 
 ## Direção do projeto
 

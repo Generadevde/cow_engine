@@ -37,6 +37,7 @@ func _init() -> void:
 	_teste_som()
 	_teste_escala()
 	_teste_equipar_e_telas_no_mundo()
+	_teste_biblioteca()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -1568,6 +1569,51 @@ func _teste_equipar_e_telas_no_mundo() -> void:
 	tj._mover_item([Rect2(), g2, tela_b, 0, bau, "itens", 2], [Rect2(), g2, tela_b, 1, bau, "itens", 2])
 	_ok(bau.props["itens"][0]["nome"] == "Poção" and bau.props["itens"][1]["nome"] == "Espada", "na mesma grade, troca de lugar")
 	tj.free()
+
+
+## Biblioteca: levar um modelo com tudo de que depende, trazer para outro projeto, e os conflitos.
+func _teste_biblioteca() -> void:
+	var origem := CowProjeto.abrir(ProjectSettings.globalize_path("res://projetos/exemplo"))
+	var pac := CowBiblioteca.pacote(origem, [["modelo", "arvore"], ["modelo", "vila"]], "Árvores e vilas")
+	var rec: Dictionary = pac["recursos"]
+	_ok(rec["modelo"].has("arvore") and rec["regra"].has("ser_cortada") and rec["peca"].has("carvalho") and rec["peca"].has("toco"), "a árvore leva a regra, a peça dela e a peça do toco (a regra troca a aparência)")
+	_ok(rec["caixinha"].has("crise_climatica") and rec["regra"].has("vida_da_vila"), "a vila leva a regra e a caixinha que ela usa")
+	var pasta := OS.get_user_data_dir().path_join("teste_biblioteca")
+	CowStudio._apagar_pasta(pasta)
+	var caminho := CowBiblioteca.salvar(pac, pasta.path_join("pacotes"))
+	_ok(caminho != "" and CowBiblioteca.pacotes(pasta.path_join("pacotes")).size() == 1, "o pacote vai para a pasta da biblioteca")
+	# trazer para um projeto novo
+	var destino := CowProjeto.new()
+	_ok(destino.salvar(pasta.path_join("projeto_novo")), "projeto novo")
+	var rel := CowBiblioteca.importar(destino, CowBiblioteca.ler(caminho))
+	_ok(destino.modelos.has("arvore") and destino.regras.has("ser_cortada") and destino.caixinhas.has("crise_climatica") and destino.pecas.has("carvalho") and FileAccess.file_exists(destino.pecas["carvalho"]), "trouxe o modelo, a regra, a caixinha e a peça (%d novos)" % rel["novos"].size())
+	# funciona de verdade no outro projeto
+	var s := CowSim.new(destino)
+	var a := s.criar("arvore", {"posicao": Vector3.ZERO})
+	s.interagir(s.mundo, a)
+	s.avancar(0.1)
+	_ok(int(a.props["vida"]) == 2, "a regra trazida roda no outro projeto (vida %s)" % a.props["vida"])
+	# trazer de novo: tudo igual
+	var rel2 := CowBiblioteca.importar(destino, CowBiblioteca.ler(caminho))
+	_ok(rel2["novos"].is_empty() and rel2["mantidos"].is_empty() and not rel2["iguais"].is_empty(), "trazer de novo não muda nada (tudo igual)")
+	# mudou aqui: sem "trocar", o daqui fica; com, vem o da biblioteca
+	destino.modelos["arvore"]["descricao"] = "mudada aqui"
+	_ok(CowBiblioteca.conflitos(destino, CowBiblioteca.ler(caminho)).size() == 1, "o conflito aparece")
+	CowBiblioteca.importar(destino, CowBiblioteca.ler(caminho))
+	_ok(destino.modelos["arvore"]["descricao"] == "mudada aqui", "sem trocar: o que você mudou fica")
+	CowBiblioteca.importar(destino, CowBiblioteca.ler(caminho), true)
+	_ok(destino.modelos["arvore"]["descricao"] == "", "trocando: vem o da biblioteca")
+	# outros tipos levam o que usam
+	var pa := CowProjeto.new()
+	pa.sons["bip"] = CowSom.novo("bip", "Bip")
+	var mu := CowMusica.nova("tema", "Tema")
+	(mu["pistas"] as Array).append(CowMusica.pista("P", "Bip"))
+	pa.musicas["tema"] = mu
+	var an := CowAnimacao.nova("passo", "Passo")
+	an["marcas"] = [{"t": 0.1, "nome": "pé", "som": "Bip"}]
+	pa.animacoes["passo"] = an
+	var pk2 := CowBiblioteca.pacote(pa, [["musica", "tema"], ["animacao", "passo"]])
+	_ok(pk2["recursos"]["som"].has("bip") and pk2["recursos"]["musica"].has("tema") and pk2["recursos"]["animacao"].has("passo"), "música e animação levam o som que usam")
 
 
 func _teste_scripts_do_studio() -> void:

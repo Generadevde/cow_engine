@@ -40,7 +40,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Física e controles | Não existe |
 | Dados e salvamento | Só salvar e abrir um modelo |
 | Laboratório de testes | Não existe |
-| Integração e biblioteca | Não existe: não há "projeto" nem recursos com nome e endereço |
+| Integração e biblioteca | Projeto com recursos; biblioteca que leva qualquer recurso com as dependências (0.14.0) |
 
 ## 3. Limitações reais da arquitetura atual
 
@@ -502,6 +502,20 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   "item arrastado" (com o item, de onde, para onde e as posições); soltar fora dá "item solto fora".
   Um clique sem arrastar continua fazendo a ação de clique da grade.
 - Corrigido: uma tela no mundo perto da borda desenhava por cima da barra do Studio.
+
+### Biblioteca (0.14.0)
+
+- Botão **Biblioteca** na barra de cima. "Levar para a biblioteca": escolha modelos, peças, animações,
+  sons, músicas, efeitos, telas, conversas, pincéis, carimbos, caixinhas, regras ou materiais; vai junto
+  tudo de que eles dependem (um modelo leva o modelo de quem herda, as regras, as caixinhas, a peça com
+  o esqueleto, as animações que tocam sozinhas, os efeitos e sons das propriedades e os recursos que as
+  caixinhas citam, como os modelos que as regras criam). Fica um pacote na pasta da biblioteca.
+- "Trazer": de um pacote da biblioteca ou direto de outro projeto seu. O que já existe igual fica; o que
+  existe diferente fica como está, a não ser com "Trocar os que já existem aqui e estão diferentes".
+- Assim um sistema inteiro (combate, sobrevivência, clima, vila) passa de um jogo para outro, e cada
+  projeto deixa o próximo mais fácil. Testado: a árvore do exemplo, levada para um projeto vazio, leva
+  a regra, as duas peças, e a regra roda lá.
+- Falta: trazer com outro nome (para ter as duas versões); hoje é guardar a sua ou trocar.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
