@@ -85,6 +85,10 @@ func draw_set_transform_matrix(...a: Array) -> void:
 	_cmd(&"draw_set_transform_matrix", a)
 
 
+func draw_texture_rect(...a: Array) -> void:
+	_cmd(&"draw_texture_rect", a)
+
+
 ## Uma folha: desenha uma parte gravada, no lugar dela (com a caixa do recorte).
 class Folha:
 	extends Control

@@ -41,6 +41,10 @@ var _foco := ""
 var _foco_visivel := false
 var _segurar := {}
 var _rolaveis: Array = []  ## [caixa do recorte (px), tela, [ids de dentro], k, conteúdo sem deslocar (px)]
+var _cabecalhos: Array = []  ## [caixa, chave da tabela, campo]: clicar ordena
+var _tabelas: Array = []  ## [caixa, chave da tabela, linhas, cabem]: a roda rola
+var _tab := {}  ## chave da tabela -> {"ordem": campo, "desc": sim/não, "inicio": linha}
+var _mapas := {}  ## chave do mapa -> {"chave", "tex", "quando"}
 
 
 func _ready() -> void:
@@ -100,6 +104,8 @@ static func _corte_de(el: Dictionary, caixas: Dictionary) -> Variant:
 func _desenhar_tudo() -> void:
 	_alvos.clear()
 	_rolaveis.clear()
+	_cabecalhos.clear()
+	_tabelas.clear()
 	if sim == null and not previa:
 		return
 	var k := escala()
@@ -434,6 +440,10 @@ func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary
 				_alvos.append([_g.no_corte(r), clique, el, tela, _ctx_slot, _ctx_item, _ctx_inst])
 		"efeito":
 			_efeito_na_tela(el, r, k, fonte, tela)
+		"tabela":
+			_tabela(el, r, k, fonte, fs, fundo, borda, cor, tela, clique, clicavel)
+		"mapa":
+			_mapa(el, r, k, fonte, fundo, borda)
 		"letras":
 			var y := r.position.y + fs
 			var al_l: HorizontalAlignment = {"esquerda": HORIZONTAL_ALIGNMENT_LEFT, "meio": HORIZONTAL_ALIGNMENT_CENTER, "direita": HORIZONTAL_ALIGNMENT_RIGHT}.get(str(el.get("alinhar", "esquerda")), HORIZONTAL_ALIGNMENT_LEFT)
@@ -454,6 +464,204 @@ func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary
 					y2 += fs * 1.2
 			if clicavel:
 				_alvos.append([_g.no_corte(r), clique, el, tela, _ctx_slot, _ctx_item, _ctx_inst])
+
+
+## Uma tabela: cabeçalho (clicar ordena), linhas que se alternam, a do mouse acesa, clicar na linha faz a
+## interação (o item e a posição vão no evento), a roda rola quando não cabe.
+func _tabela(el: Dictionary, r: Rect2, k: float, fonte: Font, fs: int, fundo: Color, borda: Color, cor: Color, tela: Dictionary, clique: Dictionary, clicavel: bool) -> void:
+	var chave := "%s/%s/%s" % [str(tela.get("id", "")), _ctx_inst, str(el.get("id", ""))]
+	var st: Dictionary = _tab.get(chave, {"ordem": "", "desc": false, "inicio": 0})
+	_tab[chave] = st
+	var cols := CowTela.colunas_tabela(el)
+	var linhas := CowTela.linhas_tabela(el, sim) if not previa else []
+	if previa and linhas.is_empty():
+		for i in 4:
+			var ex := {"item": null}
+			for c: Dictionary in cols:
+				ex[c["campo"]] = ["Ana", "Bento", "Cida", "Davi"][i] if c["campo"] == "nome" else (str(c["titulo"]) if c["campo"] in ["modelo", "texto", "tipo"] else float((i + 1) * 7))
+			linhas.append(ex)
+	if str(st["ordem"]) != "":
+		var campo := str(st["ordem"])
+		var desc := bool(st["desc"])
+		linhas.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var va: Variant = a.get(campo)
+			var vb: Variant = b.get(campo)
+			if va == null or vb == null:
+				return vb == null and va != null
+			if (va is float or va is int) and (vb is float or vb is int):
+				return float(va) > float(vb) if desc else float(va) < float(vb)
+			return CowTela.texto_celula(va) > CowTela.texto_celula(vb) if desc else CowTela.texto_celula(va) < CowTela.texto_celula(vb))
+	_g.draw_rect(r, fundo if fundo.a > 0.0 else Color(0, 0, 0, 0.55 * _alfa))
+	var alt := fs * 1.6
+	var larg := r.size.x / maxf(cols.size(), 1)
+	var destaque := _cor(el.get("destaque"), Color(0.95, 0.72, 0.3))
+	destaque.a *= _alfa
+	# cabeçalho
+	var y := r.position.y
+	for i in cols.size():
+		var c: Dictionary = cols[i]
+		var cr := Rect2(r.position.x + i * larg, y, larg, alt)
+		var seta := ("  ▼" if bool(st["desc"]) else "  ▲") if str(st["ordem"]) == c["campo"] else ""
+		_g.draw_string(fonte, Vector2(cr.position.x + 8 * k, cr.position.y + alt * 0.68), str(c["titulo"]) + seta, _alinhar(str(c["alinhar"])), larg - 16 * k, fs, destaque)
+		_cabecalhos.append([_g.no_corte(cr), chave, str(c["campo"])])
+	_g.draw_line(Vector2(r.position.x, y + alt), Vector2(r.end.x, y + alt), Color(destaque, 0.6 * _alfa), maxf(1.0, k))
+	y += alt
+	var cabem := maxi(int((r.end.y - y) / alt), 0)
+	st["inicio"] = clampi(int(st["inicio"]), 0, maxi(linhas.size() - cabem, 0))
+	_tabelas.append([_g.no_corte(r), chave, linhas.size(), cabem])
+	for j in range(int(st["inicio"]), mini(linhas.size(), int(st["inicio"]) + cabem)):
+		var lr := Rect2(r.position.x, y, r.size.x, alt)
+		if (j % 2) == 1:
+			_g.draw_rect(lr, Color(1, 1, 1, 0.05 * _alfa))
+		if lr.has_point(_mouse) and clicavel:
+			_g.draw_rect(lr, Color(destaque, 0.18 * _alfa))
+		var linha: Dictionary = linhas[j]
+		for i in cols.size():
+			var c2: Dictionary = cols[i]
+			_g.draw_string(fonte, Vector2(r.position.x + i * larg + 8 * k, y + alt * 0.68), CowTela.texto_celula(linha.get(c2["campo"])), _alinhar(str(c2["alinhar"])), larg - 16 * k, fs, cor)
+		if clicavel:
+			_alvos.append([_g.no_corte(lr), clique, el, tela, j, linha["item"], _ctx_inst])
+		y += alt
+	if linhas.size() > cabem and cabem > 0:
+		# a barrinha de rolar
+		var fr := float(cabem) / linhas.size()
+		var ini := float(st["inicio"]) / linhas.size()
+		var area := r.size.y - alt
+		_g.draw_rect(Rect2(r.end.x - 4 * k, r.position.y + alt + area * ini, 3 * k, area * fr), Color(destaque, 0.5 * _alfa))
+	if borda.a > 0.0:
+		_g.draw_rect(r, borda, false, maxf(1.0, k))
+
+
+func _alinhar(a: String) -> HorizontalAlignment:
+	return {"direita": HORIZONTAL_ALIGNMENT_RIGHT, "meio": HORIZONTAL_ALIGNMENT_CENTER}.get(a, HORIZONTAL_ALIGNMENT_LEFT)
+
+
+## O mapa: o chão de cima (cor de cada tipo de chão, mais claro no alto), as coisas marcadas e quem ele
+## segue no meio ("@"). Com "explorar", só aparece o que o jogador já viu (fica guardado no save).
+func _mapa(el: Dictionary, r: Rect2, k: float, fonte: Font, fundo: Color, borda: Color) -> void:
+	_g.draw_rect(r, fundo if fundo.a > 0.0 else Color(0, 0, 0, 0.7 * _alfa))
+	var t: CowTerreno = vista.terreno if vista and vista.terreno else (sim.terreno if sim else null)
+	if t == null or previa:
+		# no editor: um mapa de mentira, só para ver o lugar e o tamanho
+		for i in 7:
+			for j in 7:
+				var cel := Rect2(r.position + Vector2(i, j) * r.size / 7.0, r.size / 7.0)
+				_g.draw_rect(cel.grow(-1), Color(0.25 + 0.1 * ((i * 3 + j) % 3), 0.45, 0.28, 0.6 * _alfa))
+		_g.draw_string(fonte, r.get_center() + Vector2(-r.size.x * 0.5, 6), "@", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(18 * k), Color(1.0, 0.75, 0.3, _alfa))
+		if borda.a > 0.0:
+			_g.draw_rect(r, borda, false, maxf(1.0, k))
+		return
+	var e := CowTela.quem(el, sim)
+	var lado_t := t.n * t.cel
+	var metros := float(el.get("metros", 60.0))
+	if metros <= 0.0:
+		metros = lado_t
+	var centro := Vector2(t.canto.x + lado_t * 0.5, t.canto.y + lado_t * 0.5)
+	if e and e.props.get("posicao") is Vector3 and metros < lado_t:
+		centro = Vector2(e.props["posicao"].x, e.props["posicao"].z)
+	var giro := deg_to_rad(float(sim.camera.get("giro", 45.0))) if bool(el.get("gira", false)) else 0.0
+	var res := clampi(int(r.size.x / (3.0 * k)), 24, 160)
+	var res_y := clampi(int(res * r.size.y / maxf(r.size.x, 1.0)), 8, 160)
+	var m_px := metros / res
+	var explorar := bool(el.get("explorar", false))
+	var vistos := _explorado(t, e, float(el.get("visao", 15.0))) if explorar else PackedByteArray()
+	var ck := "%s|%d|%d|%d|%d|%.2f|%d|%d" % [str(el.get("id", "")), floori(centro.x / m_px), floori(centro.y / m_px), res, res_y, giro, sim.terreno_versao, vistos.size() if not explorar else hash(vistos)]
+	var m: Dictionary = _mapas.get(str(el.get("id", "")), {})
+	if m.get("chave", "") != ck and (_relogio - float(m.get("quando", -9.0)) > 0.25 or not m.has("tex")):
+		var img := Image.create(res, res_y, false, Image.FORMAT_RGBA8)
+		var c := cos(giro)
+		var s := sin(giro)
+		for py in res_y:
+			for px in res:
+				var off := Vector2((px - res * 0.5 + 0.5) * m_px, (py - res_y * 0.5 + 0.5) * m_px)
+				var w := centro + Vector2(off.x * c - off.y * s, off.x * s + off.y * c)
+				if not t.dentro(w.x, w.y):
+					img.set_pixel(px, py, Color(0, 0, 0, 0))
+					continue
+				if explorar:
+					var ix := clampi(floori((w.x - t.canto.x) / t.cel), 0, t.n - 1)
+					var iz := clampi(floori((w.y - t.canto.y) / t.cel), 0, t.n - 1)
+					if vistos[iz * t.n + ix] == 0:
+						img.set_pixel(px, py, Color(0.05, 0.05, 0.06, 0.9))
+						continue
+				var tp: Dictionary = CowTerreno.TIPOS[mini(t.tipo_em(w.x, w.y), CowTerreno.TIPOS.size() - 1)]
+				var cor: Color = tp["cor"]
+				var h := t.altura_em(w.x, w.y)
+				cor = cor.lightened(clampf(h / 30.0, 0.0, 0.4)) if h > 0.0 else cor.darkened(clampf(-h / 15.0, 0.0, 0.5))
+				img.set_pixel(px, py, cor)
+		m = {"chave": ck, "tex": ImageTexture.create_from_image(img), "quando": _relogio}
+		_mapas[str(el.get("id", ""))] = m
+	if m.has("tex"):
+		_g.draw_texture_rect(m["tex"], r, false, Color(1, 1, 1, _alfa))
+	# as marcas: "Lobo=L:#ff4040, Vila=V"
+	var para_tela := func(w: Vector2) -> Vector2:
+		var d := w - centro
+		var dr := Vector2(d.x * cos(-giro) - d.y * sin(-giro), d.x * sin(-giro) + d.y * cos(-giro))
+		return r.get_center() + dr / m_px * (r.size.x / res)
+	var fsm := maxi(int(float(el.get("fonte", 16.0)) * k), 6)
+	for parte in str(el.get("marcas", "")).split(",", false):
+		var p := parte.strip_edges()
+		if p == "" or not p.contains("="):
+			continue
+		var mid := sim.projeto.resolver_modelo(p.get_slice("=", 0).strip_edges())
+		var resto := p.get_slice("=", 1).strip_edges()
+		var letra := resto.get_slice(":", 0).strip_edges().left(1)
+		var cm := _cor(resto.get_slice(":", 1).strip_edges() if resto.contains(":") else "", Color.WHITE)
+		cm.a *= _alfa
+		for x: CowEntidade in sim.todas(mid):
+			var xp: Variant = x.props.get("posicao")
+			if not (xp is Vector3):
+				continue
+			if explorar:
+				var ix2 := clampi(floori((xp.x - t.canto.x) / t.cel), 0, t.n - 1)
+				var iz2 := clampi(floori((xp.z - t.canto.y) / t.cel), 0, t.n - 1)
+				if vistos.size() > iz2 * t.n + ix2 and vistos[iz2 * t.n + ix2] == 0:
+					continue
+			var q: Vector2 = para_tela.call(Vector2(xp.x, xp.z))
+			if r.grow(-2).has_point(q):
+				_g.draw_string(fonte, q + Vector2(-fsm, fsm * 0.35), letra, HORIZONTAL_ALIGNMENT_CENTER, fsm * 2, fsm, cm)
+	if e and e.props.get("posicao") is Vector3:
+		var q2: Vector2 = para_tela.call(Vector2(e.props["posicao"].x, e.props["posicao"].z))
+		if r.has_point(q2):
+			_g.draw_string(fonte, q2 + Vector2(-fsm, fsm * 0.35), "@", HORIZONTAL_ALIGNMENT_CENTER, fsm * 2, int(fsm * 1.2), Color(1.0, 0.75, 0.3, _alfa))
+	if borda.a > 0.0:
+		_g.draw_rect(r, borda, false, maxf(1.0, k))
+
+
+## O que o jogador já viu neste mundo (uma casa do chão por byte). Fica no Mundo ("_explorado"), então
+## vai no save; marca em volta de quem o mapa segue, até "visao" metros.
+func _explorado(t: CowTerreno, e: CowEntidade, visao: float) -> PackedByteArray:
+	var guard: Dictionary = sim.mundo.props.get("_explorado", {}) if sim.mundo.props.get("_explorado") is Dictionary else {}
+	var cache: Variant = get_meta("_explorado_" + sim.mundo_id) if has_meta("_explorado_" + sim.mundo_id) else null
+	var b: PackedByteArray
+	if cache is PackedByteArray and (cache as PackedByteArray).size() == t.n * t.n:
+		b = cache
+	else:
+		b = Marshalls.base64_to_raw(str(guard.get(sim.mundo_id, ""))) if guard.has(sim.mundo_id) else PackedByteArray()
+		if b.size() != t.n * t.n:
+			b = PackedByteArray()
+			b.resize(t.n * t.n)
+	if e and e.props.get("posicao") is Vector3:
+		var p: Vector3 = e.props["posicao"]
+		var rc := int(ceil(visao / t.cel))
+		var cx := floori((p.x - t.canto.x) / t.cel)
+		var cz := floori((p.z - t.canto.y) / t.cel)
+		var novo := false
+		for dz in range(-rc, rc + 1):
+			for dx in range(-rc, rc + 1):
+				var ix := cx + dx
+				var iz := cz + dz
+				if ix < 0 or iz < 0 or ix >= t.n or iz >= t.n or dx * dx + dz * dz > rc * rc:
+					continue
+				if b[iz * t.n + ix] == 0:
+					b[iz * t.n + ix] = 1
+					novo = true
+		if novo and _relogio - float(get_meta("_explorado_gravado", -9.0)) > 2.0:
+			guard[sim.mundo_id] = Marshalls.raw_to_base64(b)
+			sim.mundo.props["_explorado"] = guard
+			set_meta("_explorado_gravado", _relogio)
+	set_meta("_explorado_" + sim.mundo_id, b)
+	return b
 
 
 ## Um efeito do espaço Efeitos dentro da tela: a origem dele fica embaixo, no meio da caixa.
@@ -694,9 +902,26 @@ func _gui_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 		_segurar = {}
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		for tb: Array in _tabelas:
+			if (tb[0] as Rect2).has_point(ev.position) and int(tb[2]) > int(tb[3]):
+				var st: Dictionary = _tab[tb[1]]
+				st["inicio"] = clampi(int(st["inicio"]) + (-1 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1), 0, int(tb[2]) - int(tb[3]))
+				accept_event()
+				return
 		if _rolar(ev.position, 1.0 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0):
 			accept_event()
 			return
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		for cb: Array in _cabecalhos:
+			if (cb[0] as Rect2).has_point(ev.position):
+				var st2: Dictionary = _tab[cb[1]]
+				if str(st2["ordem"]) == str(cb[2]):
+					st2["desc"] = not bool(st2["desc"])
+				else:
+					st2["ordem"] = cb[2]
+					st2["desc"] = false
+				accept_event()
+				return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
 		if _fazer(_alvo_em(ev.position), "clique_direito"):
 			accept_event()

@@ -25,13 +25,15 @@ As propriedades são suas: `vida`, `fome`, `ouro` não significam nada para o mo
 - `gravidade`: o quanto puxa para baixo (sem ela não cai; 0 para voar).
 - `massa`: impulsos e empurrões dividem por ela.
 - `atrito`: freia no chão. `arrasto`: freia no ar.
-- `quica`: 0 não quica; 1 quica tudo.
+- `quica`: 0 não quica; 1 quica tudo. Vale também quando um corpo bate no outro.
+- `giro_vel`: quanto está girando (graus por segundo); o atrito freia. {caixinha:fis.girar} dá um giro.
+- `rola`: rola pelo chão quando anda (o barril); a coisa vai tombando, guardado em `tombo` (graus).
 - `raio`: o tamanho do corpo para encostar e acertar.
 
 ## Colisão (no modelo, "Colisão")
 - `solido`: segura quem anda (um cilindro). As paredes e portas fechadas já são.
 - `raio_solido`: o raio desse cilindro (0,5 se não tiver).
-- `forma_solida`: colisão pela forma dos cubinhos: sobe em cima, passa por baixo, entra. Veja [[cavernas_pontes]].
+- `forma_solida`: colisão pela forma dos cubinhos: sobe em cima, passa por baixo, entra. Veja [[cavernas_pontes]]. Com `massa` e `gravidade`, as coisas se empilham (caixas umas sobre as outras), a pilha desmorona quando tiram a de baixo e um corpo empurra o outro.
 - `altura_corpo`: a altura de quem anda (1,7 se não tiver): passa debaixo do que for mais alto que isso.
 
 ## Projéteis (o "Lançar" põe sozinho)

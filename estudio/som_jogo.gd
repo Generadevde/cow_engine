@@ -5,6 +5,8 @@ extends Node2D
 ## sobem e descem sozinhas). Um som com lugar toca onde a coisa aparece na tela: mais alto perto do
 ## meio e do lado certo (o som espacial do Godot em 2D, que combina com a câmera isométrica).
 ## Com uma parede (ou outra coisa sólida) entre quem ouve e o som, ele sai abafado e mais baixo.
+## A altura conta: um som bem mais alto ou mais baixo que quem ouve sai mais baixo (o pássaro lá em cima,
+## o monstro no fundo da caverna), e cada piso (andar, ponte, teto de caverna) entre os dois abafa mais.
 
 const VOZES := 24
 
@@ -25,6 +27,10 @@ var _ambiente: Array = []
 var _ambiente_saindo: Array = []
 var _ambiente_clima: Array = []  ## o som do clima (chuva), por cima do som do bioma
 const BUS_ABAFADO := "Cow abafado"
+## A quantos metros de altura de diferença o som cai pela metade.
+const METADE_ALTURA := 12.0
+## Quanto sobra do som a cada piso no meio do caminho.
+const POR_PISO := 0.45
 
 
 func _ready() -> void:
@@ -134,8 +140,33 @@ func _canal_ambiente(canal: Array, quer: String, dt: float) -> Array:
 
 
 ## O que tem parede no meio soa abafado (filtro que corta o agudo) e mais baixo.
+## O que a altura faz com um som: {"fator": quanto sobra (0..1), "pisos": quantos pisos no meio, "lado":
+## "cima", "baixo" ou ""}. ouvinte e onde são "posicao" (a altura é acima do chão do terreno).
+static func pela_altura(s: CowSim, ouvinte: Vector3, onde: Vector3) -> Dictionary:
+	var ca := s.terreno.altura_em(ouvinte.x, ouvinte.z) if s.terreno else 0.0
+	var cb := s.terreno.altura_em(onde.x, onde.z) if s.terreno else 0.0
+	var ha := ca + ouvinte.y + 1.2  # o ouvido
+	var hb := cb + onde.y + 0.5
+	var dy := hb - ha
+	var fator := 1.0 / (1.0 + pow(absf(dy) / METADE_ALTURA, 2.0))
+	var lo := minf(ha, hb)
+	var hi := maxf(ha, hb)
+	var pisos := 0
+	if absf(dy) > 1.0:
+		for pt: Vector3 in [ouvinte, onde]:
+			var n := 0
+			for f: PackedFloat32Array in s.faixas_em(pt.x, pt.z):
+				for j in range(0, f.size(), 2):
+					if f[j] > lo - 0.05 and f[j + 1] < hi + 0.05 and f[j + 1] > lo and f[j] < hi:
+						n += 1
+			pisos = maxi(pisos, n)
+	fator *= pow(POR_PISO, pisos)
+	return {"fator": fator, "pisos": pisos, "lado": ("cima" if dy > 0.0 else "baixo") if absf(dy) > 1.5 else ""}
+
+
 func _abafar() -> void:
 	var ligado := bool(sim.projeto.som_opcoes.get("abafar", true))
+	var altura := bool(sim.projeto.som_opcoes.get("altura", true))
 	var s: Variant = sim.camera.get("seguir")
 	var ouvinte: Variant = s.props.get("posicao") if (s is CowEntidade and s.viva) else null
 	for v: AudioStreamPlayer2D in _vozes:
@@ -145,13 +176,23 @@ func _abafar() -> void:
 		if _seguir.has(v):
 			onde = (_seguir[v] as CowEntidade).props.get("posicao")
 		var tapado := false
+		var fator := 1.0
 		if ligado and ouvinte is Vector3 and onde is Vector3 and (ouvinte as Vector3).distance_to(onde) < 60.0:
 			var quem: Variant = _seguir.get(v)
 			tapado = not CowIA.linha_livre(sim, s, quem if quem is CowEntidade else null, ouvinte, onde)
+		if tapado:
+			fator = 0.5
+		if altura and ouvinte is Vector3 and onde is Vector3:
+			var a := pela_altura(sim, ouvinte, onde)
+			fator *= float(a["fator"])
+			if int(a["pisos"]) > 0:
+				tapado = true
 		var bus := BUS_ABAFADO if tapado else "Master"
 		if v.bus != bus:
 			v.bus = bus
-			v.volume_db = linear_to_db(maxf(float(v.get_meta("vol", 1.0)) * (0.5 if tapado else 1.0), 0.0001))
+		var alvo := linear_to_db(maxf(float(v.get_meta("vol", 1.0)) * fator, 0.0001))
+		if absf(v.volume_db - alvo) > 0.2:
+			v.volume_db = move_toward(v.volume_db, alvo, 6.0)
 
 
 func _na_tela(p: Vector3) -> Vector2:

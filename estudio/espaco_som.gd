@@ -220,6 +220,14 @@ func _montar_lista() -> void:
 		projeto.som_opcoes["abafar"] = on
 		mudou.emit())
 	_baixo_esq.add_child(ca)
+	var cal := CheckBox.new()
+	cal.text = "Som sente a altura e os andares"
+	cal.tooltip_text = "No jogo, um som bem mais alto ou mais baixo que quem a câmera segue sai mais baixo (cai pela metade a cada %d m de diferença), e cada piso no meio (andar de cima, ponte, teto de caverna) abafa mais" % int(CowSomJogo.METADE_ALTURA)
+	cal.button_pressed = bool(projeto.som_opcoes.get("altura", true))
+	cal.toggled.connect(func(on: bool) -> void:
+		projeto.som_opcoes["altura"] = on
+		mudou.emit())
+	_baixo_esq.add_child(cal)
 
 
 ## Trazer um arquivo de som: escolher, copiar para a pasta do projeto e criar o som (ou a música).

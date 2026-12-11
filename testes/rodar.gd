@@ -37,6 +37,8 @@ func _init() -> void:
 	_teste_atualizar()
 	_teste_particulas_chao()
 	_teste_corpos()
+	_teste_tabela_e_mapa()
+	_teste_som_altura()
 	_teste_geracao_e_regioes()
 	_teste_combate()
 	_teste_telas_e_conversas()
@@ -1246,6 +1248,51 @@ func _teste_corpos() -> void:
 	s._correr(CowQuadro.new(gd, b2), nd)
 	_ok(s.distorcoes.size() == 1 and s.distorcoes[0]["entidade"] == b2 and s.distorcoes[0]["tipo"] == "redemoinho", "\"Distorcer a tela\" pede a distorção para a vista")
 	_ok(s.avisos.is_empty(), "sem avisos: %s" % str(s.avisos))
+
+
+## Tabela nas telas: as colunas pelo texto, as linhas de uma lista, de um modelo e de um banco de dados.
+func _teste_tabela_e_mapa() -> void:
+	var cols := CowTela.colunas_tabela({"colunas_tabela": "Nome=nome, Vida=vida:direita, Ouro"})
+	_ok(cols.size() == 3 and cols[1]["campo"] == "vida" and cols[1]["alinhar"] == "direita" and cols[2]["campo"] == "ouro", "colunas pelo texto: %s" % str(cols))
+	var p := CowProjeto.new()
+	var m := CowProjeto.novo_modelo_vazio("aldeao", "Aldeão")
+	m["propriedades"] = [{"nome": "vida", "tipo": "num", "inicial": 80.0}]
+	p.modelos["aldeao"] = m
+	var b := CowBanco.novo("loja", "Loja")
+	b["colunas"] = [{"nome": "nome", "tipo": "texto"}, {"nome": "preco", "tipo": "num"}]
+	b["linhas"] = [{"nome": "Espada", "preco": 30.0}, {"nome": "Pão", "preco": 2.0}]
+	p.bancos["loja"] = b
+	var s := CowSim.new(p, 1)
+	s.criar("aldeao", {"posicao": Vector3(1, 0, 1)}, "Ana")
+	s.criar("aldeao", {"posicao": Vector3(2, 0, 1)}, "Bento")
+	s.mudar(s.mundo, "mochila", [{"nome": "Maçã", "qtd": 3.0}, {"texto": "Corda"}])
+	var l1 := CowTela.linhas_tabela({"fonte_tabela": "lista", "liga": {"quem": "mundo", "propriedade": "mochila"}}, s)
+	var l2 := CowTela.linhas_tabela({"fonte_tabela": "modelo", "modelo_tabela": "Aldeão"}, s)
+	var l3 := CowTela.linhas_tabela({"fonte_tabela": "banco", "banco": "Loja"}, s)
+	_ok(l1.size() == 2 and l1[0]["nome"] == "Maçã" and l1[1]["nome"] == "Corda", "linhas de uma lista")
+	_ok(l2.size() == 2 and float(l2[0]["vida"]) == 80.0 and (l2.map(func(x: Dictionary) -> String: return x["nome"]) as Array).has("Ana") and l2[0]["item"] is CowEntidade, "linhas de todas as entidades de um modelo")
+	_ok(l3.size() == 2 and float(l3[0]["preco"]) == 30.0, "linhas de um banco de dados")
+	_ok(CowTela.texto_celula(3.0) == "3" and CowTela.texto_celula(2.5) == "2.5" and CowTela.texto_celula(true) == "sim", "números e sim/não ficam legíveis")
+	_ok(CowTela.TIPOS.has("mapa") and CowTela.TIPOS.has("tabela"), "Mapa e Tabela estão nos elementos das telas")
+
+
+## Som com altura: o mesmo lugar no térreo soa cheio; no andar de cima (piso no meio) sai abafado; um
+## som bem alto no céu (pássaro) sai mais baixo, sem piso no meio.
+func _teste_som_altura() -> void:
+	var p := CowProjeto.new()
+	CowConstrucao.preparar(p)
+	var s := CowSim.new(p, 1)
+	s.terreno = CowTerreno.novo(48, 1.0)
+	s.criar("piso", {"posicao": Vector3(10, 3, 10), "giro": 0.0, "largura": 6.0, "fundo": 6.0, "espessura": 0.15})
+	var mesmo := CowSomJogo.pela_altura(s, Vector3(10, 0, 10), Vector3(11, 0, 10))
+	var cima := CowSomJogo.pela_altura(s, Vector3(10, 0, 10), Vector3(11, 3, 10))
+	var baixo := CowSomJogo.pela_altura(s, Vector3(11, 3, 10), Vector3(10, 0, 10))
+	var ceu := CowSomJogo.pela_altura(s, Vector3(30, 0, 30), Vector3(31, 24, 30))
+	_ok(float(mesmo["fator"]) > 0.99 and int(mesmo["pisos"]) == 0, "mesmo andar: som cheio")
+	_ok(int(cima["pisos"]) == 1 and str(cima["lado"]) == "cima" and float(cima["fator"]) < 0.5, "andar de cima: um piso no meio, abafado (%.2f)" % float(cima["fator"]))
+	_ok(int(baixo["pisos"]) == 1 and str(baixo["lado"]) == "baixo", "do andar de cima, o som do térreo vem de baixo e abafado")
+	_ok(int(ceu["pisos"]) == 0 and float(ceu["fator"]) < 0.3 and str(ceu["lado"]) == "cima", "pássaro lá no alto: mais baixo, sem piso (%.2f)" % float(ceu["fator"]))
+	_ok(bool(CowProjeto.new().som_opcoes.get("altura", false)), "a altura vem ligada nos projetos novos")
 
 
 func _teste_geracao_e_regioes() -> void:

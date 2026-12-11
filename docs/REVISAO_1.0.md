@@ -23,14 +23,14 @@ vídeo, sem placa de som e sem controle de videogame.
 | 1. Lógica | ✓ |
 | 2. Arte (Peças, Materiais) | ✓ (grupos de peças ◐) |
 | 3. Animação | ✓ |
-| 4. Som e música | ✓ (som 3D ◐; não ouvido aqui) |
-| 5. Efeitos visuais | ◐ (sem colisão de partículas, sem distorção de tela) |
+| 4. Som e música | ✓ (som com altura desde 1.1.0; não ouvido aqui) |
+| 5. Efeitos visuais | ✓ (partículas que batem e distorção de tela desde 1.1.0) |
 | 6. Mundos | ✓ |
 | 7. Entidades | ✓ ("componentes" ◐) |
-| 8. Interfaces | ✓ (mapa automático ◐, tabela ◐, criação de personagem ◐) |
+| 8. Interfaces | ✓ (mapa e tabela desde 1.1.0; criação de personagem ◐) |
 | 9. IA | ✓ (árvore de comportamento gráfica ◐ de propósito) |
 | 10. Narrativas e cinemáticas | ✓ (narrativa procedural ◐) |
-| 11. Física e controles | ✓ (corpos que giram e se empilham ✗) |
+| 11. Física e controles | ✓ (corpos que giram, rolam e se empilham desde 1.1.0) |
 | 12. Dados e persistência | ✓ |
 | 13. Laboratório de testes | ✓ |
 | 14. Integração | ✓ |
@@ -85,20 +85,24 @@ Síntese por camadas (5 ondas, ruídos), frequência, envelope, filtros, distor�
 e velocidade, variação, repetir, pontos de partida (impacto, explosão, tiro, magia, rugido, passo,
 moeda, motor, vento, nota), sons gravados (WAV, OGG, MP3), sequenciador com pistas e instrumentos,
 trilha dinâmica, som abafado atrás de paredes, ligar sons a eventos, animações, botões e propriedades.
-- ◐ **Áudio espacial 3D**: o som é mais alto perto e sai do lado certo da tela (2D), o que combina com a
-  câmera de cima; não há som 3D com altura.
+- ✓ **Áudio espacial 3D** (1.1.0): o som é mais alto perto e sai do lado certo da tela; a altura conta
+  (cai pela metade a cada 12 m de diferença) e cada piso no meio (andar de cima, ponte, teto de caverna)
+  abafa mais. Opção "Som sente a altura e os andares" no espaço Som.
 - Só conferido por números (frequência, envelope, filtro, duração, notas): **ninguém ouviu** aqui.
 
-### 5. Estúdio de Efeitos Visuais — ◐
+### 5. Estúdio de Efeitos Visuais — ✓
 Emissores em camadas, letras, quantidade, duração, velocidade, tamanho, cor e brilho ao longo da vida,
 gravidade e forças (sobe, vento, espalha, peso, gira, puxa), luz em volta, efeitos no ar (biomas e
 climas), trocar material, combinar camadas, ligar a propriedades e eventos, efeito dentro de telas.
 - ◐ **Trajetórias**: os movimentos prontos e os projéteis (Lançar, com arco); não há curva de caminho
   desenhada à mão para as partículas.
-- ✗ **Colisão das partículas** com o chão e as paredes.
+- ✓ **Colisão das partículas** (1.1.0): cada camada escolhe "No chão" (passa, para, quica, some) e pode
+  soltar outra camada ao bater (respingo da chuva, faísca). O chão é o terreno ou o alto de uma peça com
+  forma sólida (piso, ponte, telhado).
 - ◐ **Rastros e ondas de choque**: dá para montar (anel que cresce, camadas que nascem atrás), sem
   ferramenta própria.
-- ✗ **Distorção visual da tela** (ondular o que está atrás).
+- ✓ **Distorção visual da tela** (1.1.0): onda de choque, calor, redemoinho, lente e tremor; num efeito
+  ("Distorce a tela") ou pela caixinha "Distorcer a tela". A Explosão pronta já vem com onda de choque.
 
 ### 6. Estúdio de Mundos — ✓
 Edição manual, geração por caixinhas, as duas juntas, escultura, montanhas, rios e líquidos, cavernas
@@ -118,9 +122,10 @@ Menus, HUD, inventários (grade, arrastar entre grades), barras, janelas, botõe
 (montáveis), diálogos, comércio e fabricação (montáveis com as ferramentas de itens), indicadores,
 cores, tamanhos, âncoras e resoluções, ligar a propriedades e a eventos, movimentos e entradas,
 componentes com parâmetros, camadas, recortes, telas no mundo, interações, foco por teclado e controle.
-- ◐ **Mapas**: dá para montar (letras, recorte, deslocar), mas não há um mapa do mundo que se desenha
-  sozinho.
-- ◐ **Listas e tabelas**: a grade mostra listas; não há um elemento de tabela com colunas.
+- ✓ **Mapas** (1.1.0): o elemento Mapa se desenha sozinho do chão do mundo, segue quem você escolher,
+  pode girar com a câmera, mostrar só o explorado (guardado no save) e marcar modelos com letras.
+- ✓ **Listas e tabelas** (1.1.0): o elemento Tabela mostra colunas de uma lista, de todas as entidades de
+  um modelo ou de um banco de dados; clicar no título ordena, a roda rola, clicar na linha faz a interação.
 - ◐ **Criação de personagem**: botões que mudam aparência, materiais e propriedades funcionam; não há uma
   prévia 3D do personagem dentro da tela.
 - ◐ **Fontes**: tamanho, cor e alinhamento; a fonte é a do Studio (sem trazer arquivo de fonte).
@@ -143,8 +148,10 @@ escurecer; conversa no meio da cena; ligadas ao estado do mundo.
 Gravidade, colisão, massa, atrito, arrasto, quique, forças, impulsos, corda, pular, andar, câmeras
 (seguir, zoom, girar, perspectiva), teclado, mouse, controle de videogame, ações com nome, combos,
 interação (E), nadar e voar por regras, andar em cima e dentro de peças (0.50.0).
-- ✗ **Corpos que giram e se empilham** (caixas caindo umas sobre as outras): os corpos são pontos com
-  raio; não há física de corpo rígido com rotação.
+- ✓ **Corpos que giram e se empilham** (1.1.0): peças com forma sólida e massa caem umas sobre as outras,
+  a pilha desmorona quando tiram a de baixo, um corpo empurra o outro, barris rolam ("rola") e giram
+  (caixinha "Fazer girar", "giro_vel"). Não é um simulador de corpo rígido completo: o corpo gira em pé e
+  tomba rolando, mas não fica apoiado de quina.
 - ◐ **Restrições**: só a corda.
 
 ### 12. Dados e persistência — ✓
@@ -257,9 +264,9 @@ Conferido só por números ou por funções (não por uma pessoa usando):
 - O jogo exportado roda no **mesmo sistema** em que foi exportado. Para Windows, exporte de um Studio
   rodando no Windows (ou instale os modelos de exportação do Godot, que vêm de fora).
 - O Studio precisa do **Godot 4.7** para abrir (é o motor por baixo; vem uma vez só).
-- O que ainda pede alguém da engine (falta de ferramenta, não de liberdade): colisão de partículas,
-  distorção de tela, física de corpos que giram, mapa automático, elemento de tabela, prévia 3D dentro
-  das telas, som 3D com altura, grupos com nome no editor de cubinhos.
+- O que ainda pede alguém da engine (falta de ferramenta, não de liberdade): prévia 3D dentro das telas,
+  grupos com nome no editor de cubinhos. (Colisão de partículas, distorção de tela, corpos que giram e
+  se empilham, mapa automático, tabela e som com altura entraram na 1.1.0.)
 
 ## O que precisa dele para fechar de vez
 

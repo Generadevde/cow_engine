@@ -56,7 +56,7 @@ var camadas_ui: Array = []
 ## Poderes rápidos (Lógica › Poder): id -> o que foi preenchido no formulário (veja CowPoder).
 var poderes := {}
 ## Opções do som no jogo: "abafar" (som abafado atrás de paredes).
-var som_opcoes := {"abafar": true}
+var som_opcoes := {"abafar": true, "altura": true}
 ## Animações (Estúdio de Animação): id -> animação (veja CowAnimacao). Esqueletos: id da peça ->
 ## esqueleto (veja CowEsqueleto). versao_esqueleto muda a cada edição (para quem desenha refazer).
 var animacoes := {}

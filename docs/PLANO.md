@@ -1271,6 +1271,27 @@ conferido por números; limitações de propósito × as que mexem na independê
   trocou, tirou um arquivo que não existe mais, guardou a anterior). Testes do comparar versões, do que
   mudou, de trocar por um zip, de voltar e de download estragado.
 
+### As seis que faltavam (1.1.0)
+
+As seis ferramentas que a revisão da 1.0 deixou de fora, pedidas por ele:
+- **Partículas que batem no chão**: cada camada escolhe "No chão" (passa, para, quica, some) e "Ao bater,
+  solta" outra camada (respingo, faísca, sangue). O chão é o terreno ou o alto de uma peça sólida. A
+  Chuva pronta já respinga.
+- **Distorção da tela**: onda de choque, calor, redemoinho, lente e tremor, no shader do mundo (até 8 ao
+  mesmo tempo); num efeito ("Distorce a tela") ou pela caixinha "Distorcer a tela". A Explosão pronta já
+  vem com onda de choque.
+- **Caixas que giram e se empilham**: peças com forma sólida e massa caem umas sobre as outras, a pilha
+  desmorona quando tiram a de baixo, um corpo empurra e quica no outro, `rola` faz o barril tombar
+  rolando, `giro_vel` e a caixinha "Fazer girar" giram.
+- **Mapa que se desenha sozinho**: elemento Mapa nas telas (metros, gira com a câmera, só o explorado
+  com o que foi visto no save, marcas de modelos com letras).
+- **Tabelas com colunas**: elemento Tabela (lista, modelo ou banco de dados; ordenar pelo título, rolar,
+  clicar na linha).
+- **Som com altura**: cai pela metade a cada 12 m de diferença de altura e cada piso no meio abafa mais.
+- Conferido aqui: testes de cada um (partículas que param, quicam e somem e o respingo; pilha que
+  desmorona; empurrar; rolar; girar; linhas da tabela das três fontes; som no andar de cima, de baixo e
+  no céu) e fotos no modo leve e no Forward+ (mapa explorado, tabela, pilha, chuva, lente).
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

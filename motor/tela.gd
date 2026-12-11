@@ -36,7 +36,12 @@ const TIPOS := {
 	"respostas": {"nome": "Respostas da conversa", "tam": [900, 170], "texto": "{n}.  {resposta}"},
 	"componente": {"nome": "Componente", "tam": [200, 80], "texto": ""},
 	"efeito": {"nome": "Efeito (partículas)", "tam": [160, 160], "texto": ""},
+	"mapa": {"nome": "Mapa (se desenha sozinho)", "tam": [240, 240], "texto": ""},
+	"tabela": {"nome": "Tabela (colunas)", "tam": [560, 300], "texto": ""},
 }
+## De onde uma tabela tira as linhas.
+const FONTES_TABELA := ["lista", "modelo", "banco"]
+const NOMES_FONTES_TABELA := {"lista": "Uma lista (propriedade de alguém)", "modelo": "Todas as entidades de um modelo", "banco": "Um banco de dados"}
 const ANCORAS := ["topo_esq", "topo", "topo_dir", "esq", "meio", "dir", "baixo_esq", "baixo", "baixo_dir"]
 const NOMES_ANCORAS := {"topo_esq": "Canto de cima, esquerda", "topo": "Em cima, no meio", "topo_dir": "Canto de cima, direita",
 	"esq": "Esquerda, no meio", "meio": "No meio da tela", "dir": "Direita, no meio", "baixo_esq": "Canto de baixo, esquerda",
@@ -291,6 +296,73 @@ static func visivel(el: Dictionary, sim: CowSim, memoria: Dictionary) -> bool:
 
 
 ## Os itens de uma grade: a lista da propriedade ligada. Cada item vira {"texto", "qtd", "icone"}.
+## As colunas de uma tabela, do texto "Nome=nome, Vida=vida, Ouro=ouro:direita" (título=campo[:alinhar]).
+static func colunas_tabela(el: Dictionary) -> Array:
+	var r: Array = []
+	for parte in str(el.get("colunas_tabela", "Nome=nome")).split(",", false):
+		var p := parte.strip_edges()
+		if p == "":
+			continue
+		var tit := p.get_slice("=", 0).strip_edges()
+		var resto := p.get_slice("=", 1).strip_edges() if p.contains("=") else Catalogo.simples(tit)
+		var campo := resto.get_slice(":", 0).strip_edges()
+		var al := resto.get_slice(":", 1).strip_edges() if resto.contains(":") else ""
+		r.append({"titulo": tit, "campo": campo, "alinhar": al})
+	return r
+
+
+## As linhas de uma tabela: [{"item": o original (entidade ou tabela), campo: valor...}].
+static func linhas_tabela(el: Dictionary, sim: CowSim) -> Array:
+	var brutas: Array = []
+	match str(el.get("fonte_tabela", "lista")):
+		"modelo":
+			if sim:
+				brutas = sim.todas(sim.projeto.resolver_modelo(str(el.get("modelo_tabela", ""))))
+		"banco":
+			var proj: CowProjeto = sim.projeto if sim else null
+			if proj:
+				brutas = (CowBanco.achar(proj.bancos, str(el.get("banco", ""))).get("linhas", []) as Array).duplicate()
+		_:
+			var e := quem(el, sim)
+			var nome := str(el.get("liga", {}).get("propriedade", ""))
+			if e != null and nome != "":
+				var l: Variant = sim.ler(e, nome)
+				if l is Array:
+					brutas = l
+	var r: Array = []
+	for x: Variant in brutas:
+		var linha := {"item": x}
+		if x is CowEntidade:
+			var ent := x as CowEntidade
+			linha.merge(ent.props)
+			for k: String in sim._esquema(ent.modelo):
+				if not linha.has(k) or str(sim._esquema(ent.modelo)[k].get("calculo", "")) != "":
+					linha[k] = sim.ler(ent, k)
+			linha["nome"] = ent.nome if ent.nome != "" else str(sim.projeto.modelos.get(ent.modelo, {}).get("nome", ent.modelo))
+			linha["modelo"] = str(sim.projeto.modelos.get(ent.modelo, {}).get("nome", ent.modelo))
+		elif x is Dictionary:
+			linha.merge(x)
+			if not linha.has("nome") and linha.has("texto"):
+				linha["nome"] = linha["texto"]
+		else:
+			linha["nome"] = x
+		r.append(linha)
+	return r
+
+
+## O valor de uma célula como texto (número sem ",0" à toa).
+static func texto_celula(v: Variant) -> String:
+	if v is float:
+		return str(int(v)) if is_equal_approx(v, round(v)) else "%.1f" % v
+	if v is bool:
+		return "sim" if v else "não"
+	if v is CowEntidade:
+		return (v as CowEntidade).nome
+	if v == null:
+		return ""
+	return str(v)
+
+
 static func itens(el: Dictionary, sim: CowSim) -> Array:
 	var e := quem(el, sim)
 	var nome := str(el.get("liga", {}).get("propriedade", ""))

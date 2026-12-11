@@ -2,7 +2,7 @@
 > Fogo, fumaça, magia, chuva, explosão: camadas de letras que nascem, mudam e somem.
 @grupo Objetivos
 @ordem 14
-@palavras efeito, partícula, particula, fogo, fumaça, fumaca, magia, faísca, explosão, chuva, neve, aura, brilho, luz
+@palavras efeito, partícula, particula, fogo, fumaça, fumaca, magia, faísca, explosão, chuva, neve, aura, brilho, luz, respingo, quicar, bater no chão, distorção, distorcao, onda de choque, calor, portal, lente, tremor
 
 ## Fazer um efeito
 1. {abrir:Efeitos} › **+ Efeito novo**. Comece de um pronto (fogo, fumaça, faíscas, magia, chuva, explosão) e mude.
@@ -11,8 +11,17 @@
   - **Quantas e quanto vivem**;
   - **Aparência ao longo da vida**: letras e cores do começo ao fim, tamanho e brilho;
   - **Movimento**: sobe, vento, espalha, peso, gira, puxa ao meio;
-  - **Quando**: começa, para, cresce (linha do tempo).
+  - **Quando**: começa, para, cresce (linha do tempo);
+  - **No chão**: passa direto, para (fica no chão), quica (com **Quique**) ou some. **Ao bater, solta** outra camada do mesmo efeito, **Quantas** por letra: o respingo da chuva, a faísca da bala, o sangue que espirra.
 3. A prévia mostra na hora; **↻ De novo** recomeça.
+
+O chão de quem bate é o terreno ou o alto de uma peça com forma sólida (piso, ponte, telhado de cubinhos): a chuva para no telhado e não entra na casa.
+
+## Distorcer a tela
+Ondula o que está atrás: **onda de choque** (anel que cresce), **calor** (o ar tremendo em cima do fogo), **redemoinho** (portal), **lente** (aumenta no meio) e **tremor**.
+- No efeito: **Distorce a tela**, com **Raio (m)** e **Força**. Fica junto do efeito e acaba com ele (a **Explosão** pronta já vem com onda de choque).
+- Por regra: {caixinha:fx.distorcer} (num ponto ou seguindo uma coisa, por X segundos) e {caixinha:fx.parar_distorcao}.
+- No máximo 8 ao mesmo tempo.
 
 ## Usar no jogo
 - Sempre numa coisa: a propriedade `efeito` do modelo (a fogueira do exemplo tem fogo).

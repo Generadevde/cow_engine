@@ -22,6 +22,7 @@
 - {caixinha:som.prender} (fica repetindo na coisa; também pela propriedade `som` do modelo), {caixinha:som.parar}.
 - {caixinha:som.musica} (troca misturando), {caixinha:som.parar_musica}, {caixinha:som.pista}, {caixinha:som.nota}.
 - Marcas de animação e botões de tela tocam um som sozinhos. Atrás de uma parede, o som sai abafado.
+- **A altura conta**: um som bem mais alto ou mais baixo que quem a câmera segue sai mais baixo (pela metade a cada 12 m de diferença: o pássaro lá no alto), e cada piso no meio (andar de cima, ponte, teto de caverna) abafa mais: a criatura no andar de cima, o monstro no subsolo. Desliga em {abrir:Som} › **Som sente a altura e os andares**.
 - Cada bioma e cada clima tem o seu som de fundo ([[geracao]]).
 
 ## Avançado

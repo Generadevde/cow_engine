@@ -853,7 +853,7 @@ func _painel_tela() -> void:
 			mudou.emit())
 		_dir.add_child(cr)
 		_dir.add_child(CowTema.explica("Um efeito do espaço Efeitos dentro da tela: brilho num item raro, fogo num retrato, estrelas ao subir de nível. Junto com \"Recortado pela caixa de\", fica dentro de um painel."))
-	if tipo not in ["componente", "efeito"]:
+	if tipo not in ["componente", "efeito", "mapa", "tabela"]:
 		var dica_txt := "Use {propriedade} para mostrar valores: \"Vida: {vida}/{vida_max}\", \"Ouro: {ouro}\". Em Letras, várias linhas formam um desenho."
 		var te := TextEdit.new()
 		te.text = str(el.get("texto", ""))
@@ -876,6 +876,45 @@ func _painel_tela() -> void:
 		for pr: Dictionary in projeto.propriedades_de(k):
 			if not props.has(pr["nome"]):
 				props.append(pr["nome"])
+	if tipo == "tabela":
+		_opcoes("Linhas de", CowTela.FONTES_TABELA.map(func(x: String) -> String: return CowTela.NOMES_FONTES_TABELA[x]), CowTela.FONTES_TABELA, str(el.get("fonte_tabela", "lista")), func(x: String) -> void:
+			el["fonte_tabela"] = x
+			mudou.emit()
+			_painel_tela())
+		match str(el.get("fonte_tabela", "lista")):
+			"modelo":
+				var nomes_m: Array = projeto.modelos.keys().filter(func(k: String) -> bool: return k != CowProjeto.MUNDO).map(func(k: String) -> String: return str(projeto.modelos[k].get("nome", k)))
+				_opcoes("Modelo", nomes_m, nomes_m, str(el.get("modelo_tabela", "")), func(x: String) -> void: el["modelo_tabela"] = x)
+			"banco":
+				var nomes_b: Array = projeto.bancos.values().map(func(b: Dictionary) -> String: return str(b.get("nome", "")))
+				_opcoes("Banco", nomes_b, nomes_b, str(el.get("banco", "")), func(x: String) -> void: el["banco"] = x)
+			_:
+				_opcoes("Propriedade", props.map(func(x: String) -> String: return x if x != "" else "(nenhuma)"), props, str(l.get("propriedade", "")), func(x: String) -> void: l["propriedade"] = x)
+		_campo("Colunas", str(el.get("colunas_tabela", "Nome=nome")), func(x: String) -> void: el["colunas_tabela"] = x, "Título=campo, separadas por vírgula: Nome=nome, Vida=vida, Ouro=ouro:direita (\":direita\" ou \":meio\" alinha)")
+		_dir.add_child(CowTema.explica("Mostra uma lista em colunas: comércio, ranking, lista de NPCs (todas de um modelo), estatísticas, um banco de dados. No jogo, clicar no título ordena, a roda rola, e clicar numa linha faz a interação \"Ao clicar\" (o evento traz o item e a posição)."))
+	if tipo == "mapa":
+		_campo("Metros", str(el.get("metros", 60.0)), func(x: String) -> void: el["metros"] = x.to_float(), "Quantos metros de mundo cabem na largura. 0 = o mundo todo.")
+		var cg := CheckBox.new()
+		cg.text = "Gira com a câmera"
+		cg.tooltip_text = "Desligado: o norte fica em cima. Ligado: o mapa gira como a vista do jogo."
+		cg.button_pressed = bool(el.get("gira", false))
+		cg.toggled.connect(func(on: bool) -> void:
+			el["gira"] = on
+			mudou.emit())
+		_dir.add_child(cg)
+		var ce := CheckBox.new()
+		ce.text = "Só o que já foi explorado"
+		ce.tooltip_text = "O resto fica escuro até o jogador passar perto (fica guardado no save)."
+		ce.button_pressed = bool(el.get("explorar", false))
+		ce.toggled.connect(func(on: bool) -> void:
+			el["explorar"] = on
+			mudou.emit()
+			_painel_tela())
+		_dir.add_child(ce)
+		if bool(el.get("explorar", false)):
+			_campo("Vê (m)", str(el.get("visao", 15.0)), func(x: String) -> void: el["visao"] = x.to_float(), "Até onde o jogador descobre o mapa em volta dele")
+		_campo("Marcas", str(el.get("marcas", "")), func(x: String) -> void: el["marcas"] = x, "Modelo=letra[:cor], separadas por vírgula: Lobo=L:#ff4040, Vila=V:#ffd060, Baú=B")
+		_dir.add_child(CowTema.explica("O mapa se desenha sozinho do chão do mundo (cor de cada tipo de chão, mais claro no alto), com \"@\" em quem ele segue (De quem) e as marcas dos modelos que você escolher."))
 	if tipo in ["barra", "grade"]:
 		_opcoes("Propriedade", props.map(func(x: String) -> String: return x if x != "" else "(nenhuma)"), props, str(l.get("propriedade", "")), func(x: String) -> void: l["propriedade"] = x)
 	if tipo == "barra":
@@ -911,7 +950,7 @@ func _painel_tela() -> void:
 		else:
 			_opcoes("Comparação", CowOps.COMPARA, CowOps.COMPARA, str(q.get("comparacao", ">")), func(x: String) -> void: q["comparacao"] = x)
 			_campo("Valor", CowTipos.texto(q.get("valor", 0.0)), func(x: String) -> void: q["valor"] = x.to_float() if x.is_valid_float() else x)
-	if tipo in ["botao", "grade", "painel", "texto", "componente", "letras", "efeito"]:
+	if tipo in ["botao", "grade", "painel", "texto", "componente", "letras", "efeito", "tabela"]:
 		_dir.add_child(CowTema.rotulo("Interações", 13, CowTema.AMBAR))
 		var nomes_int := {"clique": "Ao clicar", "clique_duplo": "Clique duplo", "clique_direito": "Clique direito", "segurar": "Apertar e segurar", "passar": "Passar o mouse"}
 		var marcas: Array = CowTelasJogo.INTERACOES.map(func(q: String) -> String: return nomes_int[q] + (" ●" if str(el.get(q, {}).get("acao", "")) != "" else ""))

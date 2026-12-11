@@ -1137,6 +1137,9 @@ func _rodar_teste() -> void:
 		"atualizar":
 			if _quadro == 10:
 				_teste_atualizar_tela()
+		"seis":
+			if _quadro == 10:
+				_teste_seis()
 		"qualidade":
 			if _quadro == 10:
 				_teste_qualidade()
@@ -2746,6 +2749,71 @@ func _teste_materiais64() -> void:
 
 ## Atualizar de verdade pela internet (COW_ESTUDIO_TESTE=atualizar). Rode numa CÓPIA da pasta do
 ## Studio com uma versão velha no project.godot: ela é trocada pela do GitHub. Não reabre no fim.
+## Fotos das seis coisas da 1.1 (COW_ESTUDIO_TESTE=seis): mapa e tabela nas telas, chuva que bate no
+## chão, onda de choque, pedras empilhadas que caem. Tudo é criado só aqui, na memória (não é salvo).
+func _teste_seis() -> void:
+	ir_para("Telas")
+	var hud := CowTela.nova("hud_seis", "HUD")
+	var mp := CowTela.elemento("mapa", "mapa")
+	mp["ancora"] = "topo_dir"
+	mp["pos"] = [20.0, 20.0]
+	mp["tam"] = [240.0, 240.0]
+	mp["borda"] = "#f2b24c"
+	mp["metros"] = 80.0
+	mp["explorar"] = true
+	mp["visao"] = 22.0
+	mp["marcas"] = "Árvore=A:#86d39a, Pedra=o:#c8c8c8, Casa=C:#ffd060"
+	mp["liga"] = {"quem": "jogador", "nome": "", "propriedade": "", "maximo": "100"}
+	var tb := CowTela.elemento("tabela", "arvores")
+	tb["ancora"] = "baixo_esq"
+	tb["pos"] = [20.0, 20.0]
+	tb["tam"] = [420.0, 210.0]
+	tb["fonte_tabela"] = "modelo"
+	tb["modelo_tabela"] = "Árvore"
+	tb["colunas_tabela"] = "Nome=nome, Modelo=modelo, Vida=vida:direita"
+	tb["borda"] = "#f2b24c"
+	hud["elementos"] = [mp, tb]
+	projeto.telas["hud_seis"] = hud
+	projeto.efeitos["chuva_seis"] = CowEfeito.novo("chuva_seis", "Chuva teste", "Chuva")
+	telas.usar_projeto(projeto)
+	telas._modelo_teste = "heroi"
+	telas._novo_laboratorio()
+	telas.tela_id = "hud_seis"
+	telas._previa.telas_previa = ["hud_seis"]
+	telas.escolhido = 1
+	telas._montar()
+	for i in 10:
+		await get_tree().process_frame
+	_foto("seis_editor")
+	ir_para("Mundo")
+	testar()
+	for i in 10:
+		await get_tree().process_frame
+	var s: CowSim = jogar.sim
+	var heroi: CowEntidade = s.todas("heroi")[0]
+	var hp: Vector3 = heroi.props["posicao"]
+	var pilha: Array = []
+	for k in 3:
+		pilha.append(s.criar("pedra", {"posicao": hp + Vector3(3.0, 2.5 * k, -1.0), "forma_solida": true, "massa": 1.0, "gravidade": 20.0, "atrito": 4.0, "velocidade": Vector3(0, -0.01, 0)}))
+	s.criar("pedra", {"posicao": hp + Vector3(-3.0, 4.0, 1.0), "efeito": "Chuva teste"})
+	for i in 120:
+		await get_tree().process_frame
+	jogar.vista.distorcer("onda de choque", hp + Vector3(-1.5, 0, 3.0), 5.0, 1.2, 6.0)
+	for i in 14:
+		await get_tree().process_frame
+	_foto("seis_jogo")
+	s.destruir(pilha[0])
+	for i in 90:
+		await get_tree().process_frame
+	_foto("seis_desmorona")
+	print("pilha: ", pilha.map(func(e: CowEntidade) -> String: return "%.2f" % float(e.props["posicao"].y)))
+	jogar.vista.distorcer("lente", hp, 8.0, 2.0, 10.0)
+	for i in 8:
+		await get_tree().process_frame
+	_foto("seis_lente")
+	get_tree().quit()
+
+
 func _teste_atualizar_tela() -> void:
 	abrir_atualizar()
 	var espera := 0
