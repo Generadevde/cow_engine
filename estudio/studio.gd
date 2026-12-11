@@ -763,6 +763,9 @@ func _rodar_teste() -> void:
 		"viagem":
 			if _quadro == 10:
 				_teste_viagem()
+		"camadas":
+			if _quadro == 10:
+				_teste_camadas()
 		"materiais":
 			match _quadro:
 				10:
@@ -2135,6 +2138,40 @@ func _teste_viagem() -> void:
 		await get_tree().process_frame
 	print("CHECAGEM de volta: %s, %d entidades" % [jogar.sim.mundo_id, jogar.sim.entidades.size()])
 	_foto("viagem_volta")
+	get_tree().quit()
+
+
+## Fotos das camadas de interface e dos problemas de uma tela (COW_ESTUDIO_TESTE=camadas). Não salva nada.
+func _teste_camadas() -> void:
+	projeto.camadas_ui = [{"nome": "HUD", "comeca_visivel": true, "alfa": 1.0}, {"nome": "Menus", "comeca_visivel": true, "alfa": 0.9}, {"nome": "Cinemática", "comeca_visivel": false, "alfa": 1.0}]
+	var hud := CowTela.nova("hud_c", "HUD de teste")
+	hud["grupo"] = "HUD"
+	var vb := _el_teste("barra", "topo_esq", [40, 40], [360, 30])
+	vb["liga"]["propriedade"] = "vida"
+	var ouro := _el_teste("texto", "topo_dir", [40, 40], [300, 40])
+	ouro["texto"] = "Ouro: {ouro}"
+	hud["elementos"] = [vb, ouro]
+	projeto.telas["hud_c"] = hud
+	var menu := CowTela.nova("menu_c", "Menu de teste")
+	menu["grupo"] = "Menus"
+	var mp := _el_teste("painel", "meio", [0, 0], [600, 400])
+	var bt := _el_teste("botao", "meio", [0, 120], [240, 56])
+	bt["texto"] = "Mapa"
+	bt["clique"] = {"acao": "abrir", "alvo": "Mapa"}
+	var fora := _el_teste("texto", "topo_esq", [2400, 40], [200, 40])
+	fora["texto"] = "perdido"
+	menu["elementos"] = [mp, bt, fora]
+	projeto.telas["menu_c"] = menu
+	ir_para("Telas")
+	telas.modo = "telas"
+	telas.tela_id = "menu_c"
+	telas._ver_junto = true
+	telas._previa.telas_previa = telas._telas_para_ver()
+	telas.escolhido = -1
+	telas._montar()
+	for i in 12:
+		await get_tree().process_frame
+	_foto("camadas_editor")
 	get_tree().quit()
 
 

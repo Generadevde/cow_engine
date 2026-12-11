@@ -34,7 +34,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Efeitos visuais | Emissores de letras em camadas (0.5.1) |
 | Mundos | Edição manual, pincéis, carimbos, construção, geração por caixinhas e regiões, mundos grandes (0.5.2–0.12.0); mundo aberto maior que a memória (0.27.0); viajar entre mundos (0.31.0) |
 | Entidades | Modelos com propriedades, herança, estados e regras (0.2.0) |
-| Interfaces | HUD, menus, inventários, telas no mundo e arrastar itens (0.8.0, 0.13.0); componentes reutilizáveis (0.26.0) |
+| Interfaces | HUD, menus, inventários, telas no mundo e arrastar itens (0.8.0, 0.13.0); componentes reutilizáveis (0.26.0); camadas e problemas da tela (0.32.0) |
 | Inteligência artificial | Mentes: necessidades, traços, emoções, percepção, decisão por pontuação, memória, relações, grupos, bando, aprendizado (0.16.0) |
 | Narrativas e cinemáticas | Conversas ramificadas (0.8.0), cenas com linha do tempo (0.15.0) e missões que se conferem sozinhas (0.19.0) |
 | Física e controles | Ações com nome em teclas, controle de videogame e mouse; analógicos, mira, vibração; corpos com massa, atrito, quica, pulo, força, corda e encostar (0.17.0) |
@@ -893,6 +893,23 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - Evento "Ao chegar no mundo" (com "de" e "mundo"), em quem viajou e no Mundo. Caixinha "Mundo atual".
 - O save guarda os mundos que ficaram para trás (e as regiões de cada mundo aberto).
 - A troca acontece no começo do passo seguinte (as regras que estavam rodando terminam antes).
+
+### Camadas de interface e problemas da tela (0.32.0)
+
+- Telas › Camadas: as suas camadas (fundo, HUD, inventário, menus, diálogos, notificações, cinemática...),
+  na ordem (▲ ▼), com "começa aparecendo" (● ○). "Começar com as comuns" cria sete para mudar.
+  - Cada tela escolhe a camada dela; dentro da camada, "Ordem na camada" decide quem fica na frente.
+  - Caixinha "Camada de interface": mostra, esconde ou deixa transparente uma camada inteira, na hora
+    ou aos poucos (o HUD some na cinemática). Camada escondida não recebe clique nem segura cliques.
+  - "Ver com as outras telas abertas no começo": a prévia mostra a tela junto com as outras, na ordem.
+- Problemas da tela, em português, no painel da tela (clicar escolhe o elemento):
+  barra ou grade sem propriedade, propriedade que nenhum modelo tem (também em {texto}), botão que abre
+  uma tela que não existe, evento sem nome, componente que não existe, "aparece quando" sem propriedade,
+  elemento fora da tela, caixa de conversa sem {fala}.
+- Laboratório: "+1 item", "Esvaziar" e "Encher até não caber" nas listas (inventário cheio, vazio,
+  receber um item).
+- Falta da diretriz de Interfaces: máscaras e recortes (elementos cortados pela caixa de outro), efeitos
+  de partículas dentro das telas.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

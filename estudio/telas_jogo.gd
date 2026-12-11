@@ -74,7 +74,7 @@ func _draw() -> void:
 	for id: String in ids:
 		if projeto.telas.has(id) and not de_conversa.has(id):
 			telas.append(projeto.telas[id])
-	telas.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.get("camada", 0.0)) < float(b.get("camada", 0.0)))
+	telas.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return CowTela.ordem(projeto, a) < CowTela.ordem(projeto, b))
 	var agora := sim.tempo if sim else Time.get_ticks_msec() / 1000.0
 	var relogio := Time.get_ticks_msec() / 1000.0  # os movimentos andam mesmo com o jogo pausado
 	_slots.clear()
@@ -127,6 +127,10 @@ func _desenhar_tela(t: Dictionary, base: Vector2, origem: Vector2, k: float, fon
 	var u := clampf((relogio - float(_abriu[tid])) / maxf(float(t.get("entrada_s", 0.25)), 0.01), 0.0, 1.0)
 	u = 1.0 - (1.0 - u) * (1.0 - u)
 	var entrada := str(t.get("entrada", "nenhuma"))
+	# a camada da tela (escondida pelas regras = não aparece nem recebe clique)
+	var alfa_cam := CowTela.alfa_camada(sim.projeto, null if previa else sim, t) if sim else 1.0
+	if alfa_cam <= 0.001:
+		return
 	for el: Dictionary in t.get("elementos", []):
 		if not previa and not CowTela.visivel(el, sim, memoria):
 			continue
@@ -146,6 +150,7 @@ func _desenhar_tela(t: Dictionary, base: Vector2, origem: Vector2, k: float, fon
 			"crescer":
 				_alfa *= u
 				esc *= lerpf(0.8, 1.0, u)
+		_alfa *= alfa_cam
 		var mexe := esc != 1.0 or desl != Vector2.ZERO or float(mv["giro"]) != 0.0
 		if mexe:
 			var c := r.get_center()
@@ -583,7 +588,8 @@ func _gui_input(ev: InputEvent) -> void:
 			return
 	# clique fora de qualquer coisa: se alguma tela aberta bloqueia, o clique não vai para o jogo
 	for id: String in sim.telas_abertas:
-		if bool(sim.projeto.telas.get(id, {}).get("bloqueia", false)):
+		var tb: Dictionary = sim.projeto.telas.get(id, {})
+		if bool(tb.get("bloqueia", false)) and CowTela.alfa_camada(sim.projeto, sim, tb) > 0.001:
 			accept_event()
 			return
 

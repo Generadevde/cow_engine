@@ -285,6 +285,7 @@ func _montar() -> void:
 	_op("ui.alternar", "Interface", "Abrir ou fechar tela", "Se está aberta, fecha; se está fechada, abre (para a tecla do inventário).", [["tela", "texto", "", TELA]], [], ">então", f_alternar_tela)
 	_op("jog.ir_mundo", "Jogador", "Ir para o mundo", "Leva quem (e quem mais estiver em \"levar junto\") para outro mundo do projeto: entrar numa casa, descer na masmorra, atravessar o portal. O mundo de agora fica guardado como está; voltar encontra tudo igual. Chega perto da entidade \"chegada\" de lá (pelo nome), ou no ponto.", [["mundo", "texto", "", {"dica": "mundo"}], ["quem", "entidade", null], ["chegada", "texto", ""], ["ponto", "ponto", null], ["levar junto", "lista", []]], [], ">então", f_ir_mundo)
 	_op("jog.mundo_atual", "Jogador", "Mundo atual", "O nome do mundo onde o jogo está agora.", [], [["mundo", "texto"]], "", func(p: CowPasso) -> Variant: return str(p.sim.projeto.mundos.get(p.sim.mundo_id, {}).get("nome", p.sim.mundo_id)))
+	_op("ui.camada", "Interface", "Camada de interface", "Mostra, esconde ou deixa transparente uma camada inteira de telas (Telas › Camadas): o HUD some na cinemática, os menus escurecem. \"segundos\": quanto demora para mudar (0 = na hora).", [["camada", "texto", "HUD", {"dica": "camada_ui"}], ["aparece", "sim_nao", true], ["transparência", "num", 1.0], ["segundos", "num", 0.3]], [], ">então", f_camada_ui)
 	_op("ui.parametro", "Interface", "Mudar parâmetro", "Muda um parâmetro de um componente numa tela (o texto de uma notificação, a cor de um botão). Elemento = o nome do elemento componente na tela.", [["tela", "texto", "", TELA], ["elemento", "texto", ""], ["parâmetro", "texto", "texto"], ["valor", "qualquer", ""]], [], ">então", f_parametro_ui)
 	_op("ui.ler_parametro", "Interface", "Parâmetro do componente", "O valor de um parâmetro de um componente numa tela (o que as regras puseram, ou o do elemento).", [["tela", "texto", "", TELA], ["elemento", "texto", ""], ["parâmetro", "texto", "texto"]], [["valor", "texto"]], "", f_ler_parametro_ui)
 	_op("ui.aberta", "Interface", "Tela aberta?", "Se a tela está aparecendo.", [["tela", "texto", "", TELA]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.telas_abertas.has(_id_tela(p)))
@@ -850,6 +851,16 @@ static func _id_tela(p: CowPasso) -> String:
 		if Catalogo.simples(str(p.sim.projeto.telas[k].get("nome", ""))) == Catalogo.simples(t):
 			return k
 	return t
+
+
+func f_camada_ui(p: CowPasso) -> String:
+	var nome := Catalogo.simples(p.t("camada"))
+	var agora := 1.0
+	for c: Dictionary in p.sim.projeto.camadas_ui:
+		if Catalogo.simples(str(c.get("nome", ""))) == nome:
+			agora = CowTela.alfa_camada(p.sim.projeto, p.sim, {"grupo": c.get("nome", "")})
+	p.sim.camadas_ui[nome] = {"de": agora, "para": clampf(p.n("transparência"), 0.0, 1.0) if p.b("aparece") else 0.0, "desde": p.sim.tempo, "segundos": maxf(p.n("segundos"), 0.0)}
+	return "então"
 
 
 func f_parametro_ui(p: CowPasso) -> String:

@@ -455,3 +455,117 @@ static func usos(projeto: CowProjeto, comp_id: String) -> Array:
 					break
 	return r
 
+
+# --- camadas de interface ---------------------------------------------------------------------
+## projeto.camadas_ui: [{"nome", "comeca_visivel", "alfa"}], na ordem (a de baixo primeiro). Cada tela pode
+## estar numa camada ("grupo"); dentro dela, "camada" (número) ainda decide quem fica na frente. As regras
+## mostram, escondem e mudam a transparência de uma camada inteira (o HUD some na cinemática).
+
+static func camada_de(projeto: CowProjeto, t: Dictionary) -> int:
+	var g := Catalogo.simples(str(t.get("grupo", "")))
+	if g == "":
+		return -1
+	for i in projeto.camadas_ui.size():
+		if Catalogo.simples(str(projeto.camadas_ui[i].get("nome", ""))) == g:
+			return i
+	return -1
+
+
+## A ordem de desenho de uma tela: a camada dela, depois o número.
+static func ordem(projeto: CowProjeto, t: Dictionary) -> float:
+	return (camada_de(projeto, t) + 1) * 100000.0 + float(t.get("camada", 0.0))
+
+
+## Quanto uma tela aparece agora pela camada dela (0 = escondida, 1 = inteira).
+static func alfa_camada(projeto: CowProjeto, sim: CowSim, t: Dictionary) -> float:
+	var i := camada_de(projeto, t)
+	if i < 0:
+		return 1.0
+	var c: Dictionary = projeto.camadas_ui[i]
+	var base := float(c.get("alfa", 1.0)) if bool(c.get("comeca_visivel", true)) else 0.0
+	if sim == null:
+		return float(c.get("alfa", 1.0))
+	var st: Dictionary = sim.camadas_ui.get(Catalogo.simples(str(c.get("nome", ""))), {})
+	if st.is_empty():
+		return base
+	var de := float(st.get("de", base))
+	var para := float(st.get("para", base))
+	var dur := float(st.get("segundos", 0.0))
+	if dur <= 0.0:
+		return para
+	var u := clampf((sim.tempo - float(st.get("desde", 0.0))) / dur, 0.0, 1.0)
+	return lerpf(de, para, u)
+
+
+# --- problemas ---------------------------------------------------------------------------------
+
+const ESPECIAIS := ["nome", "posicao", "estado", "falante", "fala", "missao", "objetivo", "objetivos", "missoes", "n", "resposta"]
+
+## O que parece errado numa tela, em português: [[índice do elemento (-1 = a tela), texto]].
+static func problemas(projeto: CowProjeto, t: Dictionary) -> Array:
+	var r: Array = []
+	var props := {}
+	for k: String in projeto.modelos:
+		for pr: Dictionary in projeto.propriedades_de(k):
+			props[Catalogo.simples(str(pr["nome"]))] = true
+	var existe_prop := func(nome: String) -> bool:
+		var s := Catalogo.simples(nome)
+		return s == "" or props.has(s) or ESPECIAIS.has(s) or s.begins_with("contagem ") or s.begins_with("[")
+	var base := caixa_mundo(t)
+	if base == Vector2.ZERO:
+		base = Vector2(1920, 1080)
+	var e_comp := bool(t.get("e_componente", false))
+	var els: Array = t.get("elementos", [])
+	if els.is_empty():
+		r.append([-1, "A tela está vazia."])
+	for i in els.size():
+		var el: Dictionary = els[i]
+		var nome := "%s \"%s\"" % [str(TIPOS.get(str(el.get("tipo", "")), {}).get("nome", "Elemento")), str(el.get("id", ""))]
+		var tipo := str(el.get("tipo", ""))
+		var l: Dictionary = el.get("liga", {})
+		var prop := str(l.get("propriedade", ""))
+		if tipo in ["barra", "grade"] and prop == "":
+			r.append([i, "%s não mostra nada: escolha a propriedade (O que ele mostra?)." % nome])
+		elif prop != "" and not existe_prop.call(prop):
+			r.append([i, "%s mostra \"%s\", mas nenhum modelo tem essa propriedade." % [nome, prop]])
+		if str(l.get("quem", "")) == "modelo" and str(l.get("nome", "")) != "" and projeto.resolver_modelo(str(l["nome"])) == "":
+			r.append([i, "%s lê a primeira entidade do modelo \"%s\", que não existe." % [nome, l["nome"]]])
+		if str(l.get("quem", "")) == "componente" and not e_comp:
+			r.append([i, "%s lê \"quem o componente mostra\", mas está numa tela (não num componente)." % nome])
+		var cl: Dictionary = el.get("clique", {})
+		var acao := str(cl.get("acao", ""))
+		var alvo := str(cl.get("alvo", ""))
+		if acao == "evento" and alvo.strip_edges() == "":
+			r.append([i, "%s avisa um evento sem nome ao clicar." % nome])
+		if acao in ["abrir", "alternar"] or (acao == "fechar" and alvo != ""):
+			if _id_tela(projeto, alvo) == "":
+				r.append([i, "%s %s a tela \"%s\", que não existe." % [nome, {"abrir": "abre", "fechar": "fecha", "alternar": "abre e fecha"}[acao], alvo]])
+		if tipo == "componente" and achar_componente(projeto, str(el.get("componente", ""))) == "":
+			r.append([i, "%s usa um componente que não existe mais." % nome])
+		if tipo == "grade" and str(el.get("celula", "")) != "" and achar_componente(projeto, str(el["celula"])) == "":
+			r.append([i, "%s usa como casa um componente que não existe mais." % nome])
+		var q: Dictionary = el.get("quando", {})
+		if str(q.get("modo", "sempre")) in ["mudou", "compara"] and str(q.get("propriedade", "")) == "":
+			r.append([i, "%s só aparece quando uma propriedade muda ou compara, mas não diz qual." % nome])
+		var re := RegEx.create_from_string("\\{([^}]+)\\}")
+		for m: RegExMatch in re.search_all(str(el.get("texto", ""))):
+			if not existe_prop.call(m.get_string(1)):
+				r.append([i, "%s escreve {%s}, mas nenhum modelo tem essa propriedade." % [nome, m.get_string(1)]])
+		var pos := posicao(el, base)
+		var tam := Vector2(float(el["tam"][0]), float(el["tam"][1]))
+		if not Rect2(Vector2.ZERO, base).intersects(Rect2(pos, tam)):
+			r.append([i, "%s está fora da tela (não aparece)." % nome])
+	if not e_comp and (str(projeto.conversa_tela) == str(t.get("id", "")) or projeto.conversas.values().any(func(c: Dictionary) -> bool: return str(c.get("tela", "")) == str(t.get("id", "")))):
+		if not els.any(func(e: Dictionary) -> bool: return str(e.get("texto", "")).contains("{fala}")):
+			r.append([-1, "É a caixa de uma conversa, mas nenhum texto tem {fala}."])
+	return r
+
+
+static func _id_tela(projeto: CowProjeto, nome: String) -> String:
+	if projeto.telas.has(nome):
+		return nome
+	for k: String in projeto.telas:
+		if Catalogo.simples(str(projeto.telas[k].get("nome", ""))) == Catalogo.simples(nome):
+			return k
+	return ""
+

@@ -72,6 +72,8 @@ var progresso := 0.0
 var cancelar := false
 ## Interface: telas abertas (id -> true), avisos na tela, balões de fala e a conversa em andamento.
 var telas_abertas := {}
+## Camadas de interface mudadas pelas regras: nome simples -> {"de", "para", "desde", "segundos"}.
+var camadas_ui := {}
 ## Parâmetros de componentes mudados pelas regras: "tela/elemento" -> {parâmetro: valor}.
 var ui_valores := {}
 var avisos_tela: Array = []  ## {"texto", "ate"}

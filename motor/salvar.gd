@@ -48,6 +48,7 @@ static func foto(sim: CowSim, descricao := "") -> Dictionary:
 		"terreno": sim.terreno.para_json() if sim.terreno and sim.terreno_versao > 0 else null,
 		"telas": sim.telas_abertas.keys(),
 		"ui_valores": sim.ui_valores.duplicate(true),
+		"camadas_ui": sim.camadas_ui.duplicate(true),
 		"aberto": sim.aberto.para_save() if sim.aberto != null else null,
 		"mundos_guardados": sim.mundos_guardados.duplicate(true),
 		"camera": {"seguir": seg.id if seg is CowEntidade else -1, "zoom": sim.camera.get("zoom", 14.0), "giro": sim.camera.get("giro", 45.0)},
@@ -250,6 +251,7 @@ static func aplicar(sim: CowSim, d: Dictionary) -> void:
 	for t: Variant in d.get("telas", []):
 		sim.telas_abertas[str(t)] = true
 	sim.ui_valores = (d.get("ui_valores", {}) as Dictionary).duplicate(true)
+	sim.camadas_ui = (d.get("camadas_ui", {}) as Dictionary).duplicate(true)
 	sim.mundos_guardados = (d.get("mundos_guardados", {}) as Dictionary).duplicate(true)
 	var cam: Dictionary = d.get("camera", {})
 	sim.camera["seguir"] = achar.call(int(cam.get("seguir", -1))) if int(cam.get("seguir", -1)) >= 0 else null

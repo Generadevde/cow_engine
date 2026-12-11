@@ -21,6 +21,7 @@ var _direita: Control
 var escolhido := -1  ## índice do elemento escolhido
 var comp_id := ""  ## o componente sendo editado ("" = a tela tela_id)
 var _marcados: Array = []  ## índices escolhidos com Shift (para fazer um componente)
+var _ver_junto := false  ## a prévia mostra junto as telas que começam abertas
 var _sim: CowSim
 var _jogador: CowEntidade
 var _modelo_teste := ""
@@ -214,7 +215,7 @@ func _montar() -> void:
 				comp_id = ""
 				escolhido = -1
 				_marcados.clear()
-				_previa.telas_previa = [k]
+				_previa.telas_previa = _telas_para_ver()
 				_previa.componente_previa = ""
 			else:
 				conversa_id = k
@@ -254,6 +255,7 @@ func _montar() -> void:
 			mudou.emit()
 			abrir_componente(idc))
 		_lista.add_child(bnc)
+		_montar_camadas_ui()
 		_lista.add_child(CowTema.explica("\nNo jogo: telas que começam abertas aparecem sozinhas. Caixinhas \"Abrir tela\", \"Fechar tela\", \"Aviso na tela\" e \"Balão de fala\" (grupo Interface)."))
 		_painel_tela()
 	else:
@@ -267,6 +269,76 @@ func _tela() -> Dictionary:
 	return projeto.telas.get(tela_id, {})
 
 
+## Camadas de interface: nome, ordem, se começa aparecendo, transparência.
+func _montar_camadas_ui() -> void:
+	_lista.add_child(CowTema.rotulo("\nCamadas", 14, CowTema.AMBAR))
+	var cams: Array = projeto.camadas_ui
+	for i in range(cams.size() - 1, -1, -1):  # a de cima primeiro, como numa pilha
+		var c: Dictionary = cams[i]
+		var h := HBoxContainer.new()
+		var ln := LineEdit.new()
+		ln.text = str(c.get("nome", ""))
+		ln.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ln.tooltip_text = "O nome da camada (as caixinhas \"Camada de interface\" usam)"
+		var nome_antes := str(c.get("nome", ""))
+		ln.text_submitted.connect(func(x: String) -> void:
+			if x.strip_edges() == "":
+				return
+			for t: Dictionary in projeto.telas.values():
+				if Catalogo.simples(str(t.get("grupo", ""))) == Catalogo.simples(nome_antes):
+					t["grupo"] = x.strip_edges()
+			c["nome"] = x.strip_edges()
+			mudou.emit()
+			_montar())
+		h.add_child(ln)
+		var olho := CowTema.botao("●" if bool(c.get("comeca_visivel", true)) else "○", "Começa aparecendo no jogo (desligada: só aparece quando uma regra mostrar)")
+		olho.pressed.connect(func() -> void:
+			c["comeca_visivel"] = not bool(c.get("comeca_visivel", true))
+			mudou.emit()
+			_montar())
+		h.add_child(olho)
+		var bs := CowTema.botao("▲", "Mais para a frente")
+		bs.disabled = i == cams.size() - 1
+		bs.pressed.connect(func() -> void:
+			cams.remove_at(i)
+			cams.insert(i + 1, c)
+			mudou.emit()
+			_montar())
+		h.add_child(bs)
+		var bd := CowTema.botao("▼", "Mais para trás")
+		bd.disabled = i == 0
+		bd.pressed.connect(func() -> void:
+			cams.remove_at(i)
+			cams.insert(i - 1, c)
+			mudou.emit()
+			_montar())
+		h.add_child(bd)
+		var bx := CowTema.botao("×", "Apagar a camada (as telas dela ficam sem camada)")
+		bx.pressed.connect(func() -> void:
+			cams.remove_at(i)
+			mudou.emit()
+			_montar())
+		h.add_child(bx)
+		_lista.add_child(h)
+	var hn := HBoxContainer.new()
+	var bn := CowTema.botao("+ Camada", "Fundo, HUD, inventário, menus, diálogos, notificações, cinemática... as suas")
+	bn.pressed.connect(func() -> void:
+		var n := "Camada %d" % (cams.size() + 1)
+		cams.append({"nome": n, "comeca_visivel": true, "alfa": 1.0})
+		mudou.emit()
+		_montar())
+	hn.add_child(bn)
+	if cams.is_empty():
+		var bp := CowTema.botao("Começar com as comuns", "Fundo, HUD, Inventário, Menus, Diálogos, Notificações e Cinemática (você muda depois)")
+		bp.pressed.connect(func() -> void:
+			for n2: String in ["Fundo", "HUD", "Inventário", "Menus", "Diálogos", "Notificações", "Cinemática"]:
+				cams.append({"nome": n2, "comeca_visivel": true, "alfa": 1.0})
+			mudou.emit()
+			_montar())
+		hn.add_child(bp)
+	_lista.add_child(hn)
+
+
 ## Abre um componente no editor (os mesmos botões e arrastos de uma tela).
 func abrir_componente(id: String) -> void:
 	if not projeto.componentes.has(id):
@@ -277,6 +349,17 @@ func abrir_componente(id: String) -> void:
 	_previa.componente_previa = id
 	_previa.telas_previa = []
 	_montar()
+
+
+## As telas que a prévia mostra: a escolhida, e (com "ver junto") as que começam abertas.
+func _telas_para_ver() -> Array:
+	if not _ver_junto:
+		return [tela_id]
+	var r: Array = [tela_id]
+	for k: String in projeto.telas:
+		if k != tela_id and bool(projeto.telas[k].get("comeca_aberta", true)) and CowTela.caixa_mundo(projeto.telas[k]) == Vector2.ZERO:
+			r.append(k)
+	return r
 
 
 ## Os índices escolhidos agora: os marcados com Shift e o escolhido.
@@ -666,7 +749,19 @@ func _painel_tela() -> void:
 			t["bloqueia"] = on
 			mudou.emit())
 		_dir.add_child(cb)
-		_campo("Camada", str(t.get("camada", 0.0)), func(x: String) -> void: t["camada"] = x.to_float(), "Telas de camada maior ficam na frente (HUD 0, menus 10, avisos 20...)")
+		var nomes_cam: Array = projeto.camadas_ui.map(func(c: Dictionary) -> String: return str(c.get("nome", "")))
+		_opcoes("Camada", ["(nenhuma)"] + nomes_cam, [""] + nomes_cam, str(t.get("grupo", "")), func(x: String) -> void:
+			t["grupo"] = x
+			mudou.emit())
+		_campo("Ordem na camada", str(t.get("camada", 0.0)), func(x: String) -> void: t["camada"] = x.to_float(), "Dentro da mesma camada, número maior fica na frente")
+		var cj := CheckBox.new()
+		cj.text = "Ver com as outras telas abertas no começo"
+		cj.tooltip_text = "Mostra por baixo e por cima as telas que começam abertas, na ordem das camadas (só para ver como ficam juntas)"
+		cj.button_pressed = _ver_junto
+		cj.toggled.connect(func(on: bool) -> void:
+			_ver_junto = on
+			_previa.telas_previa = _telas_para_ver())
+		_dir.add_child(cj)
 		if not (t.get("no_mundo") is Dictionary):
 			t["no_mundo"] = {"ligado": false, "modelo": "", "altura": 2.6, "distancia": 30.0, "tam": [200.0, 60.0]}
 		var nm: Dictionary = t["no_mundo"]
@@ -694,6 +789,7 @@ func _painel_tela() -> void:
 			mudou.emit())
 		_campo("Entrada (s)", str(t.get("entrada_s", 0.25)), func(x: String) -> void: t["entrada_s"] = maxf(x.to_float(), 0.01), "Quanto tempo a tela leva para entrar")
 		_dir.add_child(CowTema.explica("Clique num elemento para mudar. Arraste para mover; o quadradinho do canto muda o tamanho. Delete apaga; Ctrl+Z desfaz. Shift + clique escolhe vários (para fazer um componente)."))
+		_problemas(t)
 		_laboratorio()
 		var ba := CowTema.botao("Apagar tela", "")
 		ba.pressed.connect(func() -> void:
@@ -852,6 +948,27 @@ func _painel_tela() -> void:
 	bfc.pressed.connect(_fazer_componente)
 	hb.add_child(bfc)
 	_laboratorio()
+
+
+## O que parece errado na tela (clicar escolhe o elemento).
+func _problemas(t: Dictionary) -> void:
+	var ps := CowTela.problemas(projeto, t)
+	if ps.is_empty():
+		_dir.add_child(CowTema.rotulo("Nenhum problema encontrado.", 12, CowTema.VERDE))
+		return
+	_dir.add_child(CowTema.rotulo("Problemas (%d)" % ps.size(), 13, CowTema.VERMELHO))
+	for pr: Array in ps:
+		var b := CowTema.botao("⚠ " + str(pr[1]), "Clique para escolher o elemento" if int(pr[0]) >= 0 else "")
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.add_theme_color_override("font_color", CowTema.VERMELHO)
+		var i: int = pr[0]
+		b.pressed.connect(func() -> void:
+			if i >= 0:
+				escolhido = i
+				_marcados.clear()
+				_painel_tela())
+		_dir.add_child(b)
 
 
 ## Vários elementos escolhidos com Shift.
@@ -1036,13 +1153,33 @@ func _laboratorio() -> void:
 			h.add_child(s)
 			m.add_child(h)
 		elif pr.get("tipo") == "lista":
-			var b := CowTema.botao("Encher %s com itens de teste" % nome, "")
+			var hl := HFlowContainer.new()
+			var b := CowTema.botao("Encher %s" % nome, "Cinco itens de teste")
 			b.pressed.connect(func() -> void:
 				var l := []
 				for it: Array in [["Espada", 1, "/"], ["Poção", 3, "!"], ["Maçã", 12, "o"], ["Escudo", 1, "#"], ["Moeda", 40, "$"]]:
 					l.append({"nome": it[0], "quantidade": float(it[1]), "icone": it[2]})
 				_sim.mudar(_jogador, nome, l))
-			m.add_child(b)
+			hl.add_child(b)
+			var b1 := CowTema.botao("+1 item", "Como receber um item (a grade mostra a casa nova)")
+			b1.pressed.connect(func() -> void:
+				var l2: Array = (_jogador.props.get(nome, []) as Array).duplicate() if _jogador.props.get(nome) is Array else []
+				var n := l2.size() + 1
+				l2.append({"nome": "Item %d" % n, "quantidade": 1.0, "icone": str(n % 10)})
+				_sim.mudar(_jogador, nome, l2))
+			hl.add_child(b1)
+			var b0 := CowTema.botao("Esvaziar", "Como ficar sem nada (a grade vazia)")
+			b0.pressed.connect(func() -> void: _sim.mudar(_jogador, nome, []))
+			hl.add_child(b0)
+			var bc := CowTema.botao("Encher até não caber", "40 itens: vê o que acontece com a grade cheia")
+			bc.pressed.connect(func() -> void:
+				var l3 := []
+				for k in 40:
+					l3.append({"nome": "Item %d" % (k + 1), "quantidade": float(1 + k % 5), "icone": char(65 + k % 26)})
+				_sim.mudar(_jogador, nome, l3))
+			hl.add_child(bc)
+			m.add_child(CowTema.rotulo(nome, 13))
+			m.add_child(hl)
 
 
 # --- conversas ----------------------------------------------------------------------------------

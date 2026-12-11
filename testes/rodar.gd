@@ -54,6 +54,7 @@ func _init() -> void:
 	_teste_poderes()
 	_teste_anim_procedural()
 	_teste_viajar_mundos()
+	_teste_camadas_ui()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -3000,4 +3001,51 @@ func _teste_viajar_mundos() -> void:
 	_ok(s.aberto == null and s.mundos_guardados["longe"].get("aberto") is Dictionary and s.achar(id_ana) != null, "de volta à Vila: o mundo aberto ficou guardado")
 	s.ir_para_mundo("Terras Longe", [h3], "", Vector3(40, 0, 1))
 	_ok(s.aberto != null and s.achar_nome("Pedra") != null, "e voltar a ele acorda a pedra do disco")
+
+## Camadas de interface (ordem, mostrar e esconder pelas regras, transparência com tempo) e os problemas de uma tela.
+func _teste_camadas_ui() -> void:
+	var p := CowProjeto.new()
+	p.camadas_ui = [{"nome": "HUD", "comeca_visivel": true, "alfa": 1.0}, {"nome": "Menus", "comeca_visivel": true, "alfa": 0.8}, {"nome": "Cinemática", "comeca_visivel": false, "alfa": 1.0}]
+	var hud := CowTela.nova("hud", "HUD")
+	hud["grupo"] = "HUD"
+	hud["camada"] = 50.0
+	var menu := CowTela.nova("menu", "Menu")
+	menu["grupo"] = "menus"
+	var solta := CowTela.nova("solta", "Solta")
+	solta["camada"] = 99.0
+	_ok(CowTela.ordem(p, solta) < CowTela.ordem(p, hud) and CowTela.ordem(p, hud) < CowTela.ordem(p, menu), "a camada manda na ordem (Menus na frente do HUD mesmo com número menor)")
+	var s := CowSim.new(p, 1)
+	var cine := CowTela.nova("cine", "Faixas pretas")
+	cine["grupo"] = "Cinemática"
+	_ok(_perto(CowTela.alfa_camada(p, s, menu), 0.8) and CowTela.alfa_camada(p, s, cine) == 0.0, "transparência da camada; a que começa escondida não aparece")
+	var g := CowGrafo.new()
+	var n1 := g.novo_no("ui.camada", {"camada": "hud", "aparece": false, "segundos": 1.0})
+	var n2 := g.novo_no("ui.camada", {"camada": "Cinemática", "aparece": true, "segundos": 0.0})
+	s._correr(CowQuadro.new(g, s.mundo), n1)
+	s._correr(CowQuadro.new(g, s.mundo), n2)
+	s.avancar(0.5)
+	_ok(_perto(CowTela.alfa_camada(p, s, hud), 0.5) and CowTela.alfa_camada(p, s, cine) == 1.0, "a regra esconde o HUD aos poucos (metade em 0,5 s) e mostra a cinemática na hora")
+	s.avancar(0.6)
+	_ok(CowTela.alfa_camada(p, s, hud) == 0.0, "depois de 1 s o HUD sumiu")
+	# problemas
+	p.modelos["heroi"] = CowProjeto.novo_modelo_vazio("heroi", "Herói")
+	p.modelos["heroi"]["propriedades"] = [{"nome": "vida", "tipo": "num", "inicial": 10.0}]
+	var t := CowTela.nova("t", "T")
+	var b := CowTela.elemento("barra", "vida")
+	var tx := CowTela.elemento("texto", "ouro")
+	tx["texto"] = "Vida {vida} · Ouro {ouro}"
+	var bt := CowTela.elemento("botao", "abrir")
+	bt["clique"] = {"acao": "abrir", "alvo": "Mapa"}
+	var fora := CowTela.elemento("texto", "fora")
+	fora["pos"] = [3000.0, 40.0]
+	t["elementos"] = [b, tx, bt, fora]
+	var ps := CowTela.problemas(p, t)
+	var textos := " | ".join(ps.map(func(x: Array) -> String: return str(x[1])))
+	_ok(ps.size() == 4 and textos.contains("escolha a propriedade") and textos.contains("{ouro}") and textos.contains("\"Mapa\", que não existe") and textos.contains("fora da tela"), "acha os problemas da tela em português: %s" % textos)
+	b["liga"]["propriedade"] = "vida"
+	tx["texto"] = "Vida {vida}"
+	bt["clique"] = {"acao": "abrir", "alvo": "HUD"}
+	p.telas["hud"] = hud
+	fora["pos"] = [40.0, 40.0]
+	_ok(CowTela.problemas(p, t).is_empty(), "corrigidos, não sobra nenhum")
 

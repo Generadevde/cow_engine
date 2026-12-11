@@ -37,7 +37,7 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Cow Studio (0.31.0)
+## Cow Studio (0.32.0)
 
 Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio, com os espaços **Peças** (cubinhos),
 **Materiais** (quais letras e como reagem à luz, e as cores), **Efeitos** (fogo, fumaça, magia em camadas de letras), **Animação** (esqueleto das peças e animações com linha do tempo), **Som** (sons por síntese e músicas num sequenciador), **Mundo** (chão, construção, pincéis, carimbos, regiões e geração), **Lógica** (regras com caixinhas e laboratório), **IA** (mentes: o que cada um precisa, sente, percebe e como decide) e **Telas** (HUD, menus, inventários, conversas, cenas e missões). **▶ Testar**
@@ -127,7 +127,9 @@ ficam na memória; as outras dormem no disco com o que mudou, e as que ninguém 
 
 Em **Telas › Componentes**, um conjunto de elementos (uma casa de inventário, uma barra com nome) é feito
 uma vez e usado em muitas telas, com parâmetros (`[título]`, `[atributo]`). Shift + clique escolhe vários
-elementos para virar um componente; uma grade pode usar um componente como casa.
+elementos para virar um componente; uma grade pode usar um componente como casa. **Camadas** (HUD, menus,
+cinemática...) organizam as telas, e as regras mostram ou escondem uma camada inteira. O painel da tela
+lista os problemas dela em português.
 
 No editor de cubinhos, **Formas e mudanças…**:
 
