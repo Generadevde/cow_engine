@@ -1493,6 +1493,12 @@ func _rodar_teste() -> void:
 		"materiais3":
 			if _quadro == 10:
 				_teste_materiais3()
+		"arvores":
+			if _quadro == 10:
+				_teste_arvores()
+		"vento":
+			if _quadro == 10:
+				_teste_vento()
 		"qualidade":
 			if _quadro == 10:
 				_teste_qualidade()
@@ -3109,6 +3115,68 @@ func _teste_espacos() -> void:
 		for i in 30:
 			await get_tree().process_frame
 		_foto("espaco_" + CowProjeto.id_de(nome, {}))
+	get_tree().quit()
+
+
+## Fotos do capim com vento forte, flores e alguém pisando (COW_ESTUDIO_TESTE=vento). Não salva.
+func _teste_vento() -> void:
+	ir_para("Mundo")
+	mundo.area.abrir("esq", false)
+	mundo.area.abrir("dir", false)
+	var v := mundo.vista
+	var heroi := Vector3.ZERO
+	for e: Dictionary in mundo._entidades():
+		if e.get("modelo") == "heroi":
+			heroi = e["props"]["posicao"]
+	projeto.materiais[62] = {"flores": 0.35, "cor2": "#e8d27a", "cor2_jeito": "manchas", "cor2_quanto": 0.25}
+	Catalogo.do_projeto = projeto.materiais
+	v.atualizar_materiais()
+	v.alvo = heroi
+	v.pular_zoom(12.0)
+	v.hora = 10.0
+	v.ar = CowBioma.ar_normal({"vento": 1.2, "vento_dir": 0.0})
+	for i in 10:
+		await get_tree().process_frame
+	# quem está perto do herói "andou" agora
+	for k: Variant in v._estado.keys():
+		var onde: Variant = (v._estado[k] as Dictionary).get("onde")
+		if onde is Vector3 and (onde as Vector3).distance_to(Vector3(heroi.x, (onde as Vector3).y, heroi.z)) < 0.5:
+			v._pisou[k] = [onde, Time.get_ticks_msec() / 1000.0 + 30.0]
+	for i in 6:
+		await get_tree().process_frame
+	_foto("vento_a")
+	await get_tree().create_timer(0.7).timeout
+	_foto("vento_b")
+	projeto.materiais.erase(62)
+	mundo.area.abrir("esq", true)
+	mundo.area.abrir("dir", true)
+	get_tree().quit()
+
+
+## Fotos do gerador de árvores (COW_ESTUDIO_TESTE=arvores), na peça aberta das Peças. Não salva.
+func _teste_arvores() -> void:
+	ir_para("Materiais")
+	for i in 10:
+		await get_tree().process_frame
+	var v: CowVistaMundo = materiais.vista
+	v.usar_terreno(CowTerreno.novo(30, 1.0))
+	var lista := []
+	var k := 0
+	for f: String in CowArvore.FORMAS:
+		var c := CowArvore.gerar({"forma": f, "semente": 3})
+		lista.append({"chave": "arv%d" % k, "modelo": "", "malha": CowMalhas.de_cubos(c, 0.07), "props": {"posicao": Vector3(-10.5 + k * 3.5, 0, 0)}})
+		k += 1
+	v.sincronizar(lista)
+	v.alvo = Vector3(0, 1.2, 0)
+	v.luz_de_estudio = false
+	for par: Array in [["arvores_dia", 16.0, 10.0], ["arvores_perto", 8.0, 10.0]]:
+		v.hora = par[2]
+		v.pular_zoom(par[1])
+		if par[0] == "arvores_perto":
+			v.alvo = Vector3(-7.0, 1.4, 0)
+		for i in 14:
+			await get_tree().process_frame
+		_foto(par[0])
 	get_tree().quit()
 
 

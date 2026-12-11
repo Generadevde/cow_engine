@@ -46,6 +46,10 @@ uniform int n_dist = 0;
 const float N_GLIFOS = 128.0;
 const float ALTURA_FOLHA = 128.0;  // pixels de altura de cada letra na folha
 const int CAPIM[6] = {3, 73, 66, 67, 4, 75};
+const int FLORES[4] = {11, 107, 108, 96};
+uniform vec3 vento = vec3(0.95, 0.3, 0.3);  // xy = para onde o vento sopra na tela, z = força (0 calmo, 1 forte)
+uniform vec4 pisadas[16];  // quem anda no capim: xy = onde (pixels da tela), z = raio (pixels)
+uniform int n_pisadas = 0;
 const int TERRA[6] = {1, 2, 6, 97, 103, 7};
 
 // sorteio fixo por célula, sem seno (o seno de números grandes varia de placa para placa)
@@ -255,9 +259,10 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 	float esp = r2.x;
 	// ondulação: cada letra balança no seu tempo
 	if (r6.y > 0.0) {
-		float w = sin(TIME * 1.6 + cel.x * 0.37 + cel.y * 0.23 + rnd * 6.28);
-		ang += w * 0.45 * r6.y;
-		desl.x += w * 0.06 * r6.y;
+		float w = sin(TIME * (1.2 + vento.z) + cel.x * 0.37 + cel.y * 0.23 + rnd * 6.28);
+		float fv = r6.y * (0.6 + vento.z);
+		ang += w * 0.45 * fv;
+		desl.x += w * 0.06 * fv;
 	}
 	// agitação: de tempos em tempos a letra troca por uma vizinha da rampa
 	float rq = rnd;
@@ -278,8 +283,32 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 		float cob = r4.x >= 0.0 ? r4.x : 0.6;
 		g = CAPIM[int(rnd * 5.99)];
 		if (rnd2 > cob) g = 0;
-		ang += sin(TIME * 1.3 + cel.x * 0.2 + cel.y * 0.3) * 0.35 * r4.y;
-		cor = tom(t, luz, fogo, col) * (0.5 + 0.45 * rnd);
+		// o vento: cada traço balança, e rajadas atravessam o campo (ondas no capim) na direção do vento
+		vec2 metros = (cel + 0.5) * grade / max(px_por_metro, 1.0);
+		vec2 vd = normalize(vento.xy + vec2(0.0001));
+		float raj = vruido(metros * 0.12 - vd * TIME * (0.25 + 0.6 * vento.z));
+		float fv = r4.y * (0.35 + vento.z);
+		ang += (sin(TIME * (1.1 + vento.z) + cel.x * 0.2 + cel.y * 0.3) * 0.35 + (raj - 0.45) * 1.2 * vento.z * sign(vd.x + 0.0001)) * fv;
+		float clareia = smoothstep(0.55, 0.85, raj) * vento.z * 0.35;
+		// quem passa amassa o capim: o traço deita para longe, encolhe e escurece
+		vec2 meio_px = ancora + (cel + 0.5) * grade;
+		for (int i = 0; i < n_pisadas; i++) {
+			vec2 d = meio_px - pisadas[i].xy;
+			float k = 1.0 - smoothstep(pisadas[i].z * 0.35, pisadas[i].z, length(d * vec2(1.0, 1.6)));
+			if (k > 0.0) {
+				ang += sign(d.x + 0.001) * k * 1.1;
+				esc *= 1.0 - 0.3 * k;
+				clareia -= 0.3 * k;
+			}
+		}
+		cor = tom(t, luz, fogo, col) * (0.5 + 0.45 * rnd) * (1.0 + clareia);
+		// flores no meio do capim (na segunda cor do chão, ou amarelas)
+		if (r4.z > 0.0 && h1(cel + sem + 77.0) < r4.z * 0.22) {
+			g = FLORES[int(rnd3 * 3.99)];
+			ang = 0.0;
+			vec3 fc = r5.a > 0.0 ? r5.rgb : vec3(1.0, 0.86, 0.36);
+			cor = fc * (0.35 + 0.75 * luz) * (com_luz ? 1.0 : 1.2);
+		}
 		cheio = 0.07;
 	} else if (m == 61) {
 		float cob = r4.x >= 0.0 ? r4.x : 0.55;

@@ -82,6 +82,7 @@ var camadas_ui := {}
 ## Luz e ar (cor da luz, névoa, efeito no ar): o do bioma onde a câmera está, ou o pedido pelas regras
 ## ("Luz e ar"). "ar" é o de agora (a vista usa); "ar_regra" fica salvo (vazio = o do bioma).
 var ar := {}
+var vento_regra := {}  ## o vento pedido pela caixinha "Vento" ({"vento", "vento_dir", "segundos"}; vazio = o do lugar)
 var ar_regra := {}
 var _ar_de := {}
 var _ar_para := {}
@@ -1712,7 +1713,12 @@ func _passo_ar(dt: float) -> void:
 	if _t_ar <= 0.0:
 		_t_ar = 0.5
 		_ar_bioma = CowBioma.ar_aqui(self)
-	var alvo := CowBioma.ar_normal(ar_regra if not ar_regra.is_empty() else CowClima.juntar(_ar_bioma, projeto.climas.get(clima, {})))
+	var base_ar: Dictionary = ar_regra if not ar_regra.is_empty() else CowClima.juntar(_ar_bioma, projeto.climas.get(clima, {}))
+	if not vento_regra.is_empty():
+		base_ar = base_ar.duplicate()
+		base_ar["vento"] = vento_regra["vento"]
+		base_ar["vento_dir"] = vento_regra["vento_dir"]
+	var alvo := CowBioma.ar_normal(base_ar)
 	if ar.is_empty():
 		ar = alvo
 		_ar_para = alvo
@@ -1722,7 +1728,7 @@ func _passo_ar(dt: float) -> void:
 		_ar_de = ar.duplicate()
 		_ar_para = alvo
 		_ar_t = 0.0
-		_ar_dur = float(ar_regra.get("segundos", 3.0)) if not ar_regra.is_empty() else (ar_volta if ar_volta >= 0.0 else (8.0 if clima != _clima_visto else 3.0))
+		_ar_dur = float(ar_regra.get("segundos", 3.0)) if not ar_regra.is_empty() else (float(vento_regra.get("segundos", 3.0)) if not vento_regra.is_empty() and ar_volta < 0.0 else (ar_volta if ar_volta >= 0.0 else (8.0 if clima != _clima_visto else 3.0)))
 		ar_volta = -1.0
 		_clima_visto = clima
 	if _ar_t < 1.0:

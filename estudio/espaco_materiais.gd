@@ -402,6 +402,7 @@ func _painel_material() -> void:
 		_slider_r(id, "cobertura", 0.05)
 		if id == 62:
 			_slider_r(id, "vento", 0.05)
+			_slider_r(id, "flores", 0.05)
 	_slider_r(id, "desvio", 0.02)
 	_slider_r(id, "variacao", 0.05)
 	_slider_r(id, "preenchimento", 0.02)

@@ -80,7 +80,8 @@ var _sim_visto: CowSim = null
 var _terreno_visto := -1
 var _mundo3d: World3D
 var _luz: SubViewport
-var luz_de_estudio := false  ## prévias (Materiais): luz de lado e pouco ambiente, para a forma aparecer
+var luz_de_estudio := false
+var _pisou := {}  ## quem andou no chão há pouco: chave -> [onde, quando] (o capim amassa em volta)  ## prévias (Materiais): luz de lado e pouco ambiente, para a forma aparecer
 var _cam_luz: Camera3D
 var _sol: DirectionalLight3D
 var _omnis: Array[OmniLight3D] = []
@@ -1178,6 +1179,7 @@ func _process(delta: float) -> void:
 	_passo_efeitos(delta)
 	_usar_liquidos()
 	_usar_ondulacoes()
+	_usar_pisadas()
 	var g := deg_to_rad(giro)
 	# zoom suave: anda pela escala (log) até o alvo; o ponto do mouse fica parado
 	zoom_alvo = limitar(zoom_alvo)
@@ -1272,6 +1274,7 @@ func _process(delta: float) -> void:
 
 ## Um anel na água onde alguém andou (no máximo 16 ao mesmo tempo; cada um de 0,35 em 0,35 s).
 func _ondular(chave: Variant, onde: Vector3) -> void:
+	_pisou[chave] = [onde, Time.get_ticks_msec() / 1000.0]
 	if terreno == null or terreno.tipo_em(onde.x, onde.z) != CowTerreno.AGUA:
 		return
 	var agora := Time.get_ticks_msec() / 1000.0
@@ -1331,9 +1334,43 @@ func _usar_liquidos() -> void:
 		usar_terreno(terreno)  # a cor dos líquidos no chão
 
 
+## Quem andou no chão há pouco (até 16, os mais perto do meio da tela): o capim em volta deita e escurece.
+func _usar_pisadas() -> void:
+	var agora := Time.get_ticks_msec() / 1000.0
+	var lista: Array = []
+	for k: Variant in _pisou.keys():
+		var p: Array = _pisou[k]
+		if agora - float(p[1]) > 2.5 or not _estado.has(k):
+			_pisou.erase(k)
+			continue
+		var onde: Vector3 = (_estado[k] as Dictionary).get("onde", p[0])
+		if _camera.is_position_behind(onde):
+			continue
+		var px := _camera.unproject_position(onde)
+		lista.append([px.distance_squared_to(size * 0.5), Vector4(px.x, px.y, 0.8 * size.y / maxf(zoom, 0.01), 0.0)])
+	lista.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var arr: Array[Vector4] = []
+	for i in mini(lista.size(), 16):
+		arr.append(lista[i][1])
+	var n := arr.size()
+	while arr.size() < 16:
+		arr.append(Vector4.ZERO)
+	_m_letras.set_shader_parameter("pisadas", arr)
+	_m_letras.set_shader_parameter("n_pisadas", n)
+
+
 ## A cor da luz, a névoa e o efeito no ar (que anda junto com a câmera).
 func _usar_ar(_dia: float) -> void:
 	var a := ar if not ar.is_empty() else CowBioma.ar_normal()
+	# o vento: a direção do mundo vira uma direção na tela (o capim deita para o lado certo ao girar a câmera)
+	var vdir := deg_to_rad(float(a.get("vento_dir", 20.0)))
+	var w := Vector3(cos(vdir), 0.0, sin(vdir))
+	var bc := _camera.global_transform.basis if _camera else Basis.IDENTITY
+	var sd := Vector2(w.dot(bc.x), -w.dot(bc.y))
+	if sd.length() < 0.01:
+		sd = Vector2(1.0, 0.0)
+	sd = sd.normalized()
+	_m_letras.set_shader_parameter("vento", Vector3(sd.x, sd.y, float(a.get("vento", 0.3))))
 	var c: Color = a["cor"]
 	var cn: Color = a["cor_nevoa"]
 	_m_letras.set_shader_parameter("ar_cor", Vector3(c.r, c.g, c.b))

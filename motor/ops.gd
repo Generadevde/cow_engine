@@ -367,6 +367,13 @@ func _montar() -> void:
 		if id > 0:
 			p.sim.materiais_jeito.append([id, p.t("o quê"), p.n("valor"), p.n("segundos")])
 		return "então")
+	_op("fx.vento", "Visual", "Vento", "Muda o vento aos poucos: força (0 calmo, 1 forte, 1.5 vendaval) e direção em graus no mundo (0 = para +x, 90 = para +z). Balança o capim (com rajadas que atravessam o campo), as folhas e os panos. Fica assim até \"Vento do lugar\".", [["força", "num", 0.8], ["direção", "num", 20.0], ["segundos", "num", 3.0]], [], ">então", func(p: CowPasso) -> String:
+		p.sim.vento_regra = {"vento": clampf(p.n("força"), 0.0, 1.5), "vento_dir": p.n("direção"), "segundos": maxf(p.n("segundos"), 0.0)}
+		return "então")
+	_op("fx.vento_lugar", "Visual", "Vento do lugar", "Volta ao vento do bioma e do clima (aos poucos).", [["segundos", "num", 3.0]], [], ">então", func(p: CowPasso) -> String:
+		p.sim.vento_regra = {}
+		p.sim.ar_volta = maxf(p.n("segundos"), 0.0)
+		return "então")
 	_op("fx.voltar_material", "Visual", "Voltar o jeito do material", "Desfaz o que \"Mudar o jeito de um material\" mudou neste material (aos poucos, com \"segundos\").", [["material", "texto", "Folha", MAT], ["segundos", "num", 0.0]], [], ">então", func(p: CowPasso) -> String:
 		var id := _id_material_jeito(p.t("material"))
 		if id > 0:

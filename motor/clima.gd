@@ -6,7 +6,7 @@ class_name CowClima
 ## não acontece. As regras mandam com "Mudar clima" e ficam sabendo com "Ao mudar o clima".
 ##
 ## Clima: {"id", "nome", "luz", "luz_forca", "nevoa", "nevoa_cor", "efeito_ar", "som", "horas_min", "horas_max",
-## "propriedades"}
+## "propriedades", "vento"} (vento: 0 calmo, 1 forte, 1.5 vendaval; balança o capim, as folhas e os panos)
 
 const HORAS_LIMPO := Vector2(2.0, 6.0)  ## quanto dura o tempo limpo (horas do jogo)
 
@@ -19,13 +19,13 @@ static func novo(id: String, nome: String) -> Dictionary:
 ## Climas para começar. "efeito" é o efeito pronto (CowEfeito.PRONTOS) que combina com ele, se houver.
 static func exemplos() -> Array:
 	var c := novo("chuva", "Chuva")
-	c.merge({"luz": "#8fa0b8", "luz_forca": 0.35, "nevoa": 0.25, "nevoa_cor": "#7d8a99", "efeito_ar": "Chuva", "horas_min": 1.0, "horas_max": 3.0}, true)
+	c.merge({"luz": "#8fa0b8", "luz_forca": 0.35, "nevoa": 0.25, "nevoa_cor": "#7d8a99", "efeito_ar": "Chuva", "horas_min": 1.0, "horas_max": 3.0, "vento": 0.6}, true)
 	var n := novo("neve", "Neve caindo")
-	n.merge({"luz": "#e8f0ff", "luz_forca": 0.2, "nevoa": 0.35, "nevoa_cor": "#dfe6ee", "horas_min": 2.0, "horas_max": 5.0}, true)
+	n.merge({"luz": "#e8f0ff", "luz_forca": 0.2, "nevoa": 0.35, "nevoa_cor": "#dfe6ee", "horas_min": 2.0, "horas_max": 5.0, "vento": 0.4}, true)
 	var b := novo("neblina", "Neblina")
 	b.merge({"nevoa": 0.6, "nevoa_cor": "#c8ced4", "horas_min": 1.0, "horas_max": 2.0}, true)
 	var t := novo("tempestade", "Tempestade")
-	t.merge({"luz": "#5a6680", "luz_forca": 0.5, "nevoa": 0.35, "nevoa_cor": "#56606e", "efeito_ar": "Chuva", "horas_min": 0.5, "horas_max": 1.5}, true)
+	t.merge({"luz": "#5a6680", "luz_forca": 0.5, "nevoa": 0.35, "nevoa_cor": "#56606e", "efeito_ar": "Chuva", "horas_min": 0.5, "horas_max": 1.5, "vento": 1.2}, true)
 	return [c, n, b, t]
 
 
@@ -117,4 +117,6 @@ static func juntar(lugar: Dictionary, clima: Dictionary) -> Dictionary:
 		r["nevoa_cor"] = clima.get("nevoa_cor", "#b8c4cc")
 	if str(clima.get("efeito_ar", "")) != "":
 		r["efeito_ar"] = clima["efeito_ar"]
+	if clima.has("vento") and float(clima["vento"]) >= float(lugar.get("vento", 0.0)):
+		r["vento"] = clima["vento"]
 	return r

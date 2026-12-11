@@ -9,7 +9,7 @@ class_name CowPincel
 static func novo(id: String, nome: String) -> Dictionary:
 	return {"id": id, "nome": nome, "descricao": "", "densidade": 0.25, "espaco": 1.5, "semente": randi() % 100000,
 		"chao": -1, "chao_mistura": 0.5, "na_agua": false, "inclinacao_max": 0.7, "altura_min": -100.0, "altura_max": 100.0,
-		"so_chao": [], "caixinha": "",
+		"so_chao": [], "caixinha": "", "agrupar": 0.0, "grupo_tamanho": 8.0, "agua_min": 0.0, "agua_max": 0.0,
 		"elementos": [elemento("")]}
 
 
@@ -62,7 +62,55 @@ static func pode(p: Dictionary, t: CowTerreno, pt: Vector2) -> bool:
 	if t.inclinacao_em(pt.x, pt.y) > float(p.get("inclinacao_max", 0.7)):
 		return false
 	var h := t.altura_em(pt.x, pt.y)
-	return h >= float(p.get("altura_min", -100.0)) and h <= float(p.get("altura_max", 100.0))
+	if h < float(p.get("altura_min", -100.0)) or h > float(p.get("altura_max", 100.0)):
+		return false
+	# em grupos: um ruído largo decide onde há mato (bosques, moitas) e onde fica aberto
+	var ag := float(p.get("agrupar", 0.0))
+	if ag > 0.0:
+		var tam := maxf(float(p.get("grupo_tamanho", 8.0)), 1.0)
+		if _ruido(pt / tam, int(p.get("semente", 1)) + 911) < ag * 0.75:
+			return false
+	# perto ou longe da água
+	var amin := float(p.get("agua_min", 0.0))
+	var amax := float(p.get("agua_max", 0.0))
+	if amin > 0.0 or amax > 0.0:
+		var d := distancia_agua(t, pt, maxf(amin, amax) + 1.0)
+		if amin > 0.0 and d < amin:
+			return false
+		if amax > 0.0 and d > amax:
+			return false
+	return true
+
+
+## Ruído suave (0 a 1) preso ao mundo, para os grupos.
+static func _ruido(p: Vector2, s: int) -> float:
+	var i := Vector2i(floori(p.x), floori(p.y))
+	var f := p - Vector2(i)
+	f = f * f * (Vector2.ONE * 3.0 - f * 2.0)
+	var a := _h(i.x, i.y, s)
+	var b := _h(i.x + 1, i.y, s)
+	var c := _h(i.x, i.y + 1, s)
+	var d := _h(i.x + 1, i.y + 1, s)
+	return lerpf(lerpf(a, b, f.x), lerpf(c, d, f.x), f.y)
+
+
+## A distância (metros) até a água mais perto, procurando até "ate" metros (ate + 1 se não achou).
+static func distancia_agua(t: CowTerreno, pt: Vector2, ate: float) -> float:
+	if t.tipo_em(pt.x, pt.y) == CowTerreno.AGUA or t.liquido_em(pt.x, pt.y) != "":
+		return 0.0
+	var passo := maxf(t.cel, 0.5)
+	var melhor := ate + 1.0
+	var n := int(ceil(ate / passo))
+	for r in range(1, n + 1):
+		if float(r - 1) * passo >= melhor:
+			break
+		for k in range(-r, r + 1):
+			for q: Vector2 in [Vector2(k, -r), Vector2(k, r), Vector2(-r, k), Vector2(r, k)]:
+				var x := pt.x + q.x * passo
+				var z := pt.y + q.y * passo
+				if t.dentro(x, z) and (t.tipo_em(x, z) == CowTerreno.AGUA or t.liquido_em(x, z) != ""):
+					melhor = minf(melhor, Vector2(q.x, q.y).length() * passo)
+	return melhor
 
 
 ## Escolhe um elemento pelo peso de chance, usando o sorteio u (0 a 1).

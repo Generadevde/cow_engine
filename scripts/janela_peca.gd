@@ -64,6 +64,48 @@ func _ready() -> void:
 		var n := m.forma(Modelo.FORMAS[_forma.selected], Vector3i(0, editor.vista.camada, 0), Vector3i(int(_tam[0].value), int(_tam[1].value), int(_tam[2].value)), Modelo.valor(editor.vista.mat, editor.vista.tinta), _oca.button_pressed)
 		_feito("%s com %d cubinhos." % [NOMES_FORMAS[Modelo.FORMAS[_forma.selected]], n]))
 
+	_titulo(v, "ÁRVORE (TRONCO, GALHOS E COPA)")
+	var fa := OptionButton.new()
+	for k: String in CowArvore.FORMAS:
+		fa.add_item(CowArvore.NOMES[k])
+	fa.tooltip_text = "O jeito da árvore"
+	v.add_child(fa)
+	var a_alt := _linha_num(v, "Altura (cubinhos)", 8, 126, 70, 1)
+	var a_tr := _linha_num(v, "Grossura do tronco", 1, 12, 3, 1)
+	var a_ga := _linha_num(v, "Galhos", 0, 16, 5, 1)
+	var a_co := _linha_num(v, "Tamanho da copa", 3, 60, 22, 1)
+	var a_ir := _linha_num(v, "Irregular (0 a 1)", 0, 1, 0.5, 0.05)
+	var a_se := _linha_num(v, "Semente (outro sorteio)", 1, 99999, 1, 1)
+	var raiz := CheckBox.new()
+	raiz.text = "Raízes"
+	raiz.button_pressed = true
+	v.add_child(raiz)
+	var cores := CheckBox.new()
+	cores.text = "Copa com o material e a tinta escolhidos"
+	cores.tooltip_text = "Sem marcar: tronco de Madeira marrom e copa de Folha em dois verdes"
+	v.add_child(cores)
+	var params := func() -> Dictionary:
+		var p := {"forma": CowArvore.FORMAS[fa.selected], "altura": int(a_alt.value), "tronco": int(a_tr.value), "galhos": int(a_ga.value),
+			"copa": int(a_co.value), "irregular": a_ir.value, "raizes": raiz.button_pressed, "semente": int(a_se.value)}
+		if cores.button_pressed:
+			p["copa_v"] = Modelo.valor(editor.vista.mat, editor.vista.tinta)
+			p["copa2_v"] = Modelo.valor(editor.vista.mat, editor.vista.tinta)
+		return p
+	var ha := HBoxContainer.new()
+	v.add_child(ha)
+	_botao(ha, "Pôr a árvore", "No meio do chão de trabalho. Pinte, corte e mexa depois como quiser", func() -> void:
+		var n := CowArvore.por_no_modelo(editor.vista.modelo, Vector3i(0, editor.vista.camada, 0), params.call())
+		_feito("Árvore com %d cubinhos." % n))
+	_botao(ha, "Outra (sorteia)", "Tira a peça toda e põe outra árvore com outra semente", func() -> void:
+		a_se.value = randi() % 99999 + 1
+		var m: Modelo = editor.vista.modelo
+		m.comecar_traco()
+		for q: Vector3i in m.cubos.keys():
+			m.tirar(q)
+		m.fechar_traco()
+		var n2 := CowArvore.por_no_modelo(m, Vector3i(0, editor.vista.camada, 0), params.call())
+		_feito("Árvore nova com %d cubinhos." % n2))
+
 	_titulo(v, "TRANSFORMAR")
 	var hm := HBoxContainer.new()
 	v.add_child(hm)

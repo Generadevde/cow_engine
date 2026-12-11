@@ -217,7 +217,8 @@ const REPRESENTACAO := {
 	"silhueta": [0.5, 0.0, 1.0, "Silhueta", "Força do traço na beira da forma (contra o fundo e contra o que está mais baixo)"],
 	"semente": [0.0, 0.0, 999.0, "Semente", "Muda o sorteio das letras deste material (sempre o mesmo para a mesma semente: não pisca)"],
 	"cobertura": [-1.0, -1.0, 1.0, "Cobertura do chão", "Só nos chãos de terra e grama: quantas casas têm letra (-1 = automático). Menos = chão mais calmo"],
-	"vento": [0.3, 0.0, 1.0, "Vento", "Só no chão de grama: quanto os traços balançam"],
+	"vento": [0.3, 0.0, 1.0, "Balanço no vento", "Só no chão de grama: quanto os traços balançam com o vento (a força do vento vem do clima, do bioma e da caixinha \"Vento\")"],
+	"flores": [0.0, 0.0, 1.0, "Flores", "Só no chão de grama: flores no meio do capim, na segunda cor (ou amarelas)"],
 	# cor
 	"cor2": ["", 0, 0, "Segunda cor", "Uma cor que aparece junto com a da tinta: musgo na pedra, folhas amarelas na copa, ferrugem no ferro"],
 	"cor2_quanto": [0.0, 0.0, 1.0, "Quanto da segunda cor", "0 = nada; 1 = muito"],
@@ -398,7 +399,7 @@ static func tabela_representacao() -> ImageTexture:
 		img.set_pixel(id, 1, Color(deg_to_rad(f.call(id, "rotacao")), float(maxi(ORIENTACOES.find(str(representacao(id, "orientacao"))), 0)), f.call(id, "desvio"), f.call(id, "variacao")))
 		img.set_pixel(id, 2, Color(f.call(id, "espessura"), f.call(id, "preenchimento"), f.call(id, "saturacao"), f.call(id, "contraste")))
 		img.set_pixel(id, 3, Color(f.call(id, "luminosidade"), f.call(id, "destaque"), f.call(id, "silhueta"), f.call(id, "semente")))
-		img.set_pixel(id, 4, Color(f.call(id, "cobertura"), f.call(id, "vento"), 0.0, 0.0))
+		img.set_pixel(id, 4, Color(f.call(id, "cobertura"), f.call(id, "vento"), f.call(id, "flores"), 0.0))
 		var c2 := str(representacao(id, "cor2"))
 		var cc := Color.from_string(c2, Color.BLACK) if c2 != "" else Color.BLACK
 		img.set_pixel(id, 5, Color(cc.r, cc.g, cc.b, f.call(id, "cor2_quanto") if c2 != "" else 0.0))

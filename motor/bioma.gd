@@ -286,6 +286,8 @@ static func ar_normal(d: Dictionary = {}) -> Dictionary:
 		"nevoa": clampf(float(d.get("nevoa", 0.0)), 0.0, 1.0),
 		"cor_nevoa": Color.from_string(str(d.get("nevoa_cor", "#b8c4cc")), Color(0.72, 0.77, 0.8)),
 		"efeito": str(d.get("efeito_ar", "")),
+		"vento": clampf(float(d.get("vento", 0.3)), 0.0, 1.5),
+		"vento_dir": float(d.get("vento_dir", 20.0)),
 	}
 
 
@@ -306,4 +308,6 @@ static func ar_misturar(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
 		"nevoa": lerpf(a["nevoa"], b["nevoa"], t),
 		"cor_nevoa": (a["cor_nevoa"] as Color).lerp(b["cor_nevoa"], t),
 		"efeito": b["efeito"] if t >= 0.5 else a["efeito"],
+		"vento": lerpf(float(a.get("vento", 0.3)), float(b.get("vento", 0.3)), t),
+		"vento_dir": rad_to_deg(lerp_angle(deg_to_rad(float(a.get("vento_dir", 20.0))), deg_to_rad(float(b.get("vento_dir", 20.0))), t)),
 	}

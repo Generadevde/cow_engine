@@ -1389,6 +1389,72 @@ func _teste_representacao() -> void:
 	s.avancar(0.1)
 	_ok(s.materiais_jeito.size() == 1 and int(s.materiais_jeito[0][0]) == 62 and str(s.materiais_jeito[0][1]) == "saturacao", "\"Mudar o jeito de um material\" pede à vista: %s" % str(s.materiais_jeito))
 	_teste_materiais_avancados()
+	_teste_vegetacao()
+
+
+## Etapa 4: gerador de árvores, pincel em grupos e perto da água, vento (lugar, clima, caixinha), flores.
+func _teste_vegetacao() -> void:
+	for f: String in CowArvore.FORMAS:
+		var c := CowArvore.gerar({"forma": f, "semente": 5})
+		var valores := {}
+		var dentro := true
+		for q: Vector3i in c:
+			valores[c[q]] = true
+			if q.y < 0 or q.y >= Modelo.ALTURA or absi(q.x) >= Modelo.LIMITE or absi(q.z) >= Modelo.LIMITE:
+				dentro = false
+		var tem_tronco := valores.has(Modelo.valor(5, 19))
+		var tem_copa := valores.has(Modelo.valor(11, 22)) or valores.has(Modelo.valor(11, 23))
+		_ok(c.size() > 300 and dentro and (tem_tronco or f == "arbusto") and (tem_copa or f == "seca"), "árvore \"%s\": %d cubinhos, tronco %s, copa %s" % [f, c.size(), tem_tronco, tem_copa])
+	_ok(CowArvore.gerar({"semente": 1}).size() == CowArvore.gerar({"semente": 1}).size() and CowArvore.gerar({"semente": 1}) != CowArvore.gerar({"semente": 2}), "a mesma semente dá a mesma árvore; outra semente, outra")
+	var m := Modelo.new()
+	var n := CowArvore.por_no_modelo(m, Vector3i(0, 0, 0), {"forma": "pinheiro"})
+	_ok(n > 0 and m.cubos.size() == n, "a árvore vai para a peça (%d cubinhos)" % n)
+	# pincel: perto da água e em grupos
+	var t := CowTerreno.novo(40, 1.0)
+	t.pintar(Vector3(0, 0, 0), 1.2, CowTerreno.AGUA)
+	_ok(CowPincel.distancia_agua(t, Vector2(0, 0), 10.0) == 0.0 and absf(CowPincel.distancia_agua(t, Vector2(6, 0), 12.0) - 5.0) <= 1.01, "distância até a água: %.1f" % CowPincel.distancia_agua(t, Vector2(6, 0), 12.0))
+	var p := CowPincel.novo("junco", "Junco")
+	p["agua_max"] = 3.0
+	_ok(CowPincel.pode(p, t, Vector2(3, 0)) and not CowPincel.pode(p, t, Vector2(10, 0)), "\"perto da água\" só deixa perto")
+	p["agua_max"] = 0.0
+	p["agua_min"] = 6.0
+	_ok(not CowPincel.pode(p, t, Vector2(3, 0)) and CowPincel.pode(p, t, Vector2(12, 0)), "\"longe da água\" só deixa longe")
+	p["agua_min"] = 0.0
+	var aceitos := [0, 0]
+	for i in 400:
+		var pt := Vector2(-18 + (i % 20) * 1.8, -18 + (i / 20) * 1.8)
+		if CowPincel.pode(p, t, pt):
+			aceitos[0] += 1
+	p["agrupar"] = 0.6
+	for i in 400:
+		var pt2 := Vector2(-18 + (i % 20) * 1.8, -18 + (i / 20) * 1.8)
+		if CowPincel.pode(p, t, pt2):
+			aceitos[1] += 1
+	_ok(aceitos[1] > 20 and aceitos[1] < aceitos[0] * 0.8, "em grupos deixa clareiras: %d de %d" % [aceitos[1], aceitos[0]])
+	# vento
+	var a := CowBioma.ar_normal({})
+	_ok(is_equal_approx(float(a["vento"]), 0.3), "vento calmo por padrão")
+	var mix := CowBioma.ar_misturar(CowBioma.ar_normal({"vento": 0.0, "vento_dir": 0.0}), CowBioma.ar_normal({"vento": 1.0, "vento_dir": 90.0}), 0.5)
+	_ok(is_equal_approx(float(mix["vento"]), 0.5) and absf(float(mix["vento_dir"]) - 45.0) < 0.5, "o vento muda aos poucos (força e direção)")
+	_ok(float(CowClima.juntar({"vento": 0.2}, {"id": "t", "vento": 1.2})["vento"]) == 1.2 and float(CowClima.juntar({"vento": 0.9}, {"id": "t", "vento": 0.4})["vento"]) == 0.9, "o clima só aumenta o vento do lugar")
+	var pj := CowProjeto.new()
+	var md := CowProjeto.novo_modelo_vazio("ceu", "Céu")
+	md["regras"] = ["ventania"]
+	pj.modelos["ceu"] = md
+	var g := CowGrafo.new()
+	g.id = "ventania"
+	var n1 := g.novo_no("ev.nascer", {}, Vector2.ZERO)
+	var n2 := g.novo_no("fx.vento", {"força": 1.2, "direção": 90.0, "segundos": 1.0}, Vector2(300, 0))
+	g.ligar(n1, "então", n2, ">")
+	pj.regras["ventania"] = g
+	var s := CowSim.new(pj, 1)
+	s.criar("ceu")
+	for i in 30:
+		s.avancar(0.1)
+	_ok(absf(float(s.ar.get("vento", 0.0)) - 1.2) < 0.05 and absf(float(s.ar.get("vento_dir", 0.0)) - 90.0) < 1.0, "a caixinha \"Vento\" muda o vento: %s" % str(s.ar.get("vento")))
+	Catalogo.do_projeto = {62: {"flores": 0.5}}
+	_ok(is_equal_approx(Catalogo.tabela_representacao().get_image().get_pixel(62, 4).b, 0.5), "flores no chão de grama vão para a tabela")
+	Catalogo.do_projeto = {}
 
 
 ## Etapa 3: segunda cor, movimento, mudanças aos poucos, jeitos prontos e a caixinha de voltar.

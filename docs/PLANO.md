@@ -1366,6 +1366,18 @@ Etapa 3 do plano de `docs/RENDER_AUDITORIA.md`.
 - Letras cheias (blocos) não estouram de claro; contorno pela luz medido em proporção; a prévia dos
   Materiais tem luz de estúdio (de lado, girando junto com a câmera).
 
+### Vegetação e vento (1.5.0)
+
+Etapa 4.
+- **Gerador de árvores** (Peças › Formas e mudanças › Árvore; `scripts/arvore.gd`): redonda, pinheiro
+  em andares, alta e fina, chorão (cortinas), arbusto, palmeira e seca; tronco que afina e entorta,
+  raízes, galhos, copa em bolhas com o contorno quebrado e duas cores em manchas; semente e "Outra".
+- **Capim**: rajadas de vento que atravessam o campo, quem passa amassa (o traço deita, encolhe e
+  escurece), flores no meio do capim (na segunda cor do chão).
+- **Vento** no ar: bioma e clima têm vento (a tempestade venta forte); caixinhas novas "Vento" e
+  "Vento do lugar". O vento balança o capim, as folhas e os panos (ondulação).
+- **Pincel de coisas**: em grupos (bosques e clareiras) e perto/longe da água.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

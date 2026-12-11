@@ -810,6 +810,10 @@ func _luz_e_ar_bioma(b: Dictionary) -> void:
 		b["nevoa"] = v
 		ver.call()
 		mudou.emit())
+	_deslizante(_dir, "Vento", "0 = calmo, 1 = forte, 1.5 = vendaval (balança o capim, as folhas e os panos)", float(b.get("vento", 0.3)), 0.0, 1.5, 0.05, func(v: float) -> void:
+		b["vento"] = v
+		ver.call()
+		mudou.emit())
 	var he := HBoxContainer.new()
 	he.add_child(CowTema.rotulo("Efeito no ar", 13, CowTema.APAGADO))
 	var nomes_ef: Array = [""] + projeto.efeitos.keys().map(func(k: String) -> String: return str(projeto.efeitos[k].get("nome", k)))
@@ -1149,6 +1153,10 @@ func _painel_climas_projeto() -> void:
 			mudou.emit())
 		_deslizante(_dir, "Névoa", "0 = ar limpo, 1 = névoa fechada", float(c.get("nevoa", 0.0)), 0.0, 1.0, 0.05, func(v: float) -> void:
 			c["nevoa"] = v
+			_ar_previa()
+			mudou.emit())
+		_deslizante(_dir, "Vento", "0 = calmo, 1 = forte, 1.5 = vendaval. Vale se for mais forte que o do lugar", float(c.get("vento", 0.3)), 0.0, 1.5, 0.05, func(v: float) -> void:
+			c["vento"] = v
 			_ar_previa()
 			mudou.emit())
 		var he := HBoxContainer.new()
@@ -2027,6 +2035,18 @@ func _painel_pincel() -> void:
 		mexeu.call())
 	_deslizante(_dir, "Altura máx.", "Só põe abaixo desta altura", float(p.get("altura_max", 100.0)), -20.0, 100.0, 0.5, func(v: float) -> void:
 		p["altura_max"] = v
+		mexeu.call())
+	_deslizante(_dir, "Em grupos", "0 = espalhado por igual; mais = em moitas e bosques, com clareiras entre eles", float(p.get("agrupar", 0.0)), 0.0, 1.0, 0.05, func(v: float) -> void:
+		p["agrupar"] = v
+		mexeu.call())
+	_deslizante(_dir, "Tamanho dos grupos", "Quantos metros tem cada moita ou bosque (mais ou menos)", float(p.get("grupo_tamanho", 8.0)), 2.0, 60.0, 1.0, func(v: float) -> void:
+		p["grupo_tamanho"] = v
+		mexeu.call())
+	_deslizante(_dir, "Longe da água", "Só põe a pelo menos estes metros da água (0 = tanto faz)", float(p.get("agua_min", 0.0)), 0.0, 30.0, 0.5, func(v: float) -> void:
+		p["agua_min"] = v
+		mexeu.call())
+	_deslizante(_dir, "Perto da água", "Só põe até estes metros da água: junco, salgueiro, taboa (0 = tanto faz)", float(p.get("agua_max", 0.0)), 0.0, 30.0, 0.5, func(v: float) -> void:
+		p["agua_max"] = v
 		mexeu.call())
 	_dir.add_child(CowTema.explica("Só nestes chãos (nenhum marcado = qualquer um):"))
 	var gc := GridContainer.new()
