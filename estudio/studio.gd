@@ -1499,6 +1499,9 @@ func _rodar_teste() -> void:
 		"vento":
 			if _quadro == 10:
 				_teste_vento()
+		"chao_regras":
+			if _quadro == 10:
+				_teste_chao_regras()
 		"qualidade":
 			if _quadro == 10:
 				_teste_qualidade()
@@ -3115,6 +3118,28 @@ func _teste_espacos() -> void:
 		for i in 30:
 			await get_tree().process_frame
 		_foto("espaco_" + CowProjeto.id_de(nome, {}))
+	get_tree().quit()
+
+
+## Fotos do chão pintado pelas regras prontas "Natural" (COW_ESTUDIO_TESTE=chao_regras). Não salva.
+func _teste_chao_regras() -> void:
+	ir_para("Mundo")
+	mundo.area.abrir("esq", false)
+	mundo.area.abrir("dir", false)
+	var v := mundo.vista
+	v.hora = 10.0
+	v.alvo = Vector3.ZERO
+	v.pular_zoom(30.0)
+	for i in 10:
+		await get_tree().process_frame
+	_foto("regras_antes")
+	CowMascaras.aplicar(mundo._terreno, CowMascaras.prontas()[0][2])
+	v.usar_terreno(mundo._terreno)
+	for i in 10:
+		await get_tree().process_frame
+	_foto("regras_depois")
+	mundo.area.abrir("esq", true)
+	mundo.area.abrir("dir", true)
 	get_tree().quit()
 
 

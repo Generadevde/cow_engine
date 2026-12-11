@@ -1390,6 +1390,60 @@ func _teste_representacao() -> void:
 	_ok(s.materiais_jeito.size() == 1 and int(s.materiais_jeito[0][0]) == 62 and str(s.materiais_jeito[0][1]) == "saturacao", "\"Mudar o jeito de um material\" pede à vista: %s" % str(s.materiais_jeito))
 	_teste_materiais_avancados()
 	_teste_vegetacao()
+	_teste_mascaras()
+
+
+## Etapa 5: pintar o chão por regras (altura, inclinação, água, manchas, sobre qual chão).
+func _teste_mascaras() -> void:
+	var t := CowTerreno.novo(40, 1.0)
+	# um morro alto num canto (neve e encosta) e água no meio
+	for j in t.n + 1:
+		for i in t.n + 1:
+			var p := t.ponto_de(i, j)
+			t.alturas[j * (t.n + 1) + i] = maxf(0.0, 22.0 - Vector2(p.x - 14.0, p.y - 14.0).length() * 1.6)
+	t.pintar(Vector3(-8, 0, -8), 3.2, CowTerreno.AGUA)
+	var d := CowMascaras.distancias_agua(t)
+	var k0 := t.casa_de(-8, -8)
+	var k5 := t.casa_de(-2, -8)
+	_ok(d[k0.y * t.n + k0.x] == 0.0 and absf(d[k5.y * t.n + k5.x] - 3.0) < 1.6, "distância até a água por casa: %.1f" % d[k5.y * t.n + k5.x])
+	var natural: Array = CowMascaras.prontas()[0][2]
+	var n := CowMascaras.aplicar(t, natural)
+	_ok(n > 50, "as regras mudaram %d casas" % n)
+	_ok(t.tipo_em(-8, -8) == CowTerreno.AGUA, "a água não é repintada")
+	_ok(t.tipo_em(-8, -4.3) == 2, "areia na beira da água (%d)" % t.tipo_em(-8, -4.3))
+	_ok(t.tipo_em(14, 14) == 6, "neve no alto do morro (%d)" % t.tipo_em(14, 14))
+	var encosta := 0
+	for a in range(0, 360, 30):
+		var q := Vector2(14, 14) + Vector2(cos(deg_to_rad(a)), sin(deg_to_rad(a))) * 9.0
+		if t.dentro(q.x, q.y) and t.tipo_em(q.x, q.y) == 3:
+			encosta += 1
+	_ok(encosta >= 3, "pedra na encosta (%d pontos de 12)" % encosta)
+	var t2 := CowTerreno.novo(60, 1.0)
+	var r := CowMascaras.regra(1)
+	r["manchas"] = 0.3
+	CowMascaras.aplicar(t2, [r])
+	var terra := 0
+	for k in t2.chao.size():
+		if t2.chao[k] == 1:
+			terra += 1
+	var fr := float(terra) / float(t2.chao.size())
+	_ok(fr > 0.08 and fr < 0.5, "manchas pintam só uma parte: %.0f%%" % (fr * 100.0))
+	r["sobre"] = [3]
+	_ok(CowMascaras.aplicar(CowTerreno.novo(20, 1.0), [r]) == 0, "\"só sobre\" pedra não pinta grama")
+	r["sobre"] = []
+	r["ativa"] = false
+	_ok(CowMascaras.aplicar(CowTerreno.novo(20, 1.0), [r]) == 0, "regra desligada não pinta")
+	# a caixinha, na geração
+	var pj := CowProjeto.new()
+	pj.mundos["m"] = {"id": "m", "nome": "M", "entidades": [], "terreno": CowTerreno.novo(20, 1.0).para_json(), "chao_regras": [CowMascaras.regra(2)]}
+	var s := CowGerador.novo_sim(pj, "m", 1)
+	var g := CowGrafo.new()
+	var n1 := g.novo_no("ev.gerar", {}, Vector2.ZERO)
+	var n2 := g.novo_no("ter.pintar_regras", {}, Vector2(300, 0))
+	g.ligar(n1, "então", n2, ">")
+	var ok_no := g.nos.has(n2) and CowOps.lista().has("ter.pintar_regras")
+	CowMascaras.aplicar(s.terreno, pj.mundos["m"]["chao_regras"])
+	_ok(ok_no and s.terreno.tipo_em(0, 0) == 2 and s.mundo_id == "m", "a caixinha \"Pintar o chão pelas regras\" e o mundo da geração")
 
 
 ## Etapa 4: gerador de árvores, pincel em grupos e perto da água, vento (lugar, clima, caixinha), flores.
@@ -1414,6 +1468,7 @@ func _teste_vegetacao() -> void:
 	t.pintar(Vector3(0, 0, 0), 1.2, CowTerreno.AGUA)
 	_ok(CowPincel.distancia_agua(t, Vector2(0, 0), 10.0) == 0.0 and absf(CowPincel.distancia_agua(t, Vector2(6, 0), 12.0) - 5.0) <= 1.01, "distância até a água: %.1f" % CowPincel.distancia_agua(t, Vector2(6, 0), 12.0))
 	var p := CowPincel.novo("junco", "Junco")
+	p["semente"] = 4
 	p["agua_max"] = 3.0
 	_ok(CowPincel.pode(p, t, Vector2(3, 0)) and not CowPincel.pode(p, t, Vector2(10, 0)), "\"perto da água\" só deixa perto")
 	p["agua_max"] = 0.0

@@ -50,6 +50,7 @@ const int FLORES[4] = {11, 107, 108, 96};
 uniform vec3 vento = vec3(0.95, 0.3, 0.3);  // xy = para onde o vento sopra na tela, z = força (0 calmo, 1 forte)
 uniform vec4 pisadas[16];  // quem anda no capim: xy = onde (pixels da tela), z = raio (pixels)
 uniform int n_pisadas = 0;
+uniform float transicao = 0.6;  // metros: a passagem entre dois chãos (terra e grama, duas tintas) é quebrada, não uma linha
 const int TERRA[6] = {1, 2, 6, 97, 103, 7};
 
 // sorteio fixo por célula, sem seno (o seno de números grandes varia de placa para placa)
@@ -216,6 +217,23 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 		}
 		uvc = achou;
 		ler(uvc, m, t, luz, fogo);
+	}
+	// passagem natural entre chãos: a casa olha um ponto vizinho sorteado (ruído preso ao mundo); se lá
+	// for chão também, usa o chão e a cor de lá. A beira de um chão vira um recorte, não uma reta
+	if ((m == 61 || m == 62) && transicao > 0.0) {
+		vec2 mt = (cel + 0.5) * grade / max(px_por_metro, 1.0);
+		vec2 off = vec2(vruido(mt * 0.9 + 3.1), vruido(mt * 0.9 + 41.7)) - 0.5;
+		off += (vec2(h1(cel + 13.0), h1(cel + 29.0)) - 0.5) * 0.35;
+		vec2 uv2 = uvc + off * transicao * px_por_metro * 2.0 / tam;
+		int m2 = mat(uv2);
+		if (m2 == 61 || m2 == 62) {
+			uvc = uv2;
+			ler(uvc, m, t, luz, fogo);
+			if (m != mp) {
+				r0 = rp(m, 0); r1 = rp(m, 1); r2 = rp(m, 2); r3 = rp(m, 3);
+				r4 = rp(m, 4); r5 = rp(m, 5); r6 = rp(m, 6); r7 = rp(m, 7);
+			}
+		}
 	}
 	float sem = r3.w * 17.0;
 	float rnd = h1(cel + sem);

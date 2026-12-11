@@ -367,6 +367,12 @@ func _montar() -> void:
 		if id > 0:
 			p.sim.materiais_jeito.append([id, p.t("o quê"), p.n("valor"), p.n("segundos")])
 		return "então")
+	_op("ter.pintar_regras", "Terreno", "Pintar o chão pelas regras", "Pinta o chão do mundo pelas regras do espaço Mundo (Pintar o chão › Pintar por regras): areia na beira da água, pedra nas encostas, neve no alto, manchas. Use depois de gerar o relevo.", [], [], ">então", func(p: CowPasso) -> String:
+		if p.sim.terreno and p.sim.projeto:
+			var w: Dictionary = p.sim.projeto.mundos.get(p.sim.mundo_id, {})
+			if CowMascaras.aplicar(p.sim.terreno, w.get("chao_regras", [])) > 0:
+				p.sim.terreno_versao += 1
+		return "então")
 	_op("fx.vento", "Visual", "Vento", "Muda o vento aos poucos: força (0 calmo, 1 forte, 1.5 vendaval) e direção em graus no mundo (0 = para +x, 90 = para +z). Balança o capim (com rajadas que atravessam o campo), as folhas e os panos. Fica assim até \"Vento do lugar\".", [["força", "num", 0.8], ["direção", "num", 20.0], ["segundos", "num", 3.0]], [], ">então", func(p: CowPasso) -> String:
 		p.sim.vento_regra = {"vento": clampf(p.n("força"), 0.0, 1.5), "vento_dir": p.n("direção"), "segundos": maxf(p.n("segundos"), 0.0)}
 		return "então")

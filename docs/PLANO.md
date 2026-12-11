@@ -1378,6 +1378,18 @@ Etapa 4.
   "Vento do lugar". O vento balança o capim, as folhas e os panos (ondulação).
 - **Pincel de coisas**: em grupos (bosques e clareiras) e perto/longe da água.
 
+### Chão por regras e passagens naturais (1.6.0)
+
+Etapa 5.
+- **Pintar por regras** (Mundo › Pintar o chão; `motor/mascaras.gd`): cada regra pinta um chão onde a
+  altura, a inclinação, a distância até a água, as manchas (ruído preso ao mundo), o bioma e "só sobre"
+  batem, com a borda sorteada. Conjuntos prontos (Natural, Seco, Encostas de pedra). Fica no mundo
+  (`chao_regras`); "Aplicar no mundo todo" desfaz com Ctrl + Z; caixinha nova "Pintar o chão pelas
+  regras" para a geração.
+- **Passagem entre chãos** no desenho: a beira entre terra e grama (e entre duas tintas) vira um recorte
+  natural, não a linha dos triângulos do chão (Letras e zoom › Mais › Passagem entre chãos).
+- As manchas por material da etapa 3 valem nos chãos (grama seca, terra úmida).
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

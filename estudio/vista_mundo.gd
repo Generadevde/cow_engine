@@ -1268,6 +1268,7 @@ func _process(delta: float) -> void:
 	_m_letras.set_shader_parameter("filtro", bool(config.get("filtro", true)))
 	_m_letras.set_shader_parameter("separacao", float(config.get("separacao", 0.5)))
 	_m_letras.set_shader_parameter("halo", float(config.get("halo", 0.6)))
+	_m_letras.set_shader_parameter("transicao", float(config.get("transicao", 0.6)))
 	celula_px = nv["a"] if nv["w"] < 0.5 else nv["b"]
 	_m_letras.set_shader_parameter("modo", 1 if letras else 0)
 

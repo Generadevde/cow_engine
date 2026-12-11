@@ -1363,6 +1363,9 @@ func _mostrar_dir() -> void:
 	if ferramenta == F.PINTAR and tipo_chao == CowTerreno.AGUA:
 		_painel_liquidos()
 		return
+	if ferramenta == F.PINTAR:
+		_painel_regras_chao()
+		return
 	if ferramenta == F.CARIMBO:
 		_painel_carimbo()
 		return
@@ -1757,6 +1760,141 @@ func _painel_area() -> void:
 		_mostrar_dir())
 
 
+## Pintar o chão por regras (máscaras): altura, inclinação, água, manchas, bioma, sobre qual chão.
+func _painel_regras_chao() -> void:
+	var w: Dictionary = projeto.mundos[mundo_id]
+	if not (w.get("chao_regras") is Array):
+		w["chao_regras"] = []
+	var regras: Array = w["chao_regras"]
+	_dir.add_child(CowTema.titulo("Pintar por regras"))
+	_dir.add_child(CowTema.explica("Em vez de pintar à mão, diga onde vai cada chão: areia na beira da água, pedra nas encostas, neve no alto, manchas de terra. A regra de baixo pinta por cima da de cima."))
+	var hp := HFlowContainer.new()
+	_dir.add_child(hp)
+	for pr: Array in CowMascaras.prontas():
+		var bp := CowTema.botao_leve(str(pr[0]), str(pr[1]))
+		bp.pressed.connect(func() -> void:
+			w["chao_regras"] = (pr[2] as Array).duplicate(true)
+			mudou.emit()
+			_mostrar_dir())
+		hp.add_child(bp)
+	var nomes_tipos: Array = CowTerreno.TIPOS.map(func(tp: Dictionary) -> String: return str(tp["nome"]))
+	for idx in regras.size():
+		var r: Dictionary = regras[idx]
+		var titulo := "%d. %s%s" % [idx + 1, nomes_tipos[clampi(int(r.get("tipo", 1)), 0, nomes_tipos.size() - 1)], "" if bool(r.get("ativa", true)) else " (desligada)"]
+		var dob := CowTema.dobravel(titulo, false)
+		_dir.add_child(dob[0])
+		var c: VBoxContainer = dob[1]
+		var ht := HBoxContainer.new()
+		c.add_child(ht)
+		var ot := OptionButton.new()
+		for nm: String in nomes_tipos:
+			ot.add_item(nm)
+		ot.select(clampi(int(r.get("tipo", 1)), 0, nomes_tipos.size() - 1))
+		ot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ot.tooltip_text = "O chão que esta regra pinta"
+		ot.item_selected.connect(func(i: int) -> void:
+			r["tipo"] = i
+			mudou.emit()
+			_mostrar_dir())
+		ht.add_child(ot)
+		var ca := CheckBox.new()
+		ca.text = "Ligada"
+		ca.button_pressed = bool(r.get("ativa", true))
+		ca.toggled.connect(func(on: bool) -> void:
+			r["ativa"] = on
+			mudou.emit())
+		ht.add_child(ca)
+		var campo := func(nome: String, dica: String, chave: String, de: float, ate: float, passo: float, padrao: float) -> void:
+			_deslizante(c, nome, dica, float(r.get(chave, padrao)), de, ate, passo, func(v: float) -> void:
+				r[chave] = v
+				mudou.emit())
+		campo.call("Altura mín.", "Só acima desta altura (metros)", "altura_min", -20.0, 60.0, 0.5, -100.0)
+		campo.call("Altura máx.", "Só abaixo desta altura (metros)", "altura_max", -20.0, 100.0, 0.5, 100.0)
+		campo.call("Inclinação mín.", "Só onde o chão é mais íngreme que isto (1 = 45 graus): encostas", "inclinacao_min", 0.0, 3.0, 0.05, 0.0)
+		campo.call("Inclinação máx.", "Só onde o chão é mais plano que isto", "inclinacao_max", 0.0, 9.0, 0.05, 9.0)
+		campo.call("Perto da água", "Só até estes metros da água (0 = tanto faz)", "agua_max", 0.0, 40.0, 0.5, 0.0)
+		campo.call("Longe da água", "Só a pelo menos estes metros da água (0 = tanto faz)", "agua_min", 0.0, 40.0, 0.5, 0.0)
+		campo.call("Manchas", "1 = em todo lugar que bate; menos = só em manchas (essa parte do chão)", "manchas", 0.0, 1.0, 0.05, 1.0)
+		campo.call("Tamanho das manchas", "Metros, mais ou menos", "manchas_tamanho", 1.0, 40.0, 0.5, 6.0)
+		campo.call("Borda", "Quantos metros de beira sorteada (passagem natural de um chão para o outro)", "borda", 0.0, 4.0, 0.1, 0.6)
+		c.add_child(CowTema.rotulo("Só sobre (nenhum = qualquer chão):", 12, CowTema.APAGADO))
+		var gs := GridContainer.new()
+		gs.columns = 3
+		c.add_child(gs)
+		var sobre: Array = r.get("sobre", [])
+		r["sobre"] = sobre
+		for i in nomes_tipos.size():
+			var cb := CheckBox.new()
+			cb.text = nomes_tipos[i]
+			cb.button_pressed = sobre.has(i) or sobre.has(float(i))
+			cb.toggled.connect(func(on: bool) -> void:
+				sobre.erase(i)
+				sobre.erase(float(i))
+				if on:
+					sobre.append(i)
+				mudou.emit())
+			gs.add_child(cb)
+		if not projeto.biomas.is_empty():
+			var hb := HBoxContainer.new()
+			c.add_child(hb)
+			hb.add_child(CowTema.rotulo("Só no bioma", 13, CowTema.APAGADO))
+			var ob := OptionButton.new()
+			ob.add_item("(qualquer)")
+			var ids: Array = projeto.biomas.keys()
+			for k: String in ids:
+				ob.add_item(str(projeto.biomas[k].get("nome", k)))
+				if k == str(r.get("bioma", "")):
+					ob.select(ob.item_count - 1)
+			ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			ob.item_selected.connect(func(i: int) -> void:
+				r["bioma"] = "" if i == 0 else ids[i - 1]
+				mudou.emit())
+			hb.add_child(ob)
+		var hm := HBoxContainer.new()
+		c.add_child(hm)
+		for par: Array in [["↑", -1, "Sobe (pinta antes)"], ["↓", 1, "Desce (pinta depois, por cima)"]]:
+			var bm := CowTema.botao_leve(par[0], par[2])
+			var d: int = par[1]
+			bm.disabled = idx + d < 0 or idx + d >= regras.size()
+			bm.pressed.connect(func() -> void:
+				var tmp: Dictionary = regras[idx + d]
+				regras[idx + d] = regras[idx]
+				regras[idx] = tmp
+				mudou.emit()
+				_mostrar_dir())
+			hm.add_child(bm)
+		var bs := CowTema.botao_leve("Outro sorteio", "Muda a semente das manchas e das bordas")
+		bs.pressed.connect(func() -> void:
+			r["semente"] = randi() % 100000
+			mudou.emit())
+		hm.add_child(bs)
+		var bx := CowTema.botao_leve("Tirar", "Apaga esta regra")
+		bx.pressed.connect(func() -> void:
+			regras.remove_at(idx)
+			mudou.emit()
+			_mostrar_dir())
+		hm.add_child(bx)
+	var hb2 := HBoxContainer.new()
+	_dir.add_child(hb2)
+	var bn := CowTema.botao("+ Regra", "Uma regra nova (pinta o chão escolhido à esquerda)")
+	bn.pressed.connect(func() -> void:
+		regras.append(CowMascaras.regra(tipo_chao))
+		mudou.emit()
+		_mostrar_dir())
+	hb2.add_child(bn)
+	var ba := CowTema.botao("Aplicar no mundo todo", "Pinta o chão do mundo inteiro pelas regras (Ctrl + Z desfaz)", CowTema.DESTAQUE)
+	ba.disabled = regras.is_empty()
+	ba.pressed.connect(func() -> void:
+		_lembrar()
+		var n := CowMascaras.aplicar(_terreno, regras)
+		_malha_suja = true
+		projeto.mundos[mundo_id]["terreno"] = _terreno.para_json()
+		mudou.emit()
+		recado.emit("Chão pintado pelas regras: %d casas mudaram." % n))
+	hb2.add_child(ba)
+	_dir.add_child(CowTema.explica("Na geração (espaço Lógica), a caixinha \"Pintar o chão pelas regras\" faz o mesmo."))
+
+
 func _botao_dir(texto: String, dica: String, f: Callable) -> void:
 	var b := CowTema.botao(texto, dica)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -2036,7 +2174,7 @@ func _painel_pincel() -> void:
 	_deslizante(_dir, "Altura máx.", "Só põe abaixo desta altura", float(p.get("altura_max", 100.0)), -20.0, 100.0, 0.5, func(v: float) -> void:
 		p["altura_max"] = v
 		mexeu.call())
-	_deslizante(_dir, "Em grupos", "0 = espalhado por igual; mais = em moitas e bosques, com clareiras entre eles", float(p.get("agrupar", 0.0)), 0.0, 1.0, 0.05, func(v: float) -> void:
+	_deslizante(_dir, "Em grupos", "0 = espalhado por igual; mais = em moitas e bosques, com clareiras entre eles", float(p.get("agrupar", 0.0)), 0.0, 0.9, 0.05, func(v: float) -> void:
 		p["agrupar"] = v
 		mexeu.call())
 	_deslizante(_dir, "Tamanho dos grupos", "Quantos metros tem cada moita ou bosque (mais ou menos)", float(p.get("grupo_tamanho", 8.0)), 2.0, 60.0, 1.0, func(v: float) -> void:

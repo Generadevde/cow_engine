@@ -68,7 +68,7 @@ static func pode(p: Dictionary, t: CowTerreno, pt: Vector2) -> bool:
 	var ag := float(p.get("agrupar", 0.0))
 	if ag > 0.0:
 		var tam := maxf(float(p.get("grupo_tamanho", 8.0)), 1.0)
-		if _ruido(pt / tam, int(p.get("semente", 1)) + 911) < ag * 0.75:
+		if _ruido(pt / tam, int(p.get("semente", 1)) + 911) < ag:
 			return false
 	# perto ou longe da água
 	var amin := float(p.get("agua_min", 0.0))

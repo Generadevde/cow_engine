@@ -11,6 +11,7 @@ static func novo_sim(projeto: CowProjeto, mundo_id: String, semente: int) -> Cow
 	sim.limite_passos = 5000000
 	sim.terreno = CowTerreno.de_json(w.get("terreno"))
 	sim.regioes = w.get("regioes", [])
+	sim.mundo_id = mundo_id
 	return sim
 
 
