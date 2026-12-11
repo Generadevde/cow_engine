@@ -62,6 +62,7 @@ func _init() -> void:
 	_teste_interacoes_ui()
 	_teste_combos()
 	_teste_conversa_entre_npcs()
+	_teste_construcao_jogador()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -3545,3 +3546,44 @@ func _teste_conversa_entre_npcs() -> void:
 				falas.append(linha)
 	_ok(falas == ["Ana: Viu o dragão?", "Beto: Vi sim!", "Ana: Que medo."], "anda sozinha: Beto responde e Ana continua (%s)" % ", ".join(falas))
 	_ok(s.conversas_npc.is_empty(), "no fim a conversa sai da lista")
+
+
+## Construção pelo jogador: ponto na grade, pontos de conexão (encaixes "conexão..." do esqueleto) e a
+## prévia de construção.
+func _teste_construcao_jogador() -> void:
+	var p := CowExemplos.projeto()
+	var m := Modelo.new()
+	m.vox = 0.1
+	for x in 30:
+		for y in 12:
+			for z in 3:
+				m.cubos[Vector3i(x, y, z)] = 70
+	var cam := OS.get_user_data_dir().path_join("teste_conexoes/muro_t.cubos")
+	DirAccess.make_dir_recursive_absolute(cam.get_base_dir())
+	m.salvar(cam)
+	p.pecas["muro_t"] = cam
+	p.esqueletos["muro_t"] = {"partes": [{"nome": CowEsqueleto.RAIZ, "pai": "", "pivo": [15.0, 0.0, 1.5]}], "cubos": {},
+		"encaixes": [{"nome": "Conexão A", "parte": CowEsqueleto.RAIZ, "pos": [0.0, 6.0, 1.5]}, {"nome": "conexao b", "parte": CowEsqueleto.RAIZ, "pos": [30.0, 6.0, 1.5]},
+			{"nome": "mão", "parte": CowEsqueleto.RAIZ, "pos": [15.0, 6.0, 1.5]}]}
+	var md := CowProjeto.novo_modelo_vazio("muro_t", "Muro")
+	md["aparencia"] = "muro_t"
+	p.modelos["muro_t"] = md
+	_ok(CowConstrucao.conexoes(p, "muro_t").size() == 2, "só os encaixes \"conexão...\" são pontos de conexão (com ou sem acento)")
+	var s := CowSim.new(p, 1)
+	s.terreno = CowTerreno.novo(32, 1.0)
+	s.criar("muro_t", {"posicao": Vector3.ZERO, "giro": 0.0})
+	var g := CowGrafo.new()
+	var nc := g.novo_no("con.conectar", {"modelo": "Muro", "ponto": Vector3(3.3, 0, 0.6), "giro": 0.0})
+	var r: Dictionary = s._calcular(CowQuadro.new(g, s.mundo), nc, s.meta(g, nc))
+	_ok(r.get("achou") == true and (r["ponto"] as Vector3).is_equal_approx(Vector3(3, 0, 0)), "\"Ponto de conexão\" gruda a peça nova ponta com ponta (%s)" % str(r.get("ponto")))
+	var nl := g.novo_no("con.conectar", {"modelo": "Muro", "ponto": Vector3(9, 0, 9), "giro": 0.0})
+	var r2: Dictionary = s._calcular(CowQuadro.new(g, s.mundo), nl, s.meta(g, nl))
+	_ok(r2.get("achou") == false and (r2["ponto"] as Vector3).is_equal_approx(Vector3(9, 0, 9)), "longe de outra peça: devolve o próprio ponto")
+	var ng := g.novo_no("con.grade", {"ponto": Vector3(2.34, 0, -1.6), "grade": 0.5})
+	_ok((s._calcular(CowQuadro.new(g, s.mundo), ng, s.meta(g, ng)).get("ponto") as Vector3).is_equal_approx(Vector3(2.5, 0, -1.5)), "ponto na grade de meio metro")
+	var np := g.novo_no("con.previa", {"modelo": "Muro", "ponto": Vector3(3, 0, 0), "giro": 90.0, "pode": false})
+	s._correr(CowQuadro.new(g, s.mundo), np)
+	_ok(s.previa_construcao.get("modelo") == "muro_t" and s.previa_construcao.get("pode") == false, "a prévia de construção fica guardada para a vista")
+	var nv := g.novo_no("con.previa", {"modelo": ""})
+	s._correr(CowQuadro.new(g, s.mundo), nv)
+	_ok(s.previa_construcao.is_empty(), "modelo vazio tira a prévia")

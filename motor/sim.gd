@@ -102,6 +102,8 @@ var baloes: Array = []  ## {"ent", "texto", "ate"}
 var conversa := {}  ## {"id", "fala", "npc", "jogador"} ou vazio
 var conversa_acabou := -1.0  ## quando a última conversa acabou (para a cena continuar do instante certo)
 var conversas_npc: Array = []  ## conversas entre NPCs em balões (CowConversa.comecar_entre)
+## "Prévia de construção": a peça fantasma que o jogador vai pôr {"modelo", "ponto", "giro", "pode"} (ou vazio).
+var previa_construcao := {}
 ## Coisas que se movem sozinhas (propriedade "velocidade"): projéteis, empurrões, quedas.
 var _moveis := {}
 ## Com depurar ligado, as regras deixam marcas para ver (áreas, trajetórias, números que mudam).
@@ -1883,6 +1885,7 @@ func limpar_para_carregar() -> void:
 	transicao = {}
 	conversa = {}
 	conversas_npc = []
+	previa_construcao = {}
 	baloes.clear()
 	avisos_tela.clear()
 	marcas.clear()

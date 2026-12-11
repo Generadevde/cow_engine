@@ -781,6 +781,9 @@ func _rodar_teste() -> void:
 		"conexoes":
 			if _quadro == 10:
 				_teste_conexoes()
+		"previa":
+			if _quadro == 10:
+				_teste_previa_construcao()
 		"materiais":
 			match _quadro:
 				10:
@@ -2316,6 +2319,30 @@ func _teste_conexoes() -> void:
 	for i in 20:
 		await get_tree().process_frame
 	_foto("conexoes")
+	get_tree().quit()
+
+
+## A prévia de construção no jogo (COW_ESTUDIO_TESTE=previa): a casa como fantasma realçado, com o
+## círculo verde (pode) e depois vermelho (não pode). Não salva nada.
+func _teste_previa_construcao() -> void:
+	ir_para("Mundo")
+	testar()
+	for i in 10:
+		await get_tree().process_frame
+	var s: CowSim = jogar.sim
+	var heroi: CowEntidade = s.todas("heroi")[0]
+	var casa := ""
+	for k: String in projeto.modelos:
+		if str(projeto.modelos[k].get("nome", "")) == "Fogueira":
+			casa = k
+	s.previa_construcao = {"modelo": casa, "ponto": heroi.props["posicao"] + Vector3(3, 0, 0), "giro": 0.0, "pode": true}
+	for i in 10:
+		await get_tree().process_frame
+	_foto("previa_pode")
+	s.previa_construcao = {"modelo": casa, "ponto": heroi.props["posicao"] + Vector3(3, 0, 0), "giro": 0.0, "pode": false}
+	for i in 6:
+		await get_tree().process_frame
+	_foto("previa_nao_pode")
 	get_tree().quit()
 
 

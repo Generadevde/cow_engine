@@ -335,7 +335,8 @@ func _process(delta: float) -> void:
 	if tr is Array and sim.tempo < float(tr[1]):
 		var forca := float(tr[0]) * clampf((float(tr[1]) - sim.tempo) / 0.4, 0.0, 1.0)
 		vista.alvo += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * forca
-	if sim.depurar:
+	_previa_construcao()
+	if sim.depurar or not sim.previa_construcao.is_empty():
 		_marcas.queue_redraw()
 	sim.camera["zoom"] = vista.limitar(float(sim.camera.get("zoom", 16.0)))
 	vista.zoom_alvo = sim.camera["zoom"]
@@ -371,9 +372,43 @@ func _process(delta: float) -> void:
 
 
 
+## A peça fantasma de "Prévia de construção" (na vista, realçada) e o círculo verde ou vermelho no chão.
+var _previa_vista := {}
+func _previa_construcao() -> void:
+	var pv := sim.previa_construcao
+	var quer := {} if pv.is_empty() or not (pv.get("ponto") is Vector3) else {"chave": "_previa_construcao", "modelo": pv["modelo"],
+		"props": {"posicao": pv["ponto"], "giro": float(pv.get("giro", 0.0))}}
+	if quer == _previa_vista:
+		return
+	_previa_vista = quer
+	if quer.is_empty():
+		vista._tirar("_previa_construcao")
+		vista.escolhido = null
+	else:
+		vista.escolhido = "_previa_construcao"
+		vista._aplicar(quer)
+
+
+func _desenhar_previa_construcao() -> void:
+	var pv := sim.previa_construcao
+	if pv.is_empty() or not (pv.get("ponto") is Vector3):
+		return
+	var p: Vector3 = pv["ponto"]
+	var raio := maxf(vista._raio_de(CowConstrucao.peca_de(projeto, str(pv["modelo"])), null), 0.5)
+	var y := vista.terreno.altura_em(p.x, p.z) if vista.terreno else 0.0
+	var pts := PackedVector2Array()
+	for k in 33:
+		var a := k / 32.0 * TAU
+		pts.append(vista.posicao_na_tela(Vector3(p.x + cos(a) * raio, y + p.y + 0.05, p.z + sin(a) * raio)))
+	_marcas.draw_polyline(pts, Color(0.45, 0.95, 0.5, 0.9) if bool(pv.get("pode", true)) else Color(1.0, 0.35, 0.3, 0.9), 3.0, true)
+
+
 ## F3: o que as regras de combate e poderes fazem, desenhado por cima (áreas, trajetórias, números).
 func _desenhar_marcas() -> void:
-	if sim == null or not sim.depurar:
+	if sim == null:
+		return
+	_desenhar_previa_construcao()
+	if not sim.depurar:
 		return
 	var fonte := get_theme_default_font()
 	for m: Dictionary in sim.marcas:

@@ -285,3 +285,73 @@ static func abrir(p: CowProjeto, parede: Dictionary, ponto: Vector3, tipo := "po
 	props["largura"] = largura
 	props["altura"] = alt
 	return {"aberturas": lista, "modelo": "janela", "props": props}
+
+
+# --- pontos de conexão (construção modular) ------------------------------------------------------
+
+## A peça (aparência) de um modelo, olhando a herança.
+static func peca_de(projeto: CowProjeto, modelo: String) -> String:
+	var r := ""
+	for m: Dictionary in projeto.cadeia(modelo):
+		if str(m.get("aparencia", "")) != "":
+			r = str(m["aparencia"])
+	return r
+
+
+## Os pontos de conexão de um modelo: os encaixes do Esqueleto da peça dele com nome começando por
+## "conexão", no espaço da peça (metros, com o meio de baixo da peça no zero).
+static func conexoes(projeto: CowProjeto, modelo: String) -> Array:
+	var peca := peca_de(projeto, modelo)
+	var esq: Dictionary = projeto.esqueletos.get(peca, {})
+	if esq.is_empty():
+		return []
+	var info := CowMalhas.partes_da_peca(projeto, peca)
+	if info.is_empty():
+		return []
+	var vox: float = info["vox"]
+	var centro: Vector3 = info["centro"]
+	var r: Array = []
+	for e: Dictionary in esq.get("encaixes", []):
+		if Catalogo.simples(str(e.get("nome", ""))).begins_with("conex"):
+			var pos: Array = e.get("pos", [0, 0, 0])
+			r.append(Vector3(float(pos[0]), float(pos[1]), float(pos[2])) * vox - centro)
+	return r
+
+
+## Onde a peça nova fica para um ponto de conexão dela grudar no ponto mais perto de uma vizinha (até
+## "raio" metros do ponto p, no plano), ou null. vizinhas: [[modelo, props]]; altura_em: o chão (x, z).
+## Devolve a posição (y acima do chão, como a "posicao" das entidades).
+static func por_conexao(projeto: CowProjeto, modelo: String, p: Vector3, giro: float, vizinhas: Array, altura_em: Callable, raio := 2.0) -> Variant:
+	var minhas := conexoes(projeto, modelo)
+	if minhas.is_empty():
+		return null
+	var rot := Basis(Vector3.UP, deg_to_rad(giro))
+	var melhor := raio
+	var achou: Variant = null
+	var cache := {}
+	for v: Array in vizinhas:
+		var pr: Dictionary = v[1]
+		var q: Variant = pr.get("posicao")
+		if not (q is Vector3) or Vector2(q.x - p.x, q.z - p.z).length() > 12.0:
+			continue
+		var mid := str(v[0])
+		if not cache.has(mid):
+			cache[mid] = conexoes(projeto, mid)
+		var dela: Array = cache[mid]
+		if dela.is_empty():
+			continue
+		var esc := float(pr.get("tamanho", 1.0)) if pr.get("tamanho") is float else 1.0
+		var rb := Basis(Vector3.UP, deg_to_rad(float(pr.get("giro", 0.0)) if pr.get("giro") is float else 0.0)).scaled(Vector3.ONE * esc)
+		var base_q := Vector3(q.x, float(altura_em.call(q.x, q.z)) + q.y, q.z)
+		for t: Vector3 in dela:
+			var tw := base_q + rb * t
+			for s: Vector3 in minhas:
+				var nova := tw - rot * s
+				var d := Vector2(nova.x - p.x, nova.z - p.z).length()
+				if d < melhor:
+					melhor = d
+					achou = nova
+	if achou == null:
+		return null
+	var a: Vector3 = achou
+	return Vector3(snappedf(a.x, 0.001), snappedf(a.y - float(altura_em.call(a.x, a.z)), 0.001), snappedf(a.z, 0.001))

@@ -271,6 +271,21 @@ func _montar() -> void:
 	_op("con.piso", "Construção", "Construir piso", "Cria um piso retangular com o meio no ponto.", [["meio", "ponto", null], ["largura", "num", 4.0], ["fundo", "num", 4.0], ["material", "texto", "Madeira", MATC], ["tinta", "num", 18.0]], [["piso", "entidade"]], ">então", f_con_piso)
 	_op("con.telhado", "Construção", "Construir telhado", "Cria um telhado de duas águas sobre um retângulo. \"altura\": onde ele começa (em cima das paredes).", [["meio", "ponto", null], ["largura", "num", 4.0], ["fundo", "num", 4.0], ["altura", "num", 3.0], ["inclinação", "num", 0.7], ["material", "texto", "Telha", MATC], ["tinta", "num", 16.0]], [["telhado", "entidade"]], ">então", f_con_telhado)
 	_op("con.abertura", "Construção", "Abrir porta ou janela", "Abre um buraco na parede perto do ponto e põe uma porta (que abre com E) ou uma janela.", [["parede", "entidade", null], ["ponto", "ponto", null], ["tipo", "opcao", "porta", {"opcoes": ["porta", "janela"]}]], [["coisa", "entidade"]], ">então", f_con_abertura)
+	_op("con.previa", "Construção", "Prévia de construção", "Mostra a peça que o jogador vai pôr, onde ela vai ficar (um fantasma, com um círculo verde se pode ou vermelho se não pode). Fica até mudar ou até \"modelo\" vazio. Para modos de construção nos jogos.", [["modelo", "texto", "", MOD], ["ponto", "ponto", null], ["giro", "num", 0.0], ["pode", "sim_nao", true]], [], ">então", func(p: CowPasso) -> String:
+		var mid := p.sim.projeto.resolver_modelo(p.t("modelo"))
+		p.sim.previa_construcao = {} if mid == "" else {"modelo": mid, "ponto": p.p("ponto"), "giro": p.n("giro"), "pode": p.b("pode")}
+		return "então")
+	_op("con.grade", "Construção", "Ponto na grade", "O ponto arredondado para a grade (de tantos em tantos metros), no chão.", [["ponto", "ponto", null], ["grade", "num", 1.0]], [["ponto", "ponto"]], "", func(p: CowPasso) -> Variant:
+		var pt := p.p("ponto")
+		var g := maxf(p.n("grade"), 0.01)
+		return Vector3(snappedf(pt.x, g), pt.y, snappedf(pt.z, g)))
+	_op("con.conectar", "Construção", "Ponto de conexão", "Onde a peça deve ficar para grudar pelos pontos de conexão (encaixes \"conexão...\" do Esqueleto) numa peça vizinha, perto do ponto. \"achou\" diz se tinha conexão perto; se não, devolve o próprio ponto.", [["modelo", "texto", "", MOD], ["ponto", "ponto", null], ["giro", "num", 0.0], ["raio", "num", 2.0]], [["ponto", "ponto"], ["achou", "sim_nao"]], "", func(p: CowPasso) -> Variant:
+		var pt := p.p("ponto")
+		var viz: Array = []
+		for e: CowEntidade in p.sim.perto(pt, 14.0):
+			viz.append([e.modelo, e.props])
+		var r: Variant = CowConstrucao.por_conexao(p.sim.projeto, p.sim.projeto.resolver_modelo(p.t("modelo")), pt, p.n("giro"), viz, func(x: float, z: float) -> float: return p.sim.terreno.altura_em(x, z) if p.sim.terreno else 0.0, p.n("raio"))
+		return {"ponto": r if r != null else pt, "achou": r != null})
 	_op("con.livre", "Construção", "Cabe aqui?", "Se uma coisa de tal raio cabe neste ponto sem bater em paredes, portas fechadas ou coisas sólidas.", [["ponto", "ponto", null], ["raio", "num", 0.3]], [["cabe", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.livre(null, p.p("ponto"), p.n("raio")))
 	var CHAOS := {"opcoes": CowTerreno.TIPOS.map(func(t: Dictionary) -> String: return t["nome"])}
 	var REG := {"dica": "regiao"}

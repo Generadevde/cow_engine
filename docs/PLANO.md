@@ -1049,6 +1049,15 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - Uma peça com esqueleto só com a raiz (só pontos de conexão ou encaixes) e nada preso é desenhada no lote,
   como peça parada (mais leve).
 
+### Construção pelo jogador (0.44.0)
+
+- Para modos de construção nos jogos (grupo Construção): "Prévia de construção" (a peça que o jogador vai
+  pôr aparece como fantasma realçado, com um círculo verde se pode ou vermelho se não pode; modelo vazio
+  tira), "Ponto na grade" (arredonda o ponto do mouse para a grade) e "Ponto de conexão" (onde a peça fica
+  para grudar pelos pontos de conexão numa vizinha; diz se achou). Custos, materiais e regras de onde pode
+  continuam nas suas regras ("Cabe aqui?", "Tem os ingredientes?", "Gastar ingredientes").
+- Os pontos de conexão passaram para o motor (o editor e o jogo usam o mesmo cálculo).
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).
