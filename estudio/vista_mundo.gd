@@ -31,6 +31,16 @@ var inclinacao := -INCLINACAO
 var perspectiva := false
 const FOV := 45.0
 var fov := FOV  ## campo de visão da câmera com perspectiva, em graus
+var distancia_cam := 0.0  ## perspectiva: metros da câmera até o alvo (0 = o que o zoom pede)
+var primeira_pessoa := false  ## perspectiva: a câmera fica no alvo e olha para a frente
+var ocultar_chave: Variant = null  ## quem não é desenhado (na primeira pessoa, o próprio personagem)
+## O que fica entre a câmera e o alvo: {"modo": "transparente" | "contorno", "alvo": Vector3, "raio": metros}
+## (vazio = nada some). Só a aparência: colisão, chuva e o resto continuam iguais.
+var linha_visao := {}
+var _animando_visao := {}
+var _fade_teto := {}
+var quadros := 0.0  ## quantas vezes por segundo a vista se refaz (0 = sempre): as "Visões de câmera" das telas
+var _t_quadro := 0.0  ## chave -> quanto o telhado (ou andar de cima) já sumiu (0 a 1)  ## quem está sumindo ou aparecendo aos poucos (redesenha a cada quadro)
 var _escala_din := 1.0  ## resolução dinâmica: o passo de luz encolhe quando o quadro demora (1 = inteiro)
 var _t_quadros := 0.0
 var _n_quadros := 0
@@ -284,6 +294,16 @@ static func niveis(ppm: float, cfg: Dictionary) -> Dictionary:
 	return {"a": a, "b": b, "w": w, "nivel": n}
 
 
+## Quantos metros a tela mostra no alvo, para o tamanho das letras: o zoom, ou (perspectiva com distância)
+## o que essa distância e o campo de visão mostram; na primeira pessoa, uns 4 metros.
+func zoom_grade() -> float:
+	if perspectiva and primeira_pessoa:
+		return 4.0
+	if perspectiva and distancia_cam > 0.01:
+		return 2.0 * distancia_cam * tan(deg_to_rad(fov * 0.5))
+	return zoom
+
+
 func limitar(z: float) -> float:
 	return clampf(z, float(config.get("perto", 7.0)), maxf(float(config.get("longe", 120.0)), float(config.get("perto", 7.0))))
 
@@ -387,6 +407,9 @@ func sincronizar_sim(sim: CowSim) -> void:
 	elif _dentro:
 		for k: Variant in _formas:
 			fazer[k] = true
+	# quem está sumindo ou aparecendo aos poucos, e o telhado que está sumindo
+	for k_v: Variant in _animando_visao.keys():
+		fazer[k_v] = true
 	for id: Variant in fazer:
 		var e: CowEntidade = sim.entidades.get(id)
 		if e == null or not e.viva:
@@ -440,6 +463,7 @@ func _aplicar(x: Variant) -> void:
 		peca = _aparencia_modelo(modelo)
 	var giro_extra := 0.0
 	var oculto := false
+	var transp_teto := 0.0
 	var malha_sombra: ArrayMesh = null
 	if CowConstrucao.e_forma(peca):
 		var forma := peca
@@ -447,12 +471,27 @@ func _aplicar(x: Variant) -> void:
 		_formas[chave] = {"forma": forma, "t": todas}
 		if pos.y > cortar_acima:
 			oculto = true
-		elif _dentro and esconder_por is Vector3:
-			var ep: Vector3 = esconder_por
-			var longe := Vector2(ep.x, ep.z).distance_to(Vector2(pos.x, pos.z)) > 16.0
-			if not longe and (forma == "@telhado" or pos.y > ep.y + 1.2):
+		else:
+			# o telhado e os andares de cima somem aos poucos quando o jogador entra (e voltam ao sair)
+			var quer := false
+			if _dentro and esconder_por is Vector3:
+				var ep: Vector3 = esconder_por
+				var longe := Vector2(ep.x, ep.z).distance_to(Vector2(pos.x, pos.z)) > 16.0
+				quer = not longe and (forma == "@telhado" or pos.y > ep.y + 1.2)
+			var fv := float(_fade_teto.get(chave, 0.0))
+			var passo := get_process_delta_time() / maxf(float(config.get("teto_segundos", 0.35)), 0.001)
+			fv = move_toward(fv, 1.0 if quer else 0.0, passo)
+			if fv > 0.0:
+				_fade_teto[chave] = fv
+			else:
+				_fade_teto.erase(chave)
+			if fv >= 0.995:
 				oculto = true
 				malha_sombra = CowConstrucao.malha(forma, todas)[0]
+			elif fv > 0.001:
+				transp_teto = fv
+			if fv > 0.0 and fv < 1.0:
+				_animando_visao[chave] = x
 		if forma == "@porta" and bool(todas.get("aberta", false)):
 			giro_extra = 90.0
 		if not oculto:
@@ -484,6 +523,17 @@ func _aplicar(x: Variant) -> void:
 	var ef_v: Variant = props.get("efeito") if props.has("efeito") else _prop(modelo, props, "efeito")
 	if ef_v is String and ef_v != "" or _fx_presos.has(chave):
 		_efeito_preso(chave, ef_v if ef_v is String else "", onde)
+	# visibilidade da coisa (caixinha "Mostrar ou esconder"): escondida, transparente ou só o contorno,
+	# na hora ou aos poucos. Só a aparência: colisão e o resto continuam
+	var visao: Variant = props.get("visao")
+	var transp := maxf(CowCamera.transparencia(visao, tempo_anim) if visao is Dictionary else 0.0, transp_teto)
+	var contorno := visao is Dictionary and str((visao as Dictionary).get("modo", "")) == "contorno"
+	if visao is Dictionary and float((visao as Dictionary).get("dur", 0.0)) > 0.0 and tempo_anim - float((visao as Dictionary).get("t0", 0.0)) < float((visao as Dictionary).get("dur", 0.0)) + 0.1:
+		_animando_visao[chave] = x
+	elif _animando_visao.has(chave) and not (transp_teto > 0.0 and transp_teto < 1.0):
+		_animando_visao.erase(chave)
+	if transp >= 0.995 or (ocultar_chave != null and chave == ocultar_chave):
+		oculto = true
 	if peca == "" or oculto:
 		_tirar_desenho(chave)
 		_estado[chave] = {"onde": onde, "raio": 0.0, "lote": ""}
@@ -507,7 +557,8 @@ func _aplicar(x: Variant) -> void:
 	var so_raiz := esq and ((projeto.esqueletos[peca] as Dictionary).get("partes", []) as Array).size() <= 1 and not props.has("equipar")
 	# o que dá para subir e entrar (ponte, caverna) fica fora dos lotes: ela é cortada quando o jogador entra
 	var volume := malha_direta == null and CowVolume.e_volume(peca, _com_padroes(modelo, props))
-	if (not esq or so_raiz) and not animado and not com_troca and chave != escolhido and not volume:
+	var com_visao := transp > 0.001 or contorno
+	if (not esq or so_raiz) and not animado and not com_troca and chave != escolhido and not volume and not com_visao:
 		_tirar_obj(chave)
 		var tr := Transform3D(_base_giro(props, g).scaled(Vector3.ONE * esc), onde)
 		var lk := _por_no_lote(chave, peca, malha_direta, tr)
@@ -546,6 +597,13 @@ func _aplicar(x: Variant) -> void:
 		o["mat_luz"].set_shader_parameter("realce", realce * 0.7)
 		for k: String in o["partes_mat"]:
 			o["partes_feitas"][k] = "?"
+	# transparência e contorno desta coisa (no passo de dados e no de luz; a sombra fica)
+	var vis_chave := "%.3f:%s" % [transp, contorno]
+	if o.get("vis", "0.000:false") != vis_chave:
+		o["vis"] = vis_chave
+		for mv: ShaderMaterial in o["mats"] + o["mats_luz"]:
+			mv.set_shader_parameter("transp_obj", transp)
+			mv.set_shader_parameter("contorno_obj", contorno)
 	# materiais trocados nesta entidade (caixinha "Trocar material")
 	var chave_troca := str(troca) if com_troca else ""
 	if o.get("troca", "") != chave_troca:
@@ -600,10 +658,20 @@ func _dentro_shaders(mats_dado: Array) -> void:
 				cortados[mc] = true
 	var c := corte_agora()
 	var c_chao := c if c.z < 1000.0 else Vector4.ZERO  # no editor o chão não é cortado; no jogo, sim
+	var vmodo := 0
+	var vpor := Vector4.ZERO
+	if not linha_visao.is_empty() and linha_visao.get("alvo") is Vector3:
+		vmodo = 2 if str(linha_visao.get("modo", "")) == "contorno" else 1
+		var va: Vector3 = linha_visao["alvo"]
+		vpor = Vector4(va.x, va.y, va.z, float(linha_visao.get("raio", 1.2)))
+	var vcam := _camera.global_position if _camera else Vector3.ZERO
 	for m: ShaderMaterial in todos:
 		m.set_shader_parameter("dentro_a", aa)
 		m.set_shader_parameter("dentro_b", bb)
 		m.set_shader_parameter("n_dentro", n)
+		m.set_shader_parameter("ver_modo", vmodo)
+		m.set_shader_parameter("ver_por", vpor)
+		m.set_shader_parameter("ver_cam", vcam)
 		m.set_shader_parameter("corte", c if cortados.has(m) else (c_chao if (m == _m_dado or m == _m_luz) else Vector4.ZERO))
 
 
@@ -1207,6 +1275,13 @@ func _process(delta: float) -> void:
 		_tela.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		_luz.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
+	if quadros > 0.0:
+		_t_quadro += delta
+		if _t_quadro < 1.0 / quadros:
+			_tela.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			_luz.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			return
+		_t_quadro = 0.0
 	_tela.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_passo_distorcoes(minf(delta, 0.1))
 	_passo_efeitos(delta)
@@ -1240,18 +1315,23 @@ func _process(delta: float) -> void:
 				var m := _malha_lod(str(l["peca"]), _lod)
 				if m:
 					(l["mm"] as MultiMesh).mesh = m
-	var inc := deg_to_rad(clampf(inclinacao, 10.0, 89.9))
+	var inc := deg_to_rad(clampf(inclinacao, -85.0, 85.0) if (perspectiva and primeira_pessoa) else clampf(inclinacao, 1.0, 89.9))
 	var dir := Vector3(sin(g) * cos(inc), sin(inc), cos(g) * cos(inc))
 	_camera.size = zoom
 	if perspectiva:
 		# a distância em que a altura da tela mostra "zoom" metros no ponto olhado
-		var dist := zoom * 0.5 / tan(deg_to_rad(fov * 0.5))
+		var dist := distancia_cam if distancia_cam > 0.01 else zoom * 0.5 / tan(deg_to_rad(fov * 0.5))
 		_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 		_camera.fov = fov
 		_camera.far = dist + 400.0
-		_camera.look_at_from_position(alvo + dir * dist, alvo)
+		_camera.near = 0.05 if (primeira_pessoa or dist < 3.0) else 0.1
+		if primeira_pessoa:
+			_camera.look_at_from_position(alvo, alvo - dir)
+		else:
+			_camera.look_at_from_position(alvo + dir * dist, alvo)
 	else:
 		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		_camera.near = 0.1
 		_camera.far = 400.0
 		_camera.look_at_from_position(alvo + dir * 120.0, alvo)
 	# a luz do céu muda com a hora
@@ -1291,15 +1371,19 @@ func _process(delta: float) -> void:
 	_usar_ar(dia)
 	_luz_de_verdade(dir_sol, dia, de_dia)
 	# a grade de letras, presa ao mundo
-	var nv := niveis(size.y / maxf(zoom, 0.01), config)
+	var nv := niveis(size.y / maxf(zoom_grade(), 0.01), config)
 	var asp := 0.5  # as letras têm o dobro de altura da largura
 	_m_letras.set_shader_parameter("cel_a", Vector2(nv["a"] * asp, nv["a"]))
 	_m_letras.set_shader_parameter("cel_b", Vector2(nv["b"] * asp, nv["b"]))
 	_m_letras.set_shader_parameter("mistura", nv["w"])
-	_m_letras.set_shader_parameter("px_por_metro", size.y / maxf(zoom, 0.01))
-	# a grade de letras presa a um ponto do mundo (com perspectiva, um ponto perto do que se olha)
-	var ponto_grade := Vector3.ZERO if not perspectiva else Vector3(snappedf(alvo.x, 32.0), alvo.y, snappedf(alvo.z, 32.0))
-	_m_letras.set_shader_parameter("ancora", _camera.unproject_position(ponto_grade))
+	_m_letras.set_shader_parameter("px_por_metro", size.y / maxf(zoom_grade(), 0.01))
+	# a grade de letras presa a um ponto do mundo (com perspectiva, um ponto perto do que se olha); de perto
+	# com perspectiva (terceira e primeira pessoa) a grade fica presa à tela: o mundo não fica parado nela
+	if perspectiva and (primeira_pessoa or distancia_cam > 0.01):
+		_m_letras.set_shader_parameter("ancora", Vector2.ZERO)
+	else:
+		var ponto_grade := Vector3.ZERO if not perspectiva else Vector3(snappedf(alvo.x, 32.0), alvo.y, snappedf(alvo.z, 32.0))
+		_m_letras.set_shader_parameter("ancora", _camera.unproject_position(ponto_grade))
 	_m_letras.set_shader_parameter("filtro", bool(config.get("filtro", true)))
 	_m_letras.set_shader_parameter("separacao", float(config.get("separacao", 0.5)))
 	_m_letras.set_shader_parameter("halo", float(config.get("halo", 0.6)))
@@ -1465,6 +1549,34 @@ func _usar_ar(_dia: float) -> void:
 	_m_letras.set_shader_parameter("contraste_cena", float(a.get("contraste", 1.0)) * float(config.get("contraste", 1.0)))
 	_m_letras.set_shader_parameter("vinheta", clampf(float(a.get("vinheta", 0.15)) * float(config.get("vinheta", 1.0)), 0.0, 1.0))
 	_m_letras.set_shader_parameter("nevoa_baixa", float(a.get("nevoa_baixa", 0.0)))
+	# o céu atrás do mundo (só quando a câmera olha baixo: de cima, a borda do mundo continua no escuro)
+	var inc_ceu := inclinacao if not (perspectiva and primeira_pessoa) else minf(inclinacao, 0.0) + 10.0
+	var forca_ceu := (1.0 - smoothstep(18.0, 40.0, inc_ceu)) * (1.0 if bool(config.get("ceu", true)) else 0.0)
+	_m_letras.set_shader_parameter("ceu_forca", forca_ceu)
+	if forca_ceu > 0.0:
+		var noite_alto := Vector3(0.012, 0.016, 0.045)
+		var noite_baixo := Vector3(0.03, 0.035, 0.07)
+		var dia_alto := Vector3(0.16, 0.3, 0.55)
+		var dia_baixo := Vector3(0.52, 0.6, 0.68)
+		var por := Vector3(0.78, 0.45, 0.28)
+		var cn0: Color = a["cor_nevoa"]
+		var nev := clampf(float(a["nevoa"]) * 1.5, 0.0, 0.8)
+		var baixo := noite_baixo.lerp(dia_baixo, _dia).lerp(por, clampf(quente, 0.0, 1.0) * 0.6 * _dia)
+		baixo = baixo.lerp(Vector3(cn0.r, cn0.g, cn0.b) * (0.25 + 0.6 * _dia), nev)
+		var alto := noite_alto.lerp(dia_alto, _dia).lerp(baixo, nev * 0.7)
+		_m_letras.set_shader_parameter("ceu_alto", alto)
+		_m_letras.set_shader_parameter("ceu_baixo", baixo)
+		# o horizonte: com perspectiva, onde a vista fica deitada; sem, o chão do ponto olhado
+		var linha := 0.6
+		if _camera and size.y > 0.0:
+			var fh := -_camera.global_transform.basis.z
+			fh.y = 0.0
+			var ponto_h := (_camera.global_position + fh.normalized() * 2000.0) if (perspectiva and fh.length() > 0.001) else alvo
+			if not _camera.is_position_behind(ponto_h):
+				linha = clampf(_camera.unproject_position(ponto_h).y / size.y, -0.2, 1.2)
+			elif perspectiva:
+				linha = 1.2
+		_m_letras.set_shader_parameter("ceu_linha", linha)
 	_m_letras.set_shader_parameter("nevoa_baixa_alt", float(a.get("nevoa_baixa_altura", 1.5)))
 	var stc := Color.from_string(str(config.get("sombra_cor", "#5266b3")), Color(0.32, 0.4, 0.7))
 	_m_letras.set_shader_parameter("sombra_tom", Vector3(stc.r, stc.g, stc.b))
@@ -1507,6 +1619,7 @@ func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
 	_cam_luz.projection = _camera.projection
 	_cam_luz.fov = _camera.fov
 	_cam_luz.far = _camera.far
+	_cam_luz.near = _camera.near
 	var alta := qualidade == "alta"
 	var perso := qualidade == "personalizada"
 	var q := func(chave: String, padrao: bool) -> bool: return bool(config.get(chave, true)) if perso else padrao

@@ -37,6 +37,7 @@ const TIPOS := {
 	"componente": {"nome": "Componente", "tam": [200, 80], "texto": ""},
 	"efeito": {"nome": "Efeito (partículas)", "tam": [160, 160], "texto": ""},
 	"mapa": {"nome": "Mapa (se desenha sozinho)", "tam": [240, 240], "texto": ""},
+	"camera": {"nome": "Visão de câmera (outra câmera)", "tam": [320, 200], "texto": ""},
 	"tabela": {"nome": "Tabela (colunas)", "tam": [560, 300], "texto": ""},
 }
 ## De onde uma tabela tira as linhas.
@@ -139,6 +140,12 @@ static func elemento(tipo: String, id: String) -> Dictionary:
 			e["cor"] = "#d9d9cc"
 			e["destaque"] = "#f2b84b"
 			e["continuar"] = "continuar ▸"
+		"camera":
+			e["borda"] = "#f2b84b88"
+			e["camera"] = "Vista superior"
+			e["quadros"] = 6.0
+			e["raio"] = 30.0
+			e["resolucao"] = 1.0
 	return e
 
 

@@ -35,7 +35,7 @@ const LETRAS_PADRAO := {"densidade": 3.5, "menor": 2.5, "maior": 44.0, "perto": 
 	"separacao": 0.5, "halo": 0.6, "transicao": 0.6,
 	"exposicao": 1.0, "saturacao": 1.0, "contraste": 1.0, "vinheta": 1.0, "cor_hora": 0.6, "preenchimento": 0.3, "sombra_cor": "#5266b3", "sombra_forca": 0.3,
 	"grade_tela": false, "tamanho_tela": 10.0, "destaque_jogador": 1.2, "temperatura": 0.0, "brilho": 0.9,
-	"resolucao_dinamica": true, "camera_inclinacao": 35.264, "camera_perspectiva": false, "camera_fov": 45.0}
+	"resolucao_dinamica": true, "camera_inclinacao": 35.264, "camera_perspectiva": false, "camera_fov": 45.0, "ceu": true}
 var letras := LETRAS_PADRAO.duplicate()
 ## Materiais e cores do projeto (por cima dos prontos do catálogo). id -> campos; índice -> {"nome", "cor"}.
 var materiais := {}
@@ -53,6 +53,8 @@ var componentes := {}
 ## Biomas (veja CowBioma): id -> {"nome", "chao", "temperatura", "umidade", "relevo", "vegetacao", "criaturas", ...}.
 var biomas := {}
 var climas := {}  ## CowClima: chuva, neve, neblina...
+var cameras := {}  ## CowCamera: as câmeras do projeto (id -> configuração)
+var camera_inicial := ""  ## a câmera com que o jogo começa ("" = a isométrica de sempre)
 var liquidos := {}  ## CowLiquido: rio, pântano, lava...
 var favoritos: Array = []  ## modelos marcados com estrela no Mundo (aparecem primeiro)
 ## Como você organizou o explorador do projeto: {"pastas": {"categoria/id": "Pasta/Sub"}, "pastas_vazias":
@@ -449,6 +451,7 @@ func salvar(destino := "") -> bool:
 		DirAccess.make_dir_recursive_absolute(pasta.path_join(sub))
 	var cab := {"formato": FORMATO, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial, "letras": letras,
 		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas, "componentes": componentes, "som_opcoes": som_opcoes, "poderes": poderes, "camadas_ui": camadas_ui, "biomas": biomas, "climas": climas, "liquidos": liquidos, "favoritos": favoritos, "organizacao": organizacao,
+		"cameras": CowTipos.para_json(cameras), "camera_inicial": camera_inicial,
 		"animacoes": animacoes, "esqueletos": esqueletos, "sons": sons, "musicas": musicas, "cenas": cenas, "mentes": mentes, "controles": controles, "fisica": fisica, "bancos": bancos, "missoes": missoes, "conversa_tela": conversa_tela,
 		"mundo": CowTipos.para_json(modelos[MUNDO])}
 	for k: String in _extras:
@@ -523,6 +526,9 @@ static func abrir(origem: String) -> CowProjeto:
 		p.climas[k] = cab["climas"][k]
 	for k: String in cab.get("liquidos", {}):
 		p.liquidos[k] = cab["liquidos"][k]
+	for k: String in cab.get("cameras", {}):
+		p.cameras[k] = CowTipos.de_json(cab["cameras"][k])
+	p.camera_inicial = str(cab.get("camera_inicial", ""))
 	p.favoritos = (cab.get("favoritos", []) as Array).duplicate()
 	if cab.get("organizacao") is Dictionary:
 		p.organizacao = (cab["organizacao"] as Dictionary).duplicate(true)
@@ -648,7 +654,7 @@ static func _gravar(caminho: String, dados: Variant) -> bool:
 const CONHECIDAS := ["formato", "nome", "calendario", "mundo_inicial", "letras", "materiais", "cores", "efeitos", "pinceis",
 	"carimbos", "telas", "conversas", "componentes", "som_opcoes", "poderes", "camadas_ui", "biomas", "climas", "liquidos",
 	"favoritos", "organizacao", "animacoes", "esqueletos", "sons", "musicas", "cenas", "mentes", "controles", "fisica", "bancos", "missoes",
-	"conversa_tela", "mundo"]
+	"conversa_tela", "mundo", "cameras", "camera_inicial"]
 
 
 ## Leva um cabeçalho de formato antigo até o formato de agora, passo a passo.

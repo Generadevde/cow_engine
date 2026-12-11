@@ -45,6 +45,7 @@ var _cabecalhos: Array = []  ## [caixa, chave da tabela, campo]: clicar ordena
 var _tabelas: Array = []  ## [caixa, chave da tabela, linhas, cabem]: a roda rola
 var _tab := {}  ## chave da tabela -> {"ordem": campo, "desc": sim/não, "inicio": linha}
 var _mapas := {}  ## chave do mapa -> {"chave", "tex", "quando"}
+var _vistas_cam := {}  ## chave do elemento "Visão de câmera" -> {"no": CowVistaMundo, "visto", "sync", "ter"}
 
 
 func _ready() -> void:
@@ -77,6 +78,11 @@ func _draw() -> void:
 	_g.comecar(sim != null and _usa_cortes(sim.projeto))
 	_desenhar_tudo()
 	_g.espalhar(self, _folhas)
+	# visões de câmera que não aparecem mais: saem (e não gastam mais nada)
+	for ch_v: String in _vistas_cam.keys():
+		if sim == null or Time.get_ticks_msec() / 1000.0 - float(_vistas_cam[ch_v]["visto"]) > 0.3:
+			(_vistas_cam[ch_v]["no"] as Node).queue_free()
+			_vistas_cam.erase(ch_v)
 	# efeitos que não aparecem mais: param
 	for ch: String in _fx.keys():
 		if _relogio - float((_fx[ch] as CowParticulasTela).visto) > 0.5:
@@ -444,6 +450,8 @@ func _desenhar(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictionary
 			_tabela(el, r, k, fonte, fs, fundo, borda, cor, tela, clique, clicavel)
 		"mapa":
 			_mapa(el, r, k, fonte, fundo, borda)
+		"camera":
+			_visao_camera(el, r, k, fonte, borda, tela)
 		"letras":
 			var y := r.position.y + fs
 			var al_l: HorizontalAlignment = {"esquerda": HORIZONTAL_ALIGNMENT_LEFT, "meio": HORIZONTAL_ALIGNMENT_CENTER, "direita": HORIZONTAL_ALIGNMENT_RIGHT}.get(str(el.get("alinhar", "esquerda")), HORIZONTAL_ALIGNMENT_LEFT)
@@ -1282,3 +1290,71 @@ func _id(nome: String) -> String:
 		if Catalogo.simples(str(sim.projeto.telas[k].get("nome", ""))) == Catalogo.simples(nome):
 			return k
 	return nome
+
+
+## "Visão de câmera": outra vista do mesmo mundo, por outra câmera (câmera de segurança, espelho, retrato
+## do personagem, o que acontece longe). Para não pesar, ela se refaz poucas vezes por segundo ("Quadros"),
+## só com as coisas perto do que ela olha ("Raio") e numa tela menor ("Resolução").
+func _visao_camera(el: Dictionary, r: Rect2, k: float, fonte: Font, borda: Color, tela: Dictionary) -> void:
+	_g.draw_rect(r, Color(0, 0, 0, 0.9 * _alfa))
+	var nome_c := str(el.get("camera", "Vista superior"))
+	if previa or sim == null or vista == null or _alfa < 0.05:
+		_g.draw_string(fonte, r.get_center() + Vector2(-r.size.x * 0.5, 0), "câmera: " + nome_c, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(14 * k), Color(0.6, 0.8, 1.0, _alfa))
+		if borda.a > 0.0:
+			_g.draw_rect(r, borda, false, maxf(1.0, k))
+		return
+	var ch := "%s/%s/%s" % [str(tela.get("id", "")), _ctx_inst, str(el.get("id", ""))]
+	var info: Dictionary = _vistas_cam.get(ch, {})
+	var v: CowVistaMundo = info.get("no")
+	if v == null:
+		v = CowVistaMundo.new()
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.projeto = sim.projeto
+		add_child(v)
+		info = {"no": v, "visto": 0.0, "sync": -INF, "ter": -1}
+		_vistas_cam[ch] = info
+	var agora := Time.get_ticks_msec() / 1000.0
+	info["visto"] = agora
+	var res := clampf(float(el.get("resolucao", 1.0)), 0.25, 1.0)
+	var dentro := r.grow(-maxf(1.0, 2.0 * k))
+	v.position = dentro.position
+	v.size = dentro.size * res
+	v.scale = Vector2(1.0 / res, 1.0 / res)
+	v.quadros = clampf(float(el.get("quadros", 6.0)), 1.0, 60.0)
+	v.config = vista.config
+	v.hora = vista.hora
+	v.ar = vista.ar
+	v.tempo_anim = vista.tempo_anim
+	var ter: CowTerreno = sim.terreno if sim.terreno else vista.terreno
+	if ter and int(info["ter"]) != sim.terreno_versao:
+		v.usar_terreno(ter)
+		info["ter"] = sim.terreno_versao
+	# a câmera dela: uma das do projeto ou das prontas, seguindo quem "De quem" diz
+	var c := CowCamera.achar(sim.projeto, nome_c)
+	if c.is_empty():
+		c = CowCamera.completa({})
+	var e := CowTela.quem(el, sim)
+	var alvo := v.alvo
+	if bool(c.get("fixa", false)) and c.get("ponto") is Array and (c["ponto"] as Array).size() >= 3:
+		var pv: Array = c["ponto"]
+		alvo = Vector3(float(pv[0]), (ter.altura_em(float(pv[0]), float(pv[2])) if ter else 0.0) + float(pv[1]), float(pv[2]))
+	elif e and e.props.get("posicao") is Vector3:
+		var pe: Vector3 = e.props["posicao"]
+		alvo = Vector3(pe.x, (ter.altura_em(pe.x, pe.z) if ter else 0.0) + maxf(pe.y, 0.0) + float(c.get("altura", 0.0)), pe.z)
+	var persp := str(c.get("projecao", "orto")) == "perspectiva"
+	var pp1 := persp and bool(c.get("primeira_pessoa", false))
+	v.alvo = alvo
+	v.perspectiva = persp
+	v.fov = float(c.get("fov", 45.0))
+	v.inclinacao = float(c.get("inclinacao", 35.264))
+	v.primeira_pessoa = pp1
+	v.distancia_cam = float(c.get("distancia", 0.0)) if persp and not pp1 else 0.0
+	v.giro = float(c.get("giro", 45.0)) if not bool(c.get("giro_segue", false)) or e == null else float(e.props.get("giro", 0.0)) + 180.0
+	v.ocultar_chave = e.id if (pp1 and e) else null
+	v.pular_zoom(float(el.get("zoom", c.get("zoom", 16.0))) if float(el.get("zoom", 0.0)) > 0.0 else float(c.get("zoom", 16.0)))
+	# as coisas perto do que ela olha, poucas vezes por segundo
+	if agora - float(info["sync"]) >= 1.0 / v.quadros:
+		info["sync"] = agora
+		v.sincronizar(sim.perto(alvo, clampf(float(el.get("raio", 30.0)), 4.0, 200.0)))
+	if borda.a > 0.0:
+		_g.draw_rect(r, borda, false, maxf(1.0, k))

@@ -624,6 +624,14 @@ func _sugestoes(dica: String) -> Array:
 		"camada_ui":
 			for c: Dictionary in projeto.camadas_ui:
 				r.append([str(c.get("nome", "")), str(c.get("nome", ""))])
+		"camera":
+			for c: Dictionary in projeto.cameras.values():
+				r.append(["%s   (sua)" % c.get("nome", ""), str(c.get("nome", ""))])
+			for pr: Array in CowCamera.PRONTAS:
+				r.append(["%s   (pronta)" % pr[0], str(pr[0])])
+		"campo_camera":
+			for kc: String in CowCamera.NOMES_CAMPOS:
+				r.append(["%s   (%s)" % [CowCamera.NOMES_CAMPOS[kc], kc], kc])
 		"mundo":
 			for k: String in projeto.mundos:
 				var nm: String = projeto.mundos[k].get("nome", k)

@@ -1459,6 +1459,43 @@ Depois que o documento chegou inteiro (itens 23 a 25), a tabela item a item em `
   classes visuais vegetação, decorativo e efeito; prévia do material no chão ou numa peça do projeto.
 - Partículas mostram o que está atrás delas (antes eram quadradinhos escuros por cima da cena).
 
+### Câmeras e interiores (2.2.0)
+
+Documento "Sistema universal de câmeras e visualização de interiores". **O que já existia** (diagnóstico,
+antes de mexer): a câmera do jogo era um dicionário com quem seguir, zoom, giro e tremor; caixinhas
+"Câmera seguir", "Zoom da câmera", "Girar a câmera", "Tremer a câmera" e "Ângulo da câmera"; a linha do
+tempo de câmera das cenas; regiões no mapa (entrar, sair, valor), só em 2D; outros mundos com o estado
+guardado ("Ir para o mundo"); construção com paredes, pisos, telhados, aberturas, escadas e andares; o
+telhado e os andares de cima sumiam de uma vez quando o jogador entrava (mantendo a sombra); o corte
+redondo para cavernas e volumes; o elemento Mapa nas telas. Faltava: câmera como configuração única,
+transições com curva, pilha de câmeras, terceira e primeira pessoa de verdade, limites, mouse, colisão
+da câmera, o que tapa a vista, mostrar e esconder qualquer coisa, regiões com altura, outra câmera na
+tela, editor de câmeras e exemplos.
+
+Item a item:
+
+| Item | Como ficou |
+| --- | --- |
+| 1. Estilos de câmera | `motor/camera.gd` (CowCamera): uma configuração só; 9 prontas (isométrica, de cima, terceira pessoa, primeira pessoa, lateral, estratégica, cinematográfica, fixa, livre) e as suas, ortográfica ou perspectiva. |
+| 2. Propriedades | posição (fixa/ponto), giro, inclinação, altura do olhar, distância, zoom, campo de visão, projeção, suavidade, velocidade do giro, limites, deslocamento lado/frente, sensibilidade, quem segue; todas mudam no jogo por caixinha. |
+| 3. Controle pela lógica | caixinhas Usar câmera, Voltar à câmera anterior, Mudar a câmera, Câmera: valor, Câmera olhar para, Câmera voltar a seguir, Limites da câmera (mais as que já existiam). Botão direito gira, roda dá zoom, quando a câmera deixa. |
+| 4. Transições | duração, 5 curvas, posição, giro (pelo caminho mais curto), zoom, campo de visão e distância andam juntos; prioridade; voltar à anterior; uma nova transição começa de onde a outra estava. |
+| 5. Interiores no mundo | as peças de construção de sempre (paredes, portas, janelas, pisos, telhados, escadas, andares) e as peças com volume. |
+| 6. Esconder com inteligência | telhado e andares de cima somem e voltam aos poucos; parede no meio fica transparente (pontilhado) ou contorno; "Mostrar ou esconder" para qualquer coisa (escondido, transparente, contorno, aos poucos). Só a aparência; a sombra fica. |
+| 7. Regiões 3D | altura de/até nas regiões; Enquanto estiver na região (com há quanto tempo); Quantos na região (e de que modelo); Centro da região. |
+| 8. Interiores à parte | "Ir para o mundo" (já existia): mundo guardado, chegada, levar junto. |
+| 9. Colisão da câmera | opcional: "aproximar" (o chão no meio aproxima a terceira pessoa). Paredes: o que tapa a vista fica transparente ou contorno. |
+| 10. Várias câmeras | guardadas no projeto (Mundo › Câmeras, e no explorador); elemento "Visão de câmera" nas telas com quadros por segundo, raio e resolução. |
+| 11. Todos os modos | letras, híbrido, gráfico e formas; céu atrás do mundo com a câmera baixa; a grade das letras presa à tela de perto. |
+| 12. Editor | Mundo › Câmeras: criar das prontas, deslizantes com o número, ver por ela, testar a troca, câmera do começo, limites e ponto desenhados no mapa. |
+| 13. Exemplos | demonstração "Câmeras e interiores" (um projeto à parte em Documentos/Cow Studio/projetos/demonstracoes): teclas 1 a 8, casa com região de altura, arena, mirante, guarda, câmera da porta, fantasma. |
+| 14. Reaproveitar | a câmera nova roda sobre o que existia (seguir, zoom, giro, tremor, cenas); "Ângulo da câmera" agora muda a câmera universal. |
+| 15. Pilares | tudo por caixinhas e ferramentas; nada de câmera pronta só para um tipo de jogo. |
+
+Limites que ficaram: a colisão da câmera é com o chão (as paredes ficam transparentes em vez de empurrar
+a câmera); a primeira pessoa gira com o botão direito (o mouse não fica preso na janela); cada visão de
+câmera nas telas é uma vista a mais (pesa como uma).
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

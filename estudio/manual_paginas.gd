@@ -22,7 +22,7 @@ const PASTA := "res://manual"
 const GRUPOS := ["Comece aqui", "Objetivos", "Ferramentas", "Referência", "Limites"]
 const ESPACOS := ["Peças", "Materiais", "Efeitos", "Animação", "Som", "Mundo", "Lógica", "IA", "Telas", "Jogar"]
 ## As demonstrações que {demo:id} abre (CowDemos faz cada uma).
-const DEMOS := {"caverna": "Caverna, ponte e andares", "combate": "Combate e barra de vida", "conversa": "Conversa que dá missão"}
+const DEMOS := {"caverna": "Caverna, ponte e andares", "combate": "Combate e barra de vida", "conversa": "Conversa que dá missão", "cameras": "Câmeras e interiores"}
 
 const COR_TITULO := "#f2b84b"
 const COR_LINK := "#7ec8ff"

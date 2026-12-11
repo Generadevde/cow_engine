@@ -10,6 +10,11 @@ uniform sampler2D dados : filter_nearest;
 uniform sampler2D repr : filter_nearest;  // 64 x 8 (veja Catalogo.tabela_representacao)
 uniform float separacao = 0.5;  // escurece o chão em volta das coisas em pé (separa os planos)
 uniform float halo = 0.6;  // a sombra em volta de cada letra (a letra se lê sobre o fundo)
+// o céu atrás do mundo quando a câmera olha baixo (terceira e primeira pessoa, lateral): 0 = preto
+uniform float ceu_forca = 0.0;
+uniform vec3 ceu_alto = vec3(0.12, 0.2, 0.38);
+uniform vec3 ceu_baixo = vec3(0.4, 0.46, 0.55);
+uniform float ceu_linha = 0.6;  // a altura do horizonte na tela (0 = em cima): abaixo dele é o vão sob o mundo
 uniform sampler2D cor_luz : filter_linear;  // a cor do mundo com a luz de verdade (passo de luz)
 uniform bool com_luz = false;
 uniform sampler2DArray glifos : filter_linear_mipmap;  // 128 letras em campo de distância (0.5 = borda)
@@ -194,6 +199,13 @@ vec3 ajustar(vec3 c, vec4 r2, vec4 r3) {
 	return c * r3.x * r3.y;
 }
 
+vec3 cor_ceu(vec2 uv) {
+	if (ceu_forca <= 0.0) return vec3(0.0);
+	float abaixo = smoothstep(ceu_linha, ceu_linha + 0.08, uv.y);
+	return mix(ceu_alto, ceu_baixo, smoothstep(0.0, max(ceu_linha, 0.05), uv.y)) * ceu_forca * (1.0 - abaixo);
+}
+
+
 vec3 celula(vec2 pix, vec2 grade_base) {
 	// o material deste pixel escolhe a grade: cada material tem a sua densidade de letras
 	vec2 uvp = pix / tam;
@@ -202,7 +214,7 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 	}
 	int mp = mat(uvp);
 	if (mp == 0) {
-		return vec3(0.0);
+		return cor_ceu(uvp);
 	}
 	vec4 r0 = rp(mp, 0);
 	vec4 r1 = rp(mp, 1);
@@ -617,7 +629,7 @@ void fragment() {
 		int m; int t; float luz; float fogo;
 		vec2 uvd = n_dist > 0 ? distorcer(UV) : UV;
 		ler(uvd, m, t, luz, fogo);
-		COLOR = vec4(graduar(com_ar(com_luz ? texture(cor_luz, uvd).rgb : (m == 0 ? vec3(0.0) : pintar(t, luz, fogo) * 1.3), uvd), uvd), 1.0);
+		COLOR = vec4(graduar(com_ar(m == 0 ? cor_ceu(uvd) : (com_luz ? texture(cor_luz, uvd).rgb : pintar(t, luz, fogo) * 1.3), uvd), uvd), 1.0);
 	} else {
 		vec3 c = celula(pix, cel_a);
 		if (mistura > 0.002) {

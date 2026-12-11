@@ -1396,6 +1396,135 @@ func _teste_representacao() -> void:
 	_teste_personagens_camera()
 	_teste_estilos()
 	_teste_pendencias_visuais()
+	_teste_cameras_interiores()
+
+
+## A câmera universal (CowCamera), as caixinhas de câmera, mostrar e esconder, as regiões com altura,
+## "Enquanto estiver na região", "Quantos na região" e a demonstração das câmeras.
+func _teste_cameras_interiores() -> void:
+	# as prontas e as do projeto
+	var pj := CowProjeto.new()
+	_ok(CowCamera.PRONTAS.size() >= 9, "câmeras prontas: %d" % CowCamera.PRONTAS.size())
+	_ok(bool(CowCamera.achar(pj, "primeira pessoa").get("primeira_pessoa", false)) and str(CowCamera.achar(pj, "Terceira pessoa")["projecao"]) == "perspectiva", "acha as prontas pelo nome, sem acento e minúscula")
+	_ok(CowCamera.achar(pj, "não existe").is_empty(), "nome que não existe: vazio")
+	pj.cameras["c1"] = CowCamera.nova("Ombro", "Terceira pessoa")
+	pj.cameras["c1"]["deslocamento_x"] = 0.8
+	_ok(float(CowCamera.achar(pj, "ombro")["deslocamento_x"]) == 0.8, "acha a do projeto pelo nome")
+	_ok(CowCamera.campo("Campo de visão") == "fov" and CowCamera.campo("inclinação") == "inclinacao" and CowCamera.campo("zoom") == "zoom" and CowCamera.campo("xyz") == "", "o nome escrito vira o campo")
+	_ok(CowCamera.valor_do_campo("projecao", "Perspectiva") == "perspectiva" and CowCamera.valor_do_campo("mouse_girar", "sim") == true and CowCamera.valor_do_campo("inclinacao", "50") == 50.0, "o valor escrito vira o do campo")
+	_ok(absf(CowCamera.curva(0.5, "suave") - 0.5) < 0.01 and CowCamera.curva(0.0, "elastica") == 0.0 and absf(CowCamera.curva(1.0, "freando") - 1.0) < 0.001, "curvas de transição")
+	# salvar e abrir guarda as câmeras e a do começo
+	pj.camera_inicial = "c1"
+	pj.nome = "Teste câmeras"
+	var pasta := OS.get_temp_dir().path_join("cow_teste_cameras")
+	pj.salvar(pasta)
+	var pj2 := CowProjeto.abrir(pasta)
+	_ok(pj2 != null and pj2.camera_inicial == "c1" and float(pj2.cameras.get("c1", {}).get("deslocamento_x", 0.0)) == 0.8, "câmeras e a do começo ficam guardadas")
+	# transição: no meio do caminho, e voltar
+	var s := CowSim.new(pj, 1)
+	s.camera["cfg"] = CowCamera.completa({})
+	CowCamera.usar(s, CowCamera.achar(pj, "Vista superior"), 2.0, "linear")
+	s.tempo += 1.0
+	var meio := CowCamera.agora(s)
+	_ok(absf(float(meio["inclinacao"]) - (35.264 + 89.0) * 0.5) < 0.5, "na metade da transição, a inclinação está no meio: %.1f" % float(meio["inclinacao"]))
+	s.tempo += 1.5
+	_ok(absf(float(CowCamera.agora(s)["inclinacao"]) - 89.0) < 0.01 and not s.camera.has("transicao"), "depois, chegou")
+	CowCamera.usar(s, CowCamera.achar(pj, "Lateral"), 0.0, "suave", 0.0, "", false)
+	_ok((s.camera["pilha"] as Array).size() == 1 and absf(float(CowCamera.alvo(s)["inclinacao"]) - 6.0) < 0.01, "sem guardar a anterior: troca no lugar")
+	CowCamera.usar(s, CowCamera.achar(pj, "Primeira pessoa"), 0.0, "suave", 5.0)
+	CowCamera.usar(s, CowCamera.achar(pj, "Estratégica"), 0.0, "suave", 1.0)
+	_ok(bool(CowCamera.alvo(s).get("primeira_pessoa", false)), "vale a de maior prioridade")
+	CowCamera.voltar(s, 0.0)
+	_ok(absf(float(CowCamera.alvo(s)["zoom"]) - 50.0) < 0.01, "voltar tira a de maior prioridade")
+	CowCamera.voltar_tudo(s, 0.0)
+	_ok((s.camera["pilha"] as Array).is_empty() and absf(float(CowCamera.alvo(s)["inclinacao"]) - 35.264) < 0.01, "voltar a todas: a do começo")
+	CowCamera.mudar(s, "fov", 70.0, 0.0)
+	_ok(float(CowCamera.alvo(s)["fov"]) == 70.0, "mudar um campo")
+	# as caixinhas
+	var md := CowProjeto.novo_modelo_vazio("dir", "Diretor")
+	md["regras"] = ["cam"]
+	pj.modelos["dir"] = md
+	var g := CowGrafo.new()
+	g.id = "cam"
+	var a := g.novo_no("ev.nascer", {})
+	var u := g.novo_no("jog.usar_camera", {"câmera": "Ombro", "segundos": 0.0})
+	var mu := g.novo_no("jog.mudar_camera", {"o quê": "Altura do olhar", "valor": 2.2, "segundos": 0.0})
+	var li := g.novo_no("jog.limites_camera", {"de": Vector3(-5, 0, -5), "até": Vector3(5, 0, 8)})
+	var ol := g.novo_no("jog.olhar_para", {"ponto": Vector3(3, 0, 3), "por quanto tempo": 2.0})
+	var vi := g.novo_no("fx.visao", {"como": "transparente", "força": 0.6, "segundos": 1.0})
+	var le := g.novo_no("jog.ler_camera", {"o quê": "altura"})
+	var gu := g.novo_no("dado.mudar", {"propriedade": "lida"})
+	g.ligar(a, "então", u, ">")
+	g.ligar(u, "então", mu, ">")
+	g.ligar(mu, "então", li, ">")
+	g.ligar(li, "então", ol, ">")
+	g.ligar(ol, "então", vi, ">")
+	g.ligar(vi, "então", gu, ">")
+	g.ligar(le, "valor", gu, "valor")
+	pj.regras["cam"] = g
+	var s2 := CowSim.new(pj, 1)
+	s2.camera["cfg"] = CowCamera.completa({})
+	var d := s2.criar("dir", {"posicao": Vector3.ZERO})
+	s2.avancar(0.1)
+	var cfg := CowCamera.alvo(s2)
+	_ok(str(cfg.get("nome", "")) == "Ombro" and float(cfg["deslocamento_x"]) == 0.8, "\"Usar câmera\" com a do projeto")
+	_ok(float(cfg["altura"]) == 2.2 and float(d.props.get("lida", 0.0)) == 2.2, "\"Mudar a câmera\" e \"Câmera: valor\": %s" % str(d.props.get("lida")))
+	_ok((cfg["limites"] as Array) == [-5.0, -5.0, 5.0, 8.0], "\"Limites da câmera\": %s" % str(cfg["limites"]))
+	_ok(s2.camera.get("foco") is Dictionary and (s2.camera["foco"]["ponto"] as Vector3) == Vector3(3, 0, 3), "\"Câmera olhar para\"")
+	var vis: Dictionary = d.props.get("visao", {})
+	_ok(str(vis.get("modo", "")) == "transparente" and float(vis.get("forca", 0.0)) == 0.6, "\"Mostrar ou esconder\" guarda o jeito")
+	_ok(absf(CowCamera.transparencia(vis, float(vis["t0"]) + 0.5) - 0.3) < 0.01 and absf(CowCamera.transparencia(vis, float(vis["t0"]) + 2.0) - 0.6) < 0.001, "e some aos poucos")
+	_ok(CowCamera.transparencia({"modo": "escondido"}, 0.0) == 1.0 and CowCamera.transparencia({"modo": "contorno"}, 0.0) == 0.0, "escondido e contorno")
+	# regiões com altura, "Enquanto estiver", "Quantos" e "Centro"
+	var r3 := CowRegiao.nova("s", "Sótão", "retangulo", [[0, 0], [4, 4]])
+	r3["baixo"] = 3.0
+	r3["alto"] = 6.0
+	_ok(CowRegiao.em([r3], Vector2(2, 2), 4.0).size() == 1 and CowRegiao.em([r3], Vector2(2, 2), 0.5).is_empty() and CowRegiao.em([r3], Vector2(2, 2)).size() == 1, "região com altura: só na faixa (sem altura, vale o mapa)")
+	_ok(CowRegiao.centro(r3) == Vector2(2, 2), "centro da região")
+	var p4 := CowProjeto.new()
+	var m4 := CowProjeto.novo_modelo_vazio("bicho", "Bicho")
+	m4["regras"] = ["pantano"]
+	p4.modelos["bicho"] = m4
+	var pant := CowRegiao.nova("p", "Pântano", "circulo", [[0, 0], [5, 0]])
+	p4.mundos["m"] = {"id": "m", "nome": "M", "entidades": [{"modelo": "bicho", "props": {"posicao": Vector3(1, 0, 1)}}, {"modelo": "bicho", "props": {"posicao": Vector3(2, 0, -1)}}, {"modelo": "bicho", "props": {"posicao": Vector3(20, 0, 0)}}], "regioes": [pant, r3]}
+	p4.mundo_inicial = "m"
+	var g4 := CowGrafo.new()
+	g4.id = "pantano"
+	var na := g4.novo_no("ev.na_regiao", {"região": "Pântano"})
+	var so := g4.novo_no("dado.somar", {"propriedade": "veneno", "quanto": 1.0})
+	g4.ligar(na, "então", so, ">")
+	p4.regras["pantano"] = g4
+	var s4 := CowSim.new(p4)
+	s4.iniciar("m")
+	s4.avancar(1.05)
+	var bs: Array = s4.todas("bicho")
+	var dentro_n := 0
+	for bx: CowEntidade in bs:
+		if float(bx.props.get("veneno", 0.0)) >= 4.0:
+			dentro_n += 1
+	_ok(dentro_n == 2 and float((bs.filter(func(x: CowEntidade) -> bool: return (x.props["posicao"] as Vector3).x > 10.0)[0] as CowEntidade).props.get("veneno", 0.0)) == 0.0, "\"Enquanto estiver na região\" acontece de novo para quem está dentro (%d)" % dentro_n)
+	_ok(s4.na_regiao("pântano").size() == 2 and s4.na_regiao("Pântano", "Bicho").size() == 2 and s4.na_regiao("Pântano", "Outro").is_empty(), "\"Quantos na região\" (e só de um modelo)")
+	var alto_b: CowEntidade = bs[0]
+	s4.mudar(alto_b, "posicao", Vector3(2, 4.0, 2))
+	_ok(s4.regioes_de(alto_b).has("sotao"), "subiu para o sótão (região com altura): %s" % str(s4.regioes_de(alto_b)))
+	s4.mudar(alto_b, "posicao", Vector3(2, 0.0, 2))
+	_ok(not s4.regioes_de(alto_b).has("sotao"), "desceu: saiu do sótão")
+	# a demonstração das câmeras (um projeto à parte)
+	var tmp := OS.get_temp_dir().path_join("cow_teste_demo_cam")
+	var pd := CowDemos.instalar("cameras", tmp, true)
+	var pp := CowProjeto.abrir(pd) if pd != "" else null
+	_ok(pp != null and pp.cameras.size() >= 4 and pp.regras.has("cameras") and pp.telas.has("cameras_hud"), "a demonstração das câmeras tem câmeras, regras e a tela")
+	if pp:
+		var tem_cam := false
+		for el: Dictionary in pp.telas["cameras_hud"]["elementos"]:
+			tem_cam = tem_cam or str(el.get("tipo")) == "camera"
+		var regs: Array = pp.mundos[pp.mundo_inicial].get("regioes", [])
+		_ok(tem_cam and regs.size() >= 4 and regs.any(func(r: Dictionary) -> bool: return float(r.get("alto", 0.0)) > 0.0), "com a visão de câmera na tela e regiões (uma com altura)")
+		var sd := CowSim.new(pp, 1)
+		sd.iniciar(pp.mundo_inicial)
+		sd.tecla("2")
+		sd.avancar(0.2)
+		_ok(sd.avisos.is_empty() and str(CowCamera.alvo(sd).get("projecao", "")) == "perspectiva", "a demonstração roda e a tecla 2 põe a terceira pessoa: %s" % str(sd.avisos))
 
 
 ## O que faltava do documento de evolução visual: jeitos, influência da luz, chão em grupos, árvores com
@@ -1450,8 +1579,8 @@ func _teste_pendencias_visuais() -> void:
 	var s := CowSim.new(pj, 1)
 	s.criar("dir")
 	s.avancar(0.1)
-	var ang: Dictionary = s.camera.get("angulo", {})
-	_ok(float(ang.get("inclinacao", 0.0)) == 70.0 and ang.get("perspectiva") == true and float(ang.get("fov", 0.0)) == 60.0, "\"Ângulo da câmera\": %s" % str(ang))
+	var ang := CowCamera.alvo(s)
+	_ok(float(ang.get("inclinacao", 0.0)) == 70.0 and ang.get("projecao") == "perspectiva" and float(ang.get("fov", 0.0)) == 60.0, "\"Ângulo da câmera\": %s" % str(ang))
 	_ok(float(s.letras_regra.get("densidade", 0.0)) == 6.0 and s.letras_regra.get("grade_tela") == true, "\"Grade das letras\": %s" % str(s.letras_regra))
 	_ok(CowProjeto.LETRAS_PADRAO["resolucao_dinamica"] == true and CowProjeto.LETRAS_PADRAO.has("camera_fov"), "resolução dinâmica e câmera do jogo nas opções")
 

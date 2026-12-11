@@ -970,7 +970,7 @@ func _painel_tela_conteudo() -> void:
 			mudou.emit())
 		_dir.add_child(cr)
 		_dir.add_child(CowTema.explica("Um efeito do espaço Efeitos dentro da tela: brilho num item raro, fogo num retrato, estrelas ao subir de nível. Junto com \"Recortado pela caixa de\", fica dentro de um painel."))
-	if tipo not in ["componente", "efeito", "mapa", "tabela"]:
+	if tipo not in ["componente", "efeito", "mapa", "tabela", "camera"]:
 		var dica_txt := "Use {propriedade} para mostrar valores: \"Vida: {vida}/{vida_max}\", \"Ouro: {ouro}\". Em Letras, várias linhas formam um desenho."
 		var te := TextEdit.new()
 		te.text = str(el.get("texto", ""))
@@ -1032,6 +1032,16 @@ func _painel_tela_conteudo() -> void:
 			_campo("Vê (m)", str(el.get("visao", 15.0)), func(x: String) -> void: el["visao"] = x.to_float(), "Até onde o jogador descobre o mapa em volta dele")
 		_campo("Marcas", str(el.get("marcas", "")), func(x: String) -> void: el["marcas"] = x, "Modelo=letra[:cor], separadas por vírgula: Lobo=L:#ff4040, Vila=V:#ffd060, Baú=B")
 		_dir.add_child(CowTema.explica("O mapa se desenha sozinho do chão do mundo (cor de cada tipo de chão, mais claro no alto), com \"@\" em quem ele segue (De quem) e as marcas dos modelos que você escolher."))
+	if tipo == "camera":
+		var nomes_c: Array = projeto.cameras.values().map(func(c: Dictionary) -> String: return str(c.get("nome", "")))
+		for pr: Array in CowCamera.PRONTAS:
+			nomes_c.append(str(pr[0]))
+		_opcoes("Câmera", nomes_c, nomes_c, str(el.get("camera", "Vista superior")), func(x: String) -> void: el["camera"] = x)
+		_campo("Zoom", str(el.get("zoom", 0.0)), func(x: String) -> void: el["zoom"] = x.to_float(), "Metros que ela mostra (0 = o zoom da câmera)")
+		_campo("Quadros", str(el.get("quadros", 6.0)), func(x: String) -> void: el["quadros"] = x.to_float(), "Quantas vezes por segundo ela se refaz (de 1 a 60). Poucas = mais leve: 4 a 8 servem para câmera de segurança e espelho")
+		_campo("Raio (m)", str(el.get("raio", 30.0)), func(x: String) -> void: el["raio"] = x.to_float(), "Só as coisas até esta distância do que ela olha aparecem nela (mais leve)")
+		_campo("Resolução", str(el.get("resolucao", 1.0)), func(x: String) -> void: el["resolucao"] = x.to_float(), "De 0,25 a 1: menos = letras maiores e mais leve")
+		_dir.add_child(CowTema.explica("Outra câmera do mesmo mundo dentro da tela: câmera de segurança, espelho, retrato do personagem, o que acontece longe, um minimapa em 3D. Ela segue \"De quem\" (abaixo) com a câmera escolhida (as suas de Mundo › Câmeras ou as prontas). Cada uma custa como uma vista a mais: use poucas e com poucos quadros."))
 	if tipo in ["barra", "grade"]:
 		_opcoes("Propriedade", props.map(func(x: String) -> String: return x if x != "" else "(nenhuma)"), props, str(l.get("propriedade", "")), func(x: String) -> void: l["propriedade"] = x)
 	if tipo == "barra":

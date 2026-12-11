@@ -26,7 +26,12 @@ varying vec3 pm;
 uniform vec4 dentro_a[8];  // tetos escondidos (o jogador entrou): xy = meio (x, z), zw = meia largura e meio fundo
 uniform vec4 dentro_b[8];  // xy = direção do giro, z = altura do teto
 uniform int n_dentro = 0;
-uniform vec4 corte = vec4(0.0);  // ver por dentro: xy = onde (x, z), z = raio (0 = sem corte), w = altura do mundo acima da qual some
+uniform vec4 corte = vec4(0.0);
+uniform float transp_obj = 0.0;  // esta coisa: transparente (pontilhado) ou só o contorno (veja mundo_dado)
+uniform bool contorno_obj = false;
+uniform vec4 ver_por = vec4(0.0);  // linha de visão (veja mundo_dado)
+uniform vec3 ver_cam = vec3(0.0);
+uniform int ver_modo = 0;  // ver por dentro: xy = onde (x, z), z = raio (0 = sem corte), w = altura do mundo acima da qual some
 
 // 1 debaixo de um teto escondido (dentro de uma construção), 0 fora.
 float interior(vec3 p) {
@@ -72,6 +77,22 @@ void fragment() {
 	if (!IN_SHADOW_PASS && corte.z > 0.0 && pm.y > corte.w) {
 		float dc = length(pm.xz - corte.xy);
 		if (dc < corte.z && h(floor(FRAGCOORD.xy)) > smoothstep(corte.z * 0.7, corte.z, dc)) discard;
+	}
+	if (!IN_SHADOW_PASS) {
+		// só a aparência: a sombra continua (o telhado escondido ainda faz sombra, a parede transparente também)
+		vec3 nw0 = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		if (transp_obj > 0.0 && h(floor(FRAGCOORD.xy) + 0.37) < transp_obj) discard;
+		if (contorno_obj && abs(dot(nw0, normalize(ver_cam - pm))) > 0.32) discard;
+		if (ver_modo > 0 && ver_por.w > 0.0) {
+			vec3 dd = ver_por.xyz - ver_cam;
+			float tt = dot(pm - ver_cam, dd) / max(dot(dd, dd), 0.0001);
+			if (tt > 0.0 && tt < 0.97 && pm.y > ver_por.y - 0.75) {
+				float dist = length(pm - (ver_cam + dd * tt));
+				float kk = 1.0 - smoothstep(ver_por.w * 0.55, ver_por.w, dist);
+				if (ver_modo == 1 && h(floor(FRAGCOORD.xy) + 0.71) < kk * 0.85) discard;
+				if (ver_modo == 2 && kk > 0.5 && abs(dot(nw0, normalize(ver_cam - pm))) > 0.32) discard;
+			}
+		}
 	}
 	int m = clamp(int(floor(UV.x + 0.5)), 0, 63);
 	if (troca[m] > 0) {

@@ -26,6 +26,8 @@ static func instalar(id: String, pasta_projetos: String, do_zero := false) -> St
 			_combate(p)
 		"conversa":
 			_conversa(p)
+		"cameras":
+			_cameras(p)
 	p.salvar()
 	return destino
 
@@ -310,3 +312,158 @@ static func _apagar(caminho: String) -> void:
 	for d in dir.get_directories():
 		_apagar(caminho.path_join(d))
 	DirAccess.remove_absolute(caminho)
+
+
+# --- câmeras e interiores -------------------------------------------------------------------------
+
+## Oito exemplos de câmera feitos só com as caixinhas e as ferramentas do Studio (para abrir e mexer):
+## 1 a 8 trocam a câmera (isométrica, terceira pessoa, primeira pessoa, de cima, lateral, estratégica,
+## cinematográfica, livre); a casa tira o telhado e muda a câmera quando você entra (região com altura);
+## a arena afasta a câmera; o mirante mostra a casa por 3 segundos; o guarda fecha a câmera para conversar;
+## a câmera da porta aparece no canto da tela; o fantasma é transparente.
+static func _cameras(p: CowProjeto) -> void:
+	var b := _base(p)
+	# lugares secos e com espaço em volta do herói, um longe do outro
+	var ter := CowTerreno.de_json((p.mundos[p.mundo_inicial] as Dictionary).get("terreno"))
+	var usados: Array = [b]
+	var casa := _lugar_seco(ter, b, usados, 7.0, 3.5)
+	var arena := _lugar_seco(ter, b, usados, 9.0, 5.5)
+	var mirante := _lugar_seco(ter, b, usados, 6.0, 2.0)
+	var guarda := _lugar_seco(ter, b, usados, 5.0, 2.0)
+	var fantasma := _lugar_seco(ter, b, usados, 5.0, 1.0)
+	_abrir_espaco(p, [casa, arena], 5.8)
+	_abrir_espaco(p, [mirante, guarda, fantasma], 2.5)
+	var ents := _ents(p)
+	# a casa: quatro paredes (uma com porta), piso e telhado — as peças de construção de sempre
+	var paredes := []
+	for lado: Array in [[Vector3(-2.5, 0, -2), Vector3(2.5, 0, -2)], [Vector3(2.5, 0, -2), Vector3(2.5, 0, 2)], [Vector3(2.5, 0, 2), Vector3(-2.5, 0, 2)], [Vector3(-2.5, 0, 2), Vector3(-2.5, 0, -2)]]:
+		var a: Vector3 = casa + lado[0]
+		var c: Vector3 = casa + lado[1]
+		var d := Vector2(c.x - a.x, c.z - a.z)
+		var w := {"modelo": "parede", "nome": "", "props": {"posicao": (a + c) * 0.5, "giro": rad_to_deg(atan2(-d.y, d.x)), "comprimento": d.length(), "altura": 2.8, "espessura": 0.2, "material": float(Catalogo.id_de("Madeira")), "tinta": 19.0}}
+		ents.append(w)
+		paredes.append(w)
+	var porta := CowConstrucao.abrir(p, paredes[2]["props"], casa + Vector3(0, 0, 2), "porta")
+	if not porta.is_empty():
+		paredes[2]["props"]["aberturas"] = porta["aberturas"]
+		ents.append({"modelo": porta["modelo"], "nome": "", "props": porta["props"]})
+	ents.append({"modelo": "piso", "nome": "", "props": {"posicao": casa, "largura": 5.0, "fundo": 4.0, "material": float(Catalogo.id_de("Madeira")), "tinta": 18.0}})
+	ents.append({"modelo": "telhado", "nome": "", "props": {"posicao": casa + Vector3(0, 2.8, 0), "largura": 5.4, "fundo": 4.4, "inclinacao": 0.7, "material": float(maxi(Catalogo.id_de("Telha"), 1)), "tinta": 16.0}})
+	# as câmeras guardadas (Mundo › Câmeras)
+	var cams := {
+		"cam_arena": ["Arena (de longe)", "Estratégica", {"zoom": 34.0, "inclinacao": 60.0, "suavidade": 0.7}],
+		"cam_casa": ["Casa por dentro", "Vista superior", {"zoom": 9.0, "inclinacao": 70.0, "giro": 20.0}],
+		"cam_conversa": ["Conversa", "Cinematográfica", {"distancia": 4.5, "altura": 1.4, "fov": 35.0, "giro": 200.0}],
+		"cam_porta": ["Câmera da porta", "Fixa", {"projecao": "perspectiva", "ponto": [casa.x, 1.0, casa.z + 3.0], "inclinacao": 30.0, "giro": 30.0, "zoom": 7.0, "fov": 55.0}],
+	}
+	for id: String in cams:
+		var cc := CowCamera.nova(str(cams[id][0]), str(cams[id][1]))
+		cc.merge(cams[id][2], true)
+		p.cameras[id] = cc
+	# as regiões (Mundo › Regiões): a de dentro da casa tem altura, para valer só no térreo
+	var w0: Dictionary = p.mundos[p.mundo_inicial]
+	var regs: Array = w0.get("regioes", []) if w0.get("regioes") is Array else []
+	var r_casa := CowRegiao.nova("r_casa", "Dentro da casa", "retangulo", [[casa.x - 2.4, casa.z - 1.9], [casa.x + 2.4, casa.z + 1.9]])
+	r_casa["alto"] = 2.5
+	regs.append(r_casa)
+	regs.append(CowRegiao.nova("r_arena", "Arena", "circulo", [[arena.x, arena.z], [arena.x + 5.0, arena.z]]))
+	regs.append(CowRegiao.nova("r_mirante", "Mirante", "circulo", [[mirante.x, mirante.z], [mirante.x + 1.6, mirante.z]]))
+	regs.append(CowRegiao.nova("r_guarda", "Perto do guarda", "circulo", [[guarda.x, guarda.z], [guarda.x + 2.2, guarda.z]]))
+	w0["regioes"] = regs
+	# a arena: um círculo de pedras para se ver de longe
+	for i in 10:
+		var ang := TAU * i / 10.0
+		ents.append({"modelo": "pedra", "nome": "", "props": {"posicao": arena + Vector3(cos(ang), 0, sin(ang)) * 5.0, "giro": randf() * 360.0}})
+	ents.append({"modelo": "fogueira", "nome": "", "props": {"posicao": mirante + Vector3(0, 0, -1.2)}})
+	# o guarda e o fantasma (cópias do guerreiro com outras cores)
+	_modelo(p, "guarda", "Guarda", _recolorir(p, "guerreiro", "guarda", {15: 18, 16: 19, 25: 20}), [_pr("solido", "sim_nao", true)])
+	ents.append({"modelo": "guarda", "nome": "Guarda", "props": {"posicao": guarda, "giro": 160.0}})
+	var gf := CowGrafo.new()
+	gf.id = "fantasma"
+	gf.nome = "Fantasma transparente"
+	var nasce := gf.novo_no("ev.nascer", {}, Vector2(40, 60))
+	var vis := gf.novo_no("fx.visao", {"como": "transparente", "força": 0.6, "segundos": 0.0}, Vector2(280, 60))
+	gf.ligar(nasce, "então", vis, ">")
+	p.regras["fantasma"] = gf
+	_modelo(p, "fantasma", "Fantasma", _recolorir(p, "guerreiro", "fantasma", {15: 1, 16: 1, 25: 2}), [], ["fantasma"])
+	ents.append({"modelo": "fantasma", "nome": "Fantasma", "props": {"posicao": fantasma, "giro": 90.0}})
+	# as regras do Mundo: 1 a 8 trocam a câmera; as regiões mudam a câmera e voltam
+	var g := CowGrafo.new()
+	g.id = "cameras"
+	g.nome = "Câmeras: teclas e regiões"
+	var y := 40.0
+	var teclas := ["Isométrica", "Terceira pessoa", "Primeira pessoa", "Vista superior", "Lateral", "Estratégica", "Cinematográfica", "Livre"]
+	for i in teclas.size():
+		var t := g.novo_no("ev.tecla", {"tecla": str(i + 1)}, Vector2(40, y))
+		var u := g.novo_no("jog.usar_camera", {"câmera": teclas[i], "segundos": 0.8, "curva": "suave", "guardar a anterior": false}, Vector2(280, y))
+		g.ligar(t, "então", u, ">")
+		y += 110.0
+	var x2 := 700.0
+	y = 40.0
+	for par: Array in [["Dentro da casa", "Casa por dentro"], ["Arena", "Arena (de longe)"], ["Perto do guarda", "Conversa"]]:
+		var en := g.novo_no("ev.entrar_regiao", {"região": par[0]}, Vector2(x2, y))
+		var us := g.novo_no("jog.usar_camera", {"câmera": par[1], "segundos": 1.0, "curva": "suave"}, Vector2(x2 + 240, y))
+		g.ligar(en, "então", us, ">")
+		var sa := g.novo_no("ev.sair_regiao", {"região": par[0]}, Vector2(x2, y + 110))
+		var vo := g.novo_no("jog.voltar_camera", {"segundos": 1.0, "curva": "suave"}, Vector2(x2 + 240, y + 110))
+		g.ligar(sa, "então", vo, ">")
+		y += 240.0
+	var em := g.novo_no("ev.entrar_regiao", {"região": "Mirante"}, Vector2(x2, y))
+	var ol := g.novo_no("jog.olhar_para", {"ponto": casa, "por quanto tempo": 3.0, "ida": 1.0}, Vector2(x2 + 240, y))
+	g.ligar(em, "então", ol, ">")
+	p.regras["cameras"] = g
+	(p.modelos[CowProjeto.MUNDO]["regras"] as Array).append("cameras")
+	# a tela: a câmera da porta no canto e a dica das teclas
+	var td := CowTela.nova("cameras_hud", "Câmeras (dica e câmera da porta)")
+	var tx := CowTela.elemento("texto", "dica")
+	tx["ancora"] = "topo"
+	tx["pos"] = [0.0, 16.0]
+	tx["tam"] = [1100.0, 34.0]
+	tx["alinhar"] = "meio"
+	tx["fonte"] = 20.0
+	tx["tam"] = [1300.0, 34.0]
+	tx["texto"] = "1 a 8 trocam a câmera · entre na casa, na arena, no mirante, perto do guarda · botão direito gira"
+	var vc := CowTela.elemento("camera", "porta")
+	vc["ancora"] = "topo_dir"
+	vc["pos"] = [20.0, 70.0]
+	vc["tam"] = [320.0, 200.0]
+	vc["camera"] = "Câmera da porta"
+	vc["quadros"] = 6.0
+	vc["raio"] = 14.0
+	var rot := CowTela.elemento("texto", "porta_nome")
+	rot["ancora"] = "topo_dir"
+	rot["pos"] = [20.0, 272.0]
+	rot["tam"] = [320.0, 26.0]
+	rot["fonte"] = 16.0
+	rot["texto"] = "câmera da porta"
+	td["elementos"] = [tx, vc, rot]
+	p.telas["cameras_hud"] = td
+
+
+## Um lugar seco (sem água num raio "folga") a uns "dist" metros de "perto", longe dos "usados" (o lugar
+## achado entra em "usados").
+static func _lugar_seco(ter: CowTerreno, perto: Vector3, usados: Array, dist: float, folga: float) -> Vector3:
+	var melhor := perto + Vector3(dist, 0, 0)
+	var nota := -INF
+	for r: float in [dist, dist + 3.0, dist + 6.0]:
+		for k in 24:
+			var c := perto + Vector3(cos(k * TAU / 24.0), 0, sin(k * TAU / 24.0)) * r
+			if ter and not ter.dentro(c.x, c.z, folga + 1.0):
+				continue
+			var seco := true
+			if ter:
+				for dx: float in [-folga, 0.0, folga]:
+					for dz: float in [-folga, 0.0, folga]:
+						if ter.tipo_em(c.x + dx, c.z + dz) == CowTerreno.AGUA or ter.liquido_em(c.x + dx, c.z + dz) != "":
+							seco = false
+			if not seco:
+				continue
+			var longe := INF
+			for u: Vector3 in usados:
+				longe = minf(longe, Vector2(u.x - c.x, u.z - c.z).length())
+			var n := minf(longe, dist + folga * 2.0) - (r - dist) * 0.5
+			if n > nota:
+				nota = n
+				melhor = c
+	usados.append(melhor)
+	return Vector3(snappedf(melhor.x, 0.5), 0.0, snappedf(melhor.z, 0.5))

@@ -142,10 +142,11 @@ func _ready() -> void:
 	var dc := CowTema.dobravel("Câmera do jogo")
 	v.add_child(dc[0])
 	var cc: VBoxContainer = dc[1]
-	cc.add_child(CowTema.explica("Como a câmera começa no jogo (as caixinhas \"Ângulo da câmera\" mudam durante o jogo). Mexer aqui também muda a vista do editor, para você ver."))
+	cc.add_child(CowTema.explica("Como a câmera começa no jogo quando o mundo não escolheu uma câmera em Mundo › Câmeras (lá tem terceira pessoa, primeira pessoa, lateral e as suas). Mexer aqui também muda a vista do editor, para você ver."))
 	_slider(cc, "camera_inclinacao", "Inclinação", 10.0, 89.9, 0.5, "%.1f°", "O quanto a câmera olha de cima: 35° é o isométrico clássico, 90° é de cima, 20° é mais de lado")
 	_caixa(cc, "camera_perspectiva", "Perspectiva", "Ligada: o que está perto fica maior. Desligada: a projeção do isométrico (tudo do mesmo tamanho)")
 	_slider(cc, "camera_fov", "Campo de visão", 20.0, 90.0, 1.0, "%d°", "Só com perspectiva: quanto a câmera abre (pouco = teleobjetiva, muito = grande-angular)")
+	_caixa(cc, "ceu", "Céu atrás do mundo", "Com a câmera baixa (terceira e primeira pessoa, lateral), o fundo vira céu com a cor da hora e da névoa. Desligado: fundo preto")
 	_caixa(mais, "resolucao_dinamica", "Resolução dinâmica", "Quando o jogo fica pesado, a luz é calculada numa tela menor (até a metade) e volta sozinha quando sobra tempo; as letras continuam nítidas")
 	var pad := CowTema.botao("Voltar ao padrão", "Põe todos os valores como vieram")
 	pad.pressed.connect(func() -> void:

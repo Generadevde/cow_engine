@@ -17,7 +17,7 @@ const SECOES := [
 	["efeitos", "Efeitos", ["efeitos"]],
 	["sons", "Sons e músicas", ["sons", "musicas"]],
 	["mentes", "Mentes (IA)", ["mentes"]],
-	["mundos", "Mundos", ["mundos", "biomas", "climas", "liquidos", "pinceis", "carimbos"]],
+	["mundos", "Mundos", ["mundos", "biomas", "climas", "liquidos", "pinceis", "carimbos", "cameras"]],
 	["dados", "Dados e começo do jogo", ["bancos", "jogo"]],
 ]
 const NOMES_CATS := {
@@ -26,6 +26,7 @@ const NOMES_CATS := {
 	"conversas": "Conversas", "cenas": "Cenas", "missoes": "Missões", "pecas": "Peças", "efeitos": "Efeitos", "sons": "Sons",
 	"musicas": "Músicas", "mentes": "Mentes", "mundos": "Mundos", "biomas": "Biomas", "climas": "Climas", "liquidos": "Líquidos",
 	"pinceis": "Pincéis de coisas", "carimbos": "Carimbos", "bancos": "Bancos de dados", "jogo": "Começo do jogo",
+	"cameras": "Câmeras",
 }
 ## Em cada estúdio, o que aparece primeiro (aberto); o resto fica em "Outros recursos do projeto".
 const RELEVANTES := {
@@ -45,11 +46,11 @@ const ESTUDIO := {
 	"materiais": "Materiais", "cores": "Materiais", "animacoes": "Animação", "telas": "Telas", "componentes": "Telas",
 	"conversas": "Telas", "cenas": "Telas", "missoes": "Telas", "pecas": "Peças", "efeitos": "Efeitos", "sons": "Som",
 	"musicas": "Som", "mentes": "IA", "mundos": "Mundo", "biomas": "Mundo", "climas": "Mundo", "liquidos": "Mundo",
-	"pinceis": "Mundo", "carimbos": "Mundo",
+	"pinceis": "Mundo", "carimbos": "Mundo", "cameras": "Mundo",
 }
 ## Categorias guardadas como {id: {"nome": ...}} (renomear, duplicar e apagar do jeito comum).
 const COMUNS := ["poderes", "animacoes", "telas", "componentes", "conversas", "cenas", "missoes", "efeitos", "sons", "musicas",
-	"mentes", "mundos", "biomas", "climas", "liquidos", "pinceis", "carimbos", "bancos"]
+	"mentes", "mundos", "biomas", "climas", "liquidos", "pinceis", "carimbos", "bancos", "cameras"]
 
 var studio: CowStudio
 
@@ -78,6 +79,7 @@ func _colecao(cat: String) -> Dictionary:
 		"liquidos": return p.liquidos
 		"pinceis": return p.pinceis
 		"carimbos": return p.carimbos
+		"cameras": return p.cameras
 		"bancos": return p.bancos
 	return {}
 
@@ -130,6 +132,9 @@ func itens(cat: String) -> Array:
 				if cat == "mundos" and k == p.mundo_inicial:
 					r[-1]["extra"] = "começo"
 					r[-1]["dica"] = "O jogo começa neste mundo"
+				if cat == "cameras" and k == p.camera_inicial:
+					r[-1]["extra"] = "começo"
+					r[-1]["dica"] = "O jogo começa com esta câmera"
 	if cat != "materiais" and cat != "cores":
 		r.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a["nome"]).naturalnocasecmp_to(str(b["nome"])) < 0)
 	if cat == "modelos":
@@ -238,7 +243,7 @@ func abrir(cat: String, id: String) -> void:
 				s.pecas._abrir(str(_p().pecas.get(id, "")))
 		"mundos":
 			s.mundo.abrir_mundo(id)
-		"biomas", "climas", "liquidos", "pinceis", "carimbos":
+		"biomas", "climas", "liquidos", "pinceis", "carimbos", "cameras":
 			s.mundo.escolher_recurso(cat, id)
 
 
@@ -328,8 +333,8 @@ func novos(cat: String) -> Array:
 			return [["Mundo novo", func() -> void:
 				ir.call("Mundo")
 				s.mundo._novo_mundo()]]
-		"biomas", "climas", "liquidos", "pinceis", "carimbos":
-			return [[{"biomas": "Bioma novo", "climas": "Clima novo", "liquidos": "Líquido novo", "pinceis": "Pincel de coisas novo", "carimbos": "Carimbo novo"}[cat], func() -> void:
+		"biomas", "climas", "liquidos", "pinceis", "carimbos", "cameras":
+			return [[{"biomas": "Bioma novo", "climas": "Clima novo", "liquidos": "Líquido novo", "pinceis": "Pincel de coisas novo", "carimbos": "Carimbo novo", "cameras": "Câmera nova"}[cat], func() -> void:
 				ir.call("Mundo")
 				s.mundo.novo_recurso(cat)]]
 	return []

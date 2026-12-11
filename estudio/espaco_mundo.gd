@@ -6,8 +6,8 @@ extends HBoxContainer
 signal mudou
 signal recado(texto: String)
 
-enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO, CONSTRUIR, REGIAO, GERAR, BIOMA }
-const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos", "Construir", "Regiões", "Gerar", "Biomas"]
+enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO, CONSTRUIR, REGIAO, GERAR, BIOMA, CAMERA }
+const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos", "Construir", "Regiões", "Gerar", "Biomas", "Câmeras"]
 const DICAS := [
 	"Clique numa coisa para escolher. Arraste para mudar de lugar. Delete apaga. R gira.",
 	"Clique e arraste para pintar o chão do tipo escolhido.",
@@ -21,9 +21,10 @@ const DICAS := [
 	"Arraste para desenhar uma região (cidade, reino, zona perigosa). Clique numa região para escolher e dar valores a ela.",
 	"Gera o mundo (ou a área marcada) com as suas regras \"Ao gerar o mundo\". As áreas protegidas não mudam.",
 	"Os seus biomas (à direita). Arraste para pintar o bioma escolhido; \"Gerar com os biomas\" faz o mundo todo.",
+	"As câmeras do jogo: crie, ajuste e veja por elas. Arraste no mapa para marcar até onde a câmera vai; com a câmera fixa, clique para pôr onde ela olha.",
 ]
 ## As ferramentas agrupadas pelo que se quer fazer.
-const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR, F.PINCEL, F.CARIMBO]], ["Construir", [F.CONSTRUIR]], ["Regiões e geração", [F.REGIAO, F.GERAR, F.BIOMA]], ["Apagar", [F.APAGAR]]]
+const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR, F.PINCEL, F.CARIMBO]], ["Construir", [F.CONSTRUIR]], ["Regiões e geração", [F.REGIAO, F.GERAR, F.BIOMA]], ["Câmeras", [F.CAMERA]], ["Apagar", [F.APAGAR]]]
 const MODOS_CONSTRUIR := [["sala", "Sala", "Piso com quatro paredes (arraste)"], ["parede", "Parede", "Uma parede (arraste de uma ponta à outra)"],
 	["piso", "Piso", "Só o piso (arraste)"], ["telhado", "Telhado", "Telhado de duas águas em cima das paredes deste andar (arraste)"],
 	["porta", "Porta", "Clique numa parede: abre um buraco e põe uma porta que abre com E"], ["janela", "Janela", "Clique numa parede: abre um buraco com janela"],
@@ -82,6 +83,11 @@ var semente_gerar := 1
 var limpar_antes := true
 var _reg_a: Variant = null
 var _reg_b: Variant = null
+var camera_escolhida := ""  ## id da câmera do projeto escolhida em Câmeras
+var _ver_camera := false  ## a vista do editor olha pela câmera escolhida
+var _cam_teste := {}  ## o teste de transição andando: {"t0", "de", "para", "dur"}
+var _cam_a: Variant = null  ## o canto do limite sendo arrastado
+var _cam_b: Variant = null
 var _con_a: Variant = null
 var _con_b: Variant = null
 var _semente := 1
@@ -378,6 +384,10 @@ func escolher_recurso(cat: String, id: String) -> void:
 			escolher_ferramenta(F.PINTAR)
 		"climas":
 			escolher_ferramenta(F.BIOMA)
+		"cameras":
+			camera_escolhida = id
+			escolher_ferramenta(F.CAMERA)
+			_mostrar_dir()
 
 
 ## Cria pelo explorador.
@@ -391,6 +401,11 @@ func novo_recurso(cat: String) -> void:
 		"carimbos", "biomas", "climas", "liquidos":
 			escolher_recurso(cat, "")
 			recado.emit("Crie no inspetor, à direita (o botão \"+\" da ferramenta).")
+		"cameras":
+			var idc := CowProjeto.id_de("Camera", projeto.cameras)
+			projeto.cameras[idc] = CowCamera.nova("Câmera %d" % (projeto.cameras.size() + 1), "Terceira pessoa")
+			mudou.emit()
+			escolher_recurso("cameras", idc)
 
 
 func elemento_atual() -> String:
@@ -399,6 +414,10 @@ func elemento_atual() -> String:
 
 
 func escolher_ferramenta(f: int) -> void:
+	if f != F.CAMERA and (_ver_camera or not _cam_teste.is_empty()):
+		_ver_camera = false
+		_cam_teste = {}
+		_vista_camera_normal()
 	ferramenta = f
 	if f != F.BIOMA and ver_ar_bioma:
 		ver_ar_bioma = false
@@ -447,6 +466,8 @@ func escolher_ferramenta(f: int) -> void:
 			_controle_pincel()
 		F.CONSTRUIR:
 			_painel_construir_esq()
+		F.CAMERA:
+			_cameras_esq()
 		F.REGIAO:
 			var hf := HBoxContainer.new()
 			_esq_extra.add_child(hf)
@@ -676,6 +697,12 @@ func _comecar(pos: Vector2) -> void:
 		_arrastando = false
 		return
 	match ferramenta:
+		F.CAMERA:
+			if no_chao == null or not projeto.cameras.has(camera_escolhida):
+				return
+			_cam_a = Vector2(no_chao.x, no_chao.z)
+			_cam_b = _cam_a
+			return
 		F.REGIAO:
 			if no_chao == null:
 				return
@@ -741,6 +768,9 @@ func _continuar(pos: Vector2) -> void:
 	if p == null:
 		return
 	match ferramenta:
+		F.CAMERA:
+			if _cam_a != null:
+				_cam_b = Vector2(p.x, p.z)
 		F.REGIAO:
 			if _reg_a != null:
 				_reg_b = Vector2(p.x, p.z)
@@ -1280,6 +1310,8 @@ func _terminar() -> void:
 		_construir_arraste()
 	if ferramenta == F.REGIAO and _reg_a != null:
 		_regiao_arraste()
+	if ferramenta == F.CAMERA and _cam_a != null:
+		_camera_arraste()
 	if _malha_suja:
 		vista.usar_terreno(_terreno)
 		_malha_suja = false
@@ -1293,6 +1325,8 @@ func _process(delta: float) -> void:
 	_acompanhar_geracao()
 	if not is_visible_in_tree():
 		return
+	if not _cam_teste.is_empty():
+		_passo_teste_camera()
 	_sobre.queue_redraw()
 	_t_malha -= delta
 	if _malha_suja and _t_malha <= 0.0:
@@ -1363,6 +1397,9 @@ func _mostrar_dir() -> void:
 		return
 	if ferramenta == F.REGIAO:
 		_painel_regiao()
+		return
+	if ferramenta == F.CAMERA:
+		_painel_camera()
 		return
 	if ferramenta == F.GERAR:
 		_painel_gerar()
@@ -1935,6 +1972,8 @@ func _botao_dir(texto: String, dica: String, f: Callable) -> void:
 func _desenhar_sobre() -> void:
 	if _terreno == null:
 		return
+	if ferramenta == F.CAMERA:
+		_desenhar_camera()
 	if ver_bloqueios:
 		_desenhar_bloqueios()
 	var cor := Color(CowTema.AMBAR, 0.9)
@@ -2624,6 +2663,13 @@ func _painel_regiao() -> void:
 	_deslizante(_dir, "Prioridade", "Quando regiões se sobrepõem, a de prioridade maior vem primeiro", float(r.get("prioridade", 0.0)), -10.0, 10.0, 1.0, func(v: float) -> void:
 		r["prioridade"] = v
 		mudou.emit())
+	_dir.add_child(CowTema.explica("Altura: para a região ser uma caixa (o andar de cima, o porão, o céu sobre a cidade). Metros acima do chão; \"até\" 0 = sem limite."))
+	_deslizante(_dir, "Altura: de", "A região começa tantos metros acima do chão", float(r.get("baixo", 0.0)), 0.0, 60.0, 0.5, func(v: float) -> void:
+		r["baixo"] = v
+		mudou.emit())
+	_deslizante(_dir, "Altura: até", "A região vai até tantos metros acima do chão (0 = sem limite)", float(r.get("alto", 0.0)), 0.0, 120.0, 0.5, func(v: float) -> void:
+		r["alto"] = v
+		mudou.emit())
 	var cp := CheckBox.new()
 	cp.text = "Protegida (a geração não mexe aqui)"
 	cp.tooltip_text = "Para guardar o que você fez à mão quando gerar ou regenerar o mundo"
@@ -3212,3 +3258,362 @@ func _gerador_exemplo() -> void:
 		m["regras"].append(g.id)
 	mudou.emit()
 	recado.emit("Regra \"%s\" criada no Mundo. Aperte Gerar; depois mude ela no espaço Lógica." % g.nome)
+
+
+# --- câmeras ------------------------------------------------------------------------------
+
+## A lista das câmeras do projeto (à esquerda) e o botão de criar uma a partir de uma pronta.
+func _cameras_esq() -> void:
+	_esq_extra.add_child(CowTema.titulo("Câmeras do jogo"))
+	for id: String in projeto.cameras:
+		var c: Dictionary = projeto.cameras[id]
+		var marca := ("● " if id == camera_escolhida else "") + ("★ " if projeto.camera_inicial == id else "")
+		var b := CowTema.botao(marca + str(c.get("nome", id)), "Escolher esta câmera" + (" (é a do começo do jogo)" if projeto.camera_inicial == id else ""))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(func() -> void:
+			camera_escolhida = id
+			if _ver_camera:
+				_vista_pela_camera()
+			escolher_ferramenta(F.CAMERA)
+			_mostrar_dir())
+		_esq_extra.add_child(b)
+	_esq_extra.add_child(CowTema.rotulo("Nova, a partir de:", 12, CowTema.APAGADO))
+	var g := GridContainer.new()
+	g.columns = 2
+	_esq_extra.add_child(g)
+	for pr: Array in CowCamera.PRONTAS:
+		var b2 := CowTema.botao(str(pr[0]), str(pr[1]))
+		b2.pressed.connect(func() -> void:
+			var id2 := CowProjeto.id_de("Camera", projeto.cameras)
+			var nome := str(pr[0])
+			var n := 2
+			while projeto.cameras.values().any(func(x: Dictionary) -> bool: return str(x.get("nome", "")) == nome):
+				nome = "%s %d" % [pr[0], n]
+				n += 1
+			projeto.cameras[id2] = CowCamera.nova(nome, str(pr[0]))
+			camera_escolhida = id2
+			mudou.emit()
+			if _ver_camera:
+				_vista_pela_camera()
+			escolher_ferramenta(F.CAMERA)
+			_mostrar_dir())
+		g.add_child(b2)
+
+
+## O painel da câmera escolhida: tudo o que ela tem, com a vista mostrando ao vivo.
+func _painel_camera() -> void:
+	_dir.add_child(CowTema.titulo("Câmera"))
+	if not projeto.cameras.has(camera_escolhida):
+		_dir.add_child(CowTema.explica("Uma câmera é um jeito de olhar o jogo: isométrica, de cima, terceira pessoa, primeira pessoa, lateral, estratégica, cinematográfica, fixa ou livre — ou a sua mistura. Crie uma à esquerda a partir de uma pronta e ajuste aqui. As regras trocam de câmera durante o jogo com \"Usar câmera\" (aos poucos, com a curva que você quiser) e mudam uma coisa dela com \"Mudar a câmera\"."))
+		if projeto.camera_inicial != "":
+			_botao_dir("Começar o jogo com o ângulo de Letras e zoom", "Tira a câmera do começo", func() -> void:
+				projeto.camera_inicial = ""
+				mudou.emit()
+				escolher_ferramenta(F.CAMERA))
+		return
+	var c: Dictionary = projeto.cameras[camera_escolhida]
+	var muda := func() -> void:
+		mudou.emit()
+		if _ver_camera:
+			_vista_pela_camera()
+	_dir.add_child(CowPainelModelo._campo_texto(str(c.get("nome", "")), func(t: String) -> void:
+		if t.strip_edges() != "":
+			c["nome"] = t.strip_edges()
+			mudou.emit()
+			escolher_ferramenta(F.CAMERA), 120, "Nome da câmera (\"Usar câmera\" usa este nome)"))
+	var hv := GridContainer.new()
+	hv.columns = 2
+	_dir.add_child(hv)
+	var bv := CowTema.botao("Ver por ela", "A vista do editor passa a olhar como esta câmera (aperte de novo para voltar)")
+	bv.toggle_mode = true
+	bv.button_pressed = _ver_camera
+	bv.toggled.connect(func(on: bool) -> void:
+		_ver_camera = on
+		if on:
+			_vista_pela_camera()
+		else:
+			_vista_camera_normal())
+	hv.add_child(bv)
+	var bt := CowTema.botao("Testar a troca", "A vista vai da câmera de agora até esta, aos poucos, com a curva escolhida")
+	bt.pressed.connect(func() -> void: _testar_transicao(c))
+	hv.add_child(bt)
+	var bi := CowTema.botao("★ Usar no começo" if projeto.camera_inicial != camera_escolhida else "★ É a do começo (tirar)", "A câmera do começo do jogo")
+	bi.pressed.connect(func() -> void:
+		projeto.camera_inicial = "" if projeto.camera_inicial == camera_escolhida else camera_escolhida
+		mudou.emit()
+		escolher_ferramenta(F.CAMERA)
+		_mostrar_dir())
+	_dir.add_child(bi)
+	# começar de uma pronta
+	_dir.add_child(CowTema.secao("Como ela olha"))
+	var cp := CheckBox.new()
+	cp.text = "Perspectiva"
+	cp.tooltip_text = "O que está perto fica maior (desligada: tudo do mesmo tamanho, como no isométrico)"
+	cp.button_pressed = str(c.get("projecao", "orto")) == "perspectiva"
+	cp.toggled.connect(func(on: bool) -> void:
+		c["projecao"] = "perspectiva" if on else "orto"
+		muda.call()
+		_mostrar_dir())
+	_dir.add_child(cp)
+	var persp := str(c.get("projecao", "orto")) == "perspectiva"
+	var pp1 := bool(c.get("primeira_pessoa", false))
+	_caixa_cam(c, "primeira_pessoa", "Primeira pessoa", muda, true)
+	_desl_cam("Inclinação", "Graus: 90 = de cima, 35 = isométrico, 5 = de lado" + (" (na primeira pessoa, negativo olha para cima)" if pp1 else ""), float(c.get("inclinacao", 35.264)), -85.0 if pp1 else 1.0, 89.9, 0.5, func(v: float) -> void:
+		c["inclinacao"] = v
+		muda.call())
+	_desl_cam("Giro", "De que lado ela olha (graus)", float(c.get("giro", 45.0)), 0.0, 359.0, 1.0, func(v: float) -> void:
+		c["giro"] = v
+		muda.call())
+	if not (persp and (float(c.get("distancia", 0.0)) > 0.0 or pp1)):
+		_desl_cam("Zoom", "Quantos metros a tela mostra de altura", float(c.get("zoom", 16.0)), 2.0, 200.0, 0.5, func(v: float) -> void:
+			c["zoom"] = v
+			muda.call())
+	if persp:
+		if not pp1:
+			_desl_cam("Distância", "Metros da câmera até quem ela segue (0 = o que o zoom pede)", float(c.get("distancia", 0.0)), 0.0, 60.0, 0.25, func(v: float) -> void:
+				c["distancia"] = v
+				muda.call()
+				_mostrar_dir())
+		_desl_cam("Campo de visão", "Graus: pouco = lente fechada, muito = grande-angular", float(c.get("fov", 45.0)), 15.0, 110.0, 1.0, func(v: float) -> void:
+			c["fov"] = v
+			muda.call())
+	_desl_cam("Altura do olhar", "O ponto olhado fica tantos metros acima de quem segue (1,6 = a cabeça)", float(c.get("altura", 0.0)), 0.0, 10.0, 0.05, func(v: float) -> void:
+		c["altura"] = v
+		muda.call())
+	_desl_cam("Para o lado", "Metros para o lado (câmera de ombro)", float(c.get("deslocamento_x", 0.0)), -5.0, 5.0, 0.05, func(v: float) -> void:
+		c["deslocamento_x"] = v
+		muda.call())
+	_desl_cam("Para a frente", "Metros para a frente (ver mais do que vem)", float(c.get("deslocamento_z", 0.0)), -10.0, 10.0, 0.1, func(v: float) -> void:
+		c["deslocamento_z"] = v
+		muda.call())
+	_dir.add_child(CowTema.secao("Como ela anda"))
+	_desl_cam("Suavidade", "0 = gruda em quem segue; 1 = vem bem devagar", float(c.get("suavidade", 0.6)), 0.0, 1.0, 0.05, func(v: float) -> void:
+		c["suavidade"] = v
+		mudou.emit())
+	_caixa_cam(c, "giro_segue", "Fica atrás de quem segue", muda, false)
+	_caixa_cam(c, "fixa", "Fixa num ponto", muda, true)
+	_caixa_cam(c, "livre", "Livre (setas)", muda, true)
+	_dir.add_child(CowTema.secao("Controles"))
+	_caixa_cam(c, "mouse_girar", "Botão direito gira", muda, false)
+	_caixa_cam(c, "roda_zoom", "Roda dá zoom", muda, false)
+	_desl_cam("Sensibilidade", "O quanto o mouse gira", float(c.get("sensibilidade", 1.0)), 0.1, 4.0, 0.1, func(v: float) -> void:
+		c["sensibilidade"] = v
+		mudou.emit())
+	_desl_cam("Zoom mínimo", "O mais perto que a roda chega (na terceira pessoa, a distância); 0 = o de Letras e zoom", float(c.get("zoom_min", 0.0)), 0.0, 100.0, 0.5, func(v: float) -> void:
+		c["zoom_min"] = v
+		mudou.emit())
+	_desl_cam("Zoom máximo", "O mais longe que a roda vai; 0 = o de Letras e zoom", float(c.get("zoom_max", 0.0)), 0.0, 300.0, 1.0, func(v: float) -> void:
+		c["zoom_max"] = v
+		mudou.emit())
+	_dir.add_child(CowTema.secao("O que fica no meio"))
+	_opcoes_cam(c, "obstaculos", "O que tapa a vista", [["nada", "Fica como está"], ["transparente", "Fica transparente"], ["contorno", "Vira só contorno"]], muda)
+	_opcoes_cam(c, "colisao", "Chão no meio", [["nada", "A câmera atravessa"], ["aproximar", "A câmera chega mais perto"]], muda)
+	_dir.add_child(CowTema.explica("Só a aparência muda: o que some continua lá (colide, faz sombra, ouve as regras). O telhado e os andares de cima somem sozinhos quando quem a câmera segue entra numa construção."))
+	_dir.add_child(CowTema.secao("Limites"))
+	var lim: Array = c.get("limites", [])
+	_dir.add_child(CowTema.explica("Arraste no mapa para marcar o retângulo de onde a câmera não sai (a sala, a arena, a borda do mapa)." if lim.size() < 4 else "A câmera fica entre (%.0f, %.0f) e (%.0f, %.0f). Arraste de novo para mudar." % [lim[0], lim[1], lim[2], lim[3]]))
+	if lim.size() >= 4:
+		_botao_dir("Tirar os limites", "", func() -> void:
+			c["limites"] = []
+			mudou.emit()
+			_mostrar_dir())
+	_dir.add_child(CowTema.secao("Começar de uma pronta"))
+	var gp := GridContainer.new()
+	gp.columns = 2
+	_dir.add_child(gp)
+	for pr: Array in CowCamera.PRONTAS:
+		var b3 := CowTema.botao(str(pr[0]), "Põe os valores da pronta \"%s\" nesta câmera (o nome fica)" % pr[0])
+		b3.pressed.connect(func() -> void:
+			var nome := str(c.get("nome", ""))
+			c.clear()
+			c.merge(CowCamera.nova(nome, str(pr[0])), true)
+			muda.call()
+			_mostrar_dir())
+		gp.add_child(b3)
+	_botao_dir("Apagar câmera", "", func() -> void:
+		if projeto.camera_inicial == camera_escolhida:
+			projeto.camera_inicial = ""
+		projeto.cameras.erase(camera_escolhida)
+		camera_escolhida = ""
+		if _ver_camera:
+			_ver_camera = false
+			_vista_camera_normal()
+		mudou.emit()
+		escolher_ferramenta(F.CAMERA)
+		_mostrar_dir())
+
+
+const DICAS_CAM := {
+	"primeira_pessoa": "A câmera fica nos olhos de quem segue (ele não é desenhado); o mouse olha em volta",
+	"giro_segue": "O giro vai sozinho para trás de quem a câmera segue",
+	"fixa": "Não segue ninguém: olha sempre para um ponto. Clique no mapa para pôr o ponto",
+	"livre": "Não segue ninguém: as setas do teclado andam com ela",
+	"mouse_girar": "Arrastar com o botão direito do mouse gira (e inclina) a câmera",
+	"roda_zoom": "A roda do mouse aproxima e afasta (na terceira pessoa, muda a distância)",
+}
+
+
+func _caixa_cam(c: Dictionary, chave: String, texto: String, muda: Callable, redesenha: bool) -> void:
+	var cb := CheckBox.new()
+	cb.text = texto
+	cb.tooltip_text = str(DICAS_CAM.get(chave, ""))
+	cb.button_pressed = bool(c.get(chave, false)) if chave != "roda_zoom" else bool(c.get(chave, true))
+	cb.toggled.connect(func(on: bool) -> void:
+		c[chave] = on
+		if on and chave == "fixa":
+			c["livre"] = false
+		elif on and chave == "livre":
+			c["fixa"] = false
+		muda.call()
+		if redesenha:
+			_mostrar_dir())
+	_dir.add_child(cb)
+
+
+func _opcoes_cam(c: Dictionary, chave: String, nome: String, opcoes: Array, muda: Callable) -> void:
+	var h := VBoxContainer.new()
+	h.add_child(CowTema.rotulo(nome, 13, CowTema.APAGADO))
+	var ob := OptionButton.new()
+	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for i in opcoes.size():
+		ob.add_item(str(opcoes[i][1]))
+		if str(c.get(chave, "nada")) == str(opcoes[i][0]):
+			ob.select(i)
+	ob.item_selected.connect(func(i: int) -> void:
+		c[chave] = str(opcoes[i][0])
+		muda.call())
+	h.add_child(ob)
+	_dir.add_child(h)
+
+
+## O que a vista do editor faz com uma câmera (a mesma conta do jogo, sem seguir ninguém).
+func _vista_com(c: Dictionary) -> void:
+	var persp := str(c.get("projecao", "orto")) == "perspectiva"
+	var pp1 := persp and bool(c.get("primeira_pessoa", false))
+	vista.perspectiva = persp
+	vista.fov = float(c.get("fov", 45.0))
+	vista.inclinacao = float(c.get("inclinacao", 35.264))
+	vista.primeira_pessoa = pp1
+	vista.distancia_cam = float(c.get("distancia", 0.0)) if persp and not pp1 else 0.0
+	vista.giro = float(c.get("giro", 45.0))
+	if bool(c.get("fixa", false)):
+		var pv: Variant = c.get("ponto", [0.0, 0.0, 0.0])
+		if pv is Array and (pv as Array).size() >= 3:
+			vista.alvo = Vector3(float(pv[0]), _terreno.altura_em(float(pv[0]), float(pv[2])) + float(pv[1]), float(pv[2]))
+	vista.pular_zoom(float(c.get("zoom", 16.0)))
+
+
+func _vista_pela_camera() -> void:
+	if projeto.cameras.has(camera_escolhida):
+		_vista_com(CowCamera.completa(projeto.cameras[camera_escolhida]))
+
+
+## A vista volta a ser a do editor (o ângulo de Letras e zoom).
+func _vista_camera_normal() -> void:
+	vista.perspectiva = bool(projeto.letras.get("camera_perspectiva", false))
+	vista.fov = float(projeto.letras.get("camera_fov", 45.0))
+	vista.inclinacao = float(projeto.letras.get("camera_inclinacao", 35.264))
+	vista.primeira_pessoa = false
+	vista.distancia_cam = 0.0
+
+
+## Anda da câmera de agora até "c" em 1,5 segundo, para ver como fica a troca no jogo.
+func _testar_transicao(c: Dictionary) -> void:
+	var de := {"inclinacao": vista.inclinacao, "giro": vista.giro, "zoom": vista.zoom, "fov": vista.fov, "distancia": vista.distancia_cam if vista.perspectiva else 0.0,
+		"projecao": "perspectiva" if vista.perspectiva else "orto", "primeira_pessoa": vista.primeira_pessoa}
+	_cam_teste = {"t0": Time.get_ticks_msec() / 1000.0, "de": de, "para": CowCamera.completa(c), "dur": 1.5}
+
+
+func _passo_teste_camera() -> void:
+	var u := (Time.get_ticks_msec() / 1000.0 - float(_cam_teste["t0"])) / float(_cam_teste["dur"])
+	var de: Dictionary = _cam_teste["de"]
+	var para: Dictionary = _cam_teste["para"]
+	if u >= 1.0:
+		_vista_com(para)
+		_cam_teste = {}
+		_ver_camera = true
+		_mostrar_dir()
+		return
+	var k := CowCamera.curva(u, "suave")
+	var m := para.duplicate()
+	for n: String in ["inclinacao", "zoom", "fov", "distancia"]:
+		m[n] = lerpf(float(de[n]), float(para[n]), k)
+	m["giro"] = rad_to_deg(lerp_angle(deg_to_rad(float(de["giro"])), deg_to_rad(float(para["giro"])), k))
+	if u < 0.5:
+		m["projecao"] = de["projecao"]
+		m["primeira_pessoa"] = de["primeira_pessoa"]
+	m["fixa"] = false
+	_vista_com(m)
+
+
+## Arrastou no mapa: o retângulo dos limites; um clique (sem arrastar) com a câmera fixa põe o ponto.
+func _camera_arraste() -> void:
+	var c: Dictionary = projeto.cameras.get(camera_escolhida, {})
+	var a: Vector2 = _cam_a
+	var b: Vector2 = _cam_b if _cam_b != null else a
+	_cam_a = null
+	_cam_b = null
+	if c.is_empty():
+		return
+	if a.distance_to(b) < 0.6:
+		if bool(c.get("fixa", false)):
+			c["ponto"] = [snappedf(a.x, 0.1), float((c.get("ponto", [0, 0, 0]) as Array)[1]) if (c.get("ponto") is Array and (c["ponto"] as Array).size() >= 3) else 0.0, snappedf(a.y, 0.1)]
+			if _ver_camera:
+				_vista_pela_camera()
+			recado.emit("A câmera fixa olha para (%.1f, %.1f)." % [a.x, a.y])
+		return
+	c["limites"] = [snappedf(minf(a.x, b.x), 0.5), snappedf(minf(a.y, b.y), 0.5), snappedf(maxf(a.x, b.x), 0.5), snappedf(maxf(a.y, b.y), 0.5)]
+	recado.emit("Limites da câmera marcados.")
+
+
+## Os limites e o ponto da câmera escolhida, desenhados no mapa.
+func _desenhar_camera() -> void:
+	var c: Dictionary = projeto.cameras.get(camera_escolhida, {})
+	var rets := []
+	if _cam_a != null and _cam_b != null:
+		rets.append([_cam_a, _cam_b, Color(CowTema.AMBAR, 0.95)])
+	var lim: Array = c.get("limites", [])
+	if lim.size() >= 4:
+		rets.append([Vector2(float(lim[0]), float(lim[1])), Vector2(float(lim[2]), float(lim[3])), Color(0.45, 0.75, 1.0, 0.9)])
+	for r: Array in rets:
+		var a: Vector2 = r[0]
+		var b: Vector2 = r[1]
+		var cantos := [Vector2(a.x, a.y), Vector2(b.x, a.y), Vector2(b.x, b.y), Vector2(a.x, b.y), Vector2(a.x, a.y)]
+		var pts := PackedVector2Array()
+		for i in 4:
+			for t in 9:
+				var q: Vector2 = (cantos[i] as Vector2).lerp(cantos[i + 1], t / 8.0)
+				pts.append(vista.posicao_na_tela(Vector3(q.x, _terreno.altura_em(q.x, q.y) + 0.05, q.y)))
+		_sobre.draw_polyline(pts, r[2], 2.0, true)
+	if bool(c.get("fixa", false)) and c.get("ponto") is Array and (c["ponto"] as Array).size() >= 3:
+		var pv: Array = c["ponto"]
+		var sp := vista.posicao_na_tela(Vector3(float(pv[0]), _terreno.altura_em(float(pv[0]), float(pv[2])) + float(pv[1]), float(pv[2])))
+		_sobre.draw_circle(sp, 6.0, Color(0.45, 0.75, 1.0, 0.95))
+		_sobre.draw_arc(sp, 11.0, 0.0, TAU, 24, Color(0.45, 0.75, 1.0, 0.7), 1.5)
+
+
+## Um deslizante com o número ao lado (o painel das câmeras).
+func _desl_cam(nome: String, dica: String, valor: float, de: float, ate: float, passo: float, quando: Callable) -> void:
+	var h := HBoxContainer.new()
+	h.tooltip_text = dica
+	var r := CowTema.rotulo(nome, 13, CowTema.APAGADO)
+	r.custom_minimum_size.x = 84
+	h.add_child(r)
+	var sl := HSlider.new()
+	sl.min_value = de
+	sl.max_value = ate
+	sl.step = passo
+	sl.value = valor
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sl.custom_minimum_size.x = 60
+	sl.tooltip_text = dica
+	h.add_child(sl)
+	var n := CowTema.rotulo(("%.0f" if passo >= 1.0 else ("%.1f" if passo >= 0.1 else "%.2f")) % valor, 12)
+	n.custom_minimum_size.x = 38
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	h.add_child(n)
+	sl.value_changed.connect(func(v: float) -> void:
+		n.text = ("%.0f" if passo >= 1.0 else ("%.1f" if passo >= 0.1 else "%.2f")) % v
+		quando.call(v))
+	_dir.add_child(h)

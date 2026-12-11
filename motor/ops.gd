@@ -7,7 +7,7 @@ extends RefCounted
 ##   "entra_fluxo", "fsai": [saídas de fluxo], "pura", "evento", "f": Callable(CowPasso)}
 ## extra: {"fixo": true} (só escrito, sem fio), {"dica": "prop"|"evento"|"modelo"|"estado"|"tecla"}, {"opcoes": [...]}
 
-const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Animação", "Som", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Cenas", "Missões", "IA", "Física", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Itens", "Espaço", "Tempo"]
+const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Câmera", "Visual", "Animação", "Som", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Cenas", "Missões", "IA", "Física", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Itens", "Espaço", "Tempo"]
 const COMPARA := ["=", "≠", ">", "<", "≥", "≤"]
 
 static var _lista := {}
@@ -300,6 +300,7 @@ func _montar() -> void:
 	_op("ev.gerar", "Eventos", "Ao gerar o mundo", "Quando o mundo é gerado (botão Gerar no espaço Mundo). Ponha esta regra no Mundo. \"canto_a\" e \"canto_b\": a área sendo gerada.", [], [["semente", "num"], ["tamanho", "num"], ["canto_a", "ponto"], ["canto_b", "ponto"]], "*então")
 	_op("ev.entrar_regiao", "Eventos", "Ao entrar na região", "Quando esta entidade (ou, na regra do Mundo, qualquer uma) entra na região desenhada no mapa.", [["região", "texto", "", {"dica": "regiao", "fixo": true}]], [["quem", "entidade"]], "*então")
 	_op("ev.sair_regiao", "Eventos", "Ao sair da região", "Quando esta entidade (ou, na regra do Mundo, qualquer uma) sai da região.", [["região", "texto", "", {"dica": "regiao", "fixo": true}]], [["quem", "entidade"]], "*então")
+	_op("ev.na_regiao", "Eventos", "Enquanto estiver na região", "Acontece de novo a cada 0,2 segundo enquanto esta entidade (ou, na regra do Mundo, qualquer uma) está na região: o veneno do pântano, a cura na fonte, o frio da montanha. \"há quanto tempo\": segundos desde que entrou.", [["região", "texto", "", {"dica": "regiao", "fixo": true}]], [["quem", "entidade"], ["há quanto tempo", "num"]], "*então")
 	_op("ter.altura", "Terreno", "Altura do chão", "A altura do chão neste ponto.", [["ponto", "ponto", null]], [["altura", "num"]], "", func(p: CowPasso) -> Variant: return p.sim.terreno.altura_em(p.p("ponto").x, p.p("ponto").z) if p.sim.terreno else 0.0)
 	_op("ter.chao", "Terreno", "Tipo de chão", "O nome do tipo de chão neste ponto (Grama, Terra, Areia...).", [["ponto", "ponto", null]], [["chão", "texto"]], "", func(p: CowPasso) -> Variant: return CowTerreno.TIPOS[p.sim.terreno.tipo_em(p.p("ponto").x, p.p("ponto").z)]["nome"] if p.sim.terreno else "")
 	_op("ter.inclinacao", "Terreno", "Inclinação do chão", "0 = plano; 1 = 45 graus.", [["ponto", "ponto", null]], [["inclinação", "num"]], "", func(p: CowPasso) -> Variant: return p.sim.terreno.inclinacao_em(p.p("ponto").x, p.p("ponto").z) if p.sim.terreno else 0.0)
@@ -334,6 +335,13 @@ func _montar() -> void:
 	_op("ter.carimbo", "Terreno", "Usar carimbo", "Põe um carimbo do espaço Mundo neste ponto.", [["ponto", "ponto", null], ["carimbo", "texto", "", {"dica": "carimbo"}], ["giro", "num", 0.0]], [], ">então", f_usar_carimbo)
 	_op("reg.em", "Regiões", "Regiões no ponto", "As regiões que têm este ponto (a de maior prioridade primeiro).", [["ponto", "ponto", null]], [["regiões", "lista"], ["principal", "texto"]], "", f_regioes_em)
 	_op("reg.dentro", "Regiões", "Está na região?", "Se a entidade está dentro da região.", [["entidade", "entidade", null], ["região", "texto", "", REG]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.e("entidade") != null and p.sim.regioes_de(p.e("entidade")).has(Catalogo.simples(p.t("região"))))
+	_op("reg.quantos", "Regiões", "Quantos na região", "Quantas entidades estão dentro da região agora (só deste modelo, se escrever um; vale também o modelo de que ele herda). Sai também a lista.", [["região", "texto", "", REG], ["modelo", "texto", "", {"dica": "modelo"}]], [["quantos", "num"], ["quem", "lista"]], "", func(p: CowPasso) -> Variant:
+		var l := p.sim.na_regiao(p.t("região"), p.t("modelo"))
+		return {"quantos": float(l.size()), "quem": l})
+	_op("reg.centro", "Regiões", "Centro da região", "O ponto do meio da região, no chão (para a câmera olhar, para chamar todo mundo, para nascer coisas).", [["região", "texto", "", REG]], [["ponto", "ponto"]], "", func(p: CowPasso) -> Variant:
+		var rg := CowRegiao.achar(p.sim.regioes, p.t("região"))
+		var c := CowRegiao.centro(rg)
+		return Vector3(c.x, float(rg.get("baixo", 0.0)), c.y))
 	_op("reg.valor", "Regiões", "Valor da região", "Lê uma propriedade escrita na região (no espaço Mundo › Regiões).", [["região", "texto", "", REG], ["propriedade", "texto", ""]], [["valor", "qualquer"]], "", func(p: CowPasso) -> Variant: return CowRegiao.achar(p.sim.regioes, p.t("região")).get("props", {}).get(p.t("propriedade")))
 	_op("ev.acertar", "Eventos", "Ao acertar", "Num projétil: quando ele acerta alguém (\"alvo\").", [], [["alvo", "entidade"]], "*então")
 	_op("ev.ser_acertado", "Eventos", "Ao ser acertado", "Quando um projétil acerta esta entidade. \"dono\": quem lançou.", [], [["projétil", "entidade"], ["dono", "entidade"]], "*então")
@@ -383,8 +391,70 @@ func _montar() -> void:
 	_op("fx.grade_letras", "Visual", "Grade das letras", "Muda a grade das letras durante o jogo (só neste jogo; o projeto não muda): letras por metro, letras do mesmo tamanho na tela (a câmera separada da grade) e o tamanho delas na tela. Ex.: ao entrar numa cena de diálogo, letras maiores; num mapa grande, mais letras por metro.", [["letras por metro", "num", 3.5], ["mesmo tamanho na tela", "sim_nao", false], ["tamanho na tela", "num", 10.0]], [], ">então", func(p: CowPasso) -> String:
 		p.sim.letras_regra = {"densidade": clampf(p.n("letras por metro"), 0.5, 12.0), "grade_tela": p.v("mesmo tamanho na tela") == true, "tamanho_tela": clampf(p.n("tamanho na tela"), 3.0, 40.0)}
 		return "então")
-	_op("jog.camera_angulo", "Jogador", "Ângulo da câmera", "Muda como a câmera olha, aos poucos: inclinação (35 = isométrico, 90 = de cima, 20 = de lado), perspectiva (o que está perto fica maior) e campo de visão (só com perspectiva).", [["inclinação", "num", 35.264], ["perspectiva", "sim_nao", false], ["campo de visão", "num", 45.0], ["segundos", "num", 1.0]], [], ">então", func(p: CowPasso) -> String:
-		p.sim.camera["angulo"] = {"inclinacao": clampf(p.n("inclinação"), 10.0, 89.9), "perspectiva": p.v("perspectiva") == true, "fov": clampf(p.n("campo de visão"), 15.0, 100.0), "segundos": maxf(p.n("segundos"), 0.0)}
+	_op("jog.camera_angulo", "Jogador", "Ângulo da câmera", "Muda como a câmera olha, aos poucos: inclinação (35 = isométrico, 90 = de cima, 5 = de lado), perspectiva (o que está perto fica maior) e campo de visão (só com perspectiva).", [["inclinação", "num", 35.264], ["perspectiva", "sim_nao", false], ["campo de visão", "num", 45.0], ["segundos", "num", 1.0]], [], ">então", func(p: CowPasso) -> String:
+		var de := CowCamera.agora(p.sim)
+		var c := CowCamera.alvo(p.sim).duplicate(true)
+		c["inclinacao"] = clampf(p.n("inclinação"), 1.0, 89.9)
+		c["projecao"] = "perspectiva" if p.v("perspectiva") == true else "orto"
+		c["fov"] = clampf(p.n("campo de visão"), 15.0, 100.0)
+		CowCamera.trocar_alvo(p.sim, c)
+		CowCamera.transicao(p.sim, de, maxf(p.n("segundos"), 0.0), "suave")
+		return "então")
+	var CURVA := ["curva", "opcao", "suave", {"opcoes": CowCamera.CURVAS}]
+	_op("jog.usar_camera", "Câmera", "Usar câmera", "Passa para outra câmera aos poucos: uma das prontas (Isométrica, Terceira pessoa, Primeira pessoa, Vista superior, Lateral, Estratégica, Cinematográfica, Fixa, Livre) ou uma que você guardou em Mundo › Câmeras. \"prioridade\": se outra regra pedir outra câmera, vale a de maior prioridade. \"Voltar à câmera anterior\" desfaz. \"guardar a anterior\" desligado: troca a de agora por esta (para trocar de câmera numa tecla, sem ir empilhando).", [["câmera", "texto", "Terceira pessoa", {"dica": "camera"}], ["segundos", "num", 1.0], CURVA, ["prioridade", "num", 0.0], ["guardar a anterior", "sim_nao", true]], [], ">então", func(p: CowPasso) -> String:
+		var c := CowCamera.achar(p.sim.projeto, p.t("câmera"))
+		if c.is_empty():
+			p.sim.avisar("Não existe câmera chamada \"%s\" (Mundo › Câmeras)." % p.t("câmera"), p.q.grafo.id, p.no_id, p.q.eu)
+			return "então"
+		CowCamera.usar(p.sim, c, maxf(p.n("segundos"), 0.0), p.t("curva"), p.n("prioridade"), p.t("câmera"), p.v("guardar a anterior") != false)
+		return "então")
+	_op("jog.voltar_camera", "Câmera", "Voltar à câmera anterior", "Sai da última câmera pedida por \"Usar câmera\" e volta para a de antes, aos poucos. \"todas\": volta direto para a câmera do começo.", [["segundos", "num", 1.0], CURVA, ["todas", "sim_nao", false]], [], ">então", func(p: CowPasso) -> String:
+		if p.v("todas") == true:
+			CowCamera.voltar_tudo(p.sim, maxf(p.n("segundos"), 0.0), p.t("curva"))
+		else:
+			CowCamera.voltar(p.sim, maxf(p.n("segundos"), 0.0), p.t("curva"))
+		return "então")
+	_op("jog.mudar_camera", "Câmera", "Mudar a câmera", "Muda uma coisa da câmera que está valendo, aos poucos: inclinação, giro, zoom, distância, campo de visão, altura, deslocamento para o lado ou para a frente, suavidade, projeção (orto ou perspectiva), primeira pessoa, girar com o mouse, sensibilidade, o que fazer com o que tapa a vista (nada, transparente, contorno)...", [["o quê", "texto", "inclinacao", {"dica": "campo_camera"}], ["valor", "qualquer", 50.0], ["segundos", "num", 1.0], CURVA], [], ">então", func(p: CowPasso) -> String:
+		var campo := CowCamera.campo(p.t("o quê"))
+		if campo == "":
+			p.sim.avisar("A câmera não tem \"%s\". Tem: %s." % [p.t("o quê"), ", ".join(CowCamera.PADRAO.keys())], p.q.grafo.id, p.no_id, p.q.eu)
+			return "então"
+		CowCamera.mudar(p.sim, campo, CowCamera.valor_do_campo(campo, p.v("valor")), maxf(p.n("segundos"), 0.0), p.t("curva"))
+		return "então")
+	_op("jog.ler_camera", "Câmera", "Câmera: valor", "O valor de agora de uma coisa da câmera (zoom, giro, inclinação, distância, projeção...).", [["o quê", "texto", "zoom", {"dica": "campo_camera"}]], [["valor", "qualquer"]], "", func(p: CowPasso) -> Variant:
+		var campo := CowCamera.campo(p.t("o quê"))
+		return CowCamera.agora(p.sim).get(campo) if campo != "" else null)
+	_op("jog.olhar_para", "Câmera", "Câmera olhar para", "A câmera vai até uma entidade ou um ponto e fica lá (mostrar a porta que abriu, o chefe que chegou, uma explosão longe). \"por quanto tempo\": depois disso volta sozinha para quem seguia (0 = até \"Câmera voltar a seguir\"). \"ida\": segundos para chegar lá.", [["entidade", "entidade", null], ["ponto", "ponto", null], ["por quanto tempo", "num", 2.0], ["ida", "num", 0.8]], [], ">então", func(p: CowPasso) -> String:
+		var f := {"t0": p.sim.tempo, "ida": maxf(p.n("ida"), 0.0), "ate": (p.sim.tempo + p.n("por quanto tempo")) if p.n("por quanto tempo") > 0.0 else INF}
+		# um ponto ligado ou escrito vale; senão, a entidade (sem nada: quem tem a regra)
+		if p.v("ponto") is Vector3:
+			f["ponto"] = p.v("ponto")
+		else:
+			var e := p.e("entidade")
+			if e == null:
+				return "então"
+			f["entidade"] = e
+		p.sim.camera["foco"] = f
+		return "então")
+	_op("jog.voltar_seguir", "Câmera", "Câmera voltar a seguir", "Depois de \"Câmera olhar para\": volta para quem a câmera segue (\"volta\": segundos).", [["volta", "num", 0.8]], [], ">então", func(p: CowPasso) -> String:
+		if p.sim.camera.has("foco"):
+			p.sim.camera["voltando"] = {"t0": p.sim.tempo, "dur": maxf(p.n("volta"), 0.0), "de": p.sim.camera.get("olhando", Vector3.ZERO)}
+		p.sim.camera.erase("foco")
+		return "então")
+	_op("jog.limites_camera", "Câmera", "Limites da câmera", "A câmera não passa deste retângulo do mundo (de um canto ao outro): a sala, a arena, a borda do mapa. \"sem limite\" tira.", [["de", "ponto", Vector3(-20, 0, -20)], ["até", "ponto", Vector3(20, 0, 20)], ["sem limite", "sim_nao", false]], [], ">então", func(p: CowPasso) -> String:
+		if p.v("sem limite") == true:
+			CowCamera.mudar(p.sim, "limites", [], 0.0)
+		else:
+			var a: Vector3 = p.v("de") if p.v("de") is Vector3 else Vector3.ZERO
+			var b: Vector3 = p.v("até") if p.v("até") is Vector3 else Vector3.ZERO
+			CowCamera.mudar(p.sim, "limites", [minf(a.x, b.x), minf(a.z, b.z), maxf(a.x, b.x), maxf(a.z, b.z)], 0.0)
+		return "então")
+	_op("fx.visao", "Visual", "Mostrar ou esconder", "Muda como uma coisa aparece, aos poucos: normal, escondida, transparente (\"força\" de 0 a 1) ou só o contorno. Só a aparência: ela continua lá (colide, faz sombra, ouve as regras). Serve para telhados, paredes, copas de árvore, fantasmas, o que for.", [["entidade", "entidade", null], ["como", "opcao", "transparente", {"opcoes": ["normal", "escondido", "transparente", "contorno"]}], ["força", "num", 0.7], ["segundos", "num", 0.5]], [], ">então", func(p: CowPasso) -> String:
+		var e := p.e("entidade")
+		if e == null:
+			return "então"
+		var antes := CowCamera.transparencia(e.props.get("visao"), p.sim.tempo)
+		p.sim.mudar(e, "visao", {"modo": p.t("como"), "forca": clampf(p.n("força"), 0.0, 0.95), "t0": p.sim.tempo, "dur": maxf(p.n("segundos"), 0.0), "de": antes})
 		return "então")
 	_op("fx.vento", "Visual", "Vento", "Muda o vento aos poucos: força (0 calmo, 1 forte, 1.5 vendaval) e direção em graus no mundo (0 = para +x, 90 = para +z). Balança o capim (com rajadas que atravessam o campo), as folhas e os panos. Fica assim até \"Vento do lugar\".", [["força", "num", 0.8], ["direção", "num", 20.0], ["segundos", "num", 3.0]], [], ">então", func(p: CowPasso) -> String:
 		p.sim.vento_regra = {"vento": clampf(p.n("força"), 0.0, 1.5), "vento_dir": p.n("direção"), "segundos": maxf(p.n("segundos"), 0.0)}

@@ -91,6 +91,14 @@ func comecar(p: CowProjeto, mid: String) -> void:
 	var w: Dictionary = p.mundos.get(mundo_id, {})
 	vista.usar_terreno(CowTerreno.de_json(w.get("terreno")))
 	sim = CowSim.new(p, randi())
+	# a câmera do começo: a escolhida em Mundo › Câmeras, ou o ângulo de Letras e zoom
+	var c0 := CowCamera.achar(p, p.camera_inicial)
+	if c0.is_empty():
+		c0 = CowCamera.completa({"projecao": "perspectiva" if bool(p.letras.get("camera_perspectiva", false)) else "orto", "inclinacao": float(p.letras.get("camera_inclinacao", 35.264)), "fov": float(p.letras.get("camera_fov", 45.0))})
+	else:
+		sim.camera["zoom"] = float(c0.get("zoom", 16.0))
+		sim.camera["giro"] = float(c0.get("giro", 45.0))
+	sim.camera["cfg"] = c0
 	sim.registrou.connect(_novo_registro)
 	sim.iniciar(mundo_id)
 	telas.sim = sim
@@ -107,7 +115,9 @@ func comecar(p: CowProjeto, mid: String) -> void:
 	_registro.text = ""
 	vista.alvo = Vector3.ZERO
 	_alvo_base = Vector3.ZERO
-	vista.pular_zoom(16.0)
+	vista.pular_zoom(_limitar_zoom(float(sim.camera.get("zoom", 16.0))))
+	vista.ocultar_chave = null
+	vista.linha_visao = {}
 	focus_mode = Control.FOCUS_ALL
 	if is_visible_in_tree():
 		grab_focus()
@@ -117,6 +127,10 @@ func parar() -> void:
 	sim = null
 	if vista and projeto:
 		vista.config = projeto.letras
+		vista.ocultar_chave = null
+		vista.linha_visao = {}
+		vista.primeira_pessoa = false
+		vista.distancia_cam = 0.0
 	Catalogo.transicoes.clear()
 	if not Catalogo.por_cima.is_empty():
 		Catalogo.por_cima.clear()
@@ -164,12 +178,29 @@ func _gui_input(ev: InputEvent) -> void:
 	if painel and painel.visible and ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and painel.clicou(ev.position):
 		accept_event()
 		return
-	if sim and ev is InputEventMouseButton and ev.pressed and bool(projeto.letras.get("rodinha", true)):
+	var cam := CowCamera.alvo(sim) if sim else {}
+	if sim and ev is InputEventMouseButton and ev.pressed and bool(projeto.letras.get("rodinha", true)) and bool(cam.get("roda_zoom", true)):
 		if ev.button_index == MOUSE_BUTTON_WHEEL_UP or ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			var f := 0.88 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.88
-			sim.camera["zoom"] = vista.limitar(float(sim.camera.get("zoom", 16.0)) * f)
+			if str(cam.get("projecao", "")) == "perspectiva" and float(cam.get("distancia", 0.0)) > 0.0 and not bool(cam.get("primeira_pessoa", false)):
+				# terceira pessoa: a roda aproxima e afasta a câmera do personagem
+				var a := float(cam.get("zoom_min", 0.0))
+				var b := float(cam.get("zoom_max", 0.0))
+				CowCamera.mudar(sim, "distancia", clampf(float(cam["distancia"]) * f, a if a > 0.0 else 0.8, b if b > 0.0 else 60.0), 0.0)
+			else:
+				sim.camera["zoom"] = _limitar_zoom(float(sim.camera.get("zoom", 16.0)) * f)
 			accept_event()
 			return
+	# o botão direito arrastando gira a câmera (e inclina) quando a câmera deixa
+	if sim and ev is InputEventMouseMotion and bool(cam.get("mouse_girar", false)) and ((ev as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_RIGHT) != 0:
+		var rel: Vector2 = (ev as InputEventMouseMotion).relative
+		var sens := float(cam.get("sensibilidade", 1.0))
+		sim.camera["giro"] = fposmod(float(sim.camera.get("giro", 45.0)) - rel.x * 0.3 * sens, 360.0)
+		var pp1 := bool(cam.get("primeira_pessoa", false))
+		var inc := clampf(float(cam.get("inclinacao", 35.0)) + rel.y * 0.2 * sens * (-1.0 if pp1 else 1.0), -85.0 if pp1 else 1.0, 85.0 if pp1 else 89.9)
+		cam["inclinacao"] = inc
+		accept_event()
+		return
 	_tecla(ev)
 
 
@@ -333,14 +364,7 @@ func _process(delta: float) -> void:
 	vista.hora = fposmod(sim.tempo / float(projeto.calendario["segundos_por_hora"]), float(projeto.calendario["horas_por_dia"]))
 	vista.ar = sim.ar
 	var seg: Variant = sim.camera.get("seguir")
-	var foco := Vector3.ZERO
-	if seg is CowEntidade and seg.viva:
-		var pos: Vector3 = seg.props.get("posicao", Vector3.ZERO)
-		foco = Vector3(pos.x, vista.terreno.altura_em(pos.x, pos.z) if vista.terreno else 0.0, pos.z)
-		_alvo_base = _alvo_base.lerp(foco, clampf(delta * 6.0, 0.0, 1.0))
-	else:
-		_alvo_base = vista.alvo
-	vista.alvo = _alvo_base
+	_aplicar_camera(delta, seg)
 	# numa cena, a câmera segue a linha do tempo dela
 	var cam_cena := sim.camera_da_cena()
 	if not cam_cena.is_empty():
@@ -356,13 +380,7 @@ func _process(delta: float) -> void:
 			onde.y += vista.terreno.altura_em(onde.x, onde.z)
 		vista.distorcer(str(dz["tipo"]), onde, float(dz["raio"]), float(dz["forca"]), float(dz["segundos"]), dz["entidade"])
 	sim.distorcoes.clear()
-	# a câmera e a grade das letras pedidas pelas regras (aos poucos)
-	var ang: Variant = sim.camera.get("angulo")
-	if ang is Dictionary:
-		var k := clampf(delta / maxf(float(ang.get("segundos", 0.0)), 0.001), 0.0, 1.0) if float(ang.get("segundos", 0.0)) > 0.0 else 1.0
-		vista.inclinacao = lerpf(vista.inclinacao, float(ang["inclinacao"]), k)
-		vista.fov = lerpf(vista.fov, float(ang["fov"]), k)
-		vista.perspectiva = bool(ang["perspectiva"])
+	# a grade das letras pedida pelas regras
 	if not sim.letras_regra.is_empty():
 		if vista.config == projeto.letras and is_same(vista.config, projeto.letras):
 			vista.config = projeto.letras.duplicate()
@@ -388,9 +406,13 @@ func _process(delta: float) -> void:
 	_previa_construcao()
 	if sim.depurar or not sim.previa_construcao.is_empty():
 		_marcas.queue_redraw()
-	sim.camera["zoom"] = vista.limitar(float(sim.camera.get("zoom", 16.0)))
-	vista.zoom_alvo = sim.camera["zoom"]
-	vista.giro = float(sim.camera.get("giro", 45.0))
+	sim.camera["zoom"] = _limitar_zoom(float(sim.camera.get("zoom", 16.0)))
+	var cz := CowCamera.agora(sim)
+	if sim.camera.has("transicao"):
+		vista.pular_zoom(_limitar_zoom(float(cz["zoom"])))
+	else:
+		vista.zoom_alvo = sim.camera["zoom"]
+	vista.giro = float(cz["giro"])
 	if not cam_cena.is_empty():
 		vista.zoom_alvo = vista.limitar(float(cam_cena["zoom"]))
 		vista.pular_zoom(vista.zoom_alvo)
@@ -420,6 +442,114 @@ func _process(delta: float) -> void:
 				_dica.size = Vector2(160, 20)
 				break
 
+
+
+## A câmera universal (CowCamera): quem ela segue, de que jeito, com que suavidade, até onde, e o que a vista
+## faz com a perspectiva, a distância, a primeira pessoa e o que tapa a vista.
+func _aplicar_camera(delta: float, seg: Variant) -> void:
+	var c := CowCamera.agora(sim)
+	var vivo := seg is CowEntidade and (seg as CowEntidade).viva
+	var alt := func(p: Vector3) -> float: return vista.terreno.altura_em(p.x, p.z) if vista.terreno else 0.0
+	# o que a câmera olha
+	var g := deg_to_rad(float(c["giro"]))
+	var frente := Vector3(-sin(g), 0, -cos(g))
+	var lado := Vector3(cos(g), 0, -sin(g))
+	var olhar := _alvo_base
+	var segue := false
+	if bool(c.get("fixa", false)):
+		var pv: Variant = c.get("ponto", [0.0, 0.0, 0.0])
+		var pt := Vector3(float(pv[0]), float(pv[1]), float(pv[2])) if pv is Array and (pv as Array).size() >= 3 else Vector3.ZERO
+		olhar = Vector3(pt.x, alt.call(pt) + pt.y, pt.z)
+	elif bool(c.get("livre", false)):
+		var v := Vector2(float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT)), float(Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_UP)))
+		olhar = _alvo_base + CowControles.para_o_mundo(v, float(c["giro"])) * float(c["zoom"]) * 0.6 * delta
+		olhar.y = alt.call(olhar)
+	elif vivo:
+		var pos: Vector3 = (seg as CowEntidade).props.get("posicao", Vector3.ZERO)
+		olhar = Vector3(pos.x, alt.call(pos) + maxf(pos.y, 0.0), pos.z)
+		segue = true
+	olhar += Vector3(0, float(c.get("altura", 0.0)), 0) + lado * float(c.get("deslocamento_x", 0.0)) + frente * float(c.get("deslocamento_z", 0.0))
+	# atrás de quem segue (o giro vai sozinho)
+	if segue and bool(c.get("giro_segue", false)) and not sim.camera.has("transicao"):
+		var ge := float((seg as CowEntidade).props.get("giro", 0.0)) if (seg as CowEntidade).props.get("giro") is float else 0.0
+		var gc := deg_to_rad(float(sim.camera.get("giro", 45.0)))
+		sim.camera["giro"] = fposmod(rad_to_deg(lerp_angle(gc, deg_to_rad(ge + 180.0), clampf(delta * 2.5, 0.0, 1.0))), 360.0)
+	# suavidade: 0 gruda, 1 vem bem devagar
+	var s := clampf(float(c.get("suavidade", 0.6)), 0.0, 1.0)
+	var k := 1.0 if s <= 0.001 or bool(c.get("primeira_pessoa", false)) else clampf(delta * (2.0 + 28.0 * (1.0 - s) * (1.0 - s)), 0.0, 1.0)
+	var novo := _alvo_base.lerp(olhar, k) if (segue or bool(c.get("fixa", false))) else olhar
+	# olhar para outra coisa por um tempo (e voltar)
+	var f: Variant = sim.camera.get("foco")
+	if f is Dictionary:
+		var fd: Dictionary = f
+		var fp: Variant = null
+		if fd.get("entidade") is CowEntidade and (fd["entidade"] as CowEntidade).viva:
+			var pe: Vector3 = (fd["entidade"] as CowEntidade).props.get("posicao", Vector3.ZERO)
+			fp = Vector3(pe.x, alt.call(pe) + maxf(pe.y, 0.0) + float(c.get("altura", 0.0)), pe.z)
+		elif fd.get("ponto") is Vector3:
+			var pp: Vector3 = fd["ponto"]
+			fp = Vector3(pp.x, alt.call(pp) + pp.y, pp.z)
+		if fp == null or sim.tempo >= float(fd.get("ate", INF)):
+			sim.camera["voltando"] = {"t0": sim.tempo, "dur": float(fd.get("ida", 0.8)), "de": sim.camera.get("olhando", novo)}
+			sim.camera.erase("foco")
+		else:
+			var u := clampf((sim.tempo - float(fd["t0"])) / maxf(float(fd.get("ida", 0.8)), 0.001), 0.0, 1.0)
+			novo = olhar.lerp(fp, CowCamera.curva(u, "suave"))
+			sim.camera["olhando"] = novo
+	var vt: Variant = sim.camera.get("voltando")
+	if vt is Dictionary and not sim.camera.has("foco"):
+		var u2 := (sim.tempo - float(vt["t0"])) / maxf(float(vt["dur"]), 0.001)
+		if u2 >= 1.0:
+			sim.camera.erase("voltando")
+		else:
+			var de_v: Variant = vt.get("de")
+			novo = (de_v as Vector3).lerp(olhar, CowCamera.curva(u2, "suave")) if de_v is Vector3 else olhar
+	# limites do mundo
+	var lim: Variant = c.get("limites", [])
+	if lim is Array and (lim as Array).size() >= 4:
+		novo.x = clampf(novo.x, float(lim[0]), float(lim[2]))
+		novo.z = clampf(novo.z, float(lim[1]), float(lim[3]))
+	_alvo_base = novo
+	vista.alvo = novo
+	# como a vista desenha
+	var persp := str(c.get("projecao", "orto")) == "perspectiva"
+	var pp1 := persp and bool(c.get("primeira_pessoa", false))
+	vista.perspectiva = persp
+	vista.fov = clampf(float(c.get("fov", 45.0)), 15.0, 110.0)
+	vista.inclinacao = clampf(float(c.get("inclinacao", 35.264)), -85.0 if pp1 else 1.0, 89.9 if not pp1 else 85.0)
+	vista.primeira_pessoa = pp1
+	var dist := float(c.get("distancia", 0.0)) if persp and not pp1 else 0.0
+	# a câmera chega mais perto quando o chão fica entre ela e o alvo
+	if dist > 0.0 and str(c.get("colisao", "nada")) == "aproximar" and vista.terreno:
+		var inc := deg_to_rad(vista.inclinacao)
+		var dir := Vector3(sin(g) * cos(inc), sin(inc), cos(g) * cos(inc))
+		for i in range(1, 13):
+			var q := novo + dir * dist * float(i) / 12.0
+			if vista.terreno.altura_em(q.x, q.z) + 0.35 > q.y:
+				dist = maxf(dist * float(i - 1) / 12.0, 0.6)
+				break
+	vista.distancia_cam = dist
+	# quem a câmera segue não aparece na primeira pessoa (ela está na cabeça dele)
+	var oc: Variant = (seg as CowEntidade).id if pp1 and vivo else null
+	if oc != vista.ocultar_chave:
+		if vista.ocultar_chave != null:
+			sim.mudados[vista.ocultar_chave] = true
+		if oc != null:
+			sim.mudados[oc] = true
+		vista.ocultar_chave = oc
+	var obs := str(c.get("obstaculos", "nada"))
+	vista.linha_visao = {"modo": obs, "alvo": novo + Vector3(0, 0.9 - float(c.get("altura", 0.0)) * 0.4, 0), "raio": 1.3} if (obs == "transparente" or obs == "contorno") and not pp1 and vivo else {}
+
+
+## O zoom dentro dos limites da câmera em uso (ou dos de Letras e zoom).
+func _limitar_zoom(z: float) -> float:
+	if sim:
+		var c := CowCamera.alvo(sim)
+		var a := float(c.get("zoom_min", 0.0))
+		var b := float(c.get("zoom_max", 0.0))
+		if a > 0.0 or b > 0.0:
+			return clampf(z, a if a > 0.0 else 1.0, b if b > 0.0 else 1000.0)
+	return vista.limitar(z)
 
 
 ## A peça fantasma de "Prévia de construção" (na vista, realçada) e o círculo verde ou vermelho no chão.

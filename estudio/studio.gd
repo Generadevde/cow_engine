@@ -1511,6 +1511,15 @@ func _rodar_teste() -> void:
 		"personagem":
 			if _quadro == 10:
 				_teste_personagem()
+		"cameras":
+			if _quadro == 10:
+				_teste_cameras()
+		"cameras_editor":
+			if _quadro == 10:
+				_teste_cameras_editor()
+		"demo_cameras":
+			if _quadro == 10:
+				_teste_demo_cameras()
 		"laboratorio_visual":
 			if _quadro == 10:
 				_teste_laboratorio_visual()
@@ -3216,6 +3225,198 @@ func _teste_personagem() -> void:
 	v.foco_pos = null
 	mundo.area.abrir("esq", true)
 	mundo.area.abrir("dir", true)
+	get_tree().quit()
+
+
+## Fotos da câmera universal e dos interiores (COW_ESTUDIO_TESTE=cameras): as câmeras prontas, uma
+## transição no meio, uma casinha com o telhado sumindo, a parede que tapa a vista ficando transparente e
+## em contorno, uma árvore transparente e "olhar para". Não salva nada.
+func _teste_cameras() -> void:
+	testar()
+	var s := jogar.sim
+	var h: CowEntidade = s.camera.get("seguir")
+	var espera := func(n: int) -> void:
+		for i in n:
+			await get_tree().process_frame
+	await espera.call(12)
+	_foto("cam_isometrica")
+	for nome: String in ["Terceira pessoa", "Primeira pessoa", "Vista superior", "Lateral", "Estratégica"]:
+		CowCamera.usar(s, CowCamera.nova(nome, nome), 0.0)
+		await espera.call(14)
+		_foto("cam_" + Catalogo.simples(nome).replace(" ", "_"))
+		CowCamera.voltar(s, 0.0)
+	# transição no meio do caminho (da isométrica para a cinematográfica)
+	CowCamera.usar(s, CowCamera.nova("c", "Cinematográfica"), 3.0, "suave")
+	var t0 := s.tempo
+	while s.tempo - t0 < 1.4:
+		await get_tree().process_frame
+	_foto("cam_transicao")
+	CowCamera.voltar_tudo(s, 0.0)
+	# uma casinha: quatro paredes (uma com porta), piso e telhado
+	CowConstrucao.preparar(s.projeto)
+	# um lugar livre perto do herói: longe das árvores e sem água
+	var m := Vector3(6.0, 0.0, 6.0)
+	var melhor := -1.0
+	for r: float in [7.0, 9.0, 11.0, 13.0]:
+		for k: int in 24:
+			var cand := Vector3(1.2, 0, 3.6) + Vector3(cos(k * TAU / 24.0), 0, sin(k * TAU / 24.0)) * r
+			if s.terreno and not s.terreno.dentro(cand.x, cand.z, 4.0):
+				continue
+			var seco := true
+			for dx: float in [-3.0, 0.0, 3.0]:
+				for dz: float in [-3.0, 0.0, 3.0]:
+					if s.terreno and s.terreno.tipo_em(cand.x + dx, cand.z + dz) == CowTerreno.AGUA:
+						seco = false
+			if not seco:
+				continue
+			var perto := 99.0
+			for e0: CowEntidade in s.entidades.values():
+				if e0.props.get("posicao") is Vector3 and e0 != h:
+					perto = minf(perto, Vector2((e0.props["posicao"] as Vector3).x - cand.x, (e0.props["posicao"] as Vector3).z - cand.z).length())
+			if perto > melhor:
+				melhor = perto
+				m = cand
+	m.y = s.terreno.altura_em(m.x, m.z) if s.terreno else 0.0
+	var paredes := []
+	for lado: Array in [[Vector3(-2, 0, -2), Vector3(2, 0, -2)], [Vector3(2, 0, -2), Vector3(2, 0, 2)], [Vector3(2, 0, 2), Vector3(-2, 0, 2)], [Vector3(-2, 0, 2), Vector3(-2, 0, -2)]]:
+		var a: Vector3 = m + lado[0]
+		var b: Vector3 = m + lado[1]
+		var d := Vector2(b.x - a.x, b.z - a.z)
+		paredes.append(s.criar("parede", {"posicao": (a + b) * 0.5, "giro": rad_to_deg(atan2(-d.y, d.x)), "comprimento": d.length(), "altura": 2.8, "espessura": 0.2, "material": float(Catalogo.id_de("Madeira")), "tinta": 19.0}))
+	s.criar("piso", {"posicao": m, "largura": 4.0, "fundo": 4.0, "material": float(Catalogo.id_de("Madeira")), "tinta": 18.0})
+	s.criar("telhado", {"posicao": m + Vector3(0, 2.8, 0), "largura": 4.4, "fundo": 4.4, "inclinacao": 0.7, "material": float(maxi(Catalogo.id_de("Telha"), 1)), "tinta": 16.0})
+	s.mudar(h, "posicao", Vector3(m.x, 0.0, m.z + 4.5))
+	await espera.call(20)
+	_foto("cam_casa_fora")
+	s.mudar(h, "posicao", Vector3(m.x, 0.0, m.z))
+	await espera.call(40)
+	_foto("cam_casa_dentro")
+	# terceira pessoa com a parede entre a câmera e o herói
+	s.mudar(h, "posicao", Vector3(m.x, 0.0, m.z + 0.9))
+	var tp := CowCamera.nova("tp", "Terceira pessoa")
+	tp["giro"] = 180.0
+	tp["distancia"] = 6.0
+	tp["colisao"] = "nada"
+	s.camera["giro"] = 180.0
+	for modo: String in ["nada", "transparente", "contorno"]:
+		tp["obstaculos"] = modo
+		CowCamera.usar(s, tp, 0.0)
+		s.camera["giro"] = 180.0
+		await espera.call(16)
+		_foto("cam_parede_" + modo)
+		CowCamera.voltar(s, 0.0)
+	# uma árvore transparente e outra só contorno, de longe
+	s.mudar(h, "posicao", Vector3(1.2, 0.0, 3.6))
+	var arvs := []
+	for e: CowEntidade in s.entidades.values():
+		if e.modelo == "pinheiro" or e.modelo == "arvore":
+			arvs.append(e)
+	arvs.sort_custom(func(x: CowEntidade, y: CowEntidade) -> bool: return (x.props["posicao"] as Vector3).distance_to(Vector3(1.2, 0, 3.6)) < (y.props["posicao"] as Vector3).distance_to(Vector3(1.2, 0, 3.6)))
+	if arvs.size() >= 2:
+		s.mudar(arvs[0], "visao", {"modo": "transparente", "forca": 0.75, "t0": s.tempo, "dur": 0.0, "de": 0.0})
+		s.mudar(arvs[1], "visao", {"modo": "contorno", "forca": 0.0, "t0": s.tempo, "dur": 0.0, "de": 0.0})
+	s.camera["zoom"] = 22.0
+	await espera.call(20)
+	_foto("cam_visao_arvores")
+	# olhar para a fogueira
+	var fog: CowEntidade = null
+	for e2: CowEntidade in s.entidades.values():
+		if e2.modelo == "fogueira":
+			fog = e2
+	if fog:
+		s.mudar(h, "posicao", m + Vector3(0, 0, 1))
+		s.camera["foco"] = {"entidade": fog, "t0": s.tempo, "ida": 0.0, "ate": INF}
+		s.camera["zoom"] = 9.0
+		await espera.call(16)
+		_foto("cam_olhar_fogueira")
+		s.camera.erase("foco")
+	# uma "Visão de câmera" na tela: de cima, seguindo o herói (como uma câmera de segurança)
+	var tl := CowTela.nova("cam_teste", "Câmera de teste")
+	var el := CowTela.elemento("camera", "vc")
+	el["pos"] = [1500.0, 40.0]
+	el["tam"] = [380.0, 260.0]
+	el["zoom"] = 14.0
+	tl["elementos"].append(el)
+	var el2 := CowTela.elemento("camera", "vc2")
+	el2["pos"] = [1500.0, 320.0]
+	el2["tam"] = [380.0, 260.0]
+	el2["camera"] = "Terceira pessoa"
+	tl["elementos"].append(el2)
+	s.projeto.telas["cam_teste"] = tl
+	s.telas_abertas["cam_teste"] = true
+	s.mudar(h, "posicao", Vector3(1.2, 0.0, 3.6))
+	await espera.call(30)
+	_foto("cam_visao_na_tela")
+	s.projeto.telas.erase("cam_teste")
+	s.telas_abertas.erase("cam_teste")
+	print("CHECAGEM câmeras: giro %.1f zoom %.1f" % [float(s.camera["giro"]), float(s.camera["zoom"])])
+	get_tree().quit()
+
+
+## A demonstração "Câmeras e interiores" (COW_ESTUDIO_TESTE=demo_cameras): faz numa pasta temporária, abre,
+## joga e tira fotos das teclas, das regiões e da câmera da porta. Não mexe no seu projeto.
+func _teste_demo_cameras() -> void:
+	var tmp := OS.get_temp_dir().path_join("cow_demo_cameras")
+	var pasta := CowDemos.instalar("cameras", tmp, true)
+	print("CHECAGEM demo: ", pasta)
+	var antes := _ler_ultimo()
+	abrir(pasta)
+	_gravar_ultimo(antes)  # o Studio continua abrindo o projeto de antes
+	testar()
+	var s := jogar.sim
+	var h: CowEntidade = s.camera.get("seguir")
+	var espera := func(n: int) -> void:
+		for i in n:
+			await get_tree().process_frame
+	await espera.call(20)
+	_foto("demo_cam_comeco")
+	s.tecla("2")
+	await espera.call(40)
+	_foto("demo_cam_tecla2")
+	s.tecla("1")
+	await espera.call(30)
+	var casa := Vector3.ZERO
+	var arena := Vector3.ZERO
+	for r: Dictionary in s.regioes:
+		var c := CowRegiao.centro(r)
+		if str(r["nome"]) == "Dentro da casa":
+			casa = Vector3(c.x, 0, c.y)
+		elif str(r["nome"]) == "Arena":
+			arena = Vector3(c.x, 0, c.y)
+	s.mudar(h, "posicao", casa)
+	await espera.call(50)
+	print("CHECAGEM casa: regiões %s, câmeras na pilha %d" % [str(s.regioes_de(h)), (s.camera.get("pilha", []) as Array).size()])
+	_foto("demo_cam_casa")
+	s.mudar(h, "posicao", arena)
+	await espera.call(60)
+	print("CHECAGEM arena: regiões %s, câmeras na pilha %d, quantos na arena %d" % [str(s.regioes_de(h)), (s.camera.get("pilha", []) as Array).size(), s.na_regiao("Arena").size()])
+	_foto("demo_cam_arena")
+	get_tree().quit()
+
+
+## Fotos da ferramenta Mundo › Câmeras (COW_ESTUDIO_TESTE=cameras_editor): o painel, os limites e a vista
+## olhando pela câmera. Não salva nada.
+func _teste_cameras_editor() -> void:
+	ir_para("Mundo")
+	mundo.escolher_ferramenta(CowEspacoMundo.F.CAMERA)
+	var id := CowProjeto.id_de("Camera", projeto.cameras)
+	projeto.cameras[id] = CowCamera.nova("Ombro", "Terceira pessoa")
+	projeto.cameras[id]["limites"] = [-10.0, -8.0, 12.0, 10.0]
+	mundo.camera_escolhida = id
+	mundo.escolher_ferramenta(CowEspacoMundo.F.CAMERA)
+	mundo._mostrar_dir()
+	mundo.vista.alvo = Vector3(1.2, 0, 3.6)
+	mundo.vista.pular_zoom(34.0)
+	for i in 14:
+		await get_tree().process_frame
+	_foto("cam_editor_painel")
+	mundo._ver_camera = true
+	mundo._vista_pela_camera()
+	mundo._mostrar_dir()
+	for i in 14:
+		await get_tree().process_frame
+	_foto("cam_editor_vendo")
+	projeto.cameras.erase(id)
 	get_tree().quit()
 
 

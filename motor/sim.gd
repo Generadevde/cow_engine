@@ -68,6 +68,8 @@ var _t_povoar := 0.0
 ## As regiões do mundo (veja CowRegiao) e em quais cada entidade está.
 var regioes: Array = []
 var _dentro := {}  ## id -> {nome: true}
+var _entrou_em := {}  ## id -> {nome: tempo em que entrou}
+var _prox_na_regiao := 0.0
 ## Gerando o mundo (editor): as coisas criadas não rodam as regras delas. "progresso" (0 a 1) é
 ## posto pelas caixinhas que passam pelo mundo todo; "cancelar" (posto por quem espera) para tudo.
 var gerando := false
@@ -243,9 +245,13 @@ func _nova_entidade(modelo: String, props: Dictionary, nome := "", id_fixo := -1
 		_espaco_por(e)
 		if not regioes.is_empty():
 			var d := {}
-			for nm: String in CowRegiao.em(regioes, Vector2(e.props["posicao"].x, e.props["posicao"].z)):
+			for nm: String in CowRegiao.em(regioes, Vector2(e.props["posicao"].x, e.props["posicao"].z), e.props["posicao"].y):
 				d[Catalogo.simples(nm)] = true
 			_dentro[e.id] = d
+			var dd := {}
+			for nm2: String in d:
+				dd[nm2] = tempo
+			_entrou_em[e.id] = dd
 	if e.id != 0:
 		_ver_solido(e)
 	return e
@@ -306,6 +312,7 @@ func _adormecer_uma(e: CowEntidade) -> void:
 	_mentes.erase(e.id)
 	_moveis.erase(e.id)
 	_dentro.erase(e.id)
+	_entrou_em.erase(e.id)
 	if _solidos.has(e.id):
 		_ver_solido(e)
 	if not e.ia.is_empty():
@@ -657,6 +664,8 @@ func _chave(no: Dictionary) -> String:
 			return "entra_reg:" + Catalogo.simples(str(v.get("região", "")))
 		"ev.sair_regiao":
 			return "sai_reg:" + Catalogo.simples(str(v.get("região", "")))
+		"ev.na_regiao":
+			return "na_reg:" + Catalogo.simples(str(v.get("região", "")))
 		"ev.marca":
 			return "marca:" + Catalogo.simples(str(v.get("marca", "")))
 		"ev.fim_animacao":
@@ -905,25 +914,71 @@ func gerar(semente: int, area := Rect2()) -> void:
 
 func _checar_regioes(e: CowEntidade, pos: Vector3) -> void:
 	var agora := {}
-	for nm: String in CowRegiao.em(regioes, Vector2(pos.x, pos.z)):
+	for nm: String in CowRegiao.em(regioes, Vector2(pos.x, pos.z), pos.y):
 		agora[Catalogo.simples(nm)] = true
 	var antes: Dictionary = _dentro.get(e.id, {})
 	if agora == antes:
 		return
 	_dentro[e.id] = agora
+	var desde: Dictionary = _entrou_em.get(e.id, {})
 	for nm: String in agora:
 		if not antes.has(nm):
+			desde[nm] = tempo
 			_evento_regiao("entra_reg:" + nm, e)
 	for nm: String in antes:
 		if not agora.has(nm):
+			desde.erase(nm)
 			_evento_regiao("sai_reg:" + nm, e)
+	_entrou_em[e.id] = desde
 
 
-func _evento_regiao(chave: String, e: CowEntidade) -> void:
+## "Enquanto estiver na região": a cada 0,2 s, para quem está dentro e tem quem ouça.
+func _passo_na_regiao() -> void:
+	if tempo < _prox_na_regiao or _dentro.is_empty():
+		return
+	# um passo grande (o jogo parado um tempo, um teste) conta as vezes que passaram, até 25
+	var vezes := mini(int((tempo - _prox_na_regiao) / 0.2) + 1, 25)
+	_prox_na_regiao = maxf(_prox_na_regiao + 0.2 * vezes, tempo + 0.001) if _prox_na_regiao > 0.0 else tempo + 0.2
+	for _v in vezes:
+		_na_regiao_agora()
+		_despachar()
+
+
+func _na_regiao_agora() -> void:
+	for id: Variant in _dentro:
+		var e: CowEntidade = entidades.get(id)
+		if e == null or not e.viva:
+			continue
+		for nm: String in _dentro[id]:
+			var k := "na_reg:" + nm
+			if e.ouvintes.has(k) or (mundo and mundo.ouvintes.has(k)):
+				_evento_regiao(k, e, {"há quanto tempo": tempo - float((_entrou_em.get(id, {}) as Dictionary).get(nm, tempo))})
+
+
+## Quem está dentro da região agora (só deste modelo, se "modelo" não for vazio).
+func na_regiao(nome: String, modelo := "") -> Array:
+	var nm := Catalogo.simples(nome)
+	var md := Catalogo.simples(modelo)
+	var r := []
+	for id: Variant in _dentro:
+		if not (_dentro[id] as Dictionary).has(nm):
+			continue
+		var e: CowEntidade = entidades.get(id)
+		if e == null or not e.viva:
+			continue
+		if md != "" and Catalogo.simples(e.modelo) != md and Catalogo.simples(str(projeto.modelos.get(e.modelo, {}).get("nome", ""))) != md and not projeto.cadeia(e.modelo).any(func(m: Dictionary) -> bool: return Catalogo.simples(str(m.get("nome", ""))) == md):
+			continue
+		r.append(e)
+	return r
+
+
+func _evento_regiao(chave: String, e: CowEntidade, mais := {}) -> void:
+	var dados := {"quem": e}
+	dados.merge(mais)
 	if e.ouvintes.has(chave):
-		_fila.append([chave, {"quem": e}, e, _geracao + 1])
+		_fila.append([chave, dados, e, _geracao + 1])
 	if mundo and mundo != e and mundo.ouvintes.has(chave):
-		_fila.append([chave, {"quem": e}, mundo, _geracao + 1])
+		_fila.append([chave, dados, mundo, _geracao + 1])
 
 
 ## As regiões em que uma entidade está agora (nomes simplificados).
@@ -1567,6 +1622,7 @@ func avancar(dt: float) -> void:
 		else:
 			break
 	tempo = fim
+	_passo_na_regiao()
 	_fisica(dt)
 	_passo_animacoes(dt)
 	if not _mentes.is_empty():
@@ -2212,6 +2268,7 @@ func limpar_para_carregar() -> void:
 	_baldes.clear()
 	_chaves.clear()
 	_dentro.clear()
+	_entrou_em.clear()
 	_pulos.clear()
 	grupos.clear()
 	cena = {}
@@ -2241,9 +2298,13 @@ func _depois_de_carregar(e: CowEntidade) -> void:
 		_espaco_por(e)
 		if not regioes.is_empty():
 			var d := {}
-			for nm: String in CowRegiao.em(regioes, Vector2(e.props["posicao"].x, e.props["posicao"].z)):
+			for nm: String in CowRegiao.em(regioes, Vector2(e.props["posicao"].x, e.props["posicao"].z), e.props["posicao"].y):
 				d[Catalogo.simples(nm)] = true
 			_dentro[e.id] = d
+			var dd := {}
+			for nm2: String in d:
+				dd[nm2] = tempo
+			_entrou_em[e.id] = dd
 	_ver_solido(e)
 	if e.props.get("velocidade") is Vector3 and (e.props["velocidade"] as Vector3).length() > 0.0001:
 		_moveis[e.id] = e
