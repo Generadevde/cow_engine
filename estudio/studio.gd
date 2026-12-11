@@ -909,7 +909,12 @@ func _teste_zoom() -> void:
 	_foto("zoom_andando")
 	v.pular_zoom(30.0)
 	mundo.painel_letras.visible = true
+	mundo.vista.config["qualidade"] = "personalizada"
 	mundo.painel_letras.atualizar()
+	for b: Button in mundo.painel_letras.find_children("*", "Button", true, false):
+		if b.text.contains("Mais"):
+			b.button_pressed = true
+			b.toggled.emit(true)
 	for i in 4:
 		await get_tree().process_frame
 	_foto("zoom_painel")

@@ -1248,15 +1248,23 @@ func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
 	_cam_luz.fov = _camera.fov
 	_cam_luz.far = _camera.far
 	var alta := qualidade == "alta"
+	var perso := qualidade == "personalizada"
+	var q := func(chave: String, padrao: bool) -> bool: return bool(config.get(chave, true)) if perso else padrao
+	_sol.shadow_enabled = q.call("q_sombras", true)
+	_env_luz.glow_enabled = q.call("q_brilho", true)
+	var escala_luz := clampf(float(config.get("q_resolucao", 1.0)), 0.35, 1.0) if perso else 1.0
+	var tam_luz := Vector2i(maxi(int(_tela.size.x * escala_luz), 32), maxi(int(_tela.size.y * escala_luz), 32))
+	if _luz.size != tam_luz:
+		_luz.size = tam_luz
 	_sol.global_transform = Transform3D(Basis.looking_at(-dir_sol), Vector3.ZERO)
 	_sol.light_energy = lerpf(0.22, 1.5, dia)
 	_sol.light_color = Color(1.0, 0.95, 0.86).lerp(Color(0.55, 0.65, 1.0), 1.0 - dia) if de_dia else Color(0.55, 0.65, 1.0)
-	_sol.light_angular_distance = 1.5 if alta else 0.0
+	_sol.light_angular_distance = 1.5 if q.call("q_suaves", alta) else 0.0
 	_sol.directional_shadow_max_distance = 120.0 + zoom * 1.6
 	_env_luz.ambient_light_color = Color(0.16, 0.2, 0.34).lerp(Color(0.62, 0.7, 0.85), dia)
 	_env_luz.ambient_light_energy = lerpf(0.55, 0.75, dia)
-	_env_luz.ssao_enabled = alta
-	_env_luz.ssr_enabled = alta
+	_env_luz.ssao_enabled = q.call("q_oclusao", alta)
+	_env_luz.ssr_enabled = q.call("q_reflexos", alta)
 	var todas := _todas_luzes()
 	for i in _omnis.size():
 		var o := _omnis[i]
@@ -1267,7 +1275,7 @@ func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
 			var tremor := 0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.009 + i * 3.7) * sin(Time.get_ticks_msec() * 0.0053 + i)
 			o.light_energy = l.w * 0.9 * tremor
 			o.omni_range = 3.0 + l.w * 2.6
-			o.shadow_enabled = alta and i < 2
+			o.shadow_enabled = q.call("q_sombras_luzes", alta) and i < 2
 		else:
 			o.visible = false
 	var mats_l: Array = [_m_luz, _m_lote_luz]

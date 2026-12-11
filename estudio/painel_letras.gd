@@ -11,7 +11,8 @@ var _sliders := {}  ## chave -> [HSlider, Label do valor, formato]
 var _caixas := {}  ## chave -> CheckBox
 var _mexendo := false
 var _qualidade: OptionButton
-const QUALIDADES := ["simples", "media", "alta"]
+var _personalizada: VBoxContainer
+const QUALIDADES := ["simples", "media", "alta", "personalizada"]
 
 
 func _ready() -> void:
@@ -63,16 +64,26 @@ func _ready() -> void:
 	rq.custom_minimum_size.x = 110
 	hq.add_child(rq)
 	_qualidade = OptionButton.new()
-	_qualidade.tooltip_text = "Simples: leve, a luz é calculada de um jeito rápido. Média: luz de verdade com sombras. Alta: também sombras suaves, oclusão nos cantos e reflexos."
+	_qualidade.tooltip_text = "Simples: leve, a luz é calculada de um jeito rápido. Média: luz de verdade com sombras. Alta: também sombras suaves, oclusão nos cantos e reflexos. Personalizada: você liga e desliga cada coisa."
 	for q: String in QUALIDADES:
-		_qualidade.add_item({"simples": "Simples", "media": "Média", "alta": "Alta"}[q])
+		_qualidade.add_item({"simples": "Simples", "media": "Média", "alta": "Alta", "personalizada": "Personalizada"}[q])
 	_qualidade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_qualidade.item_selected.connect(func(i: int) -> void:
 		if _mexendo or vista == null:
 			return
 		vista.config["qualidade"] = QUALIDADES[i]
+		_personalizada.visible = QUALIDADES[i] == "personalizada"
 		mudou.emit())
 	hq.add_child(_qualidade)
+	_personalizada = VBoxContainer.new()
+	mais.add_child(_personalizada)
+	_caixa(_personalizada, "q_sombras", "Sombras do sol e da lua", "As coisas fazem sombra no chão")
+	_caixa(_personalizada, "q_suaves", "Sombras suaves", "A beira da sombra fica macia (custa mais)")
+	_caixa(_personalizada, "q_sombras_luzes", "Sombras das fogueiras e luzes", "As duas luzes mais perto também fazem sombra")
+	_caixa(_personalizada, "q_oclusao", "Oclusão nos cantos", "Os cantos e as frestas ficam mais escuros")
+	_caixa(_personalizada, "q_reflexos", "Reflexos de verdade", "Reflexos na água e no que brilha (custa mais)")
+	_caixa(_personalizada, "q_brilho", "Brilho em volta das luzes", "O que emite luz espalha um brilho")
+	_slider(_personalizada, "q_resolucao", "Resolução da luz", 0.35, 1.0, 0.05, "%.2f", "O passo de luz pode ser feito menor que a tela (mais leve); as letras continuam do tamanho certo")
 	var pad := CowTema.botao("Voltar ao padrão", "Põe todos os valores como vieram")
 	pad.pressed.connect(func() -> void:
 		if vista:
@@ -154,6 +165,7 @@ func atualizar() -> void:
 	for k: String in _caixas:
 		_caixas[k].button_pressed = bool(vista.config.get(k, true))
 	_qualidade.select(maxi(QUALIDADES.find(str(vista.config.get("qualidade", "alta"))), 0))
+	_personalizada.visible = str(vista.config.get("qualidade", "alta")) == "personalizada"
 	_mexendo = false
 
 

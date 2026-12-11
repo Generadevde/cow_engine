@@ -1102,6 +1102,15 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   afasta" (para placas e nomes presos no mundo).
 - Uma interação só com som (Faz: Nada, Som: tic) toca o som: passar o mouse num botão faz barulho (0.47.1).
 
+### Qualidade personalizada (0.48.0)
+
+- Letras e zoom… › Mais › Qualidade: além de Simples, Média e Alta, "Personalizada": ligar e desligar as
+  sombras do sol e da lua, sombras suaves, sombras das fogueiras e luzes, oclusão nos cantos, reflexos de
+  verdade e brilho em volta das luzes, e a "Resolução da luz" (o passo de luz feito menor que a tela, de
+  35% a 100%: mais leve; as letras continuam do tamanho certo).
+- Vale com Vulkan (no modo de compatibilidade a luz é sempre a Simples). Precisa ser medido no Ryzen 7
+  7735HS / Radeon 680M para achar a melhor combinação.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).
