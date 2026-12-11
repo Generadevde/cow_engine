@@ -1496,6 +1496,72 @@ Limites que ficaram: a colisão da câmera é com o chão (as paredes ficam tran
 a câmera); a primeira pessoa gira com o botão direito (o mouse não fica preso na janela); cada visão de
 câmera nas telas é uma vista a mais (pesa como uma).
 
+### Funcionalidades que faltavam e inteligência das entidades (2.3.0)
+
+Dois documentos: "Consolidação das funcionalidades incompletas" e "Inteligência universal de
+entidades" (o item 1 do primeiro, comportamentos visuais, foi feito junto com o segundo).
+
+**O que já existia** (diagnóstico, antes de mexer): câmera universal com pilha e transições (2.2.0);
+"Visão de câmera" nas telas; regiões; física de empurrões, giro e empilhar; "Ir até (contornando)";
+estados ("Mudar estado", "Ao entrar no estado"); as mentes do espaço IA com necessidades, traços,
+emoções, percepção (ver, ouvir, paredes), memória simples, relações, grupos, bando, aprender e
+decisão só por pontuação; "Longe do jogador" (pensar mais devagar longe); o painel F4. Faltava o
+resto da lista abaixo.
+
+Consolidação, item a item:
+
+| Item | Como ficou |
+| --- | --- |
+| 1. Comportamentos visuais | Ver a tabela da inteligência (árvore, estados, transições, prioridades, seletores, sequências, condições, ações, interrupções, tempos, sub-comportamentos, ver ao vivo o que roda e por quê). |
+| 2. Criação de personagem | Telas: elementos Seletor (setas, lista, cores; muda propriedade, aparência, cor só na entidade, equipamento num encaixe, material, poder ou avisa evento), Atributo com pontos e Campo de texto; câmera pronta Retrato, retrato que gira, "Só estes modelos"; caixinha "Trocar cor"; botão "Tela pronta: criação de personagem"; demonstração "Criação de personagem" (humano, anão, gigante, chapéus, cores). Nada obrigatório. |
+| 3. Fontes | Telas › Letras e fontes: TTF/OTF copiadas para o projeto, estilos (espaçamento, contorno, sombra, reservas), uma fonte por uso (interface, HUD, inventários, diálogos, títulos, mundo), por tela e por elemento; fonte das letras do mundo (folha gerada); vão junto ao exportar, com aviso de licença. |
+| 4. Turnos e controle de execução | Grupo de caixinhas Turnos: filas, iniciativa, rodadas, fases, grupos, todos juntos, pontos de ação, planejar e resolver juntos, entrar e sair, fim; pausa só de algumas entidades. Demonstração "Combate por turnos" feita só com as ferramentas. |
+| 5. Testes isolados | Testar só a região, a área, a coisa ou um grupo de modelos, com condições (onde nascer, hora, clima, propriedades, itens, eventos, modelos que entram); o projeto não muda. |
+| 6. Ligações físicas | Rígida, dobradiça, eixo, bola, trilho, pistão, mola, corda, corrente, motor, limites, amortecimento, quebra. Mundo › Ligações e caixinhas. Demonstração "Mecanismos e ligações". |
+| 7. Caminhos e trajetórias | Mundo › Caminhos: reto, curva, fechado, arco, espiral, órbita; seguir com velocidade ou duração, aceleração, virar, repetir, ir e voltar, relativo, até o alvo; ao bater: parar, desviar, passar, ricochetear, evento; câmeras, efeitos e entidades usam. |
+| 8. Colisão da câmera | aproximar, subir, desviar, subir e aproximar, transparente, esconder modelos escolhidos; volta suave. |
+| 9. Mouse na primeira pessoa | prender, sensibilidade, inverter, limites, suavidade, tecla; solta com telas que seguram cliques e volta depois; caixinhas. |
+| 10. Câmeras secundárias | resolução, quadros, raio, luz leve ou simples, só estes modelos, só refazer quando muda, no máximo 4, custo no F3 e no F4. |
+| 11. Critérios | tudo offline, em português, por caixinhas e painéis; os projetos não mudam; exemplos são projetos à parte. |
+
+Inteligência das entidades, item a item:
+
+| Item | Como ficou |
+| --- | --- |
+| 1. Arquiteturas | `motor/decisao.gd` (CowDecisao): pontuação (já existia), árvore de comportamento, máquina de estados e plano (GOAP com A*), sozinhos ou juntos (estado com árvore, pontuação ou plano dentro; árvore com nós Por nota, Seguir o plano e Sub-comportamento de outra mente). Para qualquer entidade. |
+| 2. Percepção | ver (alcance, ângulo, paredes), ouvir, quem percebe, pensar já ao perceber alguém, lembrar onde viu (por quanto tempo); sentidos novos por caixinha (medida "uma caixinha sua") e sinais. |
+| 3. Necessidades e ações | necessidades com taxas; considerações com 11 curvas; ações com pré-requisitos, efeitos, custo, risco (com medo do risco), duração, limite; planeja de novo quando falha ou o mundo muda. |
+| 4. Memória | lembranças com importância, certeza (o que aconteceu × o que ela acredita) e quem contou; limite e esquecimento por hora; contar passa adiante com menos certeza. |
+| 5. Personalidade e relações | traços, emoções, relações por tipo (já existiam); reputação num grupo; família, vila e reino são grupos. |
+| 6. IA coletiva | ordens para o grupo (com alvo), ordem que recebeu, líder; bando (já existia). |
+| 7. Integração | ações andam sozinhas achando caminho; tudo o mais pelas regras ("Ao entrar no estado", "Terminar ação", "Avisar a mente"); portas e caminhos bloqueados pelo "Ir até (contornando)". |
+| 8. Editor visual | Espaço IA: desenho da árvore e da máquina de estados, editor do plano, laboratório que pinta o caminho, mostra o estado e o plano; no jogo F3 (o que cada um faz) e F4 (o porquê, lembranças, sinais, últimas decisões). |
+| 9. Desempenho | pensar a cada tanto, espalhado em instantes diferentes, pensar já ao perceber (pode pensar devagar), "Longe do jogador", orçamento por quadro (caixinha "Mentes por quadro"), medidas iguais medidas uma vez, planejador com limites, andar em quadros alternados com muitos, caminho só quando algo tapa a reta; o save guarda estado, plano, sinais, ordens e lembranças. Medidas abaixo. |
+| 10. Exemplos | Demonstração "Mentes de exemplo": coelhos (árvore com Por nota: fugir, comer, descansar), lobo (prioridades, recarga, tempo máximo, uivo, lembrança), comerciante (estados pela hora, fugir de qualquer estado), fazendeiro (plano de 7 ações), guarda (estados com árvore de ronda dentro, sinal de barulho), guerreiro (árvore de combate), goblin (plano com risco e medo). |
+| 11. Reaproveitar | tudo roda sobre a mente que já existia (percepção, necessidades, pontuação, estados, regras). |
+
+Desempenho medido aqui (`testes/ia_desempenho.gd`: só a simulação, sem desenhar, 2 núcleos sem placa
+de vídeo; uma entidade a cada 25 m², todas pensando a cada 0,5 s, 10 s de jogo a 60 quadros):
+
+| Jeito | 100 | 500 | 1000 | 2000 | 5000 |
+| --- | --- | --- | --- | --- | --- |
+| Pontuação | 0.45 (pior 1.47) | 2.53 (pior 6.47) | 5.55 (pior 14.58) | 11.94 (pior 27.64) | 31.80 (pior 73.04) |
+| Árvore | 0.64 (pior 2.11) | 3.49 (pior 5.97) | 7.14 (pior 11.50) | 14.80 (pior 27.01) | 49.17 (pior 79.31) |
+| Estados | 0.67 (pior 1.95) | 4.44 (pior 8.18) | 8.33 (pior 12.58) | 17.83 (pior 42.07) | 47.44 (pior 106.15) |
+| Plano | 1.00 (pior 2.25) | 6.02 (pior 22.14) | 11.15 (pior 20.94) | 23.08 (pior 42.23) | 63.93 (pior 118.34) |
+| Os quatro juntos | 0.75 (pior 2.38) | 4.52 (pior 11.01) | 9.07 (pior 16.52) | 19.02 (pior 35.82) | 51.61 (pior 86.70) |
+| Árvore, no máx. 150 decidindo por quadro | | | | | 27.88 (pior 47.17) |
+| Os quatro juntos, no máx. 150 por quadro | | | | | 36.38 (pior 73.81) |
+
+Em ms por quadro (média e o pior). Um quadro a 60 por segundo tem 16,7 ms; a 30, 33 ms. Até uns 1000
+pensando ao mesmo tempo cabe folgado; 2000 cabe a 30 quadros; 5000 pede orçamento, pensar mais devagar
+ou "Longe do jogador". Antes de deixar o andar mais leve (reto quando nada tapa, metade por quadro), a
+árvore com 1000 media 14,5 ms e com 5000, 89,6 ms.
+
+Limites que ficaram: a árvore e os estados desenhados não se editam arrastando fios (a ordem é pelos
+botões); o plano usa fatos verdadeiro/falso (números entram pelos testes); com milhares andando ao mesmo
+tempo, o que pesa é andar (achar caminho e mover), não decidir; os números acima são deste computador.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

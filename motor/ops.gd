@@ -474,6 +474,7 @@ func _montar() -> void:
 			return {"motivo": "", "última": ""}
 		var h: Array = e.ia.get("hist", [])
 		return {"motivo": str(e.ia.get("mot", "")), "última": str(h[-1][1]) if not h.is_empty() else ""})
+	_op("ia.por_quadro", "IA", "Mentes por quadro", "No máximo tantas mentes decidem em cada quadro (0 = sem limite); as outras esperam o próximo. Com milhares de entidades, segura os quadros pesados (ponha no Mundo, ao nascer).", [["quantas", "num", 150.0]], [], ">então", func(p: CowPasso) -> String: p.sim.ia_por_quadro = maxi(int(p.n("quantas")), 0); return "então")
 	_op("ev.planejou", "Eventos", "Ao fazer um plano", "Quando a mente (com Plano) faz um plano novo: o objetivo e as ações em ordem.", [], [["objetivo", "texto"], ["passos", "lista"]], "*então")
 	_op("ev.estado_mente", "Eventos", "Ao mudar o estado da mente", "Quando a máquina de estados da mente muda de estado (de \"antes\" para \"depois\").", [], [["antes", "texto"], ["depois", "texto"]], "*então")
 	_op("ia.aprendido", "IA", "O que aprendeu", "Quanto a entidade aprendeu a gostar (+) ou não (−) de um comportamento.", [["entidade", "entidade", null], ["comportamento", "texto", "", CMP]], [["valor", "num"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return float(e.ia.get("apr", {}).get(p.t("comportamento"), 0.0)) if e else 0.0)

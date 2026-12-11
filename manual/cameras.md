@@ -24,17 +24,20 @@ Uma câmera é só um jeito de olhar: de onde, de que altura, com ou sem perspec
 - {caixinha:jog.camera} troca quem ela segue (o projétil, outro personagem), {caixinha:jog.tremer} treme, {caixinha:jog.limites_camera} põe ou tira os limites, {caixinha:jog.zoom} e {caixinha:jog.girar_camera} continuam valendo.
 - As **cenas** (Telas › Cenas) têm a sua própria linha do tempo de câmera.
 
-## 3. Ver dentro
+## 3. Mouse na primeira pessoa
+Na câmera: **Prender o mouse**, sensibilidade de lado e de cima, inverter, limites de olhar para cima e para baixo, suavidade e a **tecla** que prende e solta. Ele solta sozinho com menus, inventários e conversas (telas que seguram os cliques) e volta quando fecham. Pelas regras: {caixinha:jog.prender_mouse}, {caixinha:jog.mouse_preso}.
+
+## 4. Ver dentro
 - **Telhado e andares de cima** somem aos poucos quando quem a câmera segue entra numa construção, e voltam quando sai. A sombra continua.
 - **O que tapa a vista** (na câmera): fica **transparente** ou vira **contorno** quando uma parede, uma árvore ou um morro fica entre a câmera e o personagem.
-- **Chão no meio**: com **A câmera chega mais perto**, a terceira pessoa não entra no morro.
+- **Chão e paredes no meio** (**Colisão** na câmera): **aproximar**, **subir**, **desviar** ou **subir e aproximar**; ela volta aos poucos quando o caminho fica livre. Com **esconder**, só os modelos escolhidos que tapam a vista somem.
 - {caixinha:fx.visao}: qualquer coisa fica normal, escondida, transparente ou só contorno, na hora ou aos poucos (o fantasma, a copa da árvore, a parede do porão). É só a aparência: ela continua lá, bate, faz sombra e ouve as regras.
 
-## 4. Regiões com altura
+## 5. Regiões com altura
 Em {abrir:Mundo} › **Regiões**, **Altura: de** e **até** fazem a região ser uma caixa: o andar de cima, o porão, o céu sobre a cidade. As regras ganham {caixinha:ev.na_regiao} (acontece de novo enquanto alguém está dentro: o veneno do pântano, a cura da fonte), {caixinha:reg.quantos} e {caixinha:reg.centro}.
 
-## 5. Outra câmera na tela
-Em {abrir:Telas}, o elemento **Visão de câmera** mostra o mesmo mundo por outra câmera: câmera de segurança, espelho, retrato do personagem, o que acontece longe. **De quem** diz quem ela segue. Para não pesar: **Quadros** (quantas vezes por segundo se refaz), **Raio** (só o que está perto do que ela olha) e **Resolução**. Cada uma custa como uma vista a mais: use poucas.
+## 6. Outra câmera na tela
+Em {abrir:Telas}, o elemento **Visão de câmera** mostra o mesmo mundo por outra câmera: câmera de segurança, espelho, retrato do personagem, o que acontece longe. **De quem** diz quem ela segue. Para não pesar: **Quadros** (quantas vezes por segundo se refaz), **Raio** (só o que está perto do que ela olha) e **Resolução**. **Luz** (leve ou simples), **Só estes modelos** (radar, retrato) e **Só refazer quando algo muda** deixam mais leve; no máximo 4 aparecem juntas. Com F3, cada uma mostra quanto custa; F4 › Desempenho lista todas.
 
 ## Outros interiores
 A casa por dentro, a masmorra e o portal também podem ser **outro mundo**: {caixinha:jog.ir_mundo} leva o jogador e guarda o mundo de agora como está. Veja [[cavernas_pontes]] para cavernas, pontes e andares de peças.

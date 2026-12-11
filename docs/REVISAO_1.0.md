@@ -257,7 +257,6 @@ Conferido só por números ou por funções (não por uma pessoa usando):
   porão é buraco cavado e coberto; masmorra grande é outro mundo.
 - Nada de sistema fechado: vida, inventário, árvore de habilidades, turnos e narrativa procedural se
   montam com as ferramentas.
-- Sem editor gráfico de árvore de comportamento (cada estado tem a sua regra).
 - Sem mobília pronta.
 
 ## Limitações que mexem na independência
@@ -266,8 +265,9 @@ Conferido só por números ou por funções (não por uma pessoa usando):
 - O jogo exportado roda no **mesmo sistema** em que foi exportado. Para Windows, exporte de um Studio
   rodando no Windows (ou instale os modelos de exportação do Godot, que vêm de fora).
 - O Studio precisa do **Godot 4.7** para abrir (é o motor por baixo; vem uma vez só).
-- O que ainda pede alguém da engine (falta de ferramenta, não de liberdade): prévia 3D dentro das telas,
-  grupos com nome no editor de cubinhos. (Colisão de partículas, distorção de tela, corpos que giram e
+- O que ainda pede alguém da engine (falta de ferramenta, não de liberdade): grupos com nome no editor
+  de cubinhos. (A prévia 3D dentro das telas entrou na 2.2.0, com a Visão de câmera; árvore de
+  comportamento, máquina de estados e plano desenhados entraram na 2.3.0.) (Colisão de partículas, distorção de tela, corpos que giram e
   se empilham, mapa automático, tabela e som com altura entraram na 1.1.0.)
 
 ## O que precisa dele para fechar de vez

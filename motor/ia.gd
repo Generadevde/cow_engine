@@ -51,6 +51,7 @@ static func passo(sim: CowSim) -> void:
 		if sim.ia_por_quadro > 0 and feitas >= sim.ia_por_quadro:
 			break
 		feitas += 1
+		d["_n"] = int(d.get("_n", 0)) + 1  # quantas vezes ela pensou (para medir)
 		var m := sim.mente_do(e)
 		if m.is_empty():
 			continue

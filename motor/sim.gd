@@ -133,6 +133,7 @@ var _mentes := {}  ## id -> entidade com mente (veja CowIA)
 var _ia_mov := {}  ## id -> entidade numa ação da mente que anda sozinha (CowDecisao.passo_mover)
 var ordens := {}  ## grupo -> {"ordem", "alvo", "de", "quando"}: a ordem do grupo (CowIA.dar_ordem)
 var lideres := {}  ## grupo -> id de quem manda nele
+var _ia_vez := 0  ## quem anda neste quadro, quando muitos andam (CowDecisao.passo_mover)
 var ia_por_quadro := 0  ## no máximo tantas mentes decidem por quadro (0 = sem limite); as outras esperam o próximo
 var _mente_cache := {}  ## modelo -> mente
 var grupos := {}  ## nome do grupo -> {id: entidade}
@@ -2437,8 +2438,20 @@ func perto(centro: Vector3, raio: float, modelo := "", menos: CowEntidade = null
 	var b := _casa(centro + Vector3(raio, 0, raio))
 	var aceita := {}
 	if modelo != "":
+		var quantos := 0
 		for m in _desc(modelo):
 			aceita[m] = true
+			quantos += (_por_modelo.get(m, {}) as Dictionary).size()
+		# poucos deste modelo (os lobos entre mil coelhos): olha só eles, não as casas todas
+		if quantos <= (b.x - a.x + 1) * (b.z - a.z + 1) * 2:
+			for m2: String in aceita:
+				for e2: CowEntidade in (_por_modelo.get(m2, {}) as Dictionary).values():
+					if e2 == menos:
+						continue
+					var p2: Vector3 = e2.props["posicao"]
+					if Vector2(p2.x - centro.x, p2.z - centro.z).length() <= raio:
+						r.append(e2)
+			return r
 	for x in range(a.x, b.x + 1):
 		for z in range(a.z, b.z + 1):
 			var cel: Dictionary = _espaco.get(Vector3i(x, 0, z), {})

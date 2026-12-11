@@ -319,7 +319,7 @@ static func tick(c: Dictionary, n: Dictionary, pre: String) -> String:
 	if n.is_empty():
 		return FALHOU
 	var k := pre + str(n.get("id", 0))
-	(c["caminho"] as Array).append(nome_no(n))
+	(c["caminho"] as Array).append(n)  # o nome só é escrito se uma ação começar (mais leve)
 	var r := _tick_no(c, n, pre, k)
 	(c["caminho"] as Array).pop_back()
 	(c["d"]["vis"] as Dictionary)[k] = r
@@ -590,7 +590,7 @@ static func _comecar(c: Dictionary, a: Dictionary, k: String, estado: String) ->
 		_mirar(c, a, mov)
 		if str(mov.get("res", "")) == "":
 			sim._ia_mov[e.id] = e
-	var motivo := " › ".join(c["caminho"] as Array)
+	var motivo := " › ".join((c["caminho"] as Array).map(func(x: Variant) -> String: return nome_no(x) if x is Dictionary else str(x)))
 	d["mot"] = motivo
 	_hist(c, estado + ((" (" + motivo + ")") if motivo != "" else ""))
 
@@ -633,7 +633,14 @@ static func _mirar(c: Dictionary, a: Dictionary, mov: Dictionary) -> void:
 ## A cada quadro: quem está numa ação que anda sozinha dá um passo (achando caminho em volta de
 ## paredes) ou foge um passo.
 static func passo_mover(sim: CowSim, dt: float) -> void:
+	# muitos andando: metade num quadro, metade no outro (cada um com o dobro do passo)
+	var metade := sim._ia_mov.size() > 400
+	if metade:
+		sim._ia_vez = 1 - sim._ia_vez
+		dt *= 2.0
 	for id: int in sim._ia_mov.keys():
+		if metade and id % 2 != sim._ia_vez:
+			continue
 		var e: CowEntidade = sim._ia_mov[id]
 		if not e.viva or e.ia.is_empty():
 			sim._ia_mov.erase(id)
@@ -684,6 +691,20 @@ static func passo_mover(sim: CowSim, dt: float) -> void:
 		if dist > 0.01:
 			var dir := Vector3(dest.x - pos.x, 0, dest.z - pos.z).normalized()
 			quer = dest - dir * (float(mov["chegar"]) * 0.8)
+		# reto até lá, se nada tapa; achar caminho (mais pesado) só quando bate em algo
+		if not e.has_meta("_caminho"):
+			var dir2 := Vector3(quer.x - pos.x, 0, quer.z - pos.z)
+			var anda := minf(passo, dir2.length())
+			if anda > 0.0001:
+				var quer_pos := pos + dir2.normalized() * anda
+				var novo2 := sim.mover_sem_atravessar(e, pos, quer_pos)
+				if novo2.distance_to(quer_pos) < anda * 0.1:
+					sim.mudar(e, "posicao", novo2)
+					sim.mudar(e, "giro", rad_to_deg(atan2(dir2.x, dir2.z)))
+					if anda < passo and alvo is Vector3:
+						mov["res"] = "chegou"
+						sim._ia_mov.erase(id)
+					continue
 		var r := CowOps.passo_ate(sim, e, quer, passo)
 		if r == "sem caminho":
 			mov["res"] = r
@@ -961,7 +982,7 @@ static func plano(c: Dictionary, filtro: String) -> String:
 		passos = gp["passos"]
 		i = 0
 	var a: Dictionary = acoes[passos[i]]
-	(c["caminho"] as Array).append("%s: %s" % [nome_obj, str(a.get("nome", ""))])
+	(c["caminho"] as Array).append(nome_obj + ": " + str(a.get("nome", "")))
 	var r := acao(c, a, "gp:%d:%s" % [i, str(a.get("nome", ""))])
 	(c["caminho"] as Array).pop_back()
 	if r == CERTO:
