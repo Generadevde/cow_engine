@@ -2481,6 +2481,8 @@ func _teste_liquidos() -> void:
 	if OS.get_environment("COW_SO_NOITE") == "1":
 		get_tree().quit()
 		return
+	if OS.get_environment("COW_SO_ANEIS") == "1":
+		mundo.vista.hora = 12.0
 	mundo.vista.zoom = 60.0
 	mundo.vista.zoom_alvo = 60.0
 	mundo.vista.hora = 12.0

@@ -12,7 +12,10 @@ uniform float liq_ondas[64];  // líquidos (pela tinta): ondas, rapidez, corrent
 uniform float liq_rapidez[64];
 uniform vec2 liq_corrente[64];
 uniform float liq_brilho[64];
-uniform bool com_liquidos = false;  // materiais trocados nesta entidade (0 = não troca)
+uniform bool com_liquidos = false;
+uniform vec4 ondulacoes[16];  // quem anda na água: xy = onde (x, z), z = quando começou, w = força
+uniform int n_ondulacoes = 0;
+uniform float agora_s = 0.0;  // materiais trocados nesta entidade (0 = não troca)
 uniform int tinta_troca = -1;  // >= 0: a parte inteira com esta tinta (animação, esqueleto no editor)
 uniform float realce = 0.0;
 uniform vec3 centro = vec3(0.0);
@@ -41,6 +44,18 @@ float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float ruido(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1, 0)), u.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), u.x), u.y);
+}
+// os anéis de quem anda na água, no ponto p do mundo
+float aneis(vec2 p) {
+	float s = 0.0;
+	for (int i = 0; i < n_ondulacoes; i++) {
+		float idade = agora_s - ondulacoes[i].z;
+		if (idade >= 0.0 && idade < 2.5) {
+			float r = length(p - ondulacoes[i].xy);
+			s += exp(-pow((r - 0.3 - idade * 1.8) * 2.5, 2.0)) * (1.0 - idade / 2.5) * ondulacoes[i].w;
+		}
+	}
+	return s;
 }
 float ondas(vec2 p, float rap) {
 	return ruido(p * vec2(1.6, 4.0) + vec2(TIME * 0.4, TIME * 0.2) * rap) * 0.7 + ruido(p * vec2(5.0, 9.0) - vec2(TIME * 0.6, 0.0) * rap) * 0.3;
@@ -73,9 +88,10 @@ void fragment() {
 		float rap = com_liquidos ? liq_rapidez[t] : 1.0;
 		float forca = com_liquidos ? liq_ondas[t] : 1.0;
 		vec2 q = pm.xz - (com_liquidos ? liq_corrente[t] : vec2(0.0)) * TIME;
-		float a = ondas(q, rap);
-		float dx = ondas(q + vec2(0.08, 0.0), rap) - a;
-		float dz = ondas(q + vec2(0.0, 0.08), rap) - a;
+		float an = n_ondulacoes > 0 ? aneis(pm.xz) : 0.0;
+		float a = ondas(q, rap) + an;
+		float dx = ondas(q + vec2(0.08, 0.0), rap) + (n_ondulacoes > 0 ? aneis(pm.xz + vec2(0.08, 0.0)) : 0.0) - a;
+		float dz = ondas(q + vec2(0.0, 0.08), rap) + (n_ondulacoes > 0 ? aneis(pm.xz + vec2(0.0, 0.08)) : 0.0) - a;
 		vec3 nw = normalize(vec3(-dx * 6.0 * forca, 1.0, -dz * 6.0 * forca));
 		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 		SPECULAR = 0.9;

@@ -1175,7 +1175,7 @@ func _usar_ondulacoes() -> void:
 	var arr := PackedVector4Array(_ondulacoes)
 	var n := arr.size()
 	arr.resize(16)
-	for m: ShaderMaterial in [_m_dado, _m_lote]:
+	for m: ShaderMaterial in [_m_dado, _m_lote, _m_luz, _m_lote_luz]:
 		m.set_shader_parameter("ondulacoes", arr)
 		m.set_shader_parameter("n_ondulacoes", n)
 		m.set_shader_parameter("agora_s", agora)

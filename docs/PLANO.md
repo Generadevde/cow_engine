@@ -1076,6 +1076,7 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - Quem anda na água faz anéis que se abrem em volta (até 16 ao mesmo tempo, 2,5 s cada) (0.45.1).
 - Com a luz de verdade (Forward+, Média e Alta), os líquidos também mudam as ondas, a rapidez e a
   correnteza do reflexo, e a lava brilha e ilumina em volta (0.49.1). Conferido aqui com Vulkan por software.
+  Os anéis de quem anda na água também aparecem na luz de verdade (0.49.2).
 
 ### Favoritos, usados há pouco e busca (0.45.2)
 
