@@ -51,6 +51,7 @@ func _init() -> void:
 	_teste_componentes()
 	_teste_mundo_aberto()
 	_teste_sons_gravados()
+	_teste_poderes()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -2795,4 +2796,73 @@ func _teste_sons_gravados() -> void:
 	var s2: Dictionary = p2.sons.get(s1["id"], {})
 	_ok(not s2.is_empty() and not s2.has("_arquivo_dados") and FileAccess.file_exists(pasta2.path_join(str(s2["arquivo"]))), "trazer da biblioteca escreve o arquivo em sons/ do outro projeto")
 	CowSom.pasta = p.pasta
+
+## Poder rápido: o formulário vira caixinha, regra da tecla e (no projétil) modelo com a regra do acerto.
+func _teste_poderes() -> void:
+	var p := CowProjeto.new()
+	p.modelos["heroi"] = CowProjeto.novo_modelo_vazio("heroi", "Herói")
+	p.modelos["heroi"]["propriedades"] = [{"nome": "mana", "tipo": "num", "inicial": 100.0}, {"nome": "vida", "tipo": "num", "inicial": 100.0}]
+	p.modelos["alvo"] = CowProjeto.novo_modelo_vazio("alvo", "Alvo")
+	p.modelos["alvo"]["propriedades"] = [{"nome": "vida", "tipo": "num", "inicial": 100.0}, {"nome": "velocidade_andar", "tipo": "num", "inicial": 4.0}]
+	var c := CowPoder.novo("Onda")
+	c["tipo"] = "circulo"
+	c["custo_prop"] = "mana"
+	c["custo"] = 10.0
+	c["dano"] = 25.0
+	c["alcance"] = 3.0
+	c["alvos"] = "Alvo"
+	c["temp_prop"] = "velocidade_andar"
+	c["temp_quanto"] = -2.0
+	c["tecla"] = "Q"
+	c["dono"] = "Herói"
+	var id := CowPoder.criar(p, c)
+	var ids: Dictionary = p.poderes[id]["ids"]
+	_ok(p.caixinhas.has(ids["caixinha"]) and p.regras.has(ids["regra_tecla"]) and (p.modelos["heroi"]["regras"] as Array).has(ids["regra_tecla"]), "o poder vira uma caixinha e a regra da tecla no Herói")
+	var s := CowSim.new(p, 1)
+	var h := s.criar("heroi", {"posicao": Vector3.ZERO})
+	var perto := s.criar("alvo", {"posicao": Vector3(2, 0, 0)})
+	var longe := s.criar("alvo", {"posicao": Vector3(10, 0, 0)})
+	s.camera["seguir"] = h
+	s.tecla("Q")
+	s.avancar(0.1)
+	_ok(_perto(float(perto.props["vida"]), 75.0) and _perto(float(longe.props["vida"]), 100.0) and _perto(float(h.props["mana"]), 90.0), "Q: tira 25 de vida de quem está perto, gasta 10 de mana")
+	_ok(_perto(float(perto.props["velocidade_andar"]), 2.0), "e deixa mais lento por um tempo")
+	s.tecla("Q")
+	s.avancar(0.1)
+	_ok(_perto(float(h.props["mana"]), 90.0) and _perto(float(perto.props["vida"]), 75.0), "de novo antes da recarga: não usa")
+	s.avancar(1.0)
+	h.props["mana"] = 5.0
+	s.tecla("Q")
+	s.avancar(0.1)
+	_ok(_perto(float(perto.props["vida"]), 75.0) and _perto(float(h.props["mana"]), 5.0), "sem mana suficiente: não usa")
+	for i in 40:
+		s.avancar(0.1)
+	_ok(_perto(float(perto.props["velocidade_andar"]), 4.0), "o efeito por um tempo passa")
+	# projétil
+	var c2 := CowPoder.novo("Flecha")
+	c2["tipo"] = "projetil"
+	c2["dano"] = 40.0
+	c2["alcance"] = 20.0
+	c2["velocidade"] = 20.0
+	c2["tecla"] = "E"
+	c2["dono"] = "heroi"
+	c2["empurrar"] = 6.0
+	var id2 := CowPoder.criar(p, c2)
+	var ids2: Dictionary = p.poderes[id2]["ids"]
+	_ok(p.modelos.has(ids2["modelo_projetil"]) and (p.modelos[ids2["modelo_projetil"]]["regras"] as Array).has(ids2["regra_acerto"]), "projétil: um modelo novo com a regra do acerto")
+	var s2 := CowSim.new(p, 1)
+	var h2 := s2.criar("heroi", {"posicao": Vector3.ZERO})
+	var frente := s2.criar("alvo", {"posicao": Vector3(0, 0, 6)})
+	var lado := s2.criar("alvo", {"posicao": Vector3(6, 0, 0)})
+	s2.tecla("E")
+	for i in 20:
+		s2.avancar(0.05)
+	_ok(_perto(float(frente.props["vida"]), 60.0) and _perto(float(lado.props["vida"]), 100.0), "E: a flecha voa para a frente e acerta só quem está na frente")
+	_ok((frente.props["posicao"] as Vector3).z > 6.05, "o empurrão leva o alvo para trás")
+	# atualizar e apagar
+	c2["tecla"] = ""
+	CowPoder.criar(p, c2, id2)
+	_ok(not (p.modelos["heroi"]["regras"] as Array).has(ids2.get("regra_tecla", "x")) and not p.regras.has(str(ids2.get("regra_tecla", "x"))), "atualizar sem tecla tira a regra da tecla")
+	CowPoder.apagar(p, id2)
+	_ok(not p.poderes.has(id2) and not p.modelos.has(str(ids2.get("modelo_projetil", ""))) and not p.caixinhas.has(str(ids2["caixinha"])), "apagar o poder tira o que ele fez")
 

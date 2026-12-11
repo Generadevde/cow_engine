@@ -108,6 +108,9 @@ func _painel_esquerdo() -> Control:
 	var bc := CowTema.botao("+ Caixinha", "Uma caixinha sua, feita de outras caixinhas, para usar em qualquer regra. Dica: dá para escolher caixinhas no quadro e apertar \"Fazer caixinha\".")
 	bc.pressed.connect(_nova_caixinha)
 	hb.add_child(bc)
+	var bpo := CowTema.botao("⚡ Poder", "Poder rápido: um formulário (tipo, recarga, custo, dano, alcance, efeitos, sons, tecla) que vira caixinhas prontas para mudar")
+	bpo.pressed.connect(abrir_poder)
+	hb.add_child(bpo)
 	_arvore = Tree.new()
 	_arvore.hide_root = true
 	_arvore.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1006,6 +1009,22 @@ func _caixinhas_mudaram() -> void:
 
 
 # --- criar e apagar recursos -------------------------------------------------------------
+
+var _janela_poder: CowJanelaPoder
+
+
+func abrir_poder(id := "") -> void:
+	if _janela_poder == null or not is_instance_valid(_janela_poder):
+		_janela_poder = CowJanelaPoder.new()  # filha da Lógica: herda a aparência do Studio
+		add_child(_janela_poder)
+		_janela_poder.mudou.connect(func() -> void:
+			_atualizar_lista()
+			mudou.emit())
+		_janela_poder.abrir_caixinha.connect(func(cid: String) -> void:
+			if projeto.caixinhas.has(cid):
+				abrir_grafo("caixinha", cid))
+	_janela_poder.abrir(projeto, id)
+
 
 func _novo_modelo() -> void:
 	var id := CowProjeto.id_de("Modelo novo", projeto.modelos)

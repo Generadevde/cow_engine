@@ -27,7 +27,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 
 | Estúdio | Hoje |
 |---|---|
-| Lógica (caixinhas) | Caixinhas, regras como frases, caixinhas personalizadas e laboratório (0.2.0–0.4.0) |
+| Lógica (caixinhas) | Caixinhas, regras como frases, caixinhas personalizadas e laboratório (0.2.0–0.4.0); poder rápido por formulário (0.29.0) |
 | Arte | Cubinhos; materiais e tintas; partes, hierarquia e encaixes (0.10.0, 0.13.0); formas, simetria em volta, transformar, deformar, cortar, juntar e variações (0.21.0) |
 | Animação | Esqueleto por peça, linha do tempo, camadas, marcas e movimentos automáticos (0.10.0) |
 | Som e música | Síntese por camadas, sequenciador, trilha dinâmica e som no jogo (0.11.0); sons e músicas gravados, som abafado atrás de paredes, notas e pistas pelas regras (0.28.0) |
@@ -360,7 +360,7 @@ Feito (nada de atributo, fórmula de dano ou tipo de poder fixo):
   (vida −25) subindo em cima de quem mudou. Um mundo "arena" com alvos serve de laboratório de habilidades.
 - Uma habilidade inteira (custo, recarga, golpe, efeito, tremor) vira caixinha reutilizável pela Fábrica.
 - Animações e sons sincronizados vieram com os estúdios de Animação e Som (0.10.0, 0.11.0).
-  Falta: uma tela de configuração rápida de poderes (hoje é pelas caixinhas).
+  A tela de configuração rápida de poderes veio na 0.29.0 (Lógica › ⚡ Poder).
 
 ### Telas, interfaces e conversas (0.8.0)
 
@@ -846,6 +846,25 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - Não deu para ouvir aqui (a máquina não tem placa de som). Os testes conferem o resto: o arquivo abre,
   a duração, as amostras do WAV, o laço, a nota certa, o volume da pista, o filtro escolhido atrás da
   parede.
+
+### Poder rápido (0.29.0)
+
+- Lógica › "⚡ Poder": um formulário que vira caixinhas comuns, prontas para abrir e mudar à mão.
+- Tipos: área em volta, golpe na frente (cone), raio em linha, projétil, em si mesmo (melhora ou cura) e
+  investida (avança e acerta na frente).
+- O formulário:
+  - quando pode usar: recarga, e o custo numa propriedade (mana, fúria, munição...) que precisa ter;
+  - o que faz: tira (ou soma) de uma propriedade, alcance, ângulo, largura, só acerta um modelo,
+    empurrão e uma mudança por um tempo (lentidão, força);
+  - como aparece e soa: efeito ao usar e no acerto, sons, animação, tremer a tela;
+  - quem usa: um modelo e uma tecla (ou ação dos Controles).
+- O que ele monta:
+  - a caixinha "Poder: <nome>" (categoria Poderes), com a entrada "quem" e as saídas "usou" e "não deu";
+  - no projétil, o modelo "Projétil: <nome>" com a regra do acerto (o efeito escolhido é o projétil);
+  - com modelo e tecla, a regra "<nome>: tecla Q" no modelo.
+- "Em palavras" diz o que o poder vai fazer. "Atualizar" refaz do formulário (o que foi mudado à mão
+  dentro da caixinha se perde); "Apagar" tira tudo o que ele fez. O formulário fica salvo no projeto.
+- Nada é fixo: o dano é só "somar menos X" numa propriedade que você escolhe.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

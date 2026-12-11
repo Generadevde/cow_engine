@@ -36,6 +36,8 @@ var telas := {}
 var conversas := {}
 ## Componentes de interface (veja CowTela): id -> {"nome", "tam", "elementos", "parametros"}.
 var componentes := {}
+## Poderes rápidos (Lógica › Poder): id -> o que foi preenchido no formulário (veja CowPoder).
+var poderes := {}
 ## Opções do som no jogo: "abafar" (som abafado atrás de paredes).
 var som_opcoes := {"abafar": true}
 ## Animações (Estúdio de Animação): id -> animação (veja CowAnimacao). Esqueletos: id da peça ->
@@ -422,7 +424,7 @@ func salvar(destino := "") -> bool:
 	for sub in ["modelos", "regras", "caixinhas", "mundos", "pecas"]:
 		DirAccess.make_dir_recursive_absolute(pasta.path_join(sub))
 	var cab := {"formato": 1, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial, "letras": letras,
-		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas, "componentes": componentes, "som_opcoes": som_opcoes,
+		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas, "componentes": componentes, "som_opcoes": som_opcoes, "poderes": poderes,
 		"animacoes": animacoes, "esqueletos": esqueletos, "sons": sons, "musicas": musicas, "cenas": cenas, "mentes": mentes, "controles": controles, "fisica": fisica, "bancos": bancos, "missoes": missoes, "conversa_tela": conversa_tela,
 		"mundo": CowTipos.para_json(modelos[MUNDO])}
 	if not _gravar(pasta.path_join("projeto.cow.json"), cab):
@@ -486,6 +488,8 @@ static func abrir(origem: String) -> CowProjeto:
 		p.conversas[k] = cab["conversas"][k]
 	for k: String in cab.get("componentes", {}):
 		p.componentes[k] = cab["componentes"][k]
+	for k: String in cab.get("poderes", {}):
+		p.poderes[k] = cab["poderes"][k]
 	if cab.get("som_opcoes") is Dictionary:
 		p.som_opcoes.merge(cab["som_opcoes"], true)
 	for k: String in cab.get("pinceis", {}):

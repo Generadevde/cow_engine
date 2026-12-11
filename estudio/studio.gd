@@ -754,6 +754,9 @@ func _rodar_teste() -> void:
 		"sons":
 			if _quadro == 10:
 				_teste_sons()
+		"poder":
+			if _quadro == 10:
+				_teste_poder()
 		"materiais":
 			match _quadro:
 				10:
@@ -2017,6 +2020,60 @@ func _teste_sons() -> void:
 			buses.append("%s:%s" % [str(v.get_meta("onde")), v.bus])
 	print("CHECAGEM som atrás da parede e livre: ", buses)
 	_foto("sons_parede")
+	get_tree().quit()
+
+
+## Fotos do poder rápido (COW_ESTUDIO_TESTE=poder): o formulário, a caixinha que ele monta e o poder
+## usado no jogo com F3 (área e números). Não salva nada.
+func _teste_poder() -> void:
+	ir_para("Lógica")
+	for i in 6:
+		await get_tree().process_frame
+	logica.abrir_poder()
+	var j := logica._janela_poder
+	var efs: Array = projeto.efeitos.keys()
+	j.conf = CowPoder.novo("Onda de choque")
+	j.conf["tipo"] = "circulo"
+	j.conf["alcance"] = 4.0
+	j.conf["dano_prop"] = "vida"
+	j.conf["dano"] = 20.0
+	j.conf["empurrar"] = 6.0
+	j.conf["tremer"] = 0.3
+	j.conf["efeito_acertar"] = str(projeto.efeitos[efs[0]].get("nome", "")) if not efs.is_empty() else ""
+	j.conf["dono"] = "Herói"
+	j.conf["tecla"] = "Q"
+	j.montar()
+	for i in 10:
+		await get_tree().process_frame
+	_foto("poder_formulario")
+	j._criar()
+	for i in 10:
+		await get_tree().process_frame
+	_foto("poder_criado")
+	j.abrir_caixinha.emit(str(projeto.poderes[j.poder_id]["ids"]["caixinha"]))
+	j.hide()
+	for i in 10:
+		await get_tree().process_frame
+	logica.organizar()
+	for i in 10:
+		await get_tree().process_frame
+	_foto("poder_caixinha")
+	testar()
+	for i in 10:
+		await get_tree().process_frame
+	var h: CowEntidade = jogar.sim.camera.get("seguir")
+	var p0: Vector3 = h.props["posicao"]
+	var alvos: Array = []
+	for k in 4:
+		alvos.append(jogar.sim.criar("pessoa", {"posicao": p0 + Vector3(cos(k * 1.6) * 2.5, 0, sin(k * 1.6) * 2.5), "aparencia": "guerreiro"}))
+	jogar.sim.depurar = true
+	for i in 10:
+		await get_tree().process_frame
+	jogar.sim.tecla("Q")
+	for i in 12:
+		await get_tree().process_frame
+	print("CHECAGEM poder no jogo: ", alvos.map(func(e: CowEntidade) -> String: return "%s=%s" % [jogar.sim.projeto.poderes.values()[0]["dano_prop"], str(e.props.get(jogar.sim.projeto.poderes.values()[0]["dano_prop"]))]))
+	_foto("poder_jogo")
 	get_tree().quit()
 
 
