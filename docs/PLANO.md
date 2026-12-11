@@ -944,8 +944,8 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   a água (azul) e o chão muito íngreme (laranja, mais de 45 graus), em volta do meio da tela.
 - Já existiam: zoom suave, girar, andar com as setas e o botão do meio, letras ou formas, a hora (luz do
   dia e da noite).
-- Falta: vista em perspectiva (a grade de letras foi feita para a câmera sem perspectiva). A prévia do
-  clima veio na 0.37.0.
+- Vista em perspectiva veio na 0.38.0: "Vista › Perspectiva" (o perto fica maior; a grade de letras
+  fica presa a um ponto do mundo perto do que se olha). A prévia do clima veio na 0.37.0.
 
 ### Luz e ar (0.35.0)
 

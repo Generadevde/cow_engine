@@ -2321,6 +2321,16 @@ func _teste_vista() -> void:
 	for i in 15:
 		await get_tree().process_frame
 	_foto("vista_de_lado")
+	mundo.ver_bloqueios = false
+	mundo.vista.inclinacao = 35.0
+	mundo.vista.perspectiva = true
+	mundo.vista.zoom = 30.0
+	mundo.vista.zoom_alvo = 30.0
+	for i in 15:
+		await get_tree().process_frame
+	_foto("vista_perspectiva")
+	var meio: Variant = mundo.vista.chao_em(mundo.vista.size * 0.5)
+	print("CHECAGEM perspectiva: o meio da tela toca o chão em %s (alvo %s)" % [str(meio), str(mundo.vista.alvo)])
 	get_tree().quit()
 
 

@@ -25,6 +25,9 @@ var _padroes := {}  ## modelo -> valores iniciais das propriedades (para as form
 var giro := 45.0  ## de que lado a câmera olha, em graus
 ## O quanto a câmera olha de cima, em graus (35,26 = isométrico; 90 = de cima).
 var inclinacao := -INCLINACAO
+## Câmera com perspectiva (o que está perto fica maior). Sem ela, a câmera é a do isométrico.
+var perspectiva := false
+const FOV := 45.0
 var hora := 10.0  ## 0 a 24
 ## A luz e o ar do lugar (CowBioma.ar_normal): cor da luz, névoa, efeito no ar seguindo a câmera.
 var ar := {}
@@ -1086,7 +1089,17 @@ func _process(delta: float) -> void:
 	var inc := deg_to_rad(clampf(inclinacao, 10.0, 89.9))
 	var dir := Vector3(sin(g) * cos(inc), sin(inc), cos(g) * cos(inc))
 	_camera.size = zoom
-	_camera.look_at_from_position(alvo + dir * 120.0, alvo)
+	if perspectiva:
+		# a distância em que a altura da tela mostra "zoom" metros no ponto olhado
+		var dist := zoom * 0.5 / tan(deg_to_rad(FOV * 0.5))
+		_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+		_camera.fov = FOV
+		_camera.far = dist + 400.0
+		_camera.look_at_from_position(alvo + dir * dist, alvo)
+	else:
+		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		_camera.far = 400.0
+		_camera.look_at_from_position(alvo + dir * 120.0, alvo)
 	# a luz do céu muda com a hora
 	var sol_ang := (hora - 6.0) / 12.0 * PI  # 0 de manhã, PI no fim da tarde
 	var de_dia := hora >= 6.0 and hora <= 18.0
@@ -1120,7 +1133,9 @@ func _process(delta: float) -> void:
 	_m_letras.set_shader_parameter("cel_b", Vector2(nv["b"] * asp, nv["b"]))
 	_m_letras.set_shader_parameter("mistura", nv["w"])
 	_m_letras.set_shader_parameter("px_por_metro", size.y / maxf(zoom, 0.01))
-	_m_letras.set_shader_parameter("ancora", _camera.unproject_position(Vector3.ZERO))
+	# a grade de letras presa a um ponto do mundo (com perspectiva, um ponto perto do que se olha)
+	var ponto_grade := Vector3.ZERO if not perspectiva else Vector3(snappedf(alvo.x, 32.0), alvo.y, snappedf(alvo.z, 32.0))
+	_m_letras.set_shader_parameter("ancora", _camera.unproject_position(ponto_grade))
 	_m_letras.set_shader_parameter("filtro", bool(config.get("filtro", true)))
 	celula_px = nv["a"] if nv["w"] < 0.5 else nv["b"]
 	_m_letras.set_shader_parameter("modo", 1 if letras else 0)
@@ -1164,6 +1179,9 @@ func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
 		return
 	_cam_luz.global_transform = _camera.global_transform
 	_cam_luz.size = zoom
+	_cam_luz.projection = _camera.projection
+	_cam_luz.fov = _camera.fov
+	_cam_luz.far = _camera.far
 	var alta := qualidade == "alta"
 	_sol.global_transform = Transform3D(Basis.looking_at(-dir_sol), Vector3.ZERO)
 	_sol.light_energy = lerpf(0.22, 1.5, dia)

@@ -187,11 +187,13 @@ func _ready() -> void:
 	ev.add_child(hv)
 	hv.add_child(CowTema.rotulo("Vista", 13, CowTema.APAGADO))
 	var ov := OptionButton.new()
-	for par: Array in [["Isométrica", 35.264], ["De cima", 89.0], ["Mais de lado", 20.0]]:
+	for par: Array in [["Isométrica", 35.264], ["De cima", 89.0], ["Mais de lado", 20.0], ["Perspectiva", 35.0]]:
 		ov.add_item(par[0])
 	ov.tooltip_text = "De onde a câmera olha enquanto você edita (Q e E giram; F vai até o escolhido)"
 	ov.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ov.item_selected.connect(func(i: int) -> void: vista.inclinacao = [35.264, 89.0, 20.0][i])
+	ov.item_selected.connect(func(i: int) -> void:
+		vista.inclinacao = [35.264, 89.0, 20.0, 35.0][i]
+		vista.perspectiva = i == 3)
 	hv.add_child(ov)
 	var hc := HBoxContainer.new()
 	ev.add_child(hc)
