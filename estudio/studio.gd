@@ -778,6 +778,9 @@ func _rodar_teste() -> void:
 		"alinhar":
 			if _quadro == 10:
 				_teste_alinhar()
+		"conexoes":
+			if _quadro == 10:
+				_teste_conexoes()
 		"materiais":
 			match _quadro:
 				10:
@@ -2266,6 +2269,53 @@ func _teste_biomas() -> void:
 	for i in 6:
 		await get_tree().process_frame
 	_foto("biomas_climas_painel")
+	get_tree().quit()
+
+
+## Pontos de conexão (COW_ESTUDIO_TESTE=conexoes): uma peça de muro de teste (num arquivo temporário)
+## com "conexão a" numa ponta e "conexão b" na outra; a peça nova gruda ponta com ponta. Não salva nada.
+func _teste_conexoes() -> void:
+	var m := Modelo.new()
+	m.vox = 0.1
+	for x in 30:
+		for y in 12:
+			for z in 3:
+				m.cubos[Vector3i(x, y, z)] = 3
+	var cam := OS.get_user_data_dir().path_join("teste_conexoes/muro.cubos")
+	DirAccess.make_dir_recursive_absolute(cam.get_base_dir())
+	m.salvar(cam)
+	projeto.pecas["muro_teste"] = cam
+	projeto.esqueletos["muro_teste"] = {"partes": [{"nome": CowEsqueleto.RAIZ, "pai": "", "pivo": [15.0, 0.0, 1.5]}], "cubos": {},
+		"encaixes": [{"nome": "conexão a", "parte": CowEsqueleto.RAIZ, "pos": [0.0, 6.0, 1.5], "giro": [0, 0, 0]},
+			{"nome": "conexão b", "parte": CowEsqueleto.RAIZ, "pos": [30.0, 6.0, 1.5], "giro": [0, 0, 0]}]}
+	var md := CowProjeto.novo_modelo_vazio("muro_teste", "Muro de teste")
+	md["aparencia"] = "muro_teste"
+	projeto.modelos["muro_teste"] = md
+	ir_para("Mundo")
+	for i in 6:
+		await get_tree().process_frame
+	mundo._novo_mundo()
+	var w: Dictionary = projeto.mundos[mundo.mundo_id]
+	w["terreno"] = CowTerreno.novo(32, 1.0).para_json()
+	mundo.abrir_mundo(mundo.mundo_id)
+	projeto.pecas["muro_teste"] = cam
+	(w["entidades"] as Array).append({"modelo": "muro_teste", "nome": "", "props": {"posicao": Vector3(0, 0, 0), "giro": 0.0}})
+	mundo.giro_pecas = 0.0
+	print("CHECAGEM pontos: ", mundo._conexoes("muro_teste"), " aparencia=", mundo.vista._herdado("muro_teste", "aparencia"), " malha=", CowMalhas.da_peca(projeto, "muro_teste").size(), " partes=", CowMalhas.partes_da_peca(projeto, "muro_teste").keys())
+	var a: Vector3 = mundo._posicao_encaixada("muro_teste", Vector3(3.4, 0, 0.5))
+	(w["entidades"] as Array).append({"modelo": "muro_teste", "nome": "", "props": {"posicao": a, "giro": 0.0}})
+	mundo.giro_pecas = 90.0
+	var b: Vector3 = mundo._posicao_encaixada("muro_teste", Vector3(5.0, 0, -2.0))
+	(w["entidades"] as Array).append({"modelo": "muro_teste", "nome": "", "props": {"posicao": b, "giro": 90.0}})
+	print("CHECAGEM conexões: a segunda em %s (esperado (3, 0, 0)); a terceira, girada, em %s" % [str(a), str(b)])
+	mundo._sincronizar()
+	mundo.vista.alvo = Vector3(3, 0, 0)
+	mundo.vista.zoom = 12.0
+	mundo.vista.zoom_alvo = 12.0
+	mundo.vista.letras = false
+	for i in 20:
+		await get_tree().process_frame
+	_foto("conexoes")
 	get_tree().quit()
 
 

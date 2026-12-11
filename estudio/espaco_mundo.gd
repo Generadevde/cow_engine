@@ -441,7 +441,7 @@ func escolher_ferramenta(f: int) -> void:
 			_esq_extra.add_child(_girar_ao_acaso)
 			var ce := CheckBox.new()
 			ce.text = "Encaixar (construção modular)"
-			ce.tooltip_text = "Para montar com peças suas: a peça encaixa na grade e encosta certinho na peça vizinha. R gira 90 graus."
+			ce.tooltip_text = "Para montar com peças suas: a peça encaixa na grade e encosta certinho na peça vizinha. R gira 90 graus. Pontos de conexão: no Esqueleto da peça (espaço Animação), encaixes com nome começando por \"conexão\"; um ponto da peça nova gruda no ponto mais perto de uma vizinha."
 			ce.button_pressed = encaixar_pecas
 			ce.toggled.connect(func(on: bool) -> void:
 				encaixar_pecas = on
@@ -2095,8 +2095,65 @@ func _meia_caixa(modelo: String, giro: float, tamanho := 1.0) -> Vector3:
 	return h
 
 
+## Os pontos de conexão de uma peça: os encaixes do Esqueleto dela com nome começando por "conexão",
+## no espaço da peça (em metros, com o meio de baixo da peça no zero).
+func _conexoes(modelo: String) -> Array:
+	var peca := str(vista._herdado(modelo, "aparencia"))
+	var esq: Dictionary = projeto.esqueletos.get(peca, {})
+	if esq.is_empty():
+		return []
+	var info := CowMalhas.partes_da_peca(projeto, peca)
+	if info.is_empty():
+		return []
+	var vox: float = info["vox"]
+	var centro: Vector3 = info["centro"]
+	var r: Array = []
+	for e: Dictionary in esq.get("encaixes", []):
+		if Catalogo.simples(str(e.get("nome", ""))).begins_with("conex"):
+			var pos: Array = e.get("pos", [0, 0, 0])
+			r.append(Vector3(float(pos[0]), float(pos[1]), float(pos[2])) * vox - centro)
+	return r
+
+
+## A posição em que um ponto de conexão da peça nova gruda no ponto mais perto de uma vizinha (até 2 m
+## do mouse), ou null.
+func _por_conexao(modelo: String, p: Vector3, giro: float) -> Variant:
+	var minhas := _conexoes(modelo)
+	if minhas.is_empty():
+		return null
+	var rot := Basis(Vector3.UP, deg_to_rad(giro))
+	var melhor := 2.0
+	var achou: Variant = null
+	for e: Dictionary in _entidades():
+		var pr: Dictionary = e.get("props", {})
+		var q: Variant = pr.get("posicao")
+		if not (q is Vector3) or Vector2(q.x - p.x, q.z - p.z).length() > 12.0:
+			continue
+		var dela := _conexoes(projeto.resolver_modelo(str(e.get("modelo", ""))))
+		if dela.is_empty():
+			continue
+		var esc := float(pr.get("tamanho", 1.0)) if pr.get("tamanho") is float else 1.0
+		var rb := Basis(Vector3.UP, deg_to_rad(float(pr.get("giro", 0.0)) if pr.get("giro") is float else 0.0)).scaled(Vector3.ONE * esc)
+		var base_q := Vector3(q.x, _terreno.altura_em(q.x, q.z) + q.y, q.z)
+		for t: Vector3 in dela:
+			var tw := base_q + rb * t
+			for s: Vector3 in minhas:
+				var nova := tw - rot * s
+				var d := Vector2(nova.x - p.x, nova.z - p.z).length()
+				if d < melhor:
+					melhor = d
+					achou = nova
+	if achou == null:
+		return null
+	var a: Vector3 = achou
+	return Vector3(snappedf(a.x, 0.001), snappedf(a.y - _terreno.altura_em(a.x, a.z), 0.001), snappedf(a.z, 0.001))
+
+
 ## Onde a peça fica: na grade e, se tiver vizinha perto, encostada nela (face com face, alinhada).
 func _posicao_encaixada(modelo: String, p: Vector3) -> Vector3:
+	var pc: Variant = _por_conexao(modelo, p, giro_pecas)
+	if pc != null:
+		return pc
 	var g := maxf(grade_pecas, 0.05)
 	var r := Vector3(snappedf(p.x, g), p.y, snappedf(p.z, g))
 	var minha := _meia_caixa(modelo, giro_pecas)

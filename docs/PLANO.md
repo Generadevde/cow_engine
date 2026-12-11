@@ -1039,6 +1039,16 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   ao acaso entre as que passam na condição; eventos das falas e das respostas são avisados. No fim avisa
   "fim da conversa" para as duas. Várias conversas assim podem acontecer ao mesmo tempo.
 
+### Pontos de conexão na construção modular (0.43.0)
+
+- No Esqueleto de uma peça (espaço Animação), encaixes com nome começando por "conexão" ("conexão a",
+  "conexão norte"...) são pontos de conexão. Em Mundo › Pôr uma coisa com "Encaixar", um ponto da peça
+  nova gruda no ponto mais perto de uma vizinha (até 2 m do mouse), com o giro escolhido (R): muros ponta
+  com ponta, canos, trilhos, cantos em L. Sem pontos de conexão continua o encaixe de antes (grade e face
+  com face).
+- Uma peça com esqueleto só com a raiz (só pontos de conexão ou encaixes) e nada preso é desenhada no lote,
+  como peça parada (mais leve).
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

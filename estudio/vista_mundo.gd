@@ -455,7 +455,9 @@ func _aplicar(x: Variant) -> void:
 	else:
 		animado = x.has("anim") or x.has("pose") or x.has("pintar_partes") or x.has("realce_parte")
 	var esq := malha_direta == null and projeto != null and projeto.esqueletos.has(peca)
-	if not esq and not animado and not com_troca and chave != escolhido:
+	# esqueleto só com a raiz (só pontos de conexão ou encaixes) e nada preso: vai no lote, como peça parada
+	var so_raiz := esq and ((projeto.esqueletos[peca] as Dictionary).get("partes", []) as Array).size() <= 1 and not props.has("equipar")
+	if (not esq or so_raiz) and not animado and not com_troca and chave != escolhido:
 		_tirar_obj(chave)
 		var tr := Transform3D(Basis(Vector3.UP, g).scaled(Vector3.ONE * esc), onde)
 		var lk := _por_no_lote(chave, peca, malha_direta, tr)
