@@ -57,6 +57,7 @@ func _init() -> void:
 	_teste_camadas_ui()
 	_teste_biomas()
 	_teste_recortes_e_efeitos_ui()
+	_teste_climas()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -3249,3 +3250,65 @@ func _teste_recortes_e_efeitos_ui() -> void:
 	var probs: Array = CowTela.problemas(p, t).map(func(x: Array) -> String: return x[1])
 	_ok(probs.any(func(x: String) -> bool: return x.contains("recortado pela caixa de \"sumiu\"")) and probs.any(func(x: String) -> bool: return x.contains("não tem efeito")), "problemas: recorte por um elemento que não existe e efeito vazio")
 	_ok(not probs.any(func(x: String) -> bool: return x.contains("\"janela\"")), "o recorte pela janela que existe não é problema")
+
+
+## Climas: sorteio pela chance do bioma (ou do Mundo), troca quando acaba ou quando o lugar não tem
+## aquele clima, "Mudar clima" (fica mesmo onde não acontece), "Ao mudar o clima", luz e ar com o clima
+## por cima do bioma, save e biblioteca (o bioma leva os climas dele).
+func _teste_climas() -> void:
+	var p := CowExemplos.projeto()
+	for b: Dictionary in CowBioma.exemplos():
+		p.biomas[b["id"]] = b
+	for c: Dictionary in CowClima.exemplos():
+		p.climas[c["id"]] = c
+	p.biomas["campo"]["climas"] = [{"clima": "", "chance": 0.0}, {"clima": "Chuva", "chance": 1.0}]
+	p.biomas["deserto"]["climas"] = [{"clima": "", "chance": 1.0}]
+	var s := CowSim.new(p, 9)
+	s.terreno = CowTerreno.novo(80, 1.0)
+	CowBioma.pintar(p, s.terreno, Vector3(0, 0, 0), 200.0, "campo")
+	CowBioma.pintar(p, s.terreno, Vector3(25, 0, 0), 8.0, "deserto")
+	var h := s.criar("heroi", {"posicao": Vector3(0, 0, 0)})
+	s.camera["seguir"] = h
+	var g := CowGrafo.new()
+	g.id = "clima_ev"
+	var ne := g.novo_no("ev.clima")
+	var nm := g.novo_no("dado.mudar", {"propriedade": "clima_visto"})
+	g.ligar(ne, "então", nm, ">")
+	g.ligar(ne, "clima", nm, "valor")
+	p.regras["clima_ev"] = g
+	p.modelos["heroi"]["regras"] = ["clima_ev"]
+	var h2 := s.criar("heroi", {"posicao": Vector3(0, 0, 0)})
+	s.avancar(1.1)
+	_ok(s.clima == "chuva" and s.clima_ate > s.tempo, "no campo (só chuva na lista) começa a chover")
+	_ok(h2.props.get("clima_visto") == "Chuva", "\"Ao mudar o clima\" avisa (Chuva)")
+	for i in 100:
+		s.avancar(0.1)
+	_ok(s.ar.get("efeito") == "Chuva" and _perto(s.ar["nevoa"], 0.25), "a luz e o ar ficam os da chuva (névoa, efeito no ar)")
+	s.mudar(h, "posicao", Vector3(25, 0, 0))
+	s.avancar(1.1)
+	_ok(s.clima == "", "no deserto (sem chuva na lista) a chuva para")
+	_ok(_perto(s.clima_ate - s.tempo, 0.0, 6.0 * 25.0) and s.clima_ate - s.tempo >= 2.0 * 25.0 - 2.0, "o tempo limpo dura de 2 a 6 horas")
+	var gm := CowGrafo.new()
+	var nc := gm.novo_no("fx.clima", {"clima": "Neblina", "horas": 2.0})
+	s._correr(CowQuadro.new(gm, s.mundo), nc)
+	s.avancar(1.1)
+	_ok(s.clima == "neblina" and s.clima_regra and _perto(s.clima_ate - s.tempo, 50.0, 1.5), "\"Mudar clima\" manda por 2 horas, mesmo no deserto")
+	var na := gm.novo_no("fx.clima_agora")
+	var r: Dictionary = s._calcular(CowQuadro.new(gm, s.mundo), na, s.meta(gm, na))
+	_ok(r.get("clima") == "Neblina" and float(r.get("horas")) > 1.9, "\"Clima agora\" diz o nome e as horas que faltam")
+	var s2 := CowSim.new(p, 9)
+	CowSalvar.aplicar(s2, CowSalvar.foto(s))
+	_ok(s2.clima == "neblina" and s2.clima_regra, "o clima vai no save")
+	var j := CowClima.juntar(p.biomas["deserto"], p.climas["tempestade"])
+	_ok(j["luz"] == "#5a6680" and j["efeito_ar"] == "Chuva" and _perto(float(j["nevoa"]), 0.35), "clima por cima do bioma: a luz e a névoa da tempestade")
+	var j2 := CowClima.juntar(p.biomas["neve"], p.climas["chuva"])
+	_ok(_perto(float(j2["nevoa"]), 0.25) and j2["nevoa_cor"] == "#7d8a99", "a névoa maior ganha")
+	# biblioteca: o bioma leva os climas e o efeito do clima
+	p.efeitos["chuva"] = CowEfeito.novo("chuva", "Chuva", "Chuva")
+	var pac := CowBiblioteca.pacote(p, [["bioma", "campo"]], "Campo chuvoso")
+	_ok((pac["recursos"] as Dictionary).has("clima") and (pac["recursos"]["clima"] as Dictionary).has("chuva") and (pac["recursos"].get("efeito", {}) as Dictionary).has("chuva"), "a biblioteca leva o bioma com o clima e o efeito dele")
+	var dest := CowProjeto.new()
+	dest.climas["chuva"] = CowClima.novo("chuva", "Chuva")
+	CowBiblioteca.importar(dest, pac, false, true)
+	var cl_novo: String = str(dest.biomas["campo"]["climas"][1]["clima"])
+	_ok(dest.climas.size() == 2 and cl_novo == "Chuva (2)", "trazer com outro nome: o bioma passa a apontar para o clima renomeado (%s)" % cl_novo)

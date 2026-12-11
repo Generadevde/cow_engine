@@ -51,6 +51,7 @@ static func foto(sim: CowSim, descricao := "") -> Dictionary:
 		"ui_desloc": sim.ui_desloc.duplicate(true),
 		"camadas_ui": sim.camadas_ui.duplicate(true),
 		"ar_regra": sim.ar_regra.duplicate(true),
+		"clima": [sim.clima, sim.clima_ate, sim.clima_regra],
 		"aberto": sim.aberto.para_save() if sim.aberto != null else null,
 		"mundos_guardados": sim.mundos_guardados.duplicate(true),
 		"camera": {"seguir": seg.id if seg is CowEntidade else -1, "zoom": sim.camera.get("zoom", 14.0), "giro": sim.camera.get("giro", 45.0)},
@@ -256,6 +257,11 @@ static func aplicar(sim: CowSim, d: Dictionary) -> void:
 	sim.ui_desloc = (d.get("ui_desloc", {}) as Dictionary).duplicate(true)
 	sim.camadas_ui = (d.get("camadas_ui", {}) as Dictionary).duplicate(true)
 	sim.ar_regra = (d.get("ar_regra", {}) as Dictionary).duplicate(true)
+	var cl: Array = d.get("clima", ["", 0.0, false])
+	sim.clima = str(cl[0])
+	sim.clima_ate = float(cl[1])
+	sim.clima_regra = bool(cl[2])
+	sim._clima_visto = sim.clima
 	sim.ar = {}
 	sim.mundos_guardados = (d.get("mundos_guardados", {}) as Dictionary).duplicate(true)
 	var cam: Dictionary = d.get("camera", {})

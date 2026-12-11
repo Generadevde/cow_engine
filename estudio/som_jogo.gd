@@ -23,6 +23,7 @@ var _t_abafar := 0.0
 ## Som de fundo do bioma de quem a câmera segue: [tocador, nome do som]; o que sai some aos poucos.
 var _ambiente: Array = []
 var _ambiente_saindo: Array = []
+var _ambiente_clima: Array = []  ## o som do clima (chuva), por cima do som do bioma
 const BUS_ABAFADO := "Cow abafado"
 
 
@@ -58,6 +59,9 @@ func parar_tudo() -> void:
 	if not _ambiente.is_empty():
 		(_ambiente[0] as AudioStreamPlayer).queue_free()
 	_ambiente = []
+	if not _ambiente_clima.is_empty():
+		(_ambiente_clima[0] as AudioStreamPlayer).queue_free()
+	_ambiente_clima = []
 	for pl: AudioStreamPlayer in _ambiente_saindo:
 		pl.queue_free()
 	_ambiente_saindo.clear()
@@ -96,11 +100,23 @@ func _som_do_bioma(dt: float) -> void:
 	if sim.terreno and s is CowEntidade and (s as CowEntidade).viva and s.props.get("posicao") is Vector3:
 		var b := sim.terreno.bioma_em(s.props["posicao"].x, s.props["posicao"].z)
 		quer = str(sim.projeto.biomas.get(b, {}).get("som", ""))
-	var atual := str(_ambiente[1]) if not _ambiente.is_empty() else ""
+	_ambiente = _canal_ambiente(_ambiente, quer, dt)
+	_ambiente_clima = _canal_ambiente(_ambiente_clima, str(sim.projeto.climas.get(sim.clima, {}).get("som", "")), dt)
+	for i in range(_ambiente_saindo.size() - 1, -1, -1):
+		var pl3: AudioStreamPlayer = _ambiente_saindo[i]
+		pl3.volume_db -= dt * 30.0
+		if pl3.volume_db < -59.0:
+			pl3.queue_free()
+			_ambiente_saindo.remove_at(i)
+
+
+## Um som de fundo que toca repetindo e troca devagar ([tocador, nome] ou []).
+func _canal_ambiente(canal: Array, quer: String, dt: float) -> Array:
+	var atual := str(canal[1]) if not canal.is_empty() else ""
 	if quer != atual:
-		if not _ambiente.is_empty():
-			_ambiente_saindo.append(_ambiente[0])
-		_ambiente = []
+		if not canal.is_empty():
+			_ambiente_saindo.append(canal[0])
+		canal = []
 		var som := CowSom.achar(sim.projeto.sons, quer)
 		if not som.is_empty():
 			var cop: Dictionary = som.duplicate()
@@ -110,16 +126,11 @@ func _som_do_bioma(dt: float) -> void:
 			pl.volume_db = -60.0
 			add_child(pl)
 			pl.play()
-			_ambiente = [pl, quer]
-	if not _ambiente.is_empty():
-		var pl2: AudioStreamPlayer = _ambiente[0]
+			canal = [pl, quer]
+	if not canal.is_empty():
+		var pl2: AudioStreamPlayer = canal[0]
 		pl2.volume_db = move_toward(pl2.volume_db, linear_to_db(0.45), dt * 30.0)
-	for i in range(_ambiente_saindo.size() - 1, -1, -1):
-		var pl3: AudioStreamPlayer = _ambiente_saindo[i]
-		pl3.volume_db -= dt * 30.0
-		if pl3.volume_db < -59.0:
-			pl3.queue_free()
-			_ambiente_saindo.remove_at(i)
+	return canal
 
 
 ## O que tem parede no meio soa abafado (filtro que corta o agudo) e mais baixo.

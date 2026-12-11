@@ -32,9 +32,9 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Animação | Esqueleto por peça, linha do tempo, camadas, marcas e movimentos automáticos (0.10.0); faixas que calculam (fórmula ou caixinha) (0.30.0) |
 | Som e música | Síntese por camadas, sequenciador, trilha dinâmica e som no jogo (0.11.0); sons e músicas gravados, som abafado atrás de paredes, notas e pistas pelas regras (0.28.0) |
 | Efeitos visuais | Emissores de letras em camadas (0.5.1) |
-| Mundos | Edição manual, pincéis, carimbos, construção, geração por caixinhas e regiões, mundos grandes (0.5.2–0.12.0); mundo aberto maior que a memória (0.27.0); viajar entre mundos (0.31.0); biomas (0.33.0) |
+| Mundos | Edição manual, pincéis, carimbos, construção, geração por caixinhas e regiões, mundos grandes (0.5.2–0.12.0); mundo aberto maior que a memória (0.27.0); viajar entre mundos (0.31.0); biomas (0.33.0); vistas do editor (0.34.0); luz e ar por bioma (0.35.0); climas (0.37.0) |
 | Entidades | Modelos com propriedades, herança, estados e regras (0.2.0) |
-| Interfaces | HUD, menus, inventários, telas no mundo e arrastar itens (0.8.0, 0.13.0); componentes reutilizáveis (0.26.0); camadas e problemas da tela (0.32.0) |
+| Interfaces | HUD, menus, inventários, telas no mundo e arrastar itens (0.8.0, 0.13.0); componentes reutilizáveis (0.26.0); camadas e problemas da tela (0.32.0); recortes, efeitos e deslocar (0.36.0) |
 | Inteligência artificial | Mentes: necessidades, traços, emoções, percepção, decisão por pontuação, memória, relações, grupos, bando, aprendizado (0.16.0) |
 | Narrativas e cinemáticas | Conversas ramificadas (0.8.0), cenas com linha do tempo (0.15.0) e missões que se conferem sozinhas (0.19.0) |
 | Física e controles | Ações com nome em teclas, controle de videogame e mouse; analógicos, mira, vibração; corpos com massa, atrito, quica, pulo, força, corda e encostar (0.17.0) |
@@ -944,7 +944,8 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   a água (azul) e o chão muito íngreme (laranja, mais de 45 graus), em volta do meio da tela.
 - Já existiam: zoom suave, girar, andar com as setas e o botão do meio, letras ou formas, a hora (luz do
   dia e da noite).
-- Falta: vista em perspectiva (a grade de letras foi feita para a câmera sem perspectiva) e prévia do clima.
+- Falta: vista em perspectiva (a grade de letras foi feita para a câmera sem perspectiva). A prévia do
+  clima veio na 0.37.0.
 
 ### Luz e ar (0.35.0)
 
@@ -972,6 +973,23 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - Como é feito: sem recortes as telas desenham direto, como antes. Com recortes, o desenho é gravado
   em partes, na ordem, e cada parte vai para uma folha com a caixa dela (a ordem de cima e de baixo
   continua a mesma).
+
+### Climas (0.37.0)
+
+- Um clima (chuva, neve, neblina, tempestade, os seus) é luz e ar (cor da luz, névoa, efeito no ar), um
+  som de fundo e quanto dura (de tantas a tantas horas do jogo). Ficam em Mundo › Biomas › "Climas do
+  projeto"; "Começar com 4 climas de exemplo" cria Chuva, Neve caindo, Neblina e Tempestade (e o efeito
+  Chuva, se o projeto não tem).
+- Cada bioma tem "Climas aqui" (cada um com uma chance; "limpo" = nenhum). Os lugares sem bioma usam a
+  lista do Mundo.
+- No jogo: quando o clima acaba, o próximo é sorteado pela lista de onde está quem a câmera segue; se ele
+  vai para onde o clima de agora não acontece, troca. O tempo limpo dura de 2 a 6 horas. A luz e o ar do
+  clima ficam por cima dos do bioma (a cor do clima manda se ele tem força; a névoa maior ganha) e trocam
+  devagar (8 s); o som do clima toca por cima do som do bioma.
+- Caixinhas: "Mudar clima" (por tantas horas; fica mesmo onde não acontece), "Clima agora" (nome e horas
+  que faltam), evento "Ao mudar o clima" (clima e antes). O clima vai no save.
+- Prévia: "Clima" na coluna da esquerda (com a hora e a vista) e "Ver" em cada clima.
+- A biblioteca leva biomas e climas (o bioma leva os modelos, o som, o efeito e os climas dele).
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

@@ -103,6 +103,7 @@ var _girar_ao_acaso: CheckBox
 var _panando := false
 var ver_bloqueios := false
 var ver_ar_bioma := false
+var clima_previa := ""  ## o clima que aparece na vista (só no editor)
 
 
 func _ready() -> void:
@@ -192,6 +193,25 @@ func _ready() -> void:
 	ov.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ov.item_selected.connect(func(i: int) -> void: vista.inclinacao = [35.264, 89.0, 20.0][i])
 	hv.add_child(ov)
+	var hc := HBoxContainer.new()
+	ev.add_child(hc)
+	hc.add_child(CowTema.rotulo("Clima", 13, CowTema.APAGADO))
+	var oc := OptionButton.new()
+	oc.add_item("(limpo)")
+	oc.tooltip_text = "Só para ver como fica com chuva, neve, neblina (os climas ficam em Biomas). No jogo, o clima muda sozinho."
+	oc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	oc.button_down.connect(func() -> void:
+		oc.clear()
+		oc.add_item("(limpo)")
+		for k: String in projeto.climas:
+			oc.add_item(str(projeto.climas[k].get("nome", k)))
+			oc.set_item_metadata(oc.item_count - 1, k)
+			if k == clima_previa:
+				oc.select(oc.item_count - 1))
+	oc.item_selected.connect(func(i: int) -> void:
+		clima_previa = str(oc.get_item_metadata(i)) if i > 0 else ""
+		_ar_previa())
+	hc.add_child(oc)
 	var cb := CheckBox.new()
 	cb.text = "Mostrar o que bloqueia"
 	cb.tooltip_text = "Por cima: coisas sólidas (vermelho), água (azul) e chão muito íngreme (laranja), onde não dá para andar"
@@ -318,7 +338,7 @@ func escolher_ferramenta(f: int) -> void:
 	ferramenta = f
 	if f != F.BIOMA and ver_ar_bioma:
 		ver_ar_bioma = false
-		vista.ar = {}
+		_ar_previa()
 	for k: int in _b_ferr:
 		_b_ferr[k].button_pressed = k == f
 	for c in _esq_extra.get_children():
@@ -694,7 +714,7 @@ func _luz_e_ar_bioma(b: Dictionary) -> void:
 	_dir.add_child(CowTema.rotulo("Luz e ar", 13, CowTema.AMBAR))
 	var ver := func() -> void:
 		if ver_ar_bioma:
-			vista.ar = CowBioma.ar_normal(b)
+			_ar_previa()
 	ver.call()
 	var hl := HBoxContainer.new()
 	hl.add_child(CowTema.rotulo("Cor da luz", 13, CowTema.APAGADO))
@@ -745,8 +765,185 @@ func _luz_e_ar_bioma(b: Dictionary) -> void:
 	cv.button_pressed = ver_ar_bioma
 	cv.toggled.connect(func(on: bool) -> void:
 		ver_ar_bioma = on
-		vista.ar = CowBioma.ar_normal(b) if on else {})
+		_ar_previa())
 	_dir.add_child(cv)
+	_lista_climas(b, "climas", "Climas aqui", "Quais climas acontecem neste bioma e com que chance (\"limpo\" = sem nenhum). Com a lista vazia vale a do Mundo.")
+
+
+## A luz e o ar que aparecem na vista do editor: o bioma escolhido (se "Ver aqui") e o clima da prévia.
+func _ar_previa() -> void:
+	if vista == null or projeto == null:
+		return
+	var lugar: Dictionary = projeto.biomas.get(bioma_id, {}) if ver_ar_bioma else {}
+	var cl: Dictionary = projeto.climas.get(clima_previa, {})
+	vista.ar = CowBioma.ar_normal(CowClima.juntar(lugar, cl)) if (ver_ar_bioma or not cl.is_empty()) else {}
+
+
+## Uma lista de climas com chance (de um bioma ou do Mundo): [{"clima", "chance"}] em dono[chave].
+func _lista_climas(dono: Dictionary, chave: String, titulo: String, dica: String) -> void:
+	_dir.add_child(CowTema.rotulo(titulo, 13, CowTema.AMBAR))
+	var lista: Array = dono.get(chave, [])
+	dono[chave] = lista
+	if projeto.climas.is_empty():
+		_dir.add_child(CowTema.explica("Ainda não há climas (chuva, neve, neblina): crie em \"Climas do projeto\", mais abaixo."))
+		return
+	var nomes: Array = [""] + projeto.climas.keys().map(func(k: String) -> String: return str(projeto.climas[k].get("nome", k)))
+	for i in lista.size():
+		var c: Dictionary = lista[i]
+		var h := HBoxContainer.new()
+		var oc := OptionButton.new()
+		for n: String in nomes:
+			oc.add_item(n if n != "" else "(limpo)")
+		oc.select(maxi(nomes.find(str(c.get("clima", ""))), 0))
+		oc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		oc.item_selected.connect(func(j: int) -> void:
+			c["clima"] = nomes[j]
+			mudou.emit())
+		h.add_child(oc)
+		var sp := SpinBox.new()
+		sp.min_value = 0.0
+		sp.max_value = 100.0
+		sp.step = 0.5
+		sp.value = float(c.get("chance", 1.0))
+		sp.tooltip_text = "A chance, contra as outras da lista (2 sai duas vezes mais que 1)"
+		sp.value_changed.connect(func(x: float) -> void:
+			c["chance"] = x
+			mudou.emit())
+		h.add_child(sp)
+		var bx := CowTema.botao("×", "")
+		bx.pressed.connect(func() -> void:
+			lista.remove_at(i)
+			mudou.emit()
+			_mostrar_dir())
+		h.add_child(bx)
+		_dir.add_child(h)
+	_botao_dir("+ Clima " + ("aqui" if chave == "climas" and dono.has("relevo") else "no Mundo"), dica, func() -> void:
+		if lista.is_empty():
+			lista.append({"clima": "", "chance": 3.0})
+		lista.append({"clima": nomes[1], "chance": 1.0})
+		mudou.emit()
+		_mostrar_dir())
+
+
+## Os climas do projeto: luz e ar, efeito, som e quanto duram. E os do Mundo (lugares sem bioma).
+func _painel_climas_projeto() -> void:
+	var dob := CowTema.dobravel("Climas do projeto (chuva, neve, neblina…)", not projeto.climas.is_empty())
+	_dir.add_child(dob[0])
+	var antes := _dir
+	_dir = dob[1]
+	if projeto.climas.is_empty():
+		_dir.add_child(CowTema.explica("Um clima é luz e ar (cor da luz, névoa, efeito no ar), um som de fundo e quanto tempo dura. Cada bioma diz quais acontecem nele. No jogo o clima muda sozinho; as regras usam \"Mudar clima\", \"Clima agora\" e \"Ao mudar o clima\"."))
+		_botao_dir("Começar com 4 climas de exemplo", "Chuva, Neve caindo, Neblina e Tempestade (e o efeito Chuva, se o projeto não tem). Você muda tudo depois.", func() -> void:
+			for c: Dictionary in CowClima.exemplos():
+				var ef := str(c.get("efeito_ar", ""))
+				if ef != "" and projeto.resolver_efeito(ef).is_empty():
+					var fid := CowProjeto.id_de(ef, projeto.efeitos)
+					projeto.efeitos[fid] = CowEfeito.novo(fid, ef, ef)
+				projeto.climas[c["id"]] = c
+			mudou.emit()
+			_mostrar_dir())
+	var nomes_ef: Array = [""] + projeto.efeitos.keys().map(func(k: String) -> String: return str(projeto.efeitos[k].get("nome", k)))
+	var nomes_som: Array = [""] + projeto.sons.keys().map(func(k: String) -> String: return str(projeto.sons[k].get("nome", k)))
+	for k: String in projeto.climas.keys():
+		var c: Dictionary = projeto.climas[k]
+		_dir.add_child(HSeparator.new())
+		var hn := HBoxContainer.new()
+		var tn := LineEdit.new()
+		tn.text = str(c.get("nome", k))
+		tn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tn.text_submitted.connect(func(t: String) -> void:
+			if t.strip_edges() != "":
+				c["nome"] = t.strip_edges()
+				mudou.emit())
+		tn.focus_exited.connect(func() -> void:
+			if tn.text.strip_edges() != "":
+				c["nome"] = tn.text.strip_edges()
+				mudou.emit())
+		hn.add_child(tn)
+		var bp := CowTema.botao("Ver", "Mostra este clima na vista do editor")
+		bp.pressed.connect(func() -> void:
+			clima_previa = "" if clima_previa == k else k
+			_ar_previa())
+		hn.add_child(bp)
+		var bx := CowTema.botao("×", "Apagar este clima")
+		bx.pressed.connect(func() -> void:
+			projeto.climas.erase(k)
+			if clima_previa == k:
+				clima_previa = ""
+				_ar_previa()
+			mudou.emit()
+			_mostrar_dir())
+		hn.add_child(bx)
+		_dir.add_child(hn)
+		var hl := HBoxContainer.new()
+		hl.add_child(CowTema.rotulo("Luz", 13, CowTema.APAGADO))
+		for par: Array in [["luz", "#ffffff"], ["nevoa_cor", "#b8c4cc"]]:
+			var cp := ColorPickerButton.new()
+			cp.color = Color.from_string(str(c.get(par[0], par[1])), Color.WHITE)
+			cp.custom_minimum_size = Vector2(50, 26)
+			cp.tooltip_text = "A cor da luz" if par[0] == "luz" else "A cor da névoa"
+			cp.color_changed.connect(func(cc: Color) -> void:
+				c[par[0]] = "#" + cc.to_html(false)
+				_ar_previa()
+				mudou.emit())
+			hl.add_child(cp)
+			if par[0] == "luz":
+				hl.add_child(CowTema.rotulo("névoa", 13, CowTema.APAGADO))
+		_dir.add_child(hl)
+		_deslizante(_dir, "Força da luz", "Quanto a cor da luz tinge tudo", float(c.get("luz_forca", 0.0)), 0.0, 1.0, 0.05, func(v: float) -> void:
+			c["luz_forca"] = v
+			_ar_previa()
+			mudou.emit())
+		_deslizante(_dir, "Névoa", "0 = ar limpo, 1 = névoa fechada", float(c.get("nevoa", 0.0)), 0.0, 1.0, 0.05, func(v: float) -> void:
+			c["nevoa"] = v
+			_ar_previa()
+			mudou.emit())
+		var he := HBoxContainer.new()
+		var oe := OptionButton.new()
+		for n: String in nomes_ef:
+			oe.add_item("Efeito: " + (n if n != "" else "(nenhum)"))
+		oe.select(maxi(nomes_ef.find(str(c.get("efeito_ar", ""))), 0))
+		oe.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		oe.tooltip_text = "O efeito no ar em volta da câmera (gotas, flocos)"
+		oe.item_selected.connect(func(j: int) -> void:
+			c["efeito_ar"] = nomes_ef[j]
+			_ar_previa()
+			mudou.emit())
+		he.add_child(oe)
+		var os := OptionButton.new()
+		for n2: String in nomes_som:
+			os.add_item("Som: " + (n2 if n2 != "" else "(nenhum)"))
+		os.select(maxi(nomes_som.find(str(c.get("som", ""))), 0))
+		os.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		os.tooltip_text = "Toca repetindo enquanto o clima durar (por cima do som do bioma)"
+		os.item_selected.connect(func(j: int) -> void:
+			c["som"] = nomes_som[j]
+			mudou.emit())
+		he.add_child(os)
+		_dir.add_child(he)
+		var hh := HBoxContainer.new()
+		hh.add_child(CowTema.rotulo("Dura (horas do jogo)", 13, CowTema.APAGADO))
+		for par2: Array in [["horas_min", 1.0], ["horas_max", 4.0]]:
+			var sp := SpinBox.new()
+			sp.min_value = 0.0
+			sp.max_value = 240.0
+			sp.step = 0.25
+			sp.value = float(c.get(par2[0], par2[1]))
+			sp.tooltip_text = "No mínimo" if par2[0] == "horas_min" else "No máximo"
+			sp.value_changed.connect(func(x: float) -> void:
+				c[par2[0]] = maxf(x, 0.1)
+				mudou.emit())
+			hh.add_child(sp)
+		_dir.add_child(hh)
+	if not projeto.climas.is_empty():
+		_botao_dir("+ Clima", "", func() -> void:
+			var id := CowProjeto.id_de("Clima", projeto.climas)
+			projeto.climas[id] = CowClima.novo(id, "Clima %d" % (projeto.climas.size() + 1))
+			mudou.emit()
+			_mostrar_dir())
+		_dir.add_child(HSeparator.new())
+		_lista_climas(projeto.mundos[mundo_id], "climas", "No Mundo (lugares sem bioma)", "Os climas dos lugares sem bioma (ou de biomas sem lista)")
+	_dir = antes
 
 
 ## O que bloqueia, por cima da vista: água, chão íngreme (por casa, em volta do meio da tela) e coisas sólidas.
@@ -2123,6 +2320,7 @@ func _painel_biomas() -> void:
 			_regra_biomas()
 			_gerar(Rect2()))
 	if not projeto.biomas.has(bioma_id):
+		_painel_climas_projeto()
 		return
 	var b: Dictionary = projeto.biomas[bioma_id]
 	_dir.add_child(HSeparator.new())
@@ -2301,6 +2499,7 @@ func _painel_biomas() -> void:
 		bioma_id = ""
 		mudou.emit()
 		_mostrar_dir())
+	_painel_climas_projeto()
 
 
 ## A regra do Mundo que gera com os biomas (Ao gerar o mundo -> Gerar biomas), criada se falta.

@@ -86,6 +86,12 @@ var _ar_dur := 3.0
 var _t_ar := 0.0
 var _ar_bioma := {}
 var ar_volta := -1.0  ## "Voltar à luz do bioma": em quantos segundos
+## O clima de agora (CowClima): o id ("" = limpo), até quando, e se foi uma regra que mandou.
+var clima := ""
+var clima_ate := 0.0
+var clima_regra := false
+var _t_clima := 0.0
+var _clima_visto := ""
 ## Parâmetros de componentes mudados pelas regras: "tela/elemento" -> {parâmetro: valor}.
 var ui_valores := {}
 ## "Deslocar elemento": "tela/elemento" -> [x, y, de_x, de_y, começo, segundos] (pixels da tela de 1920).
@@ -593,6 +599,8 @@ func _chave(no: Dictionary) -> String:
 			return "_chegar_mundo"
 		"ev.bioma":
 			return "_bioma"
+		"ev.clima":
+			return "_clima"
 		"ev.acordar":
 			return "_acordar"
 		"ev.morrer":
@@ -1120,7 +1128,7 @@ func _ver_evento(chave: String, alvo: Variant) -> void:
 	else:
 		nome = {"_nascer": "nasceu", "_morrer": "foi destruída", "_hora": "nova hora", "_dia": "novo dia", "_estacao": "nova estação",
 			"_interagir": "interagiram", "_acertou": "acertou", "_atingido": "foi atingida", "_bateu": "bateu", "_encostou": "encostou",
-			"_perceber": "percebeu alguém", "_perder": "perdeu de vista", "_saber": "ficou sabendo", "_carregou": "carregou o jogo", "_acordar": "acordou (a região voltou)", "_chegar_mundo": "chegou noutro mundo", "_bioma": "entrou noutro bioma",
+			"_perceber": "percebeu alguém", "_perder": "perdeu de vista", "_saber": "ficou sabendo", "_carregou": "carregou o jogo", "_acordar": "acordou (a região voltou)", "_chegar_mundo": "chegou noutro mundo", "_bioma": "entrou noutro bioma", "_clima": "o clima mudou",
 			"_fim_cena": "fim da cena", "_fim_anim": "fim da animação", "_quadro": ""}.get(chave, chave)
 	if nome == "":
 		return  # "A cada quadro" encheria a lista
@@ -1165,6 +1173,11 @@ func avancar(dt: float) -> void:
 		ir_para_mundo(str(pm["mundo"]), pm.get("viajantes", []), pm.get("chegada", ""), pm.get("ponto"))
 	if aberto != null:
 		aberto.passo(dt)
+	if not projeto.climas.is_empty() and not gerando:
+		_t_clima -= dt
+		if _t_clima <= 0.0:
+			_t_clima = 1.0
+			CowClima.passo(self)
 	_passo_ar(dt)
 	if not projeto.biomas.is_empty() and not gerando:
 		_t_povoar -= dt
@@ -1326,13 +1339,23 @@ func dia() -> int:
 	return int(tempo / segundos_por_dia()) + 1
 
 
+## Troca o clima (por "segundos" do jogo). "regra" = uma regra mandou (fica mesmo onde ele não acontece).
+func mudar_clima(id: String, segundos: float, regra := true) -> void:
+	var antes := clima
+	clima = id
+	clima_ate = tempo + maxf(segundos, 0.0)
+	clima_regra = regra
+	if antes != id and _globais.has("_clima"):
+		_fila.append(["_clima", {"clima": CowClima.nome(projeto, id), "antes": CowClima.nome(projeto, antes)}, null, 0])
+
+
 ## A luz e o ar andam devagar até o pedido (regras) ou o do bioma de quem a câmera segue.
 func _passo_ar(dt: float) -> void:
 	_t_ar -= dt
 	if _t_ar <= 0.0:
 		_t_ar = 0.5
 		_ar_bioma = CowBioma.ar_aqui(self)
-	var alvo := CowBioma.ar_normal(ar_regra if not ar_regra.is_empty() else _ar_bioma)
+	var alvo := CowBioma.ar_normal(ar_regra if not ar_regra.is_empty() else CowClima.juntar(_ar_bioma, projeto.climas.get(clima, {})))
 	if ar.is_empty():
 		ar = alvo
 		_ar_para = alvo
@@ -1342,8 +1365,9 @@ func _passo_ar(dt: float) -> void:
 		_ar_de = ar.duplicate()
 		_ar_para = alvo
 		_ar_t = 0.0
-		_ar_dur = float(ar_regra.get("segundos", 3.0)) if not ar_regra.is_empty() else (ar_volta if ar_volta >= 0.0 else 3.0)
+		_ar_dur = float(ar_regra.get("segundos", 3.0)) if not ar_regra.is_empty() else (ar_volta if ar_volta >= 0.0 else (8.0 if clima != _clima_visto else 3.0))
 		ar_volta = -1.0
+		_clima_visto = clima
 	if _ar_t < 1.0:
 		_ar_t = 1.0 if _ar_dur <= 0.0 else minf(_ar_t + dt / _ar_dur, 1.0)
 		ar = CowBioma.ar_misturar(_ar_de, _ar_para, _ar_t)

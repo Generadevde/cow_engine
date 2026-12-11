@@ -2244,6 +2244,25 @@ func _teste_biomas() -> void:
 		for i in 40:
 			await get_tree().process_frame
 		_foto("biomas_ar_" + bid)
+	# climas: os de exemplo, chuva no campo, e a prévia da tempestade
+	for c: Dictionary in CowClima.exemplos():
+		projeto.climas[c["id"]] = c
+	projeto.efeitos["chuva_teste"] = CowEfeito.novo("chuva_teste", "Chuva", "Chuva")
+	projeto.biomas["campo"]["climas"] = [{"clima": "", "chance": 3.0}, {"clima": "Chuva", "chance": 1.0}]
+	mundo.ver_ar_bioma = false
+	mundo.bioma_id = "campo"
+	mundo.clima_previa = "tempestade"
+	mundo._ar_previa()
+	mundo.vista.alvo = Vector3.ZERO
+	mundo._mostrar_dir()
+	for i in 40:
+		await get_tree().process_frame
+	_foto("biomas_clima")
+	var rolar := mundo._dir.get_parent().get_parent() as ScrollContainer
+	rolar.scroll_vertical = 1400
+	for i in 6:
+		await get_tree().process_frame
+	_foto("biomas_climas_painel")
 	get_tree().quit()
 
 

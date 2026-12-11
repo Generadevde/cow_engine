@@ -38,6 +38,7 @@ var conversas := {}
 var componentes := {}
 ## Biomas (veja CowBioma): id -> {"nome", "chao", "temperatura", "umidade", "relevo", "vegetacao", "criaturas", ...}.
 var biomas := {}
+var climas := {}  ## CowClima: chuva, neve, neblina...
 ## Camadas de interface (veja CowTela): [{"nome", "comeca_visivel", "alfa"}], a de baixo primeiro.
 var camadas_ui: Array = []
 ## Poderes rápidos (Lógica › Poder): id -> o que foi preenchido no formulário (veja CowPoder).
@@ -428,7 +429,7 @@ func salvar(destino := "") -> bool:
 	for sub in ["modelos", "regras", "caixinhas", "mundos", "pecas"]:
 		DirAccess.make_dir_recursive_absolute(pasta.path_join(sub))
 	var cab := {"formato": 1, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial, "letras": letras,
-		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas, "componentes": componentes, "som_opcoes": som_opcoes, "poderes": poderes, "camadas_ui": camadas_ui, "biomas": biomas,
+		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas, "componentes": componentes, "som_opcoes": som_opcoes, "poderes": poderes, "camadas_ui": camadas_ui, "biomas": biomas, "climas": climas,
 		"animacoes": animacoes, "esqueletos": esqueletos, "sons": sons, "musicas": musicas, "cenas": cenas, "mentes": mentes, "controles": controles, "fisica": fisica, "bancos": bancos, "missoes": missoes, "conversa_tela": conversa_tela,
 		"mundo": CowTipos.para_json(modelos[MUNDO])}
 	if not _gravar(pasta.path_join("projeto.cow.json"), cab):
@@ -495,6 +496,8 @@ static func abrir(origem: String) -> CowProjeto:
 	p.camadas_ui = (cab.get("camadas_ui", []) as Array).duplicate(true)
 	for k: String in cab.get("biomas", {}):
 		p.biomas[k] = cab["biomas"][k]
+	for k: String in cab.get("climas", {}):
+		p.climas[k] = cab["climas"][k]
 	for k: String in cab.get("poderes", {}):
 		p.poderes[k] = cab["poderes"][k]
 	if cab.get("som_opcoes") is Dictionary:

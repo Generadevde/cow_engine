@@ -124,6 +124,7 @@ func _montar() -> void:
 	_op("dado.apagar_save", "Dados", "Apagar save", "Apaga o save deste espaço.", [["espaço", "texto", "1", {"dica": "save"}]], [], ">então", func(p: CowPasso) -> String: CowSalvar.apagar(p.sim.projeto, p.t("espaço")); return "então")
 	_op("ev.acordar", "Eventos", "Ao acordar", "Mundo aberto: quando a região desta entidade volta a ser carregada (o jogador chegou perto). \"dormiu\": quantos segundos ela ficou dormindo, para pôr em dia o que andaria (crescer, juntar, envelhecer).", [], [["dormiu", "num"]], "*então")
 	_op("ev.bioma", "Eventos", "Ao entrar num bioma", "Quando quem tem esta regra anda de um bioma para outro (\"bioma\": o novo; \"antes\": o de onde veio).", [], [["bioma", "texto"], ["antes", "texto"]], "*então")
+	_op("ev.clima", "Eventos", "Ao mudar o clima", "Quando o clima muda (sozinho ou por \"Mudar clima\"). \"clima\": o novo (\"limpo\" = nenhum); \"antes\": o de antes.", [], [["clima", "texto"], ["antes", "texto"]], "*então")
 	_op("ev.chegar_mundo", "Eventos", "Ao chegar no mundo", "Quando quem tem esta regra chega noutro mundo (\"Ir para o mundo\"): a casa por dentro, a masmorra, outra dimensão. No Mundo, toda vez que o jogo troca de mundo. \"de\": o mundo de onde veio.", [], [["de", "texto"], ["mundo", "texto"]], "*então")
 	_op("ev.carregar", "Eventos", "Ao carregar o jogo", "Logo depois que um save é carregado (no Mundo e em todas as entidades que tiverem esta regra). Bom para abrir as telas certas ou tocar a música do lugar.", [], [["espaço", "texto"]], "*então")
 	_op("dado.configurar", "Dados", "Gravar configuração", "Guarda uma configuração que vale para todos os saves e continua depois de fechar o jogo (volume, dificuldade, idioma, teclas).", [["nome", "texto", "volume"], ["valor", "qualquer", 1.0]], [], ">então", func(p: CowPasso) -> String: CowSalvar.gravar_configuracao(p.sim.projeto, p.t("nome"), p.v("valor")); return "então")
@@ -171,6 +172,16 @@ func _montar() -> void:
 			p.sim.ar_volta = p.n("segundos")
 			p.sim.ar_regra = {}
 		return "então")
+	_op("fx.clima", "Visual", "Mudar clima", "Começa um clima (chuva, neve...) agora, por tantas horas do jogo (0 = o tempo dele). Vazio = tempo limpo. Fica mesmo onde ele não costuma acontecer; depois o jogo volta a sortear.", [["clima", "texto", "", {"dica": "clima"}], ["horas", "num", 0.0]], [], ">então", func(p: CowPasso) -> String:
+		var id := CowClima.achar(p.sim.projeto, p.t("clima"))
+		if p.t("clima") != "" and id == "":
+			p.avisar("Mudar clima: não achei o clima \"%s\"." % p.t("clima"))
+			return "então"
+		var h := p.n("horas")
+		p.sim.mudar_clima(id, h * float(p.sim.projeto.calendario["segundos_por_hora"]) if h > 0.0 else CowClima.duracao(p.sim, id))
+		return "então")
+	_op("fx.clima_agora", "Visual", "Clima agora", "O clima de agora (\"limpo\" se nenhum) e quantas horas do jogo faltam para ele acabar.", [], [["clima", "texto"], ["horas", "num"]], "", func(p: CowPasso) -> Variant:
+		return {"clima": CowClima.nome(p.sim.projeto, p.sim.clima), "horas": maxf(p.sim.clima_ate - p.sim.tempo, 0.0) / float(p.sim.projeto.calendario["segundos_por_hora"])})
 	_op("fx.prender", "Visual", "Prender efeito", "A entidade passa a ter este efeito o tempo todo (fogo numa tocha, aura num herói). Vazio tira o efeito.", [["entidade", "entidade", null], ["efeito", "texto", "", EF]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "efeito", p.t("efeito")); return "então")
 	var ANIM := {"dica": "animacao"}
 	var PARTE := {"dica": "parte"}

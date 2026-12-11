@@ -9,14 +9,14 @@ class_name CowBiblioteca
 ## Tipos: modelo, regra, caixinha, peca, esqueleto, animacao, som, musica, efeito, tela, conversa,
 ##        pincel, carimbo, material, mente, cena.
 
-const TIPOS := ["modelo", "mente", "banco", "missao", "peca", "animacao", "som", "musica", "efeito", "tela", "componente", "conversa", "cena", "pincel", "carimbo", "caixinha", "regra", "material"]
+const TIPOS := ["modelo", "mente", "banco", "missao", "peca", "animacao", "som", "musica", "efeito", "tela", "componente", "conversa", "cena", "pincel", "carimbo", "caixinha", "regra", "material", "bioma", "clima"]
 const NOMES := {"modelo": "Modelos (com regras e tudo)", "peca": "Peças", "animacao": "Animações", "som": "Sons", "musica": "Músicas",
 	"efeito": "Efeitos", "tela": "Telas", "componente": "Componentes de interface", "conversa": "Conversas", "pincel": "Pincéis", "carimbo": "Carimbos",
-	"caixinha": "Caixinhas", "regra": "Regras", "material": "Materiais", "esqueleto": "Esqueletos", "mente": "Mentes (IA)", "cena": "Cenas", "banco": "Bancos de dados", "missao": "Missões"}
+	"caixinha": "Caixinhas", "regra": "Regras", "material": "Materiais", "esqueleto": "Esqueletos", "mente": "Mentes (IA)", "cena": "Cenas", "banco": "Bancos de dados", "missao": "Missões", "bioma": "Biomas", "clima": "Climas"}
 const CONTAGEM := {"modelo": ["modelo", "modelos"], "regra": ["regra", "regras"], "caixinha": ["caixinha", "caixinhas"], "peca": ["peça", "peças"],
 	"esqueleto": ["esqueleto", "esqueletos"], "animacao": ["animação", "animações"], "som": ["som", "sons"], "musica": ["música", "músicas"],
 	"efeito": ["efeito", "efeitos"], "tela": ["tela", "telas"], "componente": ["componente", "componentes"], "conversa": ["conversa", "conversas"], "pincel": ["pincel", "pincéis"],
-	"carimbo": ["carimbo", "carimbos"], "material": ["material", "materiais"], "mente": ["mente", "mentes"], "cena": ["cena", "cenas"], "banco": ["banco de dados", "bancos de dados"], "missao": ["missão", "missões"]}
+	"carimbo": ["carimbo", "carimbos"], "material": ["material", "materiais"], "mente": ["mente", "mentes"], "cena": ["cena", "cenas"], "banco": ["banco de dados", "bancos de dados"], "missao": ["missão", "missões"], "bioma": ["bioma", "biomas"], "clima": ["clima", "climas"]}
 
 
 ## "3 regras, 1 peça..." do que tem num pacote.
@@ -31,7 +31,8 @@ static func resumo(pac: Dictionary) -> String:
 
 ## Entradas de caixinha que apontam para outros recursos (pela dica delas).
 const DICAS := {"modelo": "modelo", "animacao": "animacao", "som": "som", "musica": "musica", "efeito": "efeito",
-	"tela": "tela", "conversa": "conversa", "pincel": "pincel", "carimbo": "carimbo", "peca": "peca", "cena": "cena", "banco": "banco", "missao": "missao"}
+	"tela": "tela", "conversa": "conversa", "pincel": "pincel", "carimbo": "carimbo", "peca": "peca", "cena": "cena", "banco": "banco", "missao": "missao",
+	"bioma": "bioma", "clima": "clima"}
 
 
 ## O que existe no projeto de um tipo: [[id, nome]], em ordem de nome.
@@ -92,6 +93,10 @@ static func _dic(projeto: CowProjeto, tipo: String) -> Dictionary:
 			return projeto.bancos
 		"missao":
 			return projeto.missoes
+		"bioma":
+			return projeto.biomas
+		"clima":
+			return projeto.climas
 	return {}
 
 
@@ -274,6 +279,18 @@ static func _dependencias(projeto: CowProjeto, tipo: String, id: String) -> Arra
 		"carimbo":
 			for e2: Dictionary in projeto.carimbos[id].get("entidades", []):
 				r.append(["modelo", projeto.resolver_modelo(str(e2.get("modelo", "")))])
+		"bioma":
+			var bi: Dictionary = projeto.biomas[id]
+			for v: Dictionary in bi.get("vegetacao", []) + bi.get("criaturas", []):
+				r.append(["modelo", projeto.resolver_modelo(str(v.get("modelo", "")))])
+			r.append(["som", achar(projeto, "som", str(bi.get("som", "")))])
+			r.append(["efeito", achar(projeto, "efeito", str(bi.get("efeito_ar", "")))])
+			for c: Dictionary in bi.get("climas", []):
+				r.append(["clima", achar(projeto, "clima", str(c.get("clima", "")))])
+		"clima":
+			var cl: Dictionary = projeto.climas[id]
+			r.append(["som", achar(projeto, "som", str(cl.get("som", "")))])
+			r.append(["efeito", achar(projeto, "efeito", str(cl.get("efeito_ar", "")))])
 	return r.filter(func(x: Array) -> bool: return str(x[1]) != "")
 
 
@@ -438,6 +455,16 @@ static func _trocar_refs(tipo: String, d: Variant, troca: Callable) -> void:
 	if not (d is Dictionary):
 		return
 	match tipo:
+		"bioma":
+			for v: Dictionary in d.get("vegetacao", []) + d.get("criaturas", []):
+				v["modelo"] = troca.call("modelo", v.get("modelo", ""))
+			d["som"] = troca.call("som", d.get("som", ""))
+			d["efeito_ar"] = troca.call("efeito", d.get("efeito_ar", ""))
+			for c: Dictionary in d.get("climas", []):
+				c["clima"] = troca.call("clima", c.get("clima", ""))
+		"clima":
+			d["som"] = troca.call("som", d.get("som", ""))
+			d["efeito_ar"] = troca.call("efeito", d.get("efeito_ar", ""))
 		"modelo":
 			d["herda"] = troca.call("modelo", d.get("herda", ""))
 			d["regras"] = (d.get("regras", []) as Array).map(func(r: Variant) -> Variant: return troca.call("regra", r))
