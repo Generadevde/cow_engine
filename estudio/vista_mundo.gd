@@ -80,6 +80,7 @@ var _sim_visto: CowSim = null
 var _terreno_visto := -1
 var _mundo3d: World3D
 var _luz: SubViewport
+var luz_de_estudio := false  ## prévias (Materiais): luz de lado e pouco ambiente, para a forma aparecer
 var _cam_luz: Camera3D
 var _sol: DirectionalLight3D
 var _omnis: Array[OmniLight3D] = []
@@ -126,6 +127,7 @@ func _ready() -> void:
 	_m_letras.set_shader_parameter("dados", _tela.get_texture())
 	_m_letras.set_shader_parameter("cor_luz", _luz.get_texture())
 	_m_letras.set_shader_parameter("glifos", glifos())
+	_m_letras.set_shader_parameter("tinta_glifo", Catalogo.tinta_glifos())
 	_m_letras.set_shader_parameter("paleta", Catalogo.paleta())
 	_m_letras.set_shader_parameter("rampas", Catalogo.rampas())
 	_m_letras.set_shader_parameter("brilho_mat", Catalogo.campo("brilho", 1.0))
@@ -165,6 +167,8 @@ func _montar_luz() -> void:
 	_luz.add_child(_cam_luz)
 	_sol = DirectionalLight3D.new()
 	_sol.light_cull_mask = 2
+	# a luz também é filtrada pela câmera: fora da camada 2 a câmera da luz não via o sol (só o ambiente)
+	_sol.layers = 2
 	_sol.shadow_enabled = true
 	_sol.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_sol.shadow_bias = 0.04
@@ -173,6 +177,7 @@ func _montar_luz() -> void:
 	for i in 8:
 		var o := OmniLight3D.new()
 		o.light_cull_mask = 2
+		o.layers = 2
 		o.light_color = Color(1.0, 0.68, 0.38)
 		o.visible = false
 		_luz.add_child(o)
@@ -192,6 +197,11 @@ func _materiais_em(m: ShaderMaterial) -> void:
 
 
 ## Chamado quando o projeto muda materiais ou cores: tudo passa a usar o catálogo novo.
+## Só a tabela do jeito das letras (barato: as regras mudam aos poucos, quadro a quadro).
+func atualizar_representacao() -> void:
+	_m_letras.set_shader_parameter("repr", Catalogo.tabela_representacao())
+
+
 func atualizar_materiais() -> void:
 	_m_letras.set_shader_parameter("paleta", Catalogo.paleta())
 	_m_letras.set_shader_parameter("rampas", Catalogo.rampas())
@@ -1215,6 +1225,14 @@ func _process(delta: float) -> void:
 	var claro := clampf(sin(sol_ang), 0.0, 1.0) if de_dia else 0.0
 	var dia := smoothstep(0.0, 0.35, claro)
 	var dir_sol := Vector3(-cos(sol_ang), maxf(sin(sol_ang), 0.25), 0.45).normalized() if de_dia else Vector3(-0.4, 0.7, 0.55).normalized()
+	if luz_de_estudio and _camera:
+		# prévia: a luz vem sempre da esquerda e um pouco da frente da câmera (a altura segue a hora),
+		# para um lado ficar claro e o outro na sombra, girando a câmera ou não
+		var b := _camera.global_transform.basis
+		var lado := (-b.x * 0.85 + b.z * 0.4)
+		lado.y = 0.0
+		var alt := clampf(dir_sol.y, 0.35, 0.8)
+		dir_sol = (lado.normalized() * sqrt(1.0 - alt * alt) + Vector3.UP * alt).normalized()
 	var altura_no_g := qualidade != "simples" and letras
 	var mats: Array = [_m_dado, _m_lote]
 	for o: Dictionary in _objs.values():
@@ -1364,12 +1382,17 @@ func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
 	if _luz.size != tam_luz:
 		_luz.size = tam_luz
 	_sol.global_transform = Transform3D(Basis.looking_at(-dir_sol), Vector3.ZERO)
-	_sol.light_energy = lerpf(0.22, 1.5, dia)
+	# o sol desenha a forma (lado claro × lado na sombra); o ambiente só segura o escuro
+	_sol.light_energy = lerpf(0.3, 1.1, dia)
 	_sol.light_color = Color(1.0, 0.95, 0.86).lerp(Color(0.55, 0.65, 1.0), 1.0 - dia) if de_dia else Color(0.55, 0.65, 1.0)
 	_sol.light_angular_distance = 1.5 if q.call("q_suaves", alta) else 0.0
 	_sol.directional_shadow_max_distance = 120.0 + zoom * 1.6
 	_env_luz.ambient_light_color = Color(0.16, 0.2, 0.34).lerp(Color(0.62, 0.7, 0.85), dia)
-	_env_luz.ambient_light_energy = lerpf(0.55, 0.75, dia)
+	_env_luz.ambient_light_energy = lerpf(0.32, 0.42, dia)
+	if luz_de_estudio:
+		# prévia: uma luz forte de lado e pouco ambiente, para ver a rampa inteira (sombra até o sol)
+		_env_luz.ambient_light_energy *= 0.8
+		_sol.light_energy *= 1.15
 	_env_luz.ssao_enabled = q.call("q_oclusao", alta)
 	_env_luz.ssr_enabled = q.call("q_reflexos", alta)
 	var todas := _todas_luzes()

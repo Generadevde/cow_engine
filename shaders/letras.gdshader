@@ -3,6 +3,7 @@ shader_type canvas_item;
 // (7, da sombra à luz forte); a tinta escolhe a COR.
 // modo 0 = formas (os cubinhos lisos), modo 1 = letras.
 uniform sampler2D dados : filter_nearest;
+uniform float tinta_glifo[128];  // quanto de cada letra é tinta (bloco cheio não estoura)
 uniform sampler2DArray glifos : filter_linear_mipmap;  // 128 letras em campo de distância (Catalogo.folha_letras)
 uniform vec2 tam = vec2(1600.0, 900.0);
 uniform int modo = 1;
@@ -121,7 +122,7 @@ void fragment() {
 			cheio = 0.20;
 		}
 		float a = glifo(g, dentro);
-		vec3 saida = preto + cor * a * 1.75 + cor * cheio;
+		vec3 saida = preto + cor * a * mix(1.75, 0.95, smoothstep(0.4, 1.0, tinta_glifo[clamp(g, 0, 127)])) + cor * cheio;
 		COLOR = vec4(saida, 1.0);
 	}
 }

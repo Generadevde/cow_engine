@@ -5,6 +5,7 @@ extends HBoxContainer
 
 signal mudou
 signal recado(texto: String)
+signal quer_biblioteca  ## abrir a biblioteca do Studio (trazer materiais de outros projetos)
 
 const PRONTAS := [["Metal", ".-=+#HM"], ["Pedra", ".:oc08@"], ["Tecido", ".,;~~x%"], ["Madeira", ".:i||!H"],
 	["Cristal", ".'*+o0@"], ["Energia", "'*+=#%@"], ["Escama", ".:xzx%&"], ["Folha", ".,;*&%@"], ["Blocos", "░░▒▒▓▓█"]]
@@ -94,6 +95,7 @@ func usar_projeto(p: CowProjeto) -> void:
 	vista.usar_terreno(CowTerreno.novo(14, 1.0))
 	vista.alvo = Vector3(0, 0.6, 0)
 	vista.pular_zoom(5.5)
+	vista.luz_de_estudio = true
 	vista.hora = 15.0
 	_montar_lista()
 	escolher(escolhido)
@@ -270,6 +272,43 @@ func _painel_material() -> void:
 		_refletir()
 		_painel_material())
 	hc.add_child(bp)
+	# --- biblioteca de jeitos (prontos e os guardados por você), exportar e importar
+	var dj := CowTema.dobravel("Jeitos prontos e biblioteca", false)
+	_dir.add_child(dj[0])
+	var cj: VBoxContainer = dj[1]
+	cj.add_child(CowTema.explica("Um clique aplica o jeito neste material (as letras, o movimento, a cor e a luz). Desfaça com Ctrl + Z."))
+	var fj := HFlowContainer.new()
+	cj.add_child(fj)
+	var todos: Array = Catalogo.JEITOS_PRONTOS.duplicate()
+	var meus := jeitos_guardados()
+	todos.append_array(meus)
+	for j: Array in todos:
+		var bj := CowTema.botao_leve(str(j[0]), str(j[1]))
+		if j in meus:
+			bj.add_theme_color_override("font_color", CowTema.DESTAQUE)
+		bj.pressed.connect(func() -> void:
+			Catalogo.aplicar_jeito(projeto.materiais, id, j[2])
+			_refletir()
+			_montar_lista()
+			_painel_material()
+			recado.emit("Jeito \"%s\" aplicado em %s" % [j[0], _nome_curto(id)]))
+		fj.add_child(bj)
+	var hb := HFlowContainer.new()
+	cj.add_child(hb)
+	var bg := CowTema.botao("Guardar este jeito…", "Guarda o jeito deste material na sua biblioteca (Documentos/Cow Studio/biblioteca), para usar em outros materiais e projetos")
+	bg.pressed.connect(func() -> void: _guardar_jeito(id))
+	hb.add_child(bg)
+	if meus.size() > 0:
+		var bx := CowTema.botao_leve("Tirar um guardado…", "Apaga um jeito que você guardou")
+		bx.pressed.connect(_tirar_jeito)
+		hb.add_child(bx)
+	if not chao:
+		var be := CowTema.botao_leve("Exportar material", "Guarda este material como um pacote na biblioteca (para levar a outro projeto ou mandar para alguém)")
+		be.pressed.connect(func() -> void: _exportar(id))
+		hb.add_child(be)
+		var bi := CowTema.botao_leve("Importar…", "Abre a biblioteca para trazer materiais de pacotes e de outros projetos")
+		bi.pressed.connect(func() -> void: quer_biblioteca.emit())
+		hb.add_child(bi)
 	# --- representação
 	_dir.add_child(CowTema.secao("Representação"))
 	if not chao:
@@ -372,9 +411,20 @@ func _painel_material() -> void:
 	_slider_r(id, "saturacao", 0.05)
 	_slider_r(id, "contraste", 0.05)
 	_slider_r(id, "luminosidade", 0.05)
+	_cor_r(id)
+	_opcoes_r(id, "cor2_jeito", Catalogo.JEITOS_COR2, Catalogo.NOMES_JEITOS_COR2)
+	_slider_r(id, "cor2_quanto", 0.05)
 	if not chao:
 		_slider_r(id, "silhueta", 0.05)
 		_slider("Força das letras", "Deixa as letras deste material mais fortes ou mais fracas.", id, "brilho", 0.3, 2.0, 0.05)
+	# --- movimento
+	_dir.add_child(CowTema.secao("Movimento"))
+	_slider_r(id, "cintilar", 0.05)
+	if not chao:
+		_slider_r(id, "ondulacao", 0.05)
+		_slider_r(id, "agitacao", 0.05)
+		_slider_r(id, "fluxo", 0.05)
+		_slider_r(id, "fluxo_direcao", 5.0)
 		# --- iluminação
 		_dir.add_child(CowTema.secao("Iluminação"))
 		_slider("Liso ↔ áspero", "Áspero espalha a luz; liso mostra o brilho do sol e reflexos.", id, "rugosidade", 0.0, 1.0, 0.05)
@@ -383,7 +433,7 @@ func _painel_material() -> void:
 		_slider("Transparente", "Dá para ver através (vidro, gelo, fantasma). As letras de trás aparecem no meio.", id, "transparencia", 0.0, 0.9, 0.05)
 	# --- avançado
 	_dir.add_child(CowTema.secao("Avançado", false))
-	_dir.add_child(CowTema.explica("Para mudar o material durante o jogo (pedra que esquenta, armadura que brilha), use a caixinha \"Trocar material\" no espaço Lógica. A grade da cena inteira (quantas letras por metro, o menor e o maior tamanho) fica em Mundo › Letras e zoom; aqui a densidade é em relação a ela."))
+	_dir.add_child(CowTema.explica("Durante o jogo: a caixinha \"Mudar o jeito de um material\" muda qualquer número daqui, na hora ou aos poucos (estações, a pedra que esquenta, a maldição que chega); \"Trocar material\" troca um material por outro na aparência de uma coisa. A grade da cena inteira (quantas letras por metro, o menor e o maior tamanho) fica em Mundo › Letras e zoom; aqui a densidade é em relação a ela."))
 	_dir.add_child(CowTema.explica("Todas as letras que existem:  " + Catalogo.GLIFOS))
 	if chao:
 		return
@@ -411,6 +461,124 @@ func _painel_material() -> void:
 			d.canceled.connect(d.queue_free)
 			d.popup_centered())
 		_dir.add_child(ba)
+
+
+func _nome_curto(id: int) -> String:
+	if id >= 61:
+		return "Chão de terra" if id == 61 else "Chão de grama"
+	return str(Catalogo.material(id).get("nome", id))
+
+
+## A segunda cor: um botão de cor e um para tirar.
+func _cor_r(id: int) -> void:
+	var def: Array = Catalogo.REPRESENTACAO["cor2"]
+	var h := HBoxContainer.new()
+	_dir.add_child(h)
+	var r := CowTema.rotulo(def[3], 13)
+	r.custom_minimum_size.x = 130
+	r.tooltip_text = def[4]
+	r.mouse_filter = Control.MOUSE_FILTER_PASS
+	h.add_child(r)
+	var atual := str(Catalogo.representacao(id, "cor2"))
+	var cp := ColorPickerButton.new()
+	cp.color = Color.from_string(atual, Color("5f7d48")) if atual != "" else Color("5f7d48")
+	cp.edit_alpha = false
+	cp.custom_minimum_size = Vector2(60, 26)
+	cp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cp.tooltip_text = def[4]
+	cp.color_changed.connect(func(c: Color) -> void:
+		_campo(id, "cor2", "#" + c.to_html(false))
+		if float(Catalogo.representacao(id, "cor2_quanto")) <= 0.0:
+			_campo(id, "cor2_quanto", 0.3))
+	cp.popup_closed.connect(func() -> void: _painel_material())
+	h.add_child(cp)
+	var bt := CowTema.botao_leve("Sem", "Tira a segunda cor")
+	bt.disabled = atual == ""
+	bt.pressed.connect(func() -> void:
+		_campo(id, "cor2", "")
+		_painel_material())
+	h.add_child(bt)
+
+
+## Os jeitos que você guardou (Documentos/Cow Studio/biblioteca/jeitos.json): [nome, descrição, campos].
+static func jeitos_guardados() -> Array:
+	var c := CowStudio.pasta_biblioteca().path_join("jeitos.json")
+	if not FileAccess.file_exists(c):
+		return []
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(c))
+	if not (d is Dictionary and d.get("jeitos") is Array):
+		return []
+	var r: Array = []
+	for j: Variant in d["jeitos"]:
+		if j is Array and j.size() == 3 and j[2] is Dictionary:
+			r.append(j)
+	return r
+
+
+static func guardar_jeitos(lista: Array) -> bool:
+	DirAccess.make_dir_recursive_absolute(CowStudio.pasta_biblioteca())
+	var f := FileAccess.open(CowStudio.pasta_biblioteca().path_join("jeitos.json"), FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify({"jeitos": lista}, "\t"))
+	f.close()
+	return true
+
+
+func _guardar_jeito(id: int) -> void:
+	var d := ConfirmationDialog.new()
+	d.title = "Guardar este jeito"
+	d.ok_button_text = "Guardar"
+	d.cancel_button_text = "Voltar"
+	var v := VBoxContainer.new()
+	d.add_child(v)
+	v.add_child(CowTema.rotulo("Nome do jeito", 13))
+	var n := LineEdit.new()
+	n.text = _nome_curto(id) + " (meu)"
+	n.custom_minimum_size.x = 320
+	v.add_child(n)
+	v.add_child(CowTema.rotulo("Para que serve (opcional)", 13))
+	var ds := LineEdit.new()
+	v.add_child(ds)
+	add_child(d)
+	d.confirmed.connect(func() -> void:
+		var nome := n.text.strip_edges()
+		if nome != "":
+			var lista := jeitos_guardados().filter(func(j: Array) -> bool: return j[0] != nome)
+			lista.append([nome, ds.text.strip_edges(), Catalogo.jeito_de(id)])
+			recado.emit(("Jeito \"%s\" guardado na biblioteca" % nome) if guardar_jeitos(lista) else "Não deu para guardar na pasta da biblioteca")
+			_painel_material()
+		d.queue_free())
+	d.canceled.connect(d.queue_free)
+	d.popup_centered()
+	n.grab_focus()
+	n.select_all()
+
+
+func _tirar_jeito() -> void:
+	var meus := jeitos_guardados()
+	var p := PopupMenu.new()
+	for i in meus.size():
+		p.add_item(str(meus[i][0]), i)
+	add_child(p)
+	p.id_pressed.connect(func(i: int) -> void:
+		var nome: String = meus[i][0]
+		guardar_jeitos(meus.filter(func(j: Array) -> bool: return j[0] != nome))
+		recado.emit("Jeito \"%s\" tirado da biblioteca" % nome)
+		_painel_material())
+	p.popup_hide.connect(p.queue_free)
+	p.popup(Rect2i(Vector2i(get_global_mouse_position()), Vector2i.ZERO))
+
+
+## Um pacote da biblioteca só com este material (Documentos/Cow Studio/biblioteca).
+func _exportar(id: int) -> void:
+	if not projeto.materiais.has(id):
+		Catalogo.aplicar_jeito(projeto.materiais, id, {})
+		Catalogo.do_projeto = projeto.materiais
+	var nome := _nome_curto(id)
+	var pac := CowBiblioteca.pacote(projeto, [["material", str(id)]], "Material " + nome, "O material \"%s\" do projeto %s" % [nome, projeto.nome])
+	var c := CowBiblioteca.salvar(pac, CowStudio.pasta_biblioteca())
+	recado.emit(("Material guardado na biblioteca: " + c.get_file()) if c != "" else "Não deu para guardar na pasta da biblioteca")
 
 
 ## Segurando "Comparar": mostra o material como estava ao abrir; soltando, volta para o de agora.

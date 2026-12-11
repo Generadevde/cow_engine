@@ -133,6 +133,7 @@ func _ready() -> void:
 		_desf.mudou(_chave_desfazer())
 		_materiais_mudaram())
 	materiais.recado.connect(avisar)
+	materiais.quer_biblioteca.connect(abrir_biblioteca)
 	_conteudo.add_child(materiais)
 	efeitos = CowEfeitos.new()
 	efeitos.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1489,6 +1490,9 @@ func _rodar_teste() -> void:
 		"materiais2":
 			if _quadro == 10:
 				_teste_materiais2()
+		"materiais3":
+			if _quadro == 10:
+				_teste_materiais3()
 		"qualidade":
 			if _quadro == 10:
 				_teste_qualidade()
@@ -3105,6 +3109,22 @@ func _teste_espacos() -> void:
 		for i in 30:
 			await get_tree().process_frame
 		_foto("espaco_" + CowProjeto.id_de(nome, {}))
+	get_tree().quit()
+
+
+## Fotos dos jeitos prontos aplicados na pedra (COW_ESTUDIO_TESTE=materiais3). Não salva o projeto.
+func _teste_materiais3() -> void:
+	ir_para("Materiais")
+	for nome: String in ["Lava", "Energia mágica", "Pedra com musgo", "Folhagem em símbolos", "Blocos", "Desenho a traço"]:
+		projeto.materiais.erase(10)
+		var j: Array = Catalogo.JEITOS_PRONTOS.filter(func(x: Array) -> bool: return x[0] == nome)[0]
+		Catalogo.aplicar_jeito(projeto.materiais, 10, j[2])
+		materiais._refletir()
+		materiais.escolher(10)
+		for i in 14:
+			await get_tree().process_frame
+		_foto("jeito_" + CowProjeto.id_de(nome, {}))
+	projeto.materiais.erase(10)
 	get_tree().quit()
 
 

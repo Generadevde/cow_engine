@@ -7,12 +7,13 @@ shader_type canvas_item;
 // proporção, rotação, orientação, deslocamento, espessura, preenchimento, quanto é letra e quanto é
 // superfície, cor e destaque. As letras são um campo de distância (nítidas em qualquer tamanho).
 uniform sampler2D dados : filter_nearest;
-uniform sampler2D repr : filter_nearest;  // 64 x 5 (veja Catalogo.tabela_representacao)
+uniform sampler2D repr : filter_nearest;  // 64 x 8 (veja Catalogo.tabela_representacao)
 uniform float separacao = 0.5;  // escurece o chão em volta das coisas em pé (separa os planos)
 uniform float halo = 0.6;  // a sombra em volta de cada letra (a letra se lê sobre o fundo)
 uniform sampler2D cor_luz : filter_linear;  // a cor do mundo com a luz de verdade (passo de luz)
 uniform bool com_luz = false;
 uniform sampler2DArray glifos : filter_linear_mipmap;  // 128 letras em campo de distância (0.5 = borda)
+uniform float tinta_glifo[128];  // quanto de cada letra é tinta (uma letra cheia não pode estourar de claro)
 uniform vec2 tam = vec2(1600.0, 900.0);
 uniform vec2 cel_a = vec2(7.0, 14.0);
 uniform vec2 cel_b = vec2(3.5, 7.0);
@@ -58,6 +59,13 @@ float h1(vec2 p) {
 	return float(n) * (1.0 / 4294967296.0);
 }
 vec4 rp(int m, int linha) { return texelFetch(repr, ivec2(clamp(m, 0, 63), linha), 0); }
+// ruído suave (manchas): valores sorteados nas casas inteiras, misturados entre elas
+float vruido(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h1(i), h1(i + vec2(1.0, 0.0)), f.x), mix(h1(i + vec2(0.0, 1.0)), h1(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 // a tela de dados: R = 64 + material * 3 + 1, B = tinta * 4 + fogo (veja mundo_dado.gdshader)
 int mat(vec2 uv) {
 	int r = int(texture(dados, uv).r * 255.0 + 0.5);
@@ -171,12 +179,20 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 	vec4 r2 = rp(mp, 2);
 	vec4 r3 = rp(mp, 3);
 	vec4 r4 = rp(mp, 4);
+	vec4 r5 = rp(mp, 5);
+	vec4 r6 = rp(mp, 6);
+	vec4 r7 = rp(mp, 7);
 	vec2 grade = grade_base / clamp(r0.y, 0.2, 6.0);
-	vec2 rel = (pix - ancora) / grade;
+	// correnteza: a grade deste material escorre (lava, energia); a forma fica no lugar
+	vec2 fl = vec2(0.0);
+	if (r7.x > 0.0) {
+		fl = mod(vec2(cos(r7.y), sin(r7.y)) * r7.x * px_por_metro * TIME, grade * 4096.0);
+	}
+	vec2 rel = (pix - ancora - fl) / grade;
 	vec2 cel = floor(rel);
 	vec2 dentro = rel - cel;
 	vec2 passo = grade / tam;
-	vec2 uvc = (ancora + (cel + 0.5) * grade) / tam;
+	vec2 uvc = (ancora + fl + (cel + 0.5) * grade) / tam;
 	if (n_dist > 0) {
 		uvc = distorcer(uvc);
 	}
@@ -207,7 +223,11 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 		vec2 q = passo * 0.25;
 		col = (texture(cor_luz, uvc).rgb * 2.0 + texture(cor_luz, uvc + q).rgb + texture(cor_luz, uvc - q).rgb
 			+ texture(cor_luz, uvc + vec2(q.x, -q.y)).rgb + texture(cor_luz, uvc + vec2(-q.x, q.y)).rgb) / 6.0;
-		luz = clamp(pow(dot(col, vec3(0.3, 0.55, 0.15)), 0.6) * 1.2, 0.0, 1.0);
+		// a letra mostra a LUZ que chega (a forma), não a cor da coisa: divide pela claridade da tinta.
+		// Assim uma coisa branca e uma escura usam a rampa inteira, da sombra ao sol (a cor vem da tinta)
+		float la = max(dot(paleta[clamp(t, 0, 63)], vec3(0.3, 0.55, 0.15)), 0.06);
+		// medido no mundo de exemplo: na sombra chega ~0,5; no sol, ~1,35; brilho (fogo, reflexo) acima de 2
+		luz = pow(clamp((dot(col, vec3(0.3, 0.55, 0.15)) / la - 0.05) / 1.8, 0.0, 1.0), 0.85);
 	}
 	// contraste do material também na escolha da letra
 	luz = clamp((luz - 0.5) * r2.w + 0.5, 0.0, 1.0);
@@ -233,6 +253,17 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 	float esc = r0.z * (1.0 + (rnd3 - 0.5) * r1.w);
 	vec2 desl = (vec2(rnd2, rnd3) - 0.5) * r1.z;
 	float esp = r2.x;
+	// ondulação: cada letra balança no seu tempo
+	if (r6.y > 0.0) {
+		float w = sin(TIME * 1.6 + cel.x * 0.37 + cel.y * 0.23 + rnd * 6.28);
+		ang += w * 0.45 * r6.y;
+		desl.x += w * 0.06 * r6.y;
+	}
+	// agitação: de tempos em tempos a letra troca por uma vizinha da rampa
+	float rq = rnd;
+	if (r6.w > 0.0) {
+		rq = h1(cel + sem + floor(TIME * (0.4 + 7.0 * r6.w) + rnd2 * 5.0) * 13.7);
+	}
 	int g = 0;
 	vec3 cor = vec3(0.0);
 	float cheio = 0.0;
@@ -311,7 +342,8 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 			cor = mix(cor, vec3(0.75, 0.85, 0.95) * (0.45 + 0.5 * dia), 0.55);
 		}
 	} else {
-		int i = int(clamp(pow(luz, 0.7) * 1.2 + (rnd - 0.5) * 0.12, 0.0, 0.999) * 7.0);
+		float lr = com_luz ? luz : pow(luz, 0.7) * 1.2;
+		int i = int(clamp(lr + (rq - 0.5) * (0.12 + 0.45 * r6.w), 0.0, 0.999) * 7.0);
 		g = rampas[m * 7 + i];
 		float forca = 1.0;
 		if (m != 14) {
@@ -349,9 +381,14 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 				forca = 1.0 + 0.5 * r3.z;
 				realce_borda = 1.0 + 0.4 * r3.z;
 			} else if (com_luz && m != 13 && m != 17 && ori != 1) {
-				// contorno pela direção da luz: onde a luz muda de repente, a letra segue a borda
-				float gx = lum(uvc + vec2(passo.x, 0.0)) - lum(uvc - vec2(passo.x, 0.0));
-				float gy = lum(uvc + vec2(0.0, passo.y)) - lum(uvc - vec2(0.0, passo.y));
+				// contorno pela direção da luz: onde a luz muda de repente, a letra segue a borda. A mudança é
+				// medida em proporção (dobrar de claro conta igual no escuro e no sol), não em diferença
+				float ld = lum(uvc + vec2(passo.x, 0.0));
+				float le = lum(uvc - vec2(passo.x, 0.0));
+				float lb = lum(uvc + vec2(0.0, passo.y));
+				float lc2 = lum(uvc - vec2(0.0, passo.y));
+				float gx = (ld - le) / max(ld + le, 0.2);
+				float gy = (lb - lc2) / max(lb + lc2, 0.2);
 				vec2 gr = vec2(gx * 2.0, gy);
 				if (length(gr) > contorno * 2.0) {
 					float an = abs(atan(gr.y, gr.x));
@@ -364,6 +401,29 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 		}
 		cor = tom(t, luz, fogo, col) * forca;
 		cheio = (m == 13 || m == 17) ? 0.45 : (m == 14 ? 0.10 : 0.18);
+	}
+	// a segunda cor do material: em manchas (presas ao mundo), sorteada, na luz ou na sombra
+	if (r5.a > 0.0 && m != 60 && m == mp) {
+		int jeito = int(r6.x + 0.5);
+		float w = 0.0;
+		if (jeito == 0) {
+			vec2 metros = (cel + 0.5) * grade / max(px_por_metro, 1.0);
+			float nz = vruido(metros * 0.7 + sem) * 0.7 + vruido(metros * 2.1 + sem + 9.0) * 0.3;
+			w = smoothstep(1.0 - r5.a - 0.07, 1.0 - r5.a + 0.07, nz);
+		} else if (jeito == 1) {
+			w = step(h1(cel + sem + 91.0), r5.a);
+		} else if (jeito == 2) {
+			w = r5.a * 1.6 * smoothstep(0.4, 0.85, luz);
+		} else {
+			w = r5.a * 1.6 * smoothstep(0.55, 0.12, luz);
+		}
+		float lc = dot(cor, vec3(0.3, 0.55, 0.15));
+		float l2 = max(dot(r5.rgb, vec3(0.3, 0.55, 0.15)), 0.04);
+		cor = mix(cor, r5.rgb * (lc / l2), clamp(w, 0.0, 1.0));
+	}
+	// cintilar: o brilho de cada letra sobe e desce devagar
+	if (r6.z > 0.0) {
+		cor *= max(1.0 + r6.z * 0.7 * sin(TIME * (1.5 + rnd3 * 3.0) + rnd * 6.28), 0.0);
 	}
 	// o chão em volta das coisas em pé fica mais escuro (os planos se separam)
 	if (m >= 61 && m != 60 && separacao > 0.0) {
@@ -388,7 +448,8 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 		cor *= brilho_mat[m];
 	}
 	cor = ajustar(cor, r2, r3) * realce_borda;
-	vec3 c_letra = cor * a.x * 1.75 + cor * cheio * (1.0 - halo * a.y * (1.0 - a.x));
+	float forte = mix(1.75, 0.95, smoothstep(0.4, 1.0, tinta_glifo[clamp(g, 0, 127)]));
+	vec3 c_letra = cor * a.x * forte + cor * cheio * (1.0 - halo * a.y * (1.0 - a.x));
 	// quanto é letra e quanto é superfície (0 = só a superfície com luz: o modo gráfico)
 	float inten = clamp(r0.x, 0.0, 1.0);
 	if (inten < 0.999) {

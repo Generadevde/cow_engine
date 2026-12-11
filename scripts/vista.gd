@@ -109,6 +109,7 @@ func _ready() -> void:
 	_m_letras.shader = LETRAS
 	_m_letras.set_shader_parameter("dados", _tela.get_texture())
 	_m_letras.set_shader_parameter("glifos", Catalogo.folha_letras())
+	_m_letras.set_shader_parameter("tinta_glifo", Catalogo.tinta_glifos())
 	_m_letras.set_shader_parameter("paleta", Catalogo.paleta())
 	_m_letras.set_shader_parameter("rampas", Catalogo.rampas())
 	quadro.material = _m_letras

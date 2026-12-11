@@ -1368,7 +1368,7 @@ func _teste_representacao() -> void:
 	Catalogo.por_cima = {11: {"densidade": 0.5}}
 	_ok(float(Catalogo.representacao(11, "densidade")) == 0.5, "as regras mudam por cima durante o jogo")
 	var tab := Catalogo.tabela_representacao().get_image()
-	_ok(tab.get_width() == 64 and tab.get_height() == 5 and is_equal_approx(tab.get_pixel(11, 0).g, 0.5), "a tabela da placa de vídeo leva o valor de agora")
+	_ok(tab.get_width() == 64 and tab.get_height() == 8 and is_equal_approx(tab.get_pixel(11, 0).g, 0.5), "a tabela da placa de vídeo leva o valor de agora")
 	Catalogo.por_cima = {}
 	Catalogo.do_projeto = {20: {"nome": "Brilho", "rampa": "˙∙•◦○◆●"}}
 	_ok(Catalogo.rampas()[20 * 7 + 3] == Catalogo.GLIFOS.find("◦"), "letras Unicode chegam às rampas")
@@ -1388,6 +1388,55 @@ func _teste_representacao() -> void:
 	s.criar("bruxa")
 	s.avancar(0.1)
 	_ok(s.materiais_jeito.size() == 1 and int(s.materiais_jeito[0][0]) == 62 and str(s.materiais_jeito[0][1]) == "saturacao", "\"Mudar o jeito de um material\" pede à vista: %s" % str(s.materiais_jeito))
+	_teste_materiais_avancados()
+
+
+## Etapa 3: segunda cor, movimento, mudanças aos poucos, jeitos prontos e a caixinha de voltar.
+func _teste_materiais_avancados() -> void:
+	Catalogo.do_projeto = {}
+	Catalogo.por_cima = {}
+	Catalogo.transicoes = []
+	var mats := {}
+	_ok(Catalogo.aplicar_jeito(mats, 30, Catalogo.JEITOS_PRONTOS.filter(func(j: Array) -> bool: return j[0] == "Lava")[0][2]) >= 8, "um jeito pronto aplica vários campos")
+	_ok(str(mats[30].get("rampa", "")) == ".~≈≋%#@" and float(mats[30]["fluxo"]) == 0.3 and float(mats[30]["emissao"]) == 2.0, "o jeito Lava leva letras, correnteza e brilho: %s" % str(mats.get(30)))
+	Catalogo.do_projeto = mats
+	var tab := Catalogo.tabela_representacao().get_image()
+	var c5 := tab.get_pixel(30, 5)
+	_ok(is_equal_approx(c5.a, 0.5) and c5.r > 0.9 and is_equal_approx(tab.get_pixel(30, 7).r, 0.3) and is_equal_approx(tab.get_pixel(30, 6).r, 2.0), "a segunda cor, onde ela aparece e a correnteza vão para a tabela")
+	_ok(Catalogo.aplicar_jeito(mats, 62, {"cor2": "#a08040", "cor2_quanto": 0.4, "rampa": "xxxxxxx"}) == 2 and not mats[62].has("rampa"), "nos chãos o jeito não troca as letras")
+	var j := Catalogo.jeito_de(30)
+	_ok(j.has("fluxo") and j.has("rampa") and not j.has("nome"), "o jeito de um material (para guardar) sem o nome")
+	# aos poucos
+	Catalogo.mudar_aos_poucos(30, "saturacao", 0.0, 10.0, 100.0)
+	Catalogo.avancar_transicoes(105.0)
+	var meio := float(Catalogo.representacao(30, "saturacao"))
+	Catalogo.avancar_transicoes(111.0)
+	_ok(meio > 0.3 and meio < 0.7 and float(Catalogo.representacao(30, "saturacao")) == 0.0 and Catalogo.transicoes.is_empty(), "muda aos poucos: na metade %.2f, no fim 0" % meio)
+	Catalogo.voltar_aos_poucos(30, 4.0, 200.0)
+	Catalogo.avancar_transicoes(205.0)
+	_ok(float(Catalogo.representacao(30, "saturacao")) == 1.0 and not (Catalogo.por_cima.get(30, {}) as Dictionary).has("saturacao"), "volta aos poucos ao do projeto")
+	Catalogo.mudar_aos_poucos(30, "fluxo", 1.5, 0.0, 0.0)
+	_ok(float(Catalogo.representacao(30, "fluxo")) == 1.5, "com 0 segundos muda na hora")
+	Catalogo.voltar_aos_poucos(30, 0.0, 0.0)
+	_ok(float(Catalogo.representacao(30, "fluxo")) == 0.3, "voltar na hora")
+	_ok("ondulacao" in Catalogo.campos_numericos() and not ("cor2" in Catalogo.campos_numericos()), "só números mudam aos poucos")
+	Catalogo.do_projeto = {}
+	Catalogo.por_cima = {}
+	# a caixinha de voltar
+	var p := CowProjeto.new()
+	var m := CowProjeto.novo_modelo_vazio("sol", "Sol")
+	m["regras"] = ["verao"]
+	p.modelos["sol"] = m
+	var g := CowGrafo.new()
+	g.id = "verao"
+	var a := g.novo_no("ev.nascer", {}, Vector2.ZERO)
+	var b := g.novo_no("fx.voltar_material", {"material": "Folha", "segundos": 3.0}, Vector2(300, 0))
+	g.ligar(a, "então", b, ">")
+	p.regras["verao"] = g
+	var s := CowSim.new(p, 1)
+	s.criar("sol")
+	s.avancar(0.1)
+	_ok(s.materiais_jeito.size() == 1 and int(s.materiais_jeito[0][0]) == 11 and str(s.materiais_jeito[0][1]) == "" and float(s.materiais_jeito[0][3]) == 3.0, "\"Voltar o jeito do material\": %s" % str(s.materiais_jeito))
 
 
 func _teste_som_altura() -> void:

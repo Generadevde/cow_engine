@@ -361,12 +361,16 @@ func _montar() -> void:
 		var pt: Variant = p.v("ponto")
 		p.sim.distorcoes.append({"tipo": p.t("tipo"), "ponto": pt if pt is Vector3 else null, "entidade": e if e is CowEntidade else (null if pt is Vector3 else p.e("entidade")), "raio": p.n("raio"), "forca": p.n("força"), "segundos": p.n("segundos")})
 		return "então")
-	var JEITO := {"opcoes": ["intensidade", "densidade", "escala", "proporcao", "rotacao", "desvio", "variacao", "espessura", "preenchimento", "saturacao", "contraste", "luminosidade", "destaque", "silhueta", "cobertura", "vento"]}
-	_op("fx.jeito_material", "Visual", "Mudar o jeito de um material", "Muda, durante o jogo, como um material é desenhado (para todo mundo que usa ele): letras ↔ superfície (intensidade), densidade, tamanho, espessura, saturação, contraste, luminosidade, destaque, silhueta; nos chãos, cobertura e vento. Ex.: a floresta amaldiçoada perde a cor (saturação 0.2). Volta ao normal quando o jogo para. Os chãos são \"chão de terra\" e \"chão de grama\".", [["material", "texto", "Folha", MAT], ["o quê", "opcao", "saturacao", JEITO], ["valor", "num", 1.0]], [], ">então", func(p: CowPasso) -> String:
-		var nome := p.t("material")
-		var id := 61 if Catalogo.simples(nome) == "chao de terra" else (62 if Catalogo.simples(nome) == "chao de grama" else Catalogo.id_de(nome))
+	var JEITO := {"opcoes": Catalogo.campos_numericos()}
+	_op("fx.jeito_material", "Visual", "Mudar o jeito de um material", "Muda, durante o jogo, como um material é desenhado (para todo mundo que usa ele): letras ↔ superfície (intensidade), densidade, tamanho, espessura, saturação, contraste, luminosidade, destaque, silhueta, quanto da segunda cor, ondulação, cintilar, agitação, correnteza; nos chãos, cobertura e vento. Com \"segundos\", muda aos poucos (estação do ano, a pedra que esquenta, a maldição que chega). Ex.: a floresta amaldiçoada perde a cor (saturação 0.2). Volta ao normal quando o jogo para ou com \"Voltar o jeito do material\". Os chãos são \"chão de terra\" e \"chão de grama\".", [["material", "texto", "Folha", MAT], ["o quê", "opcao", "saturacao", JEITO], ["valor", "num", 1.0], ["segundos", "num", 0.0]], [], ">então", func(p: CowPasso) -> String:
+		var id := _id_material_jeito(p.t("material"))
 		if id > 0:
-			p.sim.materiais_jeito.append([id, p.t("o quê"), p.n("valor")])
+			p.sim.materiais_jeito.append([id, p.t("o quê"), p.n("valor"), p.n("segundos")])
+		return "então")
+	_op("fx.voltar_material", "Visual", "Voltar o jeito do material", "Desfaz o que \"Mudar o jeito de um material\" mudou neste material (aos poucos, com \"segundos\").", [["material", "texto", "Folha", MAT], ["segundos", "num", 0.0]], [], ">então", func(p: CowPasso) -> String:
+		var id := _id_material_jeito(p.t("material"))
+		if id > 0:
+			p.sim.materiais_jeito.append([id, "", null, p.n("segundos")])
 		return "então")
 	_op("fx.parar_distorcao", "Visual", "Parar distorção", "Tira as distorções sem fim desta entidade (ou todas, sem entidade).", [["entidade", "entidade", null]], [], ">então", func(p: CowPasso) -> String:
 		var e2: Variant = p.v("entidade")
@@ -1817,3 +1821,13 @@ func f_ir_para(p: CowPasso) -> String:
 	p.sim.mudar(e, "posicao", p.sim.mover_sem_atravessar(e, pos, pos + dir * passo))
 	p.sim.mudar(e, "giro", rad_to_deg(atan2(dir.x, dir.z)))
 	return "andando"
+
+
+## O material de "Mudar o jeito de um material": pelo nome, ou os dois chãos.
+static func _id_material_jeito(nome: String) -> int:
+	var n := Catalogo.simples(nome)
+	if n == "chao de terra":
+		return 61
+	if n == "chao de grama":
+		return 62
+	return Catalogo.id_de(nome)

@@ -112,6 +112,7 @@ func comecar(p: CowProjeto, mid: String) -> void:
 
 func parar() -> void:
 	sim = null
+	Catalogo.transicoes.clear()
 	if not Catalogo.por_cima.is_empty():
 		Catalogo.por_cima.clear()
 		if vista:
@@ -351,11 +352,16 @@ func _process(delta: float) -> void:
 	sim.distorcoes.clear()
 	if not sim.materiais_jeito.is_empty():
 		for mj: Array in sim.materiais_jeito:
-			if not Catalogo.por_cima.has(mj[0]):
-				Catalogo.por_cima[mj[0]] = {}
-			Catalogo.por_cima[mj[0]][str(mj[1])] = mj[2]
+			var demora := float(mj[3]) if mj.size() > 3 else 0.0
+			if str(mj[1]) == "":
+				Catalogo.voltar_aos_poucos(int(mj[0]), demora, sim.tempo)
+			else:
+				Catalogo.mudar_aos_poucos(int(mj[0]), str(mj[1]), mj[2], demora, sim.tempo)
 		sim.materiais_jeito.clear()
-		vista.atualizar_materiais()
+		Catalogo.avancar_transicoes(sim.tempo)
+		vista.atualizar_representacao()
+	elif Catalogo.avancar_transicoes(sim.tempo):
+		vista.atualizar_representacao()
 	var tr: Variant = sim.camera.get("tremor")
 	if tr is Array and sim.tempo < float(tr[1]):
 		var forca := float(tr[0]) * clampf((float(tr[1]) - sim.tempo) / 0.4, 0.0, 1.0)

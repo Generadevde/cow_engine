@@ -1347,6 +1347,25 @@ chegou cortado no item 23). Feito em etapas, como o próprio pedido manda: prime
 - Caixinha nova **Mudar o jeito de um material** (durante o jogo; volta quando o jogo para).
 - Mundo › Letras e zoom › Mais: **Chão em volta** e **Contorno da letra**.
 
+### Materiais avançados e o sol de verdade (1.4.0)
+
+Etapa 3 do plano de `docs/RENDER_AUDITORIA.md`.
+- **Segunda cor** por material: em manchas presas ao mundo (musgo, ferrugem), sorteada, só na luz ou só
+  na sombra. Vale também nos chãos (manchas de grama seca).
+- **Movimento** por material: ondulação (folhas, pano), cintilar (cristal, brasa), agitação (a letra troca
+  por vizinhas da rampa: fogo, energia) e correnteza (as letras escorrem: lava, energia, esteira).
+- **Biblioteca de jeitos**: 16 jeitos prontos (Folhagem viva, Pedra com musgo, Blocos, Metal polido,
+  Ferrugem, Brasa, Energia mágica, Lava, Cristal, Desenho a traço, Fantasma, Híbrido, Gráfico…), os seus
+  guardados em `biblioteca/jeitos.json`, exportar o material como pacote e importar pela biblioteca.
+- **Mudar aos poucos**: "Mudar o jeito de um material" ganhou "segundos" (estações, a pedra que
+  esquenta); caixinha nova "Voltar o jeito do material".
+- **O sol não chegava no passo de luz**: a luz direcional estava numa camada que a câmera da luz não
+  via, então tudo era só luz ambiente (plano, sem sombra do sol). Agora o sol desenha a forma e as
+  sombras; ambiente e sol foram recalibrados, e a letra passou a seguir a luz que chega (dividida pela
+  claridade da tinta): coisa clara e coisa escura usam a rampa inteira.
+- Letras cheias (blocos) não estouram de claro; contorno pela luz medido em proporção; a prévia dos
+  Materiais tem luz de estúdio (de lado, girando junto com a câmera).
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).
