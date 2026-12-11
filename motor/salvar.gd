@@ -91,14 +91,11 @@ static func _ent_json(e: CowEntidade) -> Dictionary:
 
 static func salvar(sim: CowSim, espaco: String, descricao := "") -> bool:
 	DirAccess.make_dir_recursive_absolute(pasta(sim.projeto))
-	var f := FileAccess.open(_arquivo(sim.projeto, espaco), FileAccess.WRITE)
-	if f == null:
-		sim.avisar("Não consegui salvar o jogo no espaço \"%s\" (a pasta de dados não aceitou gravar)." % espaco)
-		return false
 	var d := foto(sim, descricao)
 	d["espaco"] = espaco
-	f.store_string(JSON.stringify(d))
-	f.close()
+	if not CowArquivo.gravar(_arquivo(sim.projeto, espaco), JSON.stringify(d)):
+		sim.avisar("Não consegui salvar o jogo no espaço \"%s\" (a pasta de dados não aceitou gravar)." % espaco)
+		return false
 	# mundo aberto: as regiões que estão dormindo vão junto, numa pasta ao lado do save (uma por mundo)
 	var pr := _pasta_regioes(sim.projeto, espaco)
 	for mid: String in sim.projeto.mundos:

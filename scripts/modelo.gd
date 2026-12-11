@@ -520,11 +520,8 @@ func salvar(caminho: String) -> bool:
 		@warning_ignore("integer_division")
 		lista.append_array([c.x, c.y, c.z, v / 64, v % 64])
 	var dados := {"formato": 1, "nome": nome, "cubinho_cm": snappedf(vox * 100.0, 0.01), "cubos": lista}
-	var arq := FileAccess.open(caminho, FileAccess.WRITE)
-	if arq == null:
+	if not CowArquivo.gravar(caminho, JSON.stringify(dados)):
 		return false
-	arq.store_string(JSON.stringify(dados))
-	arq.close()
 	mudou = false
 	return true
 

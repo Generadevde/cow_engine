@@ -24,6 +24,7 @@ var _antes_de_jogar := "Lógica"
 var _conteudo: Control
 var _abas := {}  ## nome -> Button
 var _espaco := ""
+var _desf := CowDesfazer.new()  ## desfazer dos espaços sem desfazer próprio
 var _nome_proj: Label
 var _estado: Label
 var _sujo := false
@@ -85,13 +86,16 @@ func _ready() -> void:
 	materiais.visible = false
 	materiais.mudou.connect(func() -> void:
 		_sujo = true
+		_desf.mudou(_chave_desfazer())
 		_materiais_mudaram())
 	materiais.recado.connect(avisar)
 	_conteudo.add_child(materiais)
 	efeitos = CowEfeitos.new()
 	efeitos.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	efeitos.visible = false
-	efeitos.mudou.connect(func() -> void: _sujo = true)
+	efeitos.mudou.connect(func() -> void:
+		_sujo = true
+		_desf.mudou(_chave_desfazer()))
 	efeitos.recado.connect(avisar)
 	_conteudo.add_child(efeitos)
 	animacao = CowEspacoAnimacao.new()
@@ -103,18 +107,24 @@ func _ready() -> void:
 	som = CowEspacoSom.new()
 	som.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	som.visible = false
-	som.mudou.connect(func() -> void: _sujo = true)
+	som.mudou.connect(func() -> void:
+		_sujo = true
+		_desf.mudou(_chave_desfazer()))
 	som.recado.connect(avisar)
 	_conteudo.add_child(som)
 	ia = CowEspacoIA.new()
 	ia.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ia.visible = false
-	ia.mudou.connect(func() -> void: _sujo = true)
+	ia.mudou.connect(func() -> void:
+		_sujo = true
+		_desf.mudou(_chave_desfazer()))
 	_conteudo.add_child(ia)
 	telas = CowEspacoTelas.new()
 	telas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	telas.visible = false
-	telas.mudou.connect(func() -> void: _sujo = true)
+	telas.mudou.connect(func() -> void:
+		_sujo = true
+		_desf.mudou(_chave_desfazer()))
 	telas.recado.connect(avisar)
 	telas.ver_cena.connect(func(id: String) -> void:
 		testar()
@@ -150,6 +160,7 @@ func _ready() -> void:
 	abrir(ultimo)
 	ir_para("Lógica")
 	_teste = OS.get_environment("COW_ESTUDIO_TESTE")
+	_ver_se_fechou_mal()
 
 
 func _barra() -> Control:
@@ -303,6 +314,9 @@ func ir_para(nome: String) -> void:
 		jogar.parar()
 		_b_testar.text = "▶ Testar"
 	_espaco = nome
+	if projeto:
+		for ch: String in (["conversas", "cenas", "missoes"] if nome == "Telas" else [nome]):
+			_desf.comecar(ch)
 	if projeto and (nome == "Mundo" or nome == "Lógica"):
 		projeto.atualizar_pecas()
 		CowMalhas.esquecer()
@@ -352,9 +366,13 @@ func abrir(pasta: String) -> void:
 		salvar()
 	var p := CowProjeto.abrir(pasta)
 	if p == null:
-		avisar("Não consegui abrir \"%s\": não achei o arquivo projeto.cow.json dentro dela." % pasta)
+		avisar("Não consegui abrir \"%s\": não achei o arquivo projeto.cow.json dentro dela (ou ele está estragado; veja Cópias)." % pasta)
+		return
+	if p.formato_lido > CowProjeto.FORMATO:
+		avisar("Este projeto foi salvo por um Cow Studio mais novo (formato %d; este entende até o %d). Abra com o Studio novo: abrir aqui e salvar perderia o que este não conhece." % [p.formato_lido, CowProjeto.FORMATO])
 		return
 	projeto = p
+	_desf.esquecer(p)
 	_nome_proj.text = "· " + p.nome
 	_gravar_ultimo(pasta)
 	mundo.usar_projeto(p)
@@ -507,13 +525,100 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and e.ctrl_pressed and e.keycode == KEY_S:
 		salvar()
 		get_viewport().set_input_as_handled()
+		return
+	if e is InputEventKey and e.pressed and e.ctrl_pressed and (e.keycode == KEY_Z or e.keycode == KEY_Y):
+		var foco := get_viewport().gui_get_focus_owner()
+		if foco is LineEdit or foco is TextEdit or _chave_desfazer() == "":
+			return
+		if e.keycode == KEY_Y or e.shift_pressed:
+			refazer_geral()
+		else:
+			desfazer_geral()
+		get_viewport().set_input_as_handled()
+
+
+## Qual pedaço do projeto o espaço aberto mexe (para o desfazer geral); "" se ele tem o próprio.
+func _chave_desfazer() -> String:
+	if _espaco == "Telas":
+		return telas.modo if telas.modo in ["conversas", "cenas", "missoes"] else ""
+	return _espaco if CowDesfazer.CAMPOS.has(_espaco) else ""
+
+
+## Ctrl + Z nos espaços Materiais, Efeitos, Som, IA, Conversas, Cenas e Missões.
+func desfazer_geral() -> void:
+	var ch := _chave_desfazer()
+	if _desf.desfazer(ch):
+		_depois_de_desfazer(ch)
+		avisar("Desfeito.")
+	else:
+		avisar("Nada para desfazer aqui.")
+
+
+## Ctrl + Y (ou Ctrl + Shift + Z): refaz o que foi desfeito.
+func refazer_geral() -> void:
+	var ch := _chave_desfazer()
+	if _desf.refazer(ch):
+		_depois_de_desfazer(ch)
+		avisar("Refeito.")
+	else:
+		avisar("Nada para refazer aqui.")
+
+
+## O projeto voltou: o espaço se monta de novo, mantendo o que estava escolhido se ainda existe.
+func _depois_de_desfazer(ch: String) -> void:
+	_sujo = true
+	match ch:
+		"Materiais":
+			projeto.aplicar_catalogo()
+			materiais.usar_projeto(projeto)
+			_materiais_mudaram()
+		"Efeitos":
+			if not projeto.efeitos.has(efeitos.escolhido):
+				efeitos.escolhido = projeto.efeitos.keys()[0] if not projeto.efeitos.is_empty() else ""
+			efeitos._montar()
+		"Som":
+			if not projeto.sons.has(som.som_id):
+				som.som_id = projeto.sons.keys()[0] if not projeto.sons.is_empty() else ""
+			if not projeto.musicas.has(som.musica_id):
+				som.musica_id = projeto.musicas.keys()[0] if not projeto.musicas.is_empty() else ""
+			som.mudar_modo(som.modo)
+		"IA":
+			ia.usar_projeto(projeto)
+		"conversas":
+			if not projeto.conversas.has(telas.conversa_id):
+				telas.conversa_id = projeto.conversas.keys()[0] if not projeto.conversas.is_empty() else ""
+			telas._montar()
+		"cenas":
+			if not projeto.cenas.has(telas._cenas.cena_id):
+				telas._cenas.cena_id = projeto.cenas.keys()[0] if not projeto.cenas.is_empty() else ""
+			telas._cenas.montar()
+		"missoes":
+			if not projeto.missoes.has(telas._missoes.missao_id):
+				telas._missoes.missao_id = projeto.missoes.keys()[0] if not projeto.missoes.is_empty() else ""
+			telas._missoes.montar()
+			telas._montar_lista_missoes()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if _sujo:
 			salvar()
+		DirAccess.remove_absolute(MARCA_ABERTO)
 		get_tree().quit()
+
+
+const MARCA_ABERTO := "user://studio_aberto.marca"
+
+
+## Se da última vez o Studio não fechou direito (travou, faltou luz), diz o que foi guardado. Depois
+## marca que está aberto (a marca sai quando ele fecha pela janela).
+func _ver_se_fechou_mal() -> void:
+	if FileAccess.file_exists(MARCA_ABERTO) and _teste == "":
+		avisar("Da última vez o Studio não fechou direito. O projeto se salva sozinho a cada %d segundos, então quase nada se perdeu. Se algo ficou estranho, \"Cópias\" volta para como estava (uma cópia a cada 5 minutos)." % int(INTERVALO_SALVAR))
+	var f := FileAccess.open(MARCA_ABERTO, FileAccess.WRITE)
+	if f:
+		f.store_string(Time.get_datetime_string_from_system())
+		f.close()
 
 
 ## Guarda uma cópia do projeto como estava, para dar para voltar atrás sem medo.

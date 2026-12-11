@@ -172,12 +172,7 @@ static func _ler(caminho: String) -> Dictionary:
 
 static func _gravar(caminho: String, d: Dictionary) -> bool:
 	DirAccess.make_dir_recursive_absolute(caminho.get_base_dir())
-	var f := FileAccess.open(caminho, FileAccess.WRITE)
-	if f == null:
-		return false
-	f.store_string(JSON.stringify(d))
-	f.close()
-	return true
+	return CowArquivo.gravar(caminho, JSON.stringify(d))
 
 
 # --- jogando ------------------------------------------------------------------------------------

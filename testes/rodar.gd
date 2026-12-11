@@ -29,6 +29,8 @@ func _init() -> void:
 	_teste_pincel_e_carimbo()
 	_teste_construcao()
 	_teste_volumes()
+	_teste_desfazer_geral()
+	_teste_formato()
 	_teste_geracao_e_regioes()
 	_teste_combate()
 	_teste_telas_e_conversas()
@@ -952,6 +954,63 @@ func _teste_volumes() -> void:
 	_ok(not CowIA.linha_livre(s3, fora, dentro, fora.props["posicao"], dentro.props["posicao"]), "a parede da caverna tapa a vista")
 	_ok(CowIA.linha_livre(s3, na_boca, dentro, na_boca.props["posicao"], dentro.props["posicao"]), "pela boca da caverna dá para ver dentro")
 	_ok(s3.avisos.is_empty() and s2.avisos.is_empty() and s.avisos.is_empty(), "sem avisos")
+
+
+## Desfazer dos espaços sem desfazer próprio: passos, juntar mudanças seguidas, refazer, e o
+## dicionário de cima continua o mesmo (o catálogo de materiais guarda referência a ele).
+func _teste_desfazer_geral() -> void:
+	var p := CowProjeto.new()
+	p.efeitos["fogo"] = {"nome": "Fogo", "camadas": []}
+	var d := CowDesfazer.new(p)
+	var dic_antes := p.efeitos
+	d.comecar("Efeitos")
+	p.efeitos["fogo"]["nome"] = "Fogo 2"
+	d.mudou("Efeitos")
+	p.efeitos["fogo"]["nome"] = "Fogo 3"
+	d.mudou("Efeitos")  # logo em seguida: junta com o passo de antes
+	d._por["Efeitos"]["quando"] = -100000
+	p.efeitos["gelo"] = {"nome": "Gelo", "camadas": []}
+	d.mudou("Efeitos")
+	_ok(d.desfazer("Efeitos") and not p.efeitos.has("gelo") and p.efeitos["fogo"]["nome"] == "Fogo 3", "desfaz o último passo (o gelo some)")
+	_ok(d.desfazer("Efeitos") and p.efeitos["fogo"]["nome"] == "Fogo", "as duas mudanças seguidas voltam num passo só")
+	_ok(not d.desfazer("Efeitos"), "não tem mais o que desfazer")
+	_ok(d.refazer("Efeitos") and p.efeitos["fogo"]["nome"] == "Fogo 3" and d.refazer("Efeitos") and p.efeitos.has("gelo"), "refaz os dois passos")
+	_ok(is_same(p.efeitos, dic_antes), "o dicionário dos efeitos é o mesmo (só o conteúdo volta)")
+	p.cores[40] = {"nome": "Roxo", "cor": Color(0.5, 0.1, 0.6)}
+	d.comecar("Materiais")
+	p.cores[40]["cor"] = Color(0.1, 0.9, 0.1)
+	d.mudou("Materiais")
+	_ok(d.desfazer("Materiais") and (p.cores[40]["cor"] as Color).is_equal_approx(Color(0.5, 0.1, 0.6)), "desfaz a cor nova em Materiais")
+	p.efeitos["x"] = {}
+	d.mudou("Efeitos")
+	_ok(not d.pode_refazer("Efeitos"), "mudar depois de desfazer limpa o refazer")
+
+
+## Formato do projeto: o que este Studio não conhece volta igual ao salvar; formato mais novo não abre;
+## gravar não deixa arquivo pela metade (.tmp some).
+func _teste_formato() -> void:
+	var pasta := OS.get_user_data_dir().path_join("teste_formato")
+	DirAccess.make_dir_recursive_absolute(pasta)
+	var p := CowProjeto.new()
+	p.nome = "Formato"
+	_ok(p.salvar(pasta), "salva")
+	var cab: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(pasta.path_join("projeto.cow.json")))
+	_ok(int(cab.get("formato", 0)) == CowProjeto.FORMATO and not FileAccess.file_exists(pasta.path_join("projeto.cow.json.tmp")), "grava o formato %d e não sobra .tmp" % CowProjeto.FORMATO)
+	cab["coisa_do_futuro"] = {"a": 1}
+	FileAccess.open(pasta.path_join("projeto.cow.json"), FileAccess.WRITE).store_string(JSON.stringify(cab))
+	var p2 := CowProjeto.abrir(pasta)
+	p2.salvar()
+	var cab2: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(pasta.path_join("projeto.cow.json")))
+	_ok(cab2.get("coisa_do_futuro") is Dictionary and int(cab2["coisa_do_futuro"]["a"]) == 1, "o que este Studio não conhece volta igual ao salvar")
+	cab2["formato"] = CowProjeto.FORMATO + 1
+	FileAccess.open(pasta.path_join("projeto.cow.json"), FileAccess.WRITE).store_string(JSON.stringify(cab2))
+	var p3 := CowProjeto.abrir(pasta)
+	_ok(p3 != null and p3.formato_lido == CowProjeto.FORMATO + 1 and p3.pasta == "", "formato mais novo: avisa e não carrega nada")
+	CowProjeto._MIGRACOES[0] = func(c: Dictionary) -> Dictionary:
+		c["migrou"] = true
+		return c
+	_ok(CowProjeto.migrar({"formato": 0}).get("migrou") == true and int(CowProjeto.migrar({"formato": 0})["formato"]) == 1, "as migrações levam um formato antigo até o de agora")
+	CowProjeto._MIGRACOES.erase(0)
 
 
 func _teste_geracao_e_regioes() -> void:

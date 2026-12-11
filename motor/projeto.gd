@@ -10,9 +10,18 @@ extends RefCounted
 ##   mundos/<id>.json     o que existe quando o jogo começa
 ##   pecas/<id>.cow.json  peças de cubinhos (o formato do editor de cubinhos)
 
+## O formato dos arquivos do projeto. A 1.0 congela o formato 1: o que vier depois só acrescenta, e
+## um projeto antigo passa pelas migrações (_MIGRACOES) ao abrir. Um projeto de formato mais novo que
+## este Studio não abre (salvar nele perderia o que ele não conhece).
+const FORMATO := 1
+## Passos de migração: formato n -> n + 1 (um Callable que recebe o cabeçalho e devolve ele mudado).
+## Vazio enquanto o formato for o 1.
+static var _MIGRACOES := {}
 const MUNDO := "_mundo"  ## o modelo especial que guarda as regras e propriedades globais
 
 var pasta := ""
+var formato_lido := FORMATO  ## o formato do arquivo aberto (antes de migrar)
+var _extras := {}  ## o que o arquivo tinha e este Studio não conhece: volta igual ao salvar
 var nome := "Projeto sem nome"
 var calendario := {"segundos_por_hora": 25.0, "horas_por_dia": 24, "dias_por_estacao": 30, "hora_inicial": 0.0,
 	"estacoes": ["Primavera", "Verão", "Outono", "Inverno"]}
@@ -431,10 +440,13 @@ func salvar(destino := "") -> bool:
 		return false
 	for sub in ["modelos", "regras", "caixinhas", "mundos", "pecas"]:
 		DirAccess.make_dir_recursive_absolute(pasta.path_join(sub))
-	var cab := {"formato": 1, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial, "letras": letras,
+	var cab := {"formato": FORMATO, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial, "letras": letras,
 		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas, "componentes": componentes, "som_opcoes": som_opcoes, "poderes": poderes, "camadas_ui": camadas_ui, "biomas": biomas, "climas": climas, "liquidos": liquidos, "favoritos": favoritos,
 		"animacoes": animacoes, "esqueletos": esqueletos, "sons": sons, "musicas": musicas, "cenas": cenas, "mentes": mentes, "controles": controles, "fisica": fisica, "bancos": bancos, "missoes": missoes, "conversa_tela": conversa_tela,
 		"mundo": CowTipos.para_json(modelos[MUNDO])}
+	for k: String in _extras:
+		if not cab.has(k):
+			cab[k] = _extras[k]
 	if not _gravar(pasta.path_join("projeto.cow.json"), cab):
 		return false
 	_limpar(pasta.path_join("modelos"), modelos.keys().filter(func(k: String) -> bool: return k != MUNDO), ".json")
@@ -464,10 +476,7 @@ func salvar(destino := "") -> bool:
 			var reg := CowMundoAberto.de_chave(kk)
 			var nome_arq := "r_%d_%d" % [reg.x, reg.y]
 			ficam.append(nome_arq)
-			var f := FileAccess.open(dir_r.path_join(nome_arq + ".json"), FileAccess.WRITE)
-			if f:
-				f.store_string(JSON.stringify(CowTipos.para_json(g[kk])))
-				f.close()
+			CowArquivo.gravar(dir_r.path_join(nome_arq + ".json"), JSON.stringify(CowTipos.para_json(g[kk])))
 		_limpar(dir_r, ficam, ".json")
 	return true
 
@@ -477,6 +486,10 @@ static func abrir(origem: String) -> CowProjeto:
 	if not (cab is Dictionary):
 		return null
 	var p := CowProjeto.new()
+	p.formato_lido = int(cab.get("formato", 1))
+	if p.formato_lido > FORMATO:
+		return p  # vazio, só com o formato: quem abre avisa e não usa
+	cab = migrar(cab)
 	p.pasta = origem
 	p.nome = str(cab.get("nome", origem.get_file()))
 	p.calendario.merge(cab.get("calendario", {}), true)
@@ -534,6 +547,9 @@ static func abrir(origem: String) -> CowProjeto:
 		p.fisica.merge(cab["fisica"], true)
 	for k: String in cab.get("carimbos", {}):
 		p.carimbos[k] = CowTipos.de_json(cab["carimbos"][k])
+	for k: String in cab:
+		if not k in CONHECIDAS:
+			p._extras[k] = cab[k]
 	p.aplicar_catalogo()
 	if cab.has("mundo"):
 		p.modelos[MUNDO] = _modelo_limpo(CowTipos.de_json(cab["mundo"]))
@@ -613,13 +629,27 @@ func importar_caixinhas(origem: String) -> Array:
 	return vindas
 
 
+## Grava sem risco de deixar o arquivo pela metade: escreve ao lado (.tmp), confere e só então troca.
+## Se o computador desligar no meio, fica o arquivo de antes, inteiro.
 static func _gravar(caminho: String, dados: Variant) -> bool:
-	var f := FileAccess.open(caminho, FileAccess.WRITE)
-	if f == null:
-		return false
-	f.store_string(JSON.stringify(dados, "\t"))
-	f.close()
-	return true
+	return CowArquivo.gravar(caminho, JSON.stringify(dados, "\t"))
+
+
+## As chaves do cabeçalho que este Studio conhece (as outras são guardadas e voltam ao salvar).
+const CONHECIDAS := ["formato", "nome", "calendario", "mundo_inicial", "letras", "materiais", "cores", "efeitos", "pinceis",
+	"carimbos", "telas", "conversas", "componentes", "som_opcoes", "poderes", "camadas_ui", "biomas", "climas", "liquidos",
+	"favoritos", "animacoes", "esqueletos", "sons", "musicas", "cenas", "mentes", "controles", "fisica", "bancos", "missoes",
+	"conversa_tela", "mundo"]
+
+
+## Leva um cabeçalho de formato antigo até o formato de agora, passo a passo.
+static func migrar(cab: Dictionary) -> Dictionary:
+	var f := int(cab.get("formato", 1))
+	while f < FORMATO and _MIGRACOES.has(f):
+		cab = (_MIGRACOES[f] as Callable).call(cab)
+		f += 1
+		cab["formato"] = f
+	return cab
 
 
 static func _ler(caminho: String) -> Variant:

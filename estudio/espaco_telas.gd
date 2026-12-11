@@ -410,7 +410,7 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		return
 	if get_viewport().gui_get_focus_owner() is LineEdit or get_viewport().gui_get_focus_owner() is TextEdit:
 		return
-	if ev.keycode == KEY_Z and ev.ctrl_pressed and not _desfazer.is_empty():
+	if ev.keycode == KEY_Z and ev.ctrl_pressed and not ev.shift_pressed and modo == "telas" and not _desfazer.is_empty():
 		var u: Array = _desfazer.pop_back()
 		if str(u[0]).begins_with("c:"):
 			projeto.componentes[str(u[0]).substr(2)] = u[1]

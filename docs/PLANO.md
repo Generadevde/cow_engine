@@ -1170,6 +1170,24 @@ subsolos, interiores, peças de formato livre, com colisão, luz, caminho e tudo
   (em cima, embaixo, cair da ponta, cair do alto em cima dela), caverna (parede, teto, pulo, boca, visão),
   escada de cubinhos de 45 graus, porão coberto, caminho de um andar ao outro, as duas caixinhas.
 
+### Estabilidade: desfazer em todo lugar, formato congelado, gravar sem estragar (0.50.1)
+
+- **Desfazer e refazer** (Ctrl + Z, Ctrl + Y ou Ctrl + Shift + Z) agora também em Materiais, Efeitos,
+  Som, IA, Conversas, Cenas e Missões (antes só Peças, Animação, Mundo, Lógica e Telas tinham). Cada
+  espaço guarda até 60 passos; mexer seguido num controle (arrastar) vira um passo só. Em Telas, o
+  desfazer das telas vale só no modo Telas (antes ele desfazia a tela mesmo estando em Cenas).
+- **Formato do projeto congelado em 1** (`CowProjeto.FORMATO`). O que o arquivo tiver e este Studio não
+  conhecer volta igual ao salvar (um Studio mais velho não apaga o que um mais novo escreveu). Projeto de
+  formato mais novo não abre, com aviso (salvar nele perderia coisas). Há um lugar para migrações
+  (`_MIGRACOES`): um formato antigo passa por elas ao abrir.
+- **Gravar sem estragar.** Projeto, modelos, regras, mundos, regiões, peças e saves do jogo são escritos
+  ao lado (.tmp), conferidos e só então trocam o arquivo de antes. Se faltar luz no meio, fica o de antes.
+- **Fechou mal?** Se da última vez o Studio não fechou pela janela (travou, faltou luz), ele avisa ao
+  abrir: o projeto se salva sozinho a cada 20 s e "Cópias" guarda uma cópia a cada 5 minutos.
+- O que já existia e continua: salvar sozinho (20 s), cópias (5 min, as últimas guardadas), limite de
+  passos por regra (uma regra em laço infinito para com aviso em vez de travar), conferência do formato
+  dos saves do jogo.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).
