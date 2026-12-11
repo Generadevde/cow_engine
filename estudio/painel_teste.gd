@@ -34,6 +34,7 @@ var _ev_s := 0.0
 var _cx_s := 0.0
 var _custos: Array = []  ## [nome, us por segundo, vezes por segundo]
 var _campos := {}  ## propriedade -> controle (para não refazer enquanto escreve)
+var _l_mente: Label  ## o que a mente da escolhida faz e por quê (refeito junto com os números)
 var _n_avisos := -1
 
 
@@ -283,8 +284,15 @@ func _montar_insp() -> void:
 	var regras: Array = jogar.projeto.regras_de(e.modelo).map(func(r: String) -> String: return str(jogar.projeto.regras[r].nome) if jogar.projeto.regras.has(r) else r)
 	if not regras.is_empty():
 		_insp.add_child(CowTema.explica("Regras: " + ", ".join(regras)))
-	if not e.ia.is_empty() and not (e.ia.get("pts", {}) as Dictionary).is_empty():
-		_insp.add_child(CowTema.explica("Mente: fazendo \"%s\"%s." % [e.props.get("estado", ""), "" if bool(e.ia.get("ligada", true)) else " (desligada)"]))
+	if not e.ia.is_empty() and jogar.sim._mentes.has(e.id):
+		_insp.add_child(CowTema.rotulo("Mente", 14))
+		_l_mente = Label.new()  # sempre inteiro: é o "por quê" da mente
+		_l_mente.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_l_mente.add_theme_font_size_override("font_size", 13)
+		_l_mente.add_theme_color_override("font_color", CowTema.APAGADO)
+		_l_mente.custom_minimum_size.x = 200
+		_l_mente.text = _texto_mente(e)
+		_insp.add_child(_l_mente)
 	var nomes: Array = e.props.keys()
 	nomes.sort()
 	for nome: String in nomes:
@@ -314,6 +322,59 @@ func _montar_insp() -> void:
 				le.release_focus())
 			h.add_child(le)
 			_campos[nome] = le
+
+
+## O que a mente está fazendo e por quê: a decisão, o caminho na árvore (✓ ✗ …), o estado, o plano,
+## as lembranças, os sinais e as últimas decisões.
+func _texto_mente(e: CowEntidade) -> String:
+	var s := jogar.sim
+	var m := s.mente_do(e)
+	var d: Dictionary = e.ia
+	var r: Array = []
+	r.append("Fazendo \"%s\"%s (decide por %s)." % [e.props.get("estado", ""), "" if bool(d.get("ligada", true)) else ", desligada", {"pontuacao": "pontuação", "arvore": "árvore", "estados": "estados", "plano": "plano"}.get(str(m.get("decisao", "pontuacao")), "")])
+	if str(d.get("mot", "")) != "":
+		r.append("Por quê: " + str(d["mot"]))
+	var fsm: Dictionary = d.get("fsm", {})
+	if not fsm.is_empty():
+		r.append("Estado: %s (há %.1f s)" % [str(fsm.get("atual", "")), s.tempo - float(fsm.get("desde", s.tempo))])
+	var gp: Dictionary = d.get("gp", {})
+	if not gp.is_empty():
+		var acoes: Array = (m.get("plano", {}) as Dictionary).get("acoes", [])
+		var nomes: Array = (gp.get("passos", []) as Array).map(func(i: int) -> String: return str(acoes[i].get("nome", "")) if i < acoes.size() else "?")
+		r.append("Plano para \"%s\": %s (passo %d, replanejou %d vezes)" % [str(gp.get("objetivo", "")), " → ".join(nomes) if not nomes.is_empty() else "nenhum", int(gp.get("i", 0)) + 1, int(gp.get("vezes", 0))])
+	var pts: Dictionary = d.get("pts", {})
+	if not pts.is_empty():
+		var ks: Array = pts.keys()
+		ks.sort_custom(func(a: String, b: String) -> bool: return float(pts[a]) > float(pts[b]))
+		r.append("Notas: " + ", ".join(ks.slice(0, 5).map(func(k: String) -> String: return "%s %.2f" % [k, float(pts[k])])))
+	if str(m.get("decisao", "")) == "arvore" and not (d.get("vis", {}) as Dictionary).is_empty():
+		var linhas: Array = []
+		_linhas_arvore(m.get("arvore", {}), "", d["vis"], 0, linhas)
+		r.append("Árvore agora:\n" + "\n".join(linhas))
+	var mem: Dictionary = d.get("mem", {})
+	if not mem.is_empty():
+		var ks2: Array = mem.keys()
+		ks2.sort_custom(func(a: String, b: String) -> bool: return float(mem[a].get("imp", 1.0)) > float(mem[b].get("imp", 1.0)))
+		r.append("Lembra: " + "; ".join(ks2.slice(0, 6).map(func(k: String) -> String: return "%s = %s (há %d s%s)" % [k, _texto(mem[k].get("valor")), int(s.tempo - float(mem[k]["quando"])), (", certeza %d%%" % int(float(mem[k].get("cert", 1.0)) * 100.0)) if float(mem[k].get("cert", 1.0)) < 1.0 else ""])))
+	var sin: Dictionary = d.get("sinais", {})
+	if not sin.is_empty():
+		r.append("Sinais: " + ", ".join(sin.keys().map(func(k: String) -> String: return "%s (há %.1f s)" % [k, s.tempo - float(sin[k])])))
+	var h: Array = d.get("hist", [])
+	if not h.is_empty():
+		r.append("Últimas decisões:\n" + "\n".join(h.slice(maxi(h.size() - 6, 0)).map(func(x: Array) -> String: return "%.1f s: %s" % [float(x[0]), str(x[1])])))
+	return "\n".join(r)
+
+
+func _linhas_arvore(n: Dictionary, pre: String, vis: Dictionary, prof: int, linhas: Array) -> void:
+	if n.is_empty() or linhas.size() > 24:
+		return
+	var k := pre + str(n.get("id", 0))
+	if not vis.has(k):
+		return
+	var marca: String = {"certo": "✓", "falhou": "✗", "rodando": "…"}.get(str(vis[k]), "")
+	linhas.append("%s%s %s" % ["  ".repeat(prof), marca, CowDecisao.nome_no(n)])
+	for f: Dictionary in n.get("filhos", []):
+		_linhas_arvore(f, pre, vis, prof + 1, linhas)
 
 
 static func _texto(v: Variant) -> String:
@@ -409,6 +470,8 @@ func medir(delta: float, sim_ms: float) -> void:
 	_graf.queue_redraw()
 	_montar_gargalos(total_us, media, media_sim)
 	if escolhida and escolhida.viva:
+		if _l_mente and is_instance_valid(_l_mente) and not escolhida.ia.is_empty():
+			_l_mente.text = _texto_mente(escolhida)
 		for nome: String in _campos:
 			var c: Control = _campos[nome]
 			if c is LineEdit and not (c as LineEdit).has_focus():

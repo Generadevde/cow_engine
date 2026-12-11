@@ -305,7 +305,7 @@ static func medir(sim: CowSim, e: CowEntidade, c: Dictionary, comportamento := "
 			var desde := float((dados(e).get("fsm", {}) as Dictionary).get("desde", -INF))
 			var quer := str(c.get("assunto", ""))
 			var res := "sucesso" if str(uf[1]) == CowDecisao.CERTO else "falha"
-			return 1.0 if float(uf[2]) >= desde and (quer == "" or quer == res) else 0.0
+			return 1.0 if float(uf[2]) >= desde and (quer == "" or quer == "qualquer" or quer == res) else 0.0
 	return 0.0
 
 

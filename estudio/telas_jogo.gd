@@ -797,9 +797,18 @@ func _depurar_mentes(fonte: Font) -> void:
 		var ordem: Array = pts.keys()
 		ordem.sort_custom(func(a: String, b: String) -> bool: return float(pts[a]) > float(pts[b]))
 		var linhas: Array = ["▶ " + str(e.props.get("estado", "")) + ("" if bool(e.ia.get("ligada", true)) else "  (mente desligada)")]
+		var fsm: Dictionary = e.ia.get("fsm", {})
+		if not fsm.is_empty():
+			linhas.append("◆ " + str(fsm.get("atual", "")))
+		var gp: Dictionary = e.ia.get("gp", {})
+		if not gp.is_empty():
+			linhas.append("◎ %s (%d/%d)" % [str(gp.get("objetivo", "")), int(gp.get("i", 0)) + 1, (gp.get("passos", []) as Array).size()])
+		var mot := str(e.ia.get("mot", ""))
+		if mot != "" and gp.is_empty():
+			linhas.append(mot.get_slice(" › ", mot.count(" › ") - 1) if mot.count(" › ") >= 1 else mot)
 		for k: String in ordem.slice(0, 3):
 			linhas.append("%s %.2f" % [k, float(pts[k])])
-		var w := 150.0
+		var w := 170.0
 		var r := Rect2(sp - Vector2(w * 0.5, 16.0 * linhas.size() + 6), Vector2(w, 16.0 * linhas.size() + 4))
 		_g.draw_rect(r, Color(0, 0, 0, 0.6))
 		for i in linhas.size():

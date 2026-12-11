@@ -1551,6 +1551,12 @@ func _rodar_teste() -> void:
 		"criacao_editor":
 			if _quadro == 10:
 				_teste_criacao_editor()
+		"ia_editor":
+			if _quadro == 10:
+				_teste_ia_editor()
+		"demo_ia":
+			if _quadro == 10:
+				_teste_demo_ia()
 		"laboratorio_visual":
 			if _quadro == 10:
 				_teste_laboratorio_visual()
@@ -3559,6 +3565,73 @@ func _teste_demo_turnos() -> void:
 		await get_tree().process_frame
 	print("CHECAGEM turnos: rodada %s, acabou %s" % [str(s.filas.get("Combate", {}).get("rodada")), str(not bool(s.filas.get("Combate", {}).get("ativa", true)))])
 	_foto("turnos_fim")
+	get_tree().quit()
+
+
+## O espaço IA com as mentes de exemplo: a árvore do lobo, os estados do guarda (com a árvore da ronda
+## dentro) e o plano do fazendeiro, com o laboratório (COW_ESTUDIO_TESTE=ia_editor).
+func _teste_ia_editor() -> void:
+	var pasta := CowDemos.instalar("ia", OS.get_temp_dir().path_join("cow_demo_ia_ed"), true)
+	var antes := _ler_ultimo()
+	abrir(pasta)
+	_gravar_ultimo(antes)
+	ir_para("IA")
+	var espera := func(n: int) -> void:
+		for i in n:
+			await get_tree().process_frame
+	await espera.call(10)
+	ia.escolher("lobo")
+	await espera.call(10)
+	_foto("ia_arvore")
+	# no laboratório: vê o coelho (percebe 1) e a recarga deixa caçar
+	for k: String in ia._valores:
+		if k.begins_with("percebidos"):
+			ia._valores[k] = 1.0
+	ia._montar_lab()
+	await espera.call(8)
+	_foto("ia_arvore_lab")
+	ia.escolher("guarda")
+	await espera.call(10)
+	_foto("ia_estados")
+	ia._estado_esc = "Patrulhar"
+	ia._montar_centro()
+	ia._atualizar_lab()
+	await espera.call(10)
+	_foto("ia_estados_patrulhar")
+	ia.escolher("fazendeiro")
+	await espera.call(10)
+	_foto("ia_plano")
+	get_tree().quit()
+
+
+## As mentes de exemplo jogando, com F3 (o que cada uma faz) e F4 (o porquê do guarda) (COW_ESTUDIO_TESTE=demo_ia).
+func _teste_demo_ia() -> void:
+	var pasta := CowDemos.instalar("ia", OS.get_temp_dir().path_join("cow_demo_ia_jogo"), true)
+	var antes := _ler_ultimo()
+	abrir(pasta)
+	_gravar_ultimo(antes)
+	testar()
+	var s := jogar.sim
+	var espera := func(n: int) -> void:
+		for i in n:
+			await get_tree().process_frame
+	await espera.call(10)
+	s.depurar = true
+	s.camera["zoom"] = 26.0
+	var t0 := s.tempo
+	while s.tempo - t0 < 25.0:
+		await get_tree().process_frame
+	_foto("demo_ia_f3")
+	var guarda: CowEntidade = null
+	for e: CowEntidade in s._mentes.values():
+		if e.modelo == "guarda":
+			guarda = e
+	if jogar.painel and guarda:
+		jogar.painel.visible = true
+		jogar.painel.escolher(guarda)
+		await espera.call(30)
+		_foto("demo_ia_f4")
+	print("CHECAGEM demo ia: %s" % str(guarda.ia.get("hist", []).slice(-3) if guarda else []))
 	get_tree().quit()
 
 

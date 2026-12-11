@@ -34,6 +34,8 @@ static func instalar(id: String, pasta_projetos: String, do_zero := false) -> St
 			_turnos(p)
 		"criacao":
 			_criacao(p)
+		"ia":
+			_mentes_exemplo(p)
 	p.salvar()
 	return destino
 
@@ -878,3 +880,426 @@ static func _chapeu(qual: String) -> Modelo:
 
 static func y_joia(x: int, z: int) -> bool:
 	return (x == -1 or x == 0) and (z == -5 or z == 4) or (z == -1 or z == 0) and (x == -5 or x == 4)
+
+
+# --- mentes de exemplo ---------------------------------------------------------------------------
+
+static func _t(entrada: String, campo: String, valor_campo: Variant, comparar: String, valor: float) -> Dictionary:
+	var t := CowDecisao.teste_novo(entrada)
+	if campo != "":
+		t[campo] = valor_campo
+	t["comparar"] = comparar
+	t["valor"] = valor
+	if entrada == "lembranca":
+		t["medida"] = "tem"
+	return t
+
+
+static func _ac(m: Dictionary, estado: String, dura := 0.0, mover := "nada", alvo := "", chegar := 1.5, vel := 0.0) -> Dictionary:
+	var n := CowDecisao.no(m, "acao")
+	n["estado"] = estado
+	n["dura"] = dura
+	n["mover"] = {"para": mover, "modelo": alvo if mover in ["modelo", "longe", "percebido"] else "", "assunto": alvo if mover == "lembranca" else "", "chegar": chegar, "velocidade": vel}
+	return n
+
+
+static func _nf(m: Dictionary, tipo: String, nome: String, filhos: Array, campos := {}) -> Dictionary:
+	var n := CowDecisao.no(m, tipo)
+	n["nome"] = nome
+	n["filhos"] = filhos
+	n.merge(campos, true)
+	return n
+
+
+static func _cond(m: Dictionary, t: Dictionary) -> Dictionary:
+	var n := CowDecisao.no(m, "condicao")
+	n["teste"] = t
+	return n
+
+
+## Uma regra para cada ação do plano: ao entrar no estado, espera, muda as propriedades e termina a
+## ação ("Terminar ação"); "depois": mais mudanças depois de tantos segundos (o mundo volta ao começo).
+static func _regra_acoes(g: CowGrafo, acoes: Array) -> void:
+	var y := 40.0
+	for a: Array in acoes:
+		var ev := g.novo_no("ev.entrar_estado", {"estado": str(a[0])}, Vector2(40, y))
+		var es := g.novo_no("ctl.esperar", {"segundos": float(a[1])}, Vector2(280, y))
+		g.ligar(ev, "então", es, ">")
+		var ult := es
+		var porta := "depois"
+		var x := 500.0
+		for mu: Array in a[2]:
+			var no := g.novo_no("dado.somar" if bool(mu[2]) else "dado.mudar", {"propriedade": str(mu[0]), "quanto" if bool(mu[2]) else "valor": mu[1]}, Vector2(x, y))
+			g.ligar(ult, porta, no, ">")
+			ult = no
+			porta = "então"
+			x += 220.0
+		if a.size() > 4:
+			var em := g.novo_no("com.emitir", {"evento": str(a[4])}, Vector2(x, y))
+			g.ligar(ult, porta, em, ">")
+			ult = em
+			porta = "então"
+			x += 220.0
+		var fim := g.novo_no("ia.terminar", {"deu certo": true}, Vector2(x, y))
+		g.ligar(ult, porta, fim, ">")
+		if a.size() > 3 and not (a[3] as Array).is_empty():
+			var es2 := g.novo_no("ctl.esperar", {"segundos": float(a[3][0])}, Vector2(x + 220.0, y))
+			g.ligar(fim, "então", es2, ">")
+			var ult2 := es2
+			var porta2 := "depois"
+			var x2 := x + 440.0
+			for mu2: Array in a[3][1]:
+				var no2 := g.novo_no("dado.mudar", {"propriedade": str(mu2[0]), "valor": mu2[1]}, Vector2(x2, y))
+				g.ligar(ult2, porta2, no2, ">")
+				ult2 = no2
+				porta2 = "então"
+				x2 += 220.0
+		y += 140.0
+
+
+static func _bicho(qual: String) -> Modelo:
+	var m := Modelo.new()
+	var bola := func(c: Vector3, r: Vector3, mat: int, tinta: int) -> void:
+		for x in range(int(floor(c.x - r.x)), int(ceil(c.x + r.x)) + 1):
+			for y in range(int(floor(c.y - r.y)), int(ceil(c.y + r.y)) + 1):
+				for z in range(int(floor(c.z - r.z)), int(ceil(c.z + r.z)) + 1):
+					var d := Vector3((x + 0.5 - c.x) / r.x, (y + 0.5 - c.y) / r.y, (z + 0.5 - c.z) / r.z)
+					if d.length_squared() <= 1.0:
+						m.cubos[Vector3i(x, y, z)] = Modelo.valor(mat, tinta)
+	var caixa := func(a: Vector3i, b: Vector3i, mat: int, tinta: int) -> void:
+		for x in range(a.x, b.x):
+			for y in range(a.y, b.y):
+				for z in range(a.z, b.z):
+					m.cubos[Vector3i(x, y, z)] = Modelo.valor(mat, tinta)
+	match qual:
+		"coelho":
+			bola.call(Vector3(0, 5, 0), Vector3(4, 4, 6), 6, 18)
+			bola.call(Vector3(0, 9.5, 5.5), Vector3(3.2, 3.2, 3.5), 6, 18)
+			for sx: int in [-2, 1]:
+				caixa.call(Vector3i(sx, 11, 4), Vector3i(sx + 1, 18, 6), 6, 18)
+				caixa.call(Vector3i(sx, 12, 5), Vector3i(sx + 1, 17, 6), 6, 13)
+			for sx2: int in [-2, 1]:
+				caixa.call(Vector3i(sx2, 10, 8), Vector3i(sx2 + 1, 11, 9), 6, 4)
+			bola.call(Vector3(0, 6, -6), Vector3(1.8, 1.8, 1.8), 6, 0)
+			caixa.call(Vector3i(-1, 8, 8), Vector3i(1, 9, 9), 6, 13)
+		"lobo":
+			caixa.call(Vector3i(-4, 8, -12), Vector3i(4, 16, 10), 6, 2)
+			caixa.call(Vector3i(-3, 7, -10), Vector3i(3, 8, 8), 6, 1)
+			for p: Vector2i in [Vector2i(-3, -9), Vector2i(1, -9), Vector2i(-3, 6), Vector2i(1, 6)]:
+				caixa.call(Vector3i(p.x, 0, p.y), Vector3i(p.x + 2, 8, p.y + 2), 6, 3)
+			caixa.call(Vector3i(-3, 12, 9), Vector3i(3, 19, 15), 6, 2)
+			caixa.call(Vector3i(-2, 12, 15), Vector3i(2, 15, 19), 6, 1)
+			caixa.call(Vector3i(-1, 14, 19), Vector3i(1, 15, 20), 6, 4)
+			for ex: int in [-3, 2]:
+				caixa.call(Vector3i(ex, 19, 10), Vector3i(ex + 1, 22, 12), 6, 3)
+			for ox: int in [-3, 2]:
+				caixa.call(Vector3i(ox, 17, 15), Vector3i(ox + 1, 18, 16), 6, 7)
+			for k in 8:
+				caixa.call(Vector3i(-1, 14 - k / 2, -12 - k), Vector3i(1, 16 - k / 2, -11 - k), 6, 2 if k < 6 else 1)
+		"capim":
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 7
+			for i in 14:
+				var x := rng.randi_range(-4, 4)
+				var z := rng.randi_range(-4, 4)
+				var alto := rng.randi_range(3, 8)
+				for y in alto:
+					m.cubos[Vector3i(x + (y / 3) * (1 if x >= 0 else -1), y, z)] = Modelo.valor(6, 22 if y < alto - 2 else 21)
+		"marco":
+			caixa.call(Vector3i(0, 0, 0), Vector3i(2, 34, 2), 5, 19)
+			caixa.call(Vector3i(2, 26, 0), Vector3i(10, 33, 1), 2, 15)
+		"banca":
+			for c: Vector2i in [Vector2i(-13, -7), Vector2i(11, -7), Vector2i(-13, 5), Vector2i(11, 5)]:
+				caixa.call(Vector3i(c.x, 0, c.y), Vector3i(c.x + 2, 32, c.y + 2), 5, 19)
+			caixa.call(Vector3i(-13, 14, -7), Vector3i(13, 16, 7), 5, 18)
+			for x in range(-15, 15):
+				caixa.call(Vector3i(x, 32, -9), Vector3i(x + 1, 34, 9), 2, 15 if (x + 15) / 3 % 2 == 0 else 0)
+			for i in 6:
+				caixa.call(Vector3i(-10 + i * 4, 16, -3), Vector3i(-8 + i * 4, 18, -1), 6, [7, 14, 22, 17, 14, 7][i])
+		"horta":
+			caixa.call(Vector3i(-16, 0, -12), Vector3i(16, 1, 12), 4, 20)
+			for z in range(-10, 11, 4):
+				for x in range(-14, 15, 3):
+					caixa.call(Vector3i(x, 1, z), Vector3i(x + 1, 3 + (x + z + 40) % 3, z + 1), 6, 22)
+		"bau":
+			caixa.call(Vector3i(-6, 0, -4), Vector3i(6, 8, 4), 5, 19)
+			for x2: int in [-6, 5]:
+				caixa.call(Vector3i(x2, 0, -4), Vector3i(x2 + 1, 8, 4), 1, 6)
+			caixa.call(Vector3i(-1, 4, 4), Vector3i(1, 6, 5), 1, 6)
+	return m
+
+
+static func _mentes_exemplo(p: CowProjeto) -> void:
+	var b := _base(p)
+	var c0 := b + Vector3(0, 0, 8)
+	_abrir_espaco(p, [c0, c0 + Vector3(12, 0, 0), c0 + Vector3(-12, 0, 0), c0 + Vector3(0, 0, 12), c0 + Vector3(12, 0, 12), c0 + Vector3(-12, 0, 12)], 9.0)
+	var ents := _ents(p)
+	for pc: String in ["coelho", "lobo", "capim", "marco", "banca", "horta", "bau"]:
+		_peca(p, pc, _bicho(pc))
+	var base := Modelo.abrir(str(p.pecas.get("guerreiro", "")))
+	if base:
+		_peca(p, "goblin", _esticar(base, 6, 18, 0.5, false))
+		_recolorir(p, "goblin", "goblin", {11: 22, 15: 20, 16: 4, 25: 19})
+	_recolorir(p, "guerreiro", "comerciante", {15: 27, 25: 20, 16: 4})
+	_recolorir(p, "guerreiro", "fazendeiro", {15: 22, 25: 19, 16: 7})
+	_recolorir(p, "guerreiro", "guarda", {15: 26, 16: 20})
+	var lugar := func(dx: float, dz: float) -> Vector3: return c0 + Vector3(dx, 0, dz)
+	# os modelos (as coisas do cenário não pensam)
+	for x: Array in [["capim", "Capim", "capim"], ["marco_a", "Marco A", "marco"], ["marco_b", "Marco B", "marco"], ["banca", "Banca", "banca"], ["horta", "Horta", "horta"], ["bau", "Baú", "bau"]]:
+		_modelo(p, str(x[0]), str(x[1]), str(x[2]), [])
+	# 1. coelho: árvore com "Por nota" (pontuação dentro da árvore): fugir, comer, descansar
+	var mc := CowMente.nova("coelho", "Coelho")
+	mc["decisao"] = "arvore"
+	mc["pensar"] = 0.3
+	mc["necessidades"] = [{"nome": "fome", "inicio": 20.0, "por_hora": 25.0, "min": 0.0, "max": 100.0}]
+	mc["percepcao"].merge({"ver": 10.0, "angulo": 300.0, "ouvir": 4.0, "percebe": ["lobo"]}, true)
+	var fugir := _ac(mc, "fugir", 0.0, "longe", "Lobo", 2.0, 5.0)
+	fugir["nome"] = "Fugir do lobo"
+	fugir["peso"] = 3.0
+	var cd := CowMente.consideracao("distancia")
+	cd.merge({"modelo": "Lobo", "de": 0.0, "ate": 8.0, "curva": "desce"}, true)
+	fugir["consideracoes"] = [cd]
+	var mudar_fome := CowDecisao.no(mc, "mudar")
+	mudar_fome.merge({"prop": "fome", "valor": "0"}, true)
+	var comer := _nf(mc, "sequencia", "Comer", [_ac(mc, "ir_ao_capim", 0.0, "modelo", "Capim", 0.8, 2.0), _ac(mc, "comer", 3.0), mudar_fome])
+	var cf := CowMente.consideracao("propriedade")
+	cf.merge({"prop": "fome", "de": 30.0, "ate": 90.0}, true)
+	comer["consideracoes"] = [cf]
+	var desc := _ac(mc, "descansar", 4.0)
+	desc["peso"] = 0.15
+	mc["arvore"] = _nf(mc, "pontuacao", "O que importa mais", [fugir, comer, desc])
+	p.mentes["coelho"] = mc
+	_modelo(p, "coelho", "Coelho", "coelho", [])["mente"] = "coelho"
+	# 2. lobo: árvore com prioridades, recarga, tempo máximo, aviso e memória (lembra onde viu)
+	var ml := CowMente.nova("lobo", "Lobo")
+	ml["decisao"] = "arvore"
+	ml["pensar"] = 0.3
+	ml["percepcao"].merge({"ver": 14.0, "angulo": 200.0, "ouvir": 5.0, "percebe": ["coelho"], "lembrar": true, "lembrar_por": 25.0}, true)
+	var avisar := CowDecisao.no(ml, "sinal")
+	avisar.merge({"evento": "barulho", "todos": true, "nome": "Uivar"}, true)
+	var cacar := _nf(ml, "sequencia", "Caçar", [_cond(ml, _t("percebidos", "modelo", "Coelho", "≥", 1.0)), avisar,
+		_nf(ml, "limite_tempo", "", [_ac(ml, "cacar", 0.0, "percebido", "Coelho", 1.0, 4.5)], {"segundos": 8.0}), _ac(ml, "comer", 2.0)])
+	var procurar := _nf(ml, "sequencia", "Procurar", [_cond(ml, _t("lembranca", "assunto", "viu Coelho", "≥", 1.0)), _ac(ml, "procurar", 0.0, "lembranca", "viu Coelho", 1.5, 2.5), _ac(ml, "farejar", 2.0)])
+	var foge := _nf(ml, "sequencia", "Fugir do guarda", [_cond(ml, _t("distancia", "modelo", "Guarda", "≤", 4.0)), _ac(ml, "fugir", 0.0, "longe", "Guarda", 2.0, 4.5)])
+	var ronda := _nf(ml, "sequencia", "Rondar o capim", [_ac(ml, "rondar", 0.0, "modelo", "Capim", 4.0, 1.8), _ac(ml, "descansar", 4.0)])
+	ml["arvore"] = _nf(ml, "seletor", "Lobo", [foge, _nf(ml, "recarga", "", [cacar], {"segundos": 6.0}), procurar, ronda])
+	p.mentes["lobo"] = ml
+	_modelo(p, "lobo", "Lobo", "lobo", [])["mente"] = "lobo"
+	# 3. comerciante: máquina de estados pela hora, com fuga de qualquer estado
+	var mm := CowMente.nova("comerciante", "Comerciante")
+	mm["decisao"] = "estados"
+	mm["percepcao"].merge({"ver": 10.0, "percebe": ["lobo"]}, true)
+	var dormir := CowDecisao.estado_novo("Dormir")
+	dormir["mover"] = {"para": "modelo", "modelo": "Casa", "chegar": 2.5, "velocidade": 2.0}
+	var abrir := CowDecisao.estado_novo("Abrir a banca")
+	abrir["estado"] = "abrir_banca"
+	abrir["mover"] = {"para": "modelo", "modelo": "Banca", "chegar": 1.6, "velocidade": 2.0}
+	var vender := CowDecisao.estado_novo("Vender")
+	var fechar := CowDecisao.estado_novo("Fechar")
+	fechar["dura"] = 3.0
+	var fugir_c := CowDecisao.estado_novo("Fugir")
+	fugir_c["mover"] = {"para": "longe", "modelo": "Lobo", "chegar": 3.0, "velocidade": 4.0}
+	var t_ab := CowDecisao.transicao_nova("Abrir a banca")
+	t_ab["se"] = [_t("hora", "", null, "≥", 7.0), _t("hora", "", null, "<", 19.0)]
+	dormir["transicoes"] = [t_ab]
+	var t_v := CowDecisao.transicao_nova("Vender")
+	t_v["se"] = [_t("fim", "assunto", "sucesso", "≥", 1.0)]
+	abrir["transicoes"] = [t_v]
+	var t_f := CowDecisao.transicao_nova("Fechar")
+	t_f["se"] = [_t("hora", "", null, "≥", 19.0)]
+	vender["transicoes"] = [t_f]
+	var t_d := CowDecisao.transicao_nova("Dormir")
+	t_d["se"] = [_t("fim", "assunto", "qualquer", "≥", 1.0)]
+	fechar["transicoes"] = [t_d]
+	var t_volta := CowDecisao.transicao_nova("Abrir a banca")
+	t_volta["se"] = [_t("percebidos", "modelo", "Lobo", "<", 1.0)]
+	t_volta["depois"] = 3.0
+	fugir_c["transicoes"] = [t_volta]
+	var t_lobo := CowDecisao.transicao_nova("Fugir")
+	t_lobo["se"] = [_t("percebidos", "modelo", "Lobo", "≥", 1.0)]
+	t_lobo["prioridade"] = 10.0
+	var i := 0
+	for st: Dictionary in [dormir, abrir, vender, fechar, fugir_c]:
+		st["pos"] = [[40.0, 90.0], [300.0, 90.0], [560.0, 90.0], [560.0, 260.0], [300.0, 260.0]][i]
+		i += 1
+	mm["estados"] = {"inicial": "Abrir a banca", "lista": [dormir, abrir, vender, fechar, fugir_c], "qualquer": [t_lobo]}
+	p.mentes["comerciante"] = mm
+	_modelo(p, "comerciante", "Comerciante", "comerciante", [])["mente"] = "comerciante"
+	# 4. fazendeiro: plano (GOAP) com 8 ações e regras que fazem cada uma
+	var mf := CowMente.nova("fazendeiro", "Fazendeiro")
+	mf["decisao"] = "plano"
+	var pf: Dictionary = mf["plano"]
+	pf["profundidade"] = 10.0
+	pf["fatos"] = [{"nome": "perto_de_casa", "teste": _t("distancia", "modelo", "Casa", "≤", 3.0)}, {"nome": "perto_da_horta", "teste": _t("distancia", "modelo", "Horta", "≤", 2.5)},
+		{"nome": "perto_da_banca", "teste": _t("distancia", "modelo", "Banca", "≤", 2.5)}, {"nome": "tem_semente", "teste": _t("propriedade", "prop", "sementes", "≥", 1.0)},
+		{"nome": "plantado", "teste": _t("propriedade", "prop", "plantado", "≥", 1.0)}, {"nome": "regado", "teste": _t("propriedade", "prop", "regado", "≥", 1.0)},
+		{"nome": "colhido", "teste": _t("propriedade", "prop", "colheita", "≥", 1.0)}, {"nome": "vendido", "teste": _t("propriedade", "prop", "vendeu", "≥", 1.0)}]
+	for ft: Dictionary in pf["fatos"]:
+		if str(ft["teste"].get("entrada", "")) == "distancia":
+			ft["teste"]["ate"] = 30.0
+	var acf := []
+	for a: Array in [["ir_para_casa", "", "perto_de_casa", "Casa", 2.0], ["ir_para_horta", "", "perto_da_horta", "Horta", 1.5], ["ir_para_banca", "", "perto_da_banca", "Banca", 1.5],
+			["pegar_semente", "perto_de_casa", "tem_semente", "", 0.0], ["plantar", "perto_da_horta, tem_semente", "plantado, não tem_semente", "", 0.0],
+			["regar", "perto_da_horta, plantado", "regado", "", 0.0], ["colher", "perto_da_horta, regado", "colhido", "", 0.0], ["vender", "perto_da_banca, colhido", "vendido, não colhido", "", 0.0]]:
+		var ac := CowDecisao.acao_plano(str(a[0]))
+		ac["precisa"] = a[1]
+		ac["faz"] = a[2]
+		ac["custo"] = 2.0 if str(a[3]) != "" else 1.0
+		if str(a[3]) != "":
+			ac["mover"] = {"para": "modelo", "modelo": a[3], "chegar": a[4], "velocidade": 2.2}
+		acf.append(ac)
+	pf["acoes"] = acf
+	pf["objetivos"] = [{"nome": "Ganhar a vida", "quer": "vendido", "peso": 1.0, "consideracoes": []}]
+	p.mentes["fazendeiro"] = mf
+	var gfz := CowGrafo.new()
+	gfz.id = "fazendeiro_faz"
+	gfz.nome = "O que o fazendeiro faz"
+	_regra_acoes(gfz, [["pegar_semente", 1.5, [["sementes", 1.0, false]]], ["plantar", 2.0, [["plantado", 1.0, false], ["sementes", 0.0, false]]],
+		["regar", 2.0, [["regado", 1.0, false]]], ["colher", 2.0, [["colheita", 1.0, false], ["plantado", 0.0, false], ["regado", 0.0, false]]],
+		["vender", 2.0, [["dinheiro", 10.0, true], ["colheita", 0.0, false], ["vendeu", 1.0, false]], [20.0, [["vendeu", 0.0]]]]])
+	p.regras["fazendeiro_faz"] = gfz
+	var mdf := _modelo(p, "fazendeiro", "Fazendeiro", "fazendeiro", [_pr("sementes", "num", 0.0), _pr("plantado", "num", 0.0), _pr("regado", "num", 0.0), _pr("colheita", "num", 0.0), _pr("vendeu", "num", 0.0), _pr("dinheiro", "num", 0.0)], ["fazendeiro_faz"])
+	mdf["mente"] = "fazendeiro"
+	# 5. guarda: estados com uma árvore dentro (patrulha), sinal de barulho e lembrança
+	var mg := CowMente.nova("guarda", "Guarda")
+	mg["decisao"] = "estados"
+	mg["percepcao"].merge({"ver": 12.0, "angulo": 160.0, "percebe": ["lobo", "goblin"]}, true)
+	var pat := CowDecisao.estado_novo("Patrulhar")
+	pat["dentro"] = "arvore"
+	pat["arvore"] = _nf(mg, "repetir", "Ronda", [_nf(mg, "sequencia", "Ida e volta", [_ac(mg, "ir_marco_a", 0.0, "modelo", "Marco A", 1.2, 1.8), _nf(mg, "esperar", "", [], {"segundos": 2.0}),
+		_ac(mg, "ir_marco_b", 0.0, "modelo", "Marco B", 1.2, 1.8), _nf(mg, "esperar", "", [], {"segundos": 2.0})])], {"vezes": 0.0})
+	var per := CowDecisao.estado_novo("Perseguir")
+	per["mover"] = {"para": "percebido", "modelo": "Lobo", "chegar": 1.5, "velocidade": 3.5}
+	var pre := CowDecisao.estado_novo("Prender")
+	pre["mover"] = {"para": "percebido", "modelo": "Goblin", "chegar": 1.2, "velocidade": 3.5}
+	var inv := CowDecisao.estado_novo("Investigar")
+	inv["mover"] = {"para": "lembranca", "assunto": "barulho", "chegar": 2.0, "velocidade": 2.8}
+	inv["limite"] = 12.0
+	var olhar := CowDecisao.estado_novo("Olhar em volta")
+	olhar["dura"] = 3.0
+	var t1 := CowDecisao.transicao_nova("Perseguir")
+	t1["se"] = [_t("percebidos", "modelo", "Lobo", "≥", 1.0)]
+	t1["prioridade"] = 2.0
+	var t2 := CowDecisao.transicao_nova("Prender")
+	t2["se"] = [_t("percebidos", "modelo", "Goblin", "≥", 1.0)]
+	t2["prioridade"] = 1.0
+	t2["depois"] = 5.0  # voltou a patrulhar: dá um tempo antes de correr atrás do goblin de novo
+	var t3 := CowDecisao.transicao_nova("Investigar")
+	t3["se"] = [_t("sinal", "assunto", "barulho", "≤", 3.0)]
+	pat["transicoes"] = [t1, t2, t3]
+	var t4 := CowDecisao.transicao_nova("Olhar em volta")
+	t4["se"] = [_t("percebidos", "modelo", "Lobo", "<", 1.0)]
+	t4["depois"] = 2.0
+	var chegou := CowDecisao.transicao_nova("Olhar em volta")
+	chegou["se"] = [_t("fim", "assunto", "qualquer", "≥", 1.0)]
+	var desiste := CowDecisao.transicao_nova("Olhar em volta")
+	desiste["depois"] = 8.0
+	per["transicoes"] = [t4, chegou, desiste]
+	var t5 := CowDecisao.transicao_nova("Olhar em volta")
+	t5["se"] = [_t("percebidos", "modelo", "Goblin", "<", 1.0)]
+	t5["depois"] = 2.0
+	var desiste2 := CowDecisao.transicao_nova("Patrulhar")
+	desiste2["depois"] = 6.0
+	pre["transicoes"] = [t5, chegou.duplicate(true), desiste2]
+	var t6 := CowDecisao.transicao_nova("Olhar em volta")
+	t6["se"] = [_t("fim", "assunto", "qualquer", "≥", 1.0)]
+	var t6b := t1.duplicate(true)
+	inv["transicoes"] = [t6, t6b]
+	var t7 := CowDecisao.transicao_nova("Patrulhar")
+	t7["se"] = [_t("fim", "assunto", "qualquer", "≥", 1.0)]
+	var t1b := t1.duplicate(true)
+	t1b["depois"] = 1.5
+	var t2b := t2.duplicate(true)
+	t2b["depois"] = 1.5
+	olhar["transicoes"] = [t7, t1b, t2b]
+	i = 0
+	for st2: Dictionary in [pat, per, pre, inv, olhar]:
+		st2["pos"] = [[300.0, 70.0], [30.0, 220.0], [150.0, 390.0], [580.0, 220.0], [470.0, 390.0]][i]
+		i += 1
+	mg["estados"] = {"inicial": "Patrulhar", "lista": [pat, per, pre, inv, olhar], "qualquer": []}
+	p.mentes["guarda"] = mg
+	var ggu := CowGrafo.new()
+	ggu.id = "guarda_ouve"
+	ggu.nome = "O guarda ouve barulho"
+	var ouve := ggu.novo_no("ev.receber", {"evento": "barulho"}, Vector2(40, 40))
+	var lem := ggu.novo_no("ia.lembrar", {"assunto": "barulho", "por": 20.0}, Vector2(300, 40))
+	var sin := ggu.novo_no("ia.sinal", {"sinal": "barulho"}, Vector2(560, 40))
+	var onde := ggu.novo_no("esp.posicao", {}, Vector2(300, 180))
+	ggu.ligar(ouve, "então", lem, ">")
+	ggu.ligar(ouve, "origem", onde, "entidade")
+	ggu.ligar(onde, "ponto", lem, "valor")  # lembra o lugar do barulho (não quem fez: ele pode ter ido embora)
+	ggu.ligar(lem, "então", sin, ">")
+	p.regras["guarda_ouve"] = ggu
+	_modelo(p, "guarda", "Guarda", "guarda", [], ["guarda_ouve"])["mente"] = "guarda"
+	# 6. guerreiro: árvore de combate (recuar com vida baixa, atacar com recarga, vigiar)
+	var mw := CowMente.nova("guerreiro_mente", "Guerreiro")
+	mw["decisao"] = "arvore"
+	mw["pensar"] = 0.2
+	mw["percepcao"].merge({"ver": 12.0, "angulo": 220.0, "percebe": ["lobo"]}, true)
+	var cura := CowDecisao.no(mw, "mudar")
+	cura.merge({"prop": "vida", "valor": "100"}, true)
+	var recuar := _nf(mw, "sequencia", "Recuar e curar", [_cond(mw, _t("propriedade", "prop", "vida", "≤", 30.0)), _ac(mw, "recuar", 0.0, "longe", "Lobo", 3.0, 4.0), _ac(mw, "curar", 4.0), cura])
+	var golpe := _ac(mw, "golpe", 0.6)
+	var lutar := _nf(mw, "sequencia", "Lutar", [_cond(mw, _t("percebidos", "modelo", "Lobo", "≥", 1.0)), _ac(mw, "avancar", 0.0, "percebido", "Lobo", 1.4, 3.0),
+		_nf(mw, "recarga", "", [golpe], {"segundos": 1.5})])
+	(lutar["filhos"][1] as Dictionary)["limite"] = 6.0
+	mw["arvore"] = _nf(mw, "seletor", "Guerreiro", [recuar, lutar, _ac(mw, "vigiar")])
+	p.mentes["guerreiro_mente"] = mw
+	_modelo(p, "guerreiro_ex", "Guerreiro", "guerreiro", [_pr("vida", "num", 100.0)])["mente"] = "guerreiro_mente"
+	# 7. goblin: plano com risco (o medo dele decide se distrai o guarda ou rouba correndo) e memória
+	var mgb := CowMente.nova("goblin", "Goblin")
+	mgb["decisao"] = "plano"
+	mgb["tracos"] = [{"nome": "medo", "de": 0.0, "ate": 100.0}]
+	mgb["percepcao"].merge({"ver": 12.0, "percebe": ["guarda"], "lembrar": true, "lembrar_por": 20.0}, true)
+	var pg: Dictionary = mgb["plano"]
+	pg["risco_prop"] = "medo"
+	pg["fatos"] = [{"nome": "tem_pedra", "teste": _t("propriedade", "prop", "pedras", "≥", 1.0)}, {"nome": "guarda_longe", "teste": _t("distancia", "modelo", "Guarda", "≥", 8.0)},
+		{"nome": "perto_do_bau", "teste": _t("distancia", "modelo", "Baú", "≤", 2.0)}, {"nome": "roubou", "teste": _t("propriedade", "prop", "ouro", "≥", 1.0)}]
+	for ft2: Dictionary in pg["fatos"]:
+		if str(ft2["teste"].get("entrada", "")) == "distancia":
+			ft2["teste"]["ate"] = 30.0
+	var acg := []
+	for a2: Array in [["pegar_pedra", "", "tem_pedra", 2.0, 0.0, "Pedra"], ["jogar_pedra", "tem_pedra", "guarda_longe, não tem_pedra", 1.0, 0.0, ""], ["ir_ao_bau", "", "perto_do_bau", 2.0, 0.0, "Baú"],
+			["roubar", "perto_do_bau, guarda_longe", "roubou", 1.0, 0.0, ""], ["roubar_correndo", "perto_do_bau", "roubou", 1.0, 2.0, ""], ["correr", "", "guarda_longe", 0.5, 0.0, "-Guarda"]]:
+		var ac2 := CowDecisao.acao_plano(str(a2[0]))
+		ac2["precisa"] = a2[1]
+		ac2["faz"] = a2[2]
+		ac2["custo"] = a2[3]
+		ac2["risco"] = a2[4]
+		if str(a2[5]).begins_with("-"):
+			ac2["mover"] = {"para": "longe", "modelo": str(a2[5]).substr(1), "chegar": 1.5, "velocidade": 4.0}
+		elif str(a2[5]) != "":
+			ac2["mover"] = {"para": "modelo", "modelo": a2[5], "chegar": 1.5, "velocidade": 2.6}
+		acg.append(ac2)
+	pg["acoes"] = acg
+	var perto_g := CowMente.consideracao("distancia")
+	perto_g.merge({"modelo": "Guarda", "de": 2.0, "ate": 7.0, "curva": "desce"}, true)
+	pg["objetivos"] = [{"nome": "Roubar o baú", "quer": "roubou", "peso": 1.0, "consideracoes": []}, {"nome": "Não ser pego", "quer": "guarda_longe", "peso": 3.0, "consideracoes": [perto_g]}]
+	p.mentes["goblin"] = mgb
+	var ggb := CowGrafo.new()
+	ggb.id = "goblin_faz"
+	ggb.nome = "O que o goblin faz"
+	_regra_acoes(ggb, [["pegar_pedra", 1.0, [["pedras", 1.0, false]]], ["jogar_pedra", 0.6, [["pedras", 0.0, false]], [], "barulho"],
+		["roubar", 1.5, [["ouro", 1.0, false]], [25.0, [["ouro", 0.0]]]], ["roubar_correndo", 0.8, [["ouro", 1.0, false]], [25.0, [["ouro", 0.0]]]]])
+	p.regras["goblin_faz"] = ggb
+	_modelo(p, "goblin", "Goblin", "goblin", [_pr("pedras", "num", 0.0), _pr("ouro", "num", 0.0)], ["goblin_faz"])["mente"] = "goblin"
+	# onde fica cada um
+	var por := func(modelo: String, nome: String, pos: Vector3, giro := 0.0) -> void:
+		ents.append({"modelo": modelo, "nome": nome, "props": {"posicao": pos, "giro": giro}})
+	for k in 6:
+		por.call("capim", "", lugar.call(10.0 + (k % 3) * 3.0, -4.0 + (k / 3) * 5.0))
+	for k2 in 4:
+		por.call("coelho", "", lugar.call(13.0 + (k2 % 2) * 2.0, -1.0 + (k2 / 2) * 2.5), 90.0 * k2)
+	por.call("lobo", "Lobo", lugar.call(-2.0, 18.0), 90.0)
+	por.call("banca", "", lugar.call(-6.0, -6.0))
+	por.call("casa", "", lugar.call(-16.0, -10.0))
+	por.call("comerciante", "Marta (comerciante)", lugar.call(-6.0, -3.5))
+	por.call("horta", "", lugar.call(-14.0, 6.0))
+	por.call("fazendeiro", "Jonas (fazendeiro)", lugar.call(-10.0, 2.0))
+	por.call("marco_a", "", lugar.call(-1.0, -9.0))
+	por.call("marco_b", "", lugar.call(2.0, 14.0))
+	por.call("guarda", "Guarda", lugar.call(2.0, 6.0))
+	por.call("guerreiro_ex", "Guerreiro", lugar.call(6.0, 12.0), 180.0)
+	por.call("bau", "", lugar.call(-4.0, -12.0))
+	por.call("pedra", "", lugar.call(-14.0, -18.0))
+	por.call("goblin", "Goblin", lugar.call(-18.0, -16.0), 45.0)

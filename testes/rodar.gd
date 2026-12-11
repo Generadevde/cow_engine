@@ -1663,6 +1663,26 @@ func _teste_decisao() -> void:
 	_ok(str(pv["acao"]) == "comer", "laboratório: com fome 70 a árvore escolhe comer")
 	var pv2 := CowDecisao.previa(m4, {}, func(_t6: Dictionary) -> float: return 0.0)
 	_ok((pv2["gp"].get("passos", []) as Array).size() == 3, "laboratório: mostra o plano")
+	# a demonstração das mentes: cada uma faz o seu (60 s de jogo)
+	var pdi := CowDemos.instalar("ia", OS.get_temp_dir().path_join("cow_teste_demo_ia"), true)
+	var pji := CowProjeto.abrir(pdi) if pdi != "" else null
+	_ok(pji != null and pji.mentes.size() == 7, "demonstração das mentes: 7 mentes (coelho, lobo, comerciante, fazendeiro, guarda, guerreiro, goblin)")
+	if pji:
+		var si := CowSim.new(pji, 3)
+		si.iniciar(pji.mundo_inicial)
+		var vistos := {}
+		for i in 600:
+			si.avancar(0.1)
+			if i % 5 == 0:
+				for e: CowEntidade in si._mentes.values():
+					vistos[e.modelo + ":" + str(e.props.get("estado", ""))] = true
+		var din := 0.0
+		for ef: CowEntidade in si._mentes.values():
+			if ef.modelo == "fazendeiro":
+				din = float(ef.props.get("dinheiro", 0.0))
+		_ok(vistos.has("coelho:comer") and vistos.has("coelho:fugir") and vistos.has("lobo:cacar") and vistos.has("comerciante:Vender") and din >= 10.0
+			and vistos.has("goblin:roubar") and vistos.has("guarda:ir_marco_a") and si.avisos.is_empty(),
+			"demonstração das mentes: coelho come e foge, lobo caça, comerciante vende, fazendeiro ganha %s, goblin rouba, guarda patrulha; avisos %s" % [str(din), str(si.avisos)])
 
 
 ## Criação de personagem: seletor (cada jeito de mudar), atributos com pontos, campo de texto, a tela
