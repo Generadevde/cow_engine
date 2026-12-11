@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 // Uma partícula de efeito: um quadradinho sempre virado para a câmera que escreve no passo de dados
-// "material 60" (letra escolhida direto). INSTANCE_CUSTOM: r = letra (0 a 1), g = tinta (0 a 1), b = brilho (0 a 1).
+// "material 60" (letra escolhida direto). INSTANCE_CUSTOM: r = letra (0 a 1: a letra / 127), g = tinta (0 a 1), b = brilho (0 a 1).
 varying vec4 dado;
 
 void vertex() {

@@ -1,7 +1,7 @@
 # Cow Engine — Cow Studio 1.0
 
 Programa para criar jogos 3D em que tudo na tela é desenhado com letras, sem escrever código, sem
-internet e sem inteligência artificial. Versão 1.2.0.
+internet e sem inteligência artificial. Versão 1.3.0.
 
 ## Instalar no Linux (Linux Mint, Ubuntu)
 
@@ -67,14 +67,14 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Cow Studio (1.2.0)
+## Cow Studio (1.3.0)
 
 Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio. A tela tem cinco regiões, iguais em todos os
 estúdios: a barra da esquerda (os estúdios), o cabeçalho (menu do projeto, onde você está, a pesquisa
 "O que você quer fazer?", Testar), o explorador do projeto (esquerda), a área de trabalho e o inspetor
 (direita), e o painel de baixo (o laboratório). Dá para esconder, mostrar e arrastar cada painel; os
 Ajustes mudam o tamanho da interface e do texto e os atalhos. Os espaços: **Peças** (cubinhos),
-**Materiais** (quais letras e como reagem à luz, e as cores), **Efeitos** (fogo, fumaça, magia em camadas de letras), **Animação** (esqueleto das peças e animações com linha do tempo), **Som** (sons por síntese e músicas num sequenciador), **Mundo** (chão, construção, pincéis, carimbos, regiões e geração), **Lógica** (regras com caixinhas e laboratório), **IA** (mentes: o que cada um precisa, sente, percebe e como decide) e **Telas** (HUD, menus, inventários, conversas, cenas e missões); Peças, Materiais, Efeitos e Animação ficam juntos em **Arte**. **Testar**
+**Materiais** (quais letras, em ASCII, Unicode, híbrido ou gráfico, com densidade, direção, cor e silhueta próprias, e como reagem à luz; e as cores), **Efeitos** (fogo, fumaça, magia em camadas de letras), **Animação** (esqueleto das peças e animações com linha do tempo), **Som** (sons por síntese e músicas num sequenciador), **Mundo** (chão, construção, pincéis, carimbos, regiões e geração), **Lógica** (regras com caixinhas e laboratório), **IA** (mentes: o que cada um precisa, sente, percebe e como decide) e **Telas** (HUD, menus, inventários, conversas, cenas e missões); Peças, Materiais, Efeitos e Animação ficam juntos em **Arte**. **Testar**
 joga o mundo aberto em letras, isométrico (W A S D andam, E interage, Esc para; F4 abre o painel de teste:
 pausar, acelerar, desempenho, inspecionar e mudar coisas, estresse, eventos e problemas). Na primeira vez ele copia o projeto de exemplo para
 `Documentos/Cow Studio/projetos/exemplo`. Aperte **Ajuda** (ou F1) para o Manual e os Primeiros passos (o tutorial).
@@ -199,7 +199,7 @@ Simetria de frente e em volta (3 a 12 cópias).
 - `scripts/modelo.gd`: os cubinhos, desfazer, salvar e abrir.
 - `scripts/catalogo.gd`: a lista de materiais e de tintas.
 - `shaders/dado.gdshader` e `shaders/letras.gdshader`: transformam o 3D em letras.
-- `arte/glifos.png`: a folha com as 64 letras. `ferramentas/glifos.py` gera ela de novo.
+- `arte/glifos_sdf.png`: a folha com as 128 letras (64 do teclado + 64 Unicode), em "campo de distância": cada letra guarda a distância até a borda, então fica nítida em qualquer tamanho, gira e engrossa sem serrilhar. `ferramentas/glifos_sdf.py` gera ela de novo.
 - `modelos/`: onde os modelos são salvos.
 
 ## Limites desta versão

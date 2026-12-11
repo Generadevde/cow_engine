@@ -152,6 +152,8 @@ func _montar_lista() -> void:
 func elemento_atual() -> String:
 	if editando_cor:
 		return "Cor: " + str(Catalogo.tinta(tinta).get("nome", ""))
+	if escolhido >= 61:
+		return "Chão de terra" if escolhido == 61 else "Chão de grama"
 	return "Material: " + str(Catalogo.material(escolhido).get("nome", ""))
 
 
@@ -209,54 +211,185 @@ func _campo(id: int, chave: String, valor: Variant) -> void:
 	_refletir()
 
 
+const RAMPA_UNICODE := "˙∙•◦○◆●"
+const MODOS := [["ascii", "ASCII", "Letras, números e símbolos do teclado"], ["unicode", "Unicode", "Símbolos especiais: pontos, curvas, traços e blocos"],
+	["hibrido", "Híbrido", "A superfície com luz e as letras por cima, juntas"], ["grafico", "Gráfico", "Só a superfície com luz, sem letras"]]
+var _original := {}  ## o material como estava ao abrir (para comparar antes e depois)
+var _original_id := -1
+var _comparando := false
+
+
+func _modo_de(id: int) -> String:
+	var inten := float(Catalogo.representacao(id, "intensidade"))
+	if inten <= 0.01:
+		return "grafico"
+	if inten < 0.99:
+		return "hibrido"
+	var r := str(Catalogo.material(id).get("rampa", ""))
+	for ch in r:
+		if Catalogo.GLIFOS.find(ch) >= 64:
+			return "unicode"
+	return "ascii"
+
+
 func _painel_material() -> void:
 	_limpar()
 	var id := escolhido
+	if id != _original_id:
+		_original_id = id
+		_original = (projeto.materiais.get(id, {}) as Dictionary).duplicate(true)
+		_original["_existia"] = projeto.materiais.has(id)
+	var chao := id >= 61
 	var m := Catalogo.material(id)
-	_dir.add_child(CowTema.titulo("Material"))
-	var nome := LineEdit.new()
-	nome.text = m["nome"]
-	nome.text_changed.connect(func(t: String) -> void:
-		if t.strip_edges() != "":
-			_campo(id, "nome", t.strip_edges()))
-	nome.text_submitted.connect(func(_t: String) -> void: _montar_lista())
-	_dir.add_child(nome)
-	_dir.add_child(CowTema.rotulo("Letras, da sombra para a luz", 13))
-	var letras := LineEdit.new()
-	letras.text = m["rampa"]
-	letras.max_length = 7
-	letras.add_theme_font_size_override("font_size", 20)
-	_dir.add_child(letras)
-	var aviso := CowTema.rotulo("", 12, CowTema.AMBAR)
-	aviso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_dir.add_child(aviso)
-	var por_letras := func(t: String) -> void:
-		var faltam := ""
-		for ch in t:
-			if Catalogo.GLIFOS.find(ch) < 0 and not faltam.contains(ch):
-				faltam += ch
-		aviso.text = ("Estas não existem na folha de letras e viram espaço: " + faltam) if faltam != "" else ("Use 7 letras." if t.length() < 7 else "")
-		_campo(id, "rampa", t.rpad(7, t.right(1) if t != "" else " "))
-		_montar_lista()
-	letras.text_changed.connect(por_letras)
-	var pr := HFlowContainer.new()
-	_dir.add_child(pr)
-	for par: Array in PRONTAS:
-		var b := CowTema.botao(par[0], par[1])
-		b.pressed.connect(func() -> void:
-			letras.text = par[1]
-			por_letras.call(par[1]))
-		pr.add_child(b)
+	_dir.add_child(CowTema.titulo("Chão" if chao else "Material"))
+	if chao:
+		_dir.add_child(CowTema.rotulo("Chão de terra" if id == 61 else "Chão de grama", 19))
+		_dir.add_child(CowTema.explica("As letras soltas do chão (terra e grama do terreno). Menos cobertura e menos destaque deixam o chão calmo, e o que está em cima dele aparece."))
+	else:
+		var nome := LineEdit.new()
+		nome.text = m["nome"]
+		nome.text_changed.connect(func(t: String) -> void:
+			if t.strip_edges() != "":
+				_campo(id, "nome", t.strip_edges()))
+		nome.text_submitted.connect(func(_t: String) -> void: _montar_lista())
+		_dir.add_child(nome)
+	# comparar com o de antes e voltar
+	var hc := HBoxContainer.new()
+	_dir.add_child(hc)
+	var bcmp := CowTema.botao("Comparar com o de antes", "Segure apertado para ver como o material estava quando você o abriu")
+	bcmp.icon = CowTema.icone("expandir")
+	bcmp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bcmp.button_down.connect(func() -> void: _comparar(id, true))
+	bcmp.button_up.connect(func() -> void: _comparar(id, false))
+	hc.add_child(bcmp)
+	var bp := CowTema.botao_leve("Padrão", "Volta o jeito das letras (representação, caracteres, distribuição e aparência) ao padrão deste material")
+	bp.pressed.connect(func() -> void:
+		var d: Dictionary = projeto.materiais.get(id, {})
+		for k: String in Catalogo.REPRESENTACAO:
+			d.erase(k)
+		_refletir()
+		_painel_material())
+	hc.add_child(bp)
+	# --- representação
+	_dir.add_child(CowTema.secao("Representação"))
+	if not chao:
+		var hm := HBoxContainer.new()
+		hm.add_theme_constant_override("separation", 2)
+		_dir.add_child(hm)
+		var atual := _modo_de(id)
+		for par: Array in MODOS:
+			var b := CowTema.botao(par[1], par[2])
+			b.toggle_mode = true
+			b.button_pressed = atual == par[0]
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var modo: String = par[0]
+			b.pressed.connect(func() -> void:
+				match modo:
+					"ascii":
+						_campo(id, "intensidade", 1.0)
+						if _modo_de(id) == "unicode":
+							var pr: String = Catalogo.MATERIAIS[id - 1]["rampa"] if id <= Catalogo.MATERIAIS.size() else ".:-=+*#"
+							_campo(id, "rampa", pr)
+					"unicode":
+						_campo(id, "intensidade", 1.0)
+						_campo(id, "rampa", RAMPA_UNICODE)
+					"hibrido":
+						_campo(id, "intensidade", 0.55)
+					"grafico":
+						_campo(id, "intensidade", 0.0)
+				_painel_material())
+			hm.add_child(b)
+	_slider_r(id, "intensidade", 0.05)
+	_slider_r(id, "destaque", 0.05)
+	# --- caracteres
+	if not chao:
+		_dir.add_child(CowTema.secao("Caracteres"))
+		_dir.add_child(CowTema.rotulo("Letras, da sombra para a luz", 13))
+		var letras := LineEdit.new()
+		letras.text = m["rampa"]
+		letras.max_length = 7
+		letras.add_theme_font_size_override("font_size", 20)
+		_dir.add_child(letras)
+		var aviso := CowTema.rotulo("", 12, CowTema.AMBAR)
+		aviso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_dir.add_child(aviso)
+		var por_letras := func(t: String) -> void:
+			var faltam := ""
+			for ch in t:
+				if Catalogo.GLIFOS.find(ch) < 0 and not faltam.contains(ch):
+					faltam += ch
+			aviso.text = ("Estas não existem na folha de letras e viram espaço: " + faltam) if faltam != "" else ("Use 7 letras." if t.length() < 7 else "")
+			_campo(id, "rampa", t.rpad(7, t.right(1) if t != "" else " "))
+			_montar_lista()
+		letras.text_changed.connect(por_letras)
+		var pr2 := HFlowContainer.new()
+		_dir.add_child(pr2)
+		for par: Array in PRONTAS:
+			var b2 := CowTema.botao(par[0], par[1])
+			b2.pressed.connect(func() -> void:
+				letras.text = par[1]
+				por_letras.call(par[1]))
+			pr2.add_child(b2)
+		# escolher as letras por grupo: um clique põe a letra no fim (as de trás andam)
+		var dg := CowTema.dobravel("Escolher letras (ASCII e Unicode)", false)
+		_dir.add_child(dg[0])
+		for gr: Array in Catalogo.GRUPOS_LETRAS:
+			(dg[1] as VBoxContainer).add_child(CowTema.rotulo(gr[0], 12, CowTema.APAGADO))
+			var fl := HFlowContainer.new()
+			(dg[1] as VBoxContainer).add_child(fl)
+			for ch: String in str(gr[1]):
+				if ch == " ":
+					continue
+				var bl := Button.new()
+				bl.text = ch
+				bl.focus_mode = Control.FOCUS_NONE
+				bl.custom_minimum_size = Vector2(30, 30)
+				bl.tooltip_text = "Põe \"%s\" no fim das letras" % ch
+				bl.add_theme_font_size_override("font_size", 17)
+				bl.pressed.connect(func() -> void:
+					var t2 := (letras.text + ch).right(7)
+					letras.text = t2
+					por_letras.call(t2))
+				fl.add_child(bl)
+		_slider_r(id, "espessura", 0.01)
+		_slider_r(id, "escala", 0.05)
+		_slider_r(id, "proporcao", 0.05)
+		_opcoes_r(id, "orientacao", Catalogo.ORIENTACOES, Catalogo.NOMES_ORIENTACOES)
+		_slider_r(id, "rotacao", 5.0)
+	# --- distribuição
+	_dir.add_child(CowTema.secao("Distribuição"))
+	_slider_r(id, "densidade", 0.05)
+	if chao:
+		_slider_r(id, "cobertura", 0.05)
+		if id == 62:
+			_slider_r(id, "vento", 0.05)
+	_slider_r(id, "desvio", 0.02)
+	_slider_r(id, "variacao", 0.05)
+	_slider_r(id, "preenchimento", 0.02)
+	_slider_r(id, "semente", 1.0)
+	# --- aparência
+	_dir.add_child(CowTema.secao("Aparência"))
+	_slider_r(id, "saturacao", 0.05)
+	_slider_r(id, "contraste", 0.05)
+	_slider_r(id, "luminosidade", 0.05)
+	if not chao:
+		_slider_r(id, "silhueta", 0.05)
+		_slider("Força das letras", "Deixa as letras deste material mais fortes ou mais fracas.", id, "brilho", 0.3, 2.0, 0.05)
+		# --- iluminação
+		_dir.add_child(CowTema.secao("Iluminação"))
+		_slider("Liso ↔ áspero", "Áspero espalha a luz; liso mostra o brilho do sol e reflexos.", id, "rugosidade", 0.0, 1.0, 0.05)
+		_slider("Metálico", "Metal reflete o ambiente com a cor dele.", id, "metal", 0.0, 1.0, 0.05)
+		_slider("Brilha sozinho", "Emite luz própria (fogo, cristal mágico, lava). Brilha também no escuro.", id, "emissao", 0.0, 6.0, 0.1)
+		_slider("Transparente", "Dá para ver através (vidro, gelo, fantasma). As letras de trás aparecem no meio.", id, "transparencia", 0.0, 0.9, 0.05)
+	# --- avançado
+	_dir.add_child(CowTema.secao("Avançado", false))
+	_dir.add_child(CowTema.explica("Para mudar o material durante o jogo (pedra que esquenta, armadura que brilha), use a caixinha \"Trocar material\" no espaço Lógica. A grade da cena inteira (quantas letras por metro, o menor e o maior tamanho) fica em Mundo › Letras e zoom; aqui a densidade é em relação a ela."))
 	_dir.add_child(CowTema.explica("Todas as letras que existem:  " + Catalogo.GLIFOS))
-	_slider("Liso ↔ áspero", "Áspero espalha a luz; liso mostra o brilho do sol e reflexos.", id, "rugosidade", 0.0, 1.0, 0.05)
-	_slider("Metálico", "Metal reflete o ambiente com a cor dele.", id, "metal", 0.0, 1.0, 0.05)
-	_slider("Brilha sozinho", "Emite luz própria (fogo, cristal mágico, lava). Brilha também no escuro.", id, "emissao", 0.0, 6.0, 0.1)
-	_slider("Transparente", "Dá para ver através (vidro, gelo, fantasma). As letras de trás aparecem no meio.", id, "transparencia", 0.0, 0.9, 0.05)
-	_slider("Força das letras", "Deixa as letras deste material mais fortes ou mais fracas.", id, "brilho", 0.3, 2.0, 0.05)
-	_dir.add_child(CowTema.explica("\nPara mudar o material durante o jogo (pedra que esquenta, armadura que brilha), use a caixinha \"Trocar material\" no espaço Lógica."))
+	if chao:
+		return
 	if m.get("pronto", false):
 		if projeto.materiais.has(id):
-			var bv := CowTema.botao("Voltar ao original", "Desfaz o que este projeto mudou neste material")
+			var bv := CowTema.botao("Voltar ao original", "Desfaz tudo o que este projeto mudou neste material")
 			bv.pressed.connect(func() -> void:
 				projeto.materiais.erase(id)
 				_refletir()
@@ -278,6 +411,82 @@ func _painel_material() -> void:
 			d.canceled.connect(d.queue_free)
 			d.popup_centered())
 		_dir.add_child(ba)
+
+
+## Segurando "Comparar": mostra o material como estava ao abrir; soltando, volta para o de agora.
+func _comparar(id: int, antes: bool) -> void:
+	if antes == _comparando:
+		return
+	_comparando = antes
+	var agora: Dictionary = (projeto.materiais.get(id, {}) as Dictionary).duplicate(true)
+	if antes:
+		set_meta("comparar_agora", agora)
+		var o := _original.duplicate(true)
+		var existia := bool(o.get("_existia", false))
+		o.erase("_existia")
+		if existia:
+			projeto.materiais[id] = o
+		else:
+			projeto.materiais.erase(id)
+	else:
+		var volta: Dictionary = get_meta("comparar_agora", {})
+		if volta.is_empty():
+			projeto.materiais.erase(id)
+		else:
+			projeto.materiais[id] = volta
+	Catalogo.do_projeto = projeto.materiais
+	vista.atualizar_materiais()
+	_montar_prevista()
+
+
+## Um controle de um campo da representação (nome, limites e explicação vêm do Catalogo).
+func _slider_r(id: int, chave: String, passo: float) -> void:
+	var def: Array = Catalogo.REPRESENTACAO[chave]
+	var h := HBoxContainer.new()
+	h.tooltip_text = def[4]
+	_dir.add_child(h)
+	var r := CowTema.rotulo(def[3], 13)
+	r.custom_minimum_size.x = 130
+	r.tooltip_text = def[4]
+	r.mouse_filter = Control.MOUSE_FILTER_PASS
+	h.add_child(r)
+	var s := HSlider.new()
+	s.min_value = def[1]
+	s.max_value = def[2]
+	s.step = passo
+	s.value = float(Catalogo.representacao(id, chave))
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.tooltip_text = def[4]
+	h.add_child(s)
+	var auto := float(def[0]) < 0.0
+	var txt := func(x: float) -> String: return "auto" if auto and x < 0.0 else ("%d" % int(x) if passo >= 1.0 else "%.2f" % x)
+	var v := CowTema.rotulo(txt.call(s.value), 13, CowTema.APAGADO)
+	v.custom_minimum_size.x = 40
+	h.add_child(v)
+	s.value_changed.connect(func(x: float) -> void:
+		v.text = txt.call(x)
+		_campo(id, chave, x))
+
+
+func _opcoes_r(id: int, chave: String, valores: Array, nomes: Dictionary) -> void:
+	var def: Array = Catalogo.REPRESENTACAO[chave]
+	var h := HBoxContainer.new()
+	_dir.add_child(h)
+	var r := CowTema.rotulo(def[3], 13)
+	r.custom_minimum_size.x = 130
+	r.tooltip_text = def[4]
+	r.mouse_filter = Control.MOUSE_FILTER_PASS
+	h.add_child(r)
+	var ob := OptionButton.new()
+	ob.tooltip_text = def[4]
+	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for i in valores.size():
+		ob.add_item(str(nomes.get(valores[i], valores[i])))
+		if str(Catalogo.representacao(id, chave)) == valores[i]:
+			ob.select(i)
+	ob.item_selected.connect(func(i: int) -> void: _campo(id, chave, valores[i]))
+	h.add_child(ob)
 
 
 func _slider(nome: String, dica: String, id: int, chave: String, de: float, ate: float, passo: float) -> void:

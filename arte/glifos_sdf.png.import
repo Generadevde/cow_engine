@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dmadrfy07bidi"
-path="res://.godot/imported/glifos.png-9fad756523ef46f61d96cbc99c97fb3b.ctex"
+uid="uid://4pea0apwnuk5"
+path="res://.godot/imported/glifos_sdf.png-997ab188998d7323134360c09bc9c2e8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://arte/glifos.png"
-dest_files=["res://.godot/imported/glifos.png-9fad756523ef46f61d96cbc99c97fb3b.ctex"]
+source_file="res://arte/glifos_sdf.png"
+dest_files=["res://.godot/imported/glifos_sdf.png-997ab188998d7323134360c09bc9c2e8.ctex"]
 
 [params]
 

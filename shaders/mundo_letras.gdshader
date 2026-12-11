@@ -3,11 +3,16 @@ shader_type canvas_item;
 // A grade de letras fica presa ao mundo: "ancora" é onde o ponto 0,0,0 aparece na tela, e o
 // tamanho das letras acompanha o zoom. Passando do tamanho maior, cada letra se divide em 4
 // (e abaixo do menor, 4 viram 1); perto desses limites as duas grades se misturam ("mistura").
-// As letras vêm numa pilha com versões menores prontas: letra miúda vira a média dela mesma.
+// Cada material tem a sua grade (densidade) e o seu jeito de letra (tabela "repr", 64 x 5): tamanho,
+// proporção, rotação, orientação, deslocamento, espessura, preenchimento, quanto é letra e quanto é
+// superfície, cor e destaque. As letras são um campo de distância (nítidas em qualquer tamanho).
 uniform sampler2D dados : filter_nearest;
+uniform sampler2D repr : filter_nearest;  // 64 x 5 (veja Catalogo.tabela_representacao)
+uniform float separacao = 0.5;  // escurece o chão em volta das coisas em pé (separa os planos)
+uniform float halo = 0.6;  // a sombra em volta de cada letra (a letra se lê sobre o fundo)
 uniform sampler2D cor_luz : filter_linear;  // a cor do mundo com a luz de verdade (passo de luz)
 uniform bool com_luz = false;
-uniform sampler2DArray glifos : filter_linear_mipmap;
+uniform sampler2DArray glifos : filter_linear_mipmap;  // 128 letras em campo de distância (0.5 = borda)
 uniform vec2 tam = vec2(1600.0, 900.0);
 uniform vec2 cel_a = vec2(7.0, 14.0);
 uniform vec2 cel_b = vec2(3.5, 7.0);
@@ -37,9 +42,10 @@ uniform float contorno = 0.13;  // quanto a luz precisa mudar entre vizinhas par
 uniform vec4 dist_a[8];
 uniform vec4 dist_b[8];
 uniform int n_dist = 0;
-const float N_GLIFOS = 64.0;
-const int CAPIM[6] = {3, 2, 20, 21, 4, 5};
-const int TERRA[6] = {1, 2, 6, 1, 5, 7};
+const float N_GLIFOS = 128.0;
+const float ALTURA_FOLHA = 128.0;  // pixels de altura de cada letra na folha
+const int CAPIM[6] = {3, 73, 66, 67, 4, 75};
+const int TERRA[6] = {1, 2, 6, 97, 103, 7};
 
 // sorteio fixo por célula, sem seno (o seno de números grandes varia de placa para placa)
 float h1(vec2 p) {
@@ -51,6 +57,7 @@ float h1(vec2 p) {
 	n ^= n >> 13u;
 	return float(n) * (1.0 / 4294967296.0);
 }
+vec4 rp(int m, int linha) { return texelFetch(repr, ivec2(clamp(m, 0, 63), linha), 0); }
 // a tela de dados: R = 64 + material * 3 + 1, B = tinta * 4 + fogo (veja mundo_dado.gdshader)
 int mat(vec2 uv) {
 	int r = int(texture(dados, uv).r * 255.0 + 0.5);
@@ -121,7 +128,50 @@ vec2 distorcer(vec2 uv) {
 	return (p + off) / tam;
 }
 
-vec3 celula(vec2 pix, vec2 grade) {
+// Uma letra da folha: "dentro" vai de 0 a 1 na célula; a letra pode girar (ang), crescer (esc), esticar
+// (prop), sair do meio (desl) e engrossar (esp). Devolve [cobertura, sombra em volta].
+vec2 letra(int g, vec2 dentro, vec2 grade, float ang, float esc, float prop, vec2 desl, float esp) {
+	if (g <= 0) return vec2(0.0);
+	vec2 p = (dentro - 0.5 - desl) * grade;
+	float c = cos(ang);
+	float s = sin(ang);
+	p = vec2(c * p.x + s * p.y, -s * p.x + c * p.y);
+	vec2 caixa = grade.y * esc * vec2(0.5 * prop, 1.0);
+	vec2 q = p / caixa + 0.5;
+	if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return vec2(0.0);
+	float lod = filtro ? max(log2(ALTURA_FOLHA / max(caixa.y, 1.0)) - 0.5, 0.0) : 0.0;
+	float d = textureLod(glifos, vec3(q, float(g)), lod).r;
+	// quanto o campo muda por pixel da tela: a borda fica com um pixel de largura em qualquer tamanho
+	float w = clamp(4.0 / max(caixa.y, 1.0), 0.015, 0.3);
+	float lim = 0.5 - esp;
+	return vec2(smoothstep(lim - w, lim + w, d), smoothstep(lim - 0.2, lim - 0.03, d));
+}
+
+// a cor com saturação, contraste, luminosidade e destaque do material
+vec3 ajustar(vec3 c, vec4 r2, vec4 r3) {
+	float l = dot(c, vec3(0.3, 0.55, 0.15));
+	c = mix(vec3(l), c, r2.z);
+	float l2 = max((l - 0.3) * r2.w + 0.3, 0.0);
+	c *= l2 / max(l, 0.0005);
+	return c * r3.x * r3.y;
+}
+
+vec3 celula(vec2 pix, vec2 grade_base) {
+	// o material deste pixel escolhe a grade: cada material tem a sua densidade de letras
+	vec2 uvp = pix / tam;
+	if (n_dist > 0) {
+		uvp = distorcer(uvp);
+	}
+	int mp = mat(uvp);
+	if (mp == 0) {
+		return vec3(0.0);
+	}
+	vec4 r0 = rp(mp, 0);
+	vec4 r1 = rp(mp, 1);
+	vec4 r2 = rp(mp, 2);
+	vec4 r3 = rp(mp, 3);
+	vec4 r4 = rp(mp, 4);
+	vec2 grade = grade_base / clamp(r0.y, 0.2, 6.0);
 	vec2 rel = (pix - ancora) / grade;
 	vec2 cel = floor(rel);
 	vec2 dentro = rel - cel;
@@ -132,10 +182,25 @@ vec3 celula(vec2 pix, vec2 grade) {
 	}
 	int m; int t; float luz; float fogo;
 	ler(uvc, m, t, luz, fogo);
-	if (m == 0) {
-		return vec3(0.0);
+	if (m != mp) {
+		// o meio da célula é de outra coisa (beira de uma forma): usa um ponto da célula que seja deste
+		// material (a letra fica cortada pela forma: a silhueta é a da coisa, não a da grade)
+		vec2 q = passo * 0.25;
+		vec2 alt[4] = {vec2(-q.x, -q.y), vec2(q.x, -q.y), vec2(-q.x, q.y), vec2(q.x, q.y)};
+		vec2 achou = uvp;
+		for (int k = 0; k < 4; k++) {
+			if (mat(uvc + alt[k]) == mp) {
+				achou = uvc + alt[k];
+				break;
+			}
+		}
+		uvc = achou;
+		ler(uvc, m, t, luz, fogo);
 	}
-	float rnd = h1(cel);
+	float sem = r3.w * 17.0;
+	float rnd = h1(cel + sem);
+	float rnd2 = h1(cel + sem + 31.0);
+	float rnd3 = h1(cel + sem + 57.0);
 	// a cor da célula: a média do passo de luz dentro dela (ou a luz simples do passo de dados)
 	vec3 col = vec3(0.0);
 	if (com_luz) {
@@ -144,22 +209,51 @@ vec3 celula(vec2 pix, vec2 grade) {
 			+ texture(cor_luz, uvc + vec2(q.x, -q.y)).rgb + texture(cor_luz, uvc + vec2(-q.x, q.y)).rgb) / 6.0;
 		luz = clamp(pow(dot(col, vec3(0.3, 0.55, 0.15)), 0.6) * 1.2, 0.0, 1.0);
 	}
+	// contraste do material também na escolha da letra
+	luz = clamp((luz - 0.5) * r2.w + 0.5, 0.0, 1.0);
+	// orientação: fixa, pela forma (segue a beira da luz) ou sorteada
+	float ang = r1.x;
+	int ori = int(r1.y + 0.5);
+	if (ori == 1) {
+		float gx = lum(uvc + vec2(passo.x, 0.0)) - lum(uvc - vec2(passo.x, 0.0));
+		float gy = lum(uvc + vec2(0.0, passo.y)) - lum(uvc - vec2(0.0, passo.y));
+		if (!com_luz) {
+			gx = float(mat(uvc + vec2(passo.x, 0.0)) == m) - float(mat(uvc - vec2(passo.x, 0.0)) == m);
+			gy = float(mat(uvc + vec2(0.0, passo.y)) == m) - float(mat(uvc - vec2(0.0, passo.y)) == m);
+		}
+		if (abs(gx) + abs(gy) > 0.02) {
+			float a = atan(gy, gx * 2.0) + 1.5708;
+			// meia volta é a mesma letra de traço: fica perto de "em pé"
+			a = mod(a + 1.5708, 3.14159) - 1.5708;
+			ang += a * 0.85;
+		}
+	} else if (ori == 2) {
+		ang += (rnd2 - 0.5) * 2.0 * max(abs(r1.x), 0.6);
+	}
+	float esc = r0.z * (1.0 + (rnd3 - 0.5) * r1.w);
+	vec2 desl = (vec2(rnd2, rnd3) - 0.5) * r1.z;
+	float esp = r2.x;
 	int g = 0;
 	vec3 cor = vec3(0.0);
 	float cheio = 0.0;
+	float realce_borda = 1.0;
 	if (m == 60) {
 		// partícula de efeito: a letra vem pronta; o brilho vem nos 2 bits do fogo
-		g = int(texture(dados, uvc).g * 63.0 + 0.5);
+		g = int(texture(dados, uvc).g * 127.0 + 0.5);
 		cor = paleta[t] * mix(0.35, 1.45, fogo);
 		cheio = 0.02 + 0.07 * fogo;
 	} else if (m == 62) {
-		g = CAPIM[int(mod(rnd * 6.0 + floor(h1(cel + 7.0) * 2.0 + sin(TIME * 1.3 + cel.x * 0.2 + cel.y * 0.3) * 0.8), 6.0))];
-		if (rnd < 0.40) g = 0;
+		// chão de grama: um traço por célula (a mesma letra sempre), que balança com o vento
+		float cob = r4.x >= 0.0 ? r4.x : 0.6;
+		g = CAPIM[int(rnd * 5.99)];
+		if (rnd2 > cob) g = 0;
+		ang += sin(TIME * 1.3 + cel.x * 0.2 + cel.y * 0.3) * 0.35 * r4.y;
 		cor = tom(t, luz, fogo, col) * (0.5 + 0.45 * rnd);
 		cheio = 0.07;
 	} else if (m == 61) {
+		float cob = r4.x >= 0.0 ? r4.x : 0.55;
 		g = TERRA[int(rnd * 5.99)];
-		if (h1(cel + 5.0) < 0.45) g = 0;
+		if (h1(cel + 5.0 + sem) > cob) g = 0;
 		cor = tom(t, luz, fogo, col) * (0.55 + 0.4 * rnd) * (com_luz ? 1.5 : 1.0);
 		cheio = 0.10;
 	} else if (m == 14 && com_luz) {
@@ -179,12 +273,12 @@ vec3 celula(vec2 pix, vec2 grade) {
 			float a = float(i) * 0.2;
 			vec2 p = uvc + tremido - vec2(0.0, 2.0 * a * k);
 			if (p.y < 0.0) break;
-			int mp = mat(p);
+			int mpp = mat(p);
 			// o chão só tapa o reflexo se for mais alto que o raio; coisas em pé têm um pouco de folga
-			float folga = mp >= 61 ? 0.0 : 0.3;
-			if (mp != 0 && mp != 14 && mp != 60 && altura(p) - hw >= a - folga) {
+			float folga = mpp >= 61 ? 0.0 : 0.3;
+			if (mpp != 0 && mpp != 14 && mpp != 60 && altura(p) - hw >= a - folga) {
 				refl = texture(cor_luz, p).rgb;
-				mr = mp;
+				mr = mpp;
 				break;
 			}
 		}
@@ -231,12 +325,30 @@ vec3 celula(vec2 pix, vec2 grade) {
 			bool c_ = mc == 0 || mc >= 61 || mc == 14;
 			bool lado = d_ || e_;
 			bool vert = b_ || c_;
-			if ((lado || vert) && m != 13 && m != 17 && m != 11) {
+			// silhueta pela profundidade (com a luz de verdade, o verde dos dados é a altura):
+			// a beira de uma coisa mais alta que o que está em volta também ganha traço
+			if (com_luz && !(lado || vert) && r3.z > 0.0) {
+				float h0 = altura(uvc);
+				float hd = altura(uvc + vec2(passo.x, 0.0));
+				float he = altura(uvc - vec2(passo.x, 0.0));
+				float hb = altura(uvc + vec2(0.0, passo.y));
+				float hc = altura(uvc - vec2(0.0, passo.y));
+				float degrau = 0.9;
+				d_ = h0 - hd > degrau;
+				e_ = h0 - he > degrau;
+				b_ = h0 - hb > degrau;
+				c_ = h0 - hc > degrau;
+				lado = d_ || e_;
+				vert = b_ || c_;
+			}
+			if ((lado || vert) && m != 13 && m != 17 && (m != 11 || r1.y > 0.5)) {
 				if (lado && !vert) g = 19;
 				else if (vert && !lado) g = 22;
 				else g = (d_ == b_) ? 20 : 21;
-				forca = 1.2;
-			} else if (com_luz && m != 13 && m != 17) {
+				if (ori == 1) ang = 0.0;  // o traço da beira já segue a forma
+				forca = 1.0 + 0.5 * r3.z;
+				realce_borda = 1.0 + 0.4 * r3.z;
+			} else if (com_luz && m != 13 && m != 17 && ori != 1) {
 				// contorno pela direção da luz: onde a luz muda de repente, a letra segue a borda
 				float gx = lum(uvc + vec2(passo.x, 0.0)) - lum(uvc - vec2(passo.x, 0.0));
 				float gy = lum(uvc + vec2(0.0, passo.y)) - lum(uvc - vec2(0.0, passo.y));
@@ -253,16 +365,40 @@ vec3 celula(vec2 pix, vec2 grade) {
 		cor = tom(t, luz, fogo, col) * forca;
 		cheio = (m == 13 || m == 17) ? 0.45 : (m == 14 ? 0.10 : 0.18);
 	}
+	// o chão em volta das coisas em pé fica mais escuro (os planos se separam)
+	if (m >= 61 && m != 60 && separacao > 0.0) {
+		int n1 = mat(uvc + vec2(passo.x, 0.0));
+		int n2 = mat(uvc - vec2(passo.x, 0.0));
+		int n3 = mat(uvc - vec2(0.0, passo.y));
+		bool perto = (n1 > 0 && n1 < 60 && n1 != 14) || (n2 > 0 && n2 < 60 && n2 != 14) || (n3 > 0 && n3 < 60 && n3 != 14);
+		if (perto) {
+			cor *= 1.0 - 0.6 * separacao;
+			cheio *= 1.0 - 0.7 * separacao;
+		}
+	}
 	// de longe as letras miúdas quase não cobrem a célula: o fundo da célula acende para o
 	// conjunto parecer uma imagem cheia, sem perder as letras
 	float longe = smoothstep(9.0, 3.0, grade.y);
+	if (r2.y >= 0.0) {
+		cheio = r2.y;
+	}
 	cheio = mix(cheio, 0.55, longe);
-	float lod = filtro ? max(log2(altura_glifo / grade.y), 0.0) : 0.0;
-	float a = textureLod(glifos, vec3(dentro, float(g)), lod).r;
+	vec2 a = letra(g, dentro, grade, ang, esc, r0.w, desl, esp);
 	if (m < 60) {
 		cor *= brilho_mat[m];
 	}
-	return cor * a * 1.75 + cor * cheio;
+	cor = ajustar(cor, r2, r3) * realce_borda;
+	vec3 c_letra = cor * a.x * 1.75 + cor * cheio * (1.0 - halo * a.y * (1.0 - a.x));
+	// quanto é letra e quanto é superfície (0 = só a superfície com luz: o modo gráfico)
+	float inten = clamp(r0.x, 0.0, 1.0);
+	if (inten < 0.999) {
+		int mt; int tt; float lt; float ft;
+		ler(uvp, mt, tt, lt, ft);
+		vec3 sup = com_luz ? texture(cor_luz, uvp).rgb * 1.15 : pintar(tt, lt, ft) * 1.1;
+		sup = ajustar(sup, r2, r3);
+		c_letra = mix(sup, c_letra, inten);
+	}
+	return c_letra;
 }
 
 // a luz e o ar do lugar por cima de tudo: a cor da luz tinge, a névoa clareia (de noite, menos)

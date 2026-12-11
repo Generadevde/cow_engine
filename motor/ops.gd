@@ -361,6 +361,13 @@ func _montar() -> void:
 		var pt: Variant = p.v("ponto")
 		p.sim.distorcoes.append({"tipo": p.t("tipo"), "ponto": pt if pt is Vector3 else null, "entidade": e if e is CowEntidade else (null if pt is Vector3 else p.e("entidade")), "raio": p.n("raio"), "forca": p.n("força"), "segundos": p.n("segundos")})
 		return "então")
+	var JEITO := {"opcoes": ["intensidade", "densidade", "escala", "proporcao", "rotacao", "desvio", "variacao", "espessura", "preenchimento", "saturacao", "contraste", "luminosidade", "destaque", "silhueta", "cobertura", "vento"]}
+	_op("fx.jeito_material", "Visual", "Mudar o jeito de um material", "Muda, durante o jogo, como um material é desenhado (para todo mundo que usa ele): letras ↔ superfície (intensidade), densidade, tamanho, espessura, saturação, contraste, luminosidade, destaque, silhueta; nos chãos, cobertura e vento. Ex.: a floresta amaldiçoada perde a cor (saturação 0.2). Volta ao normal quando o jogo para. Os chãos são \"chão de terra\" e \"chão de grama\".", [["material", "texto", "Folha", MAT], ["o quê", "opcao", "saturacao", JEITO], ["valor", "num", 1.0]], [], ">então", func(p: CowPasso) -> String:
+		var nome := p.t("material")
+		var id := 61 if Catalogo.simples(nome) == "chao de terra" else (62 if Catalogo.simples(nome) == "chao de grama" else Catalogo.id_de(nome))
+		if id > 0:
+			p.sim.materiais_jeito.append([id, p.t("o quê"), p.n("valor")])
+		return "então")
 	_op("fx.parar_distorcao", "Visual", "Parar distorção", "Tira as distorções sem fim desta entidade (ou todas, sem entidade).", [["entidade", "entidade", null]], [], ">então", func(p: CowPasso) -> String:
 		var e2: Variant = p.v("entidade")
 		p.sim.distorcoes.append({"parar": e2 if e2 is CowEntidade else null})

@@ -129,6 +129,7 @@ func _ready() -> void:
 	_m_letras.set_shader_parameter("paleta", Catalogo.paleta())
 	_m_letras.set_shader_parameter("rampas", Catalogo.rampas())
 	_m_letras.set_shader_parameter("brilho_mat", Catalogo.campo("brilho", 1.0))
+	_m_letras.set_shader_parameter("repr", Catalogo.tabela_representacao())
 	_m_dado.set_shader_parameter("transparencia", Catalogo.campo("transparencia", 0.0))
 	quadro.material = _m_letras
 	add_child(quadro)
@@ -195,6 +196,7 @@ func atualizar_materiais() -> void:
 	_m_letras.set_shader_parameter("paleta", Catalogo.paleta())
 	_m_letras.set_shader_parameter("rampas", Catalogo.rampas())
 	_m_letras.set_shader_parameter("brilho_mat", Catalogo.campo("brilho", 1.0))
+	_m_letras.set_shader_parameter("repr", Catalogo.tabela_representacao())
 	var tr := Catalogo.campo("transparencia", 0.0)
 	_m_dado.set_shader_parameter("transparencia", tr)
 	_m_lote.set_shader_parameter("transparencia", tr)
@@ -214,22 +216,10 @@ func _ajustar() -> void:
 	_m_letras.set_shader_parameter("tam", Vector2(t))
 
 
-static var _glifos: Texture2DArray
-
 ## As letras numa pilha de imagens (uma por letra), cada uma com as versões menores já
 ## calculadas: assim uma letra miúda vira a média dela mesma e não pisca nem serrilha.
 static func glifos() -> Texture2DArray:
-	if _glifos == null:
-		var img := Image.load_from_file(ProjectSettings.globalize_path("res://arte/glifos.png"))
-		var l := img.get_width() / 64
-		var camadas: Array[Image] = []
-		for i in 64:
-			var g := img.get_region(Rect2i(i * l, 0, l, img.get_height()))
-			g.generate_mipmaps()
-			camadas.append(g)
-		_glifos = Texture2DArray.new()
-		_glifos.create_from_images(camadas)
-	return _glifos
+	return Catalogo.folha_letras()
 
 
 ## O tamanho das letras para um zoom. ppm = pixels por metro na tela.
@@ -1256,6 +1246,8 @@ func _process(delta: float) -> void:
 	var ponto_grade := Vector3.ZERO if not perspectiva else Vector3(snappedf(alvo.x, 32.0), alvo.y, snappedf(alvo.z, 32.0))
 	_m_letras.set_shader_parameter("ancora", _camera.unproject_position(ponto_grade))
 	_m_letras.set_shader_parameter("filtro", bool(config.get("filtro", true)))
+	_m_letras.set_shader_parameter("separacao", float(config.get("separacao", 0.5)))
+	_m_letras.set_shader_parameter("halo", float(config.get("halo", 0.6)))
 	celula_px = nv["a"] if nv["w"] < 0.5 else nv["b"]
 	_m_letras.set_shader_parameter("modo", 1 if letras else 0)
 

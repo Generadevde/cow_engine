@@ -30,6 +30,7 @@ var mouse := {"mundo": null, "esquerdo": false, "direito": false}  ## onde o mou
 var vibrar := {}  ## pedido para o controle tremer: {"fraca", "forte", "segundos"}
 ## Pedidos de distorção da tela para a vista: {"tipo", "ponto", "entidade", "raio", "forca", "segundos"} ou {"parar": entidade}
 var distorcoes: Array = []
+var materiais_jeito: Array = []  ## pedidos de "Mudar o jeito de um material": [id, campo, valor] (a vista aplica)
 var _mapa_ctl: Variant = null
 var camera := {"seguir": null, "zoom": 14.0, "giro": 45.0}
 ## Pedidos para a tela (efeitos para mostrar uma vez). Quem desenha lê e esvazia.

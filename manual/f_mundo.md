@@ -20,7 +20,7 @@ O seletor em cima à esquerda escolhe o mundo; **+ Mundo** cria outro; **Começa
 - **Apagar**.
 
 ## Vistas e ajuda
-**Letras** ou **Formas** (formas lisas para enxergar melhor), **Hora**, **Vista** (isométrica, de cima, de lado, perspectiva), **Mostrar o que bloqueia**, **Letras e zoom…** (letras por metro, zoom, qualidade da luz: Simples, Média, Alta, Personalizada).
+**Letras** ou **Formas** (formas lisas para enxergar melhor), **Hora**, **Vista** (isométrica, de cima, de lado, perspectiva), **Mostrar o que bloqueia**, **Letras e zoom…** (letras por metro, zoom, qualidade da luz: Simples, Média, Alta, Personalizada; em "Mais", **Chão em volta** e **Contorno da letra**).
 
 ## Camadas
 Terreno, Vegetação, Construções, Objetos, Criaturas, Efeitos, Regiões e as suas: esconder ou travar.

@@ -112,6 +112,10 @@ func comecar(p: CowProjeto, mid: String) -> void:
 
 func parar() -> void:
 	sim = null
+	if not Catalogo.por_cima.is_empty():
+		Catalogo.por_cima.clear()
+		if vista:
+			vista.atualizar_materiais()
 	if som:
 		som.parar_tudo()
 		som.sim = null
@@ -345,6 +349,13 @@ func _process(delta: float) -> void:
 			onde.y += vista.terreno.altura_em(onde.x, onde.z)
 		vista.distorcer(str(dz["tipo"]), onde, float(dz["raio"]), float(dz["forca"]), float(dz["segundos"]), dz["entidade"])
 	sim.distorcoes.clear()
+	if not sim.materiais_jeito.is_empty():
+		for mj: Array in sim.materiais_jeito:
+			if not Catalogo.por_cima.has(mj[0]):
+				Catalogo.por_cima[mj[0]] = {}
+			Catalogo.por_cima[mj[0]][str(mj[1])] = mj[2]
+		sim.materiais_jeito.clear()
+		vista.atualizar_materiais()
 	var tr: Variant = sim.camera.get("tremor")
 	if tr is Array and sim.tempo < float(tr[1]):
 		var forca := float(tr[0]) * clampf((float(tr[1]) - sim.tempo) / 0.4, 0.0, 1.0)

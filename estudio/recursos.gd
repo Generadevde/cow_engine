@@ -107,6 +107,9 @@ func itens(cat: String) -> Array:
 			for id: int in Catalogo.ids():
 				var m := Catalogo.material(id)
 				r.append({"id": str(id), "nome": str(m["nome"]), "dica": "Letras: " + str(m["rampa"]), "extra": str(m["rampa"])})
+			# os dois chãos do terreno (só o jeito das letras: cobertura, vento, destaque...)
+			r.append({"id": "61", "nome": "Chão de terra", "dica": "As letras soltas do chão de terra do terreno"})
+			r.append({"id": "62", "nome": "Chão de grama", "dica": "As letras soltas do chão de grama do terreno"})
 		"cores":
 			for i: int in Catalogo.indices_tintas():
 				var t := Catalogo.tinta(i)
@@ -364,6 +367,8 @@ func renomear(cat: String, id: String, nome: String) -> void:
 		"caixinhas":
 			(p.caixinhas[id] as CowGrafo).nome = nome
 		"materiais":
+			if int(id) >= 61:
+				return
 			if not p.materiais.has(int(id)):
 				p.materiais[int(id)] = Catalogo.material(int(id)).duplicate()
 				p.materiais[int(id)].erase("pronto")

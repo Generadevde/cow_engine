@@ -31,7 +31,8 @@ var mundo_inicial := ""
 ## "rodinha" (a roda do mouse aproxima no jogo), "filtro" (contra cintilação) e "qualidade"
 ## (simples = luz calculada no passo de dados; media = luz de verdade com sombras; alta = também oclusão e reflexos).
 const LETRAS_PADRAO := {"densidade": 3.5, "menor": 2.5, "maior": 44.0, "perto": 7.0, "longe": 120.0, "suave": 0.5, "rodinha": true, "filtro": true, "qualidade": "alta",
-	"q_sombras": true, "q_suaves": true, "q_oclusao": true, "q_reflexos": true, "q_brilho": true, "q_sombras_luzes": true, "q_resolucao": 1.0}
+	"q_sombras": true, "q_suaves": true, "q_oclusao": true, "q_reflexos": true, "q_brilho": true, "q_sombras_luzes": true, "q_resolucao": 1.0,
+	"separacao": 0.5, "halo": 0.6}
 var letras := LETRAS_PADRAO.duplicate()
 ## Materiais e cores do projeto (por cima dos prontos do catálogo). id -> campos; índice -> {"nome", "cor"}.
 var materiais := {}

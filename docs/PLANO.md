@@ -1330,6 +1330,23 @@ inspetor ou a área de trabalho.
   camadas no inspetor.
 - Manual: página nova "A tela do Studio" e as que falavam da barra de cima e das listas da esquerda.
 
+### Letras por material e folha nova (1.3.0)
+
+Pedido dele ("Cow Studio — Projeto de evolução visual e renderização ASCII 3D de alta fidelidade", que
+chegou cortado no item 23). Feito em etapas, como o próprio pedido manda: primeiro a auditoria
+(`docs/RENDER_AUDITORIA.md`, com medidas, referências e o plano em 9 etapas), depois a etapa 2.
+- **Folha de letras nova**: 128 letras (as 64 de sempre + 64 Unicode) em campo de distância, nítidas em
+  qualquer tamanho, que giram e engrossam sem serrilhar.
+- **Cada material com o seu jeito**: ASCII, Unicode, híbrido ou gráfico; densidade, tamanho, largura,
+  giro, direção, deslocamento, variação, espessura, fundo, saturação, contraste, luminosidade, destaque,
+  silhueta e semente. A grade de cada material é dele, e a letra segue a silhueta da coisa.
+- **A cena lê melhor**: o chão mais calmo (menos letras, a grama balança sem trocar de letra), silhuetas
+  onde há degrau, o chão escurece em volta do que está em pé, contorno escuro em volta das letras.
+- **Estúdio de Materiais** em seções (Representação, Caracteres, Distribuição, Aparência, Iluminação,
+  Avançado), comparar com o de antes, voltar ao padrão, e os chãos de terra e de grama editáveis.
+- Caixinha nova **Mudar o jeito de um material** (durante o jogo; volta quando o jogo para).
+- Mundo › Letras e zoom › Mais: **Chão em volta** e **Contorno da letra**.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

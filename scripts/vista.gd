@@ -108,7 +108,7 @@ func _ready() -> void:
 	_m_letras = ShaderMaterial.new()
 	_m_letras.shader = LETRAS
 	_m_letras.set_shader_parameter("dados", _tela.get_texture())
-	_m_letras.set_shader_parameter("glifos", ImageTexture.create_from_image(Image.load_from_file(ProjectSettings.globalize_path("res://arte/glifos.png"))))
+	_m_letras.set_shader_parameter("glifos", Catalogo.folha_letras())
 	_m_letras.set_shader_parameter("paleta", Catalogo.paleta())
 	_m_letras.set_shader_parameter("rampas", Catalogo.rampas())
 	quadro.material = _m_letras

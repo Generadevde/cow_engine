@@ -3,7 +3,7 @@ shader_type canvas_item;
 // (7, da sombra à luz forte); a tinta escolhe a COR.
 // modo 0 = formas (os cubinhos lisos), modo 1 = letras.
 uniform sampler2D dados : filter_nearest;
-uniform sampler2D glifos : filter_linear;
+uniform sampler2DArray glifos : filter_linear_mipmap;  // 128 letras em campo de distância (Catalogo.folha_letras)
 uniform vec2 tam = vec2(1600.0, 900.0);
 uniform int modo = 1;
 uniform bool palco = false;
@@ -12,8 +12,7 @@ uniform vec3 paleta[64];
 uniform int rampas[448];  // 64 materiais x 7 letras
 uniform vec3 fundo = vec3(0.047, 0.043, 0.039);
 
-const float N_GLIFOS = 64.0;
-const int CAPIM[6] = {3, 2, 20, 21, 4, 5};
+const int CAPIM[6] = {3, 73, 66, 67, 4, 75};
 
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -40,7 +39,11 @@ vec3 pintar(int t, float luz, float fogo) {
 }
 
 float glifo(int g, vec2 dentro) {
-	return texture(glifos, vec2((float(g) + clamp(dentro.x, 0.03, 0.97)) / N_GLIFOS, dentro.y)).r;
+	if (g <= 0) return 0.0;
+	float lod = max(log2(128.0 / max(grade.y, 1.0)) - 0.5, 0.0);
+	float d = textureLod(glifos, vec3(dentro, float(g)), lod).r;
+	float w = clamp(4.0 / max(grade.y, 1.0), 0.015, 0.3);
+	return smoothstep(0.5 - w, 0.5 + w, d);
 }
 
 void fragment() {

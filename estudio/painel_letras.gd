@@ -56,6 +56,8 @@ func _ready() -> void:
 	v.add_child(dob[0])
 	var mais: VBoxContainer = dob[1]
 	_slider(mais, "suave", "Suavidade", 0.0, 1.0, 0.05, "%.2f", "0 = o zoom pula na hora. 1 = desliza bem devagar.")
+	_slider(mais, "separacao", "Chão em volta", 0.0, 1.0, 0.05, "%.2f", "Escurece o chão em volta das coisas em pé (árvores, pessoas, pedras): os planos se separam e o que está em cima aparece.")
+	_slider(mais, "halo", "Contorno da letra", 0.0, 1.0, 0.05, "%.2f", "Escurece o fundo bem em volta de cada letra, para ela se destacar do fundo.")
 	_caixa(mais, "rodinha", "No jogo, a roda do mouse aproxima", "Desligue se o seu jogo usa a roda para outra coisa. As caixinhas \"Zoom da câmera\" continuam valendo.")
 	_caixa(mais, "filtro", "Filtro contra cintilação", "Letras pequenas viram a média delas mesmas, sem piscar nem serrilhar.")
 	var hq := HBoxContainer.new()

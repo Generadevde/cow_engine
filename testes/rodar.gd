@@ -40,6 +40,7 @@ func _init() -> void:
 	_teste_tabela_e_mapa()
 	_teste_som_altura()
 	_teste_interface_nova()
+	_teste_representacao()
 	_teste_geracao_e_regioes()
 	_teste_combate()
 	_teste_telas_e_conversas()
@@ -1349,6 +1350,44 @@ func _teste_interface_nova() -> void:
 	_ok(primeiro.call("mostrar uma barra de vida") == "Mostrar uma barra de vida", "\"mostrar uma barra de vida\": %s" % primeiro.call("mostrar uma barra de vida"))
 	it.studio.free()
 	it.free()
+
+
+## O jeito das letras por material (1.3): a folha nova, os padrões, o que o projeto muda, a tabela da
+## placa de vídeo e a caixinha que muda durante o jogo (sem mexer no projeto).
+func _teste_representacao() -> void:
+	_ok(Catalogo.GLIFOS.length() == 128 and Catalogo.GLIFOS.find("●") == 63 and Catalogo.GLIFOS.find("│") == 64, "128 letras, as 64 de sempre no mesmo lugar")
+	var folha := Catalogo.folha_letras()
+	_ok(folha != null and folha.get_layers() == 128 and folha.get_width() == 64 and folha.get_height() == 128, "a folha nova: 128 letras de 64 x 128")
+	Catalogo.do_projeto = {}
+	Catalogo.por_cima = {}
+	_ok(float(Catalogo.representacao(30, "densidade")) == 1.0 and str(Catalogo.representacao(30, "orientacao")) == "fixa", "material novo começa no padrão")
+	_ok(float(Catalogo.representacao(3, "densidade")) > 1.0 and str(Catalogo.representacao(11, "orientacao")) == "forma", "pele mais densa, folha pela forma")
+	_ok(float(Catalogo.representacao(62, "cobertura")) < 0.6 and float(Catalogo.representacao(62, "destaque")) < 1.0, "o chão de grama mais calmo que antes")
+	Catalogo.do_projeto = {11: {"nome": "Folha", "rampa": ".,;*&%@", "densidade": 2.5, "rampa_u": ""}}
+	_ok(float(Catalogo.representacao(11, "densidade")) == 2.5, "o projeto muda o jeito do material")
+	Catalogo.por_cima = {11: {"densidade": 0.5}}
+	_ok(float(Catalogo.representacao(11, "densidade")) == 0.5, "as regras mudam por cima durante o jogo")
+	var tab := Catalogo.tabela_representacao().get_image()
+	_ok(tab.get_width() == 64 and tab.get_height() == 5 and is_equal_approx(tab.get_pixel(11, 0).g, 0.5), "a tabela da placa de vídeo leva o valor de agora")
+	Catalogo.por_cima = {}
+	Catalogo.do_projeto = {20: {"nome": "Brilho", "rampa": "˙∙•◦○◆●"}}
+	_ok(Catalogo.rampas()[20 * 7 + 3] == Catalogo.GLIFOS.find("◦"), "letras Unicode chegam às rampas")
+	Catalogo.do_projeto = {}
+	# a caixinha
+	var p := CowProjeto.new()
+	var m := CowProjeto.novo_modelo_vazio("bruxa", "Bruxa")
+	m["regras"] = ["maldicao"]
+	p.modelos["bruxa"] = m
+	var g := CowGrafo.new()
+	g.id = "maldicao"
+	var a := g.novo_no("ev.nascer", {}, Vector2.ZERO)
+	var b := g.novo_no("fx.jeito_material", {"material": "Chão de grama", "o quê": "saturacao", "valor": 0.2}, Vector2(300, 0))
+	g.ligar(a, "então", b, ">")
+	p.regras["maldicao"] = g
+	var s := CowSim.new(p, 1)
+	s.criar("bruxa")
+	s.avancar(0.1)
+	_ok(s.materiais_jeito.size() == 1 and int(s.materiais_jeito[0][0]) == 62 and str(s.materiais_jeito[0][1]) == "saturacao", "\"Mudar o jeito de um material\" pede à vista: %s" % str(s.materiais_jeito))
 
 
 func _teste_som_altura() -> void:

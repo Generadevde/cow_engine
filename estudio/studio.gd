@@ -1480,6 +1480,15 @@ func _rodar_teste() -> void:
 		"ajustes":
 			if _quadro == 10:
 				_teste_ajustes()
+		"auditoria":
+			if _quadro == 10:
+				_teste_auditoria()
+		"visual":
+			if _quadro == 10:
+				_teste_visual()
+		"materiais2":
+			if _quadro == 10:
+				_teste_materiais2()
 		"qualidade":
 			if _quadro == 10:
 				_teste_qualidade()
@@ -3096,6 +3105,89 @@ func _teste_espacos() -> void:
 		for i in 30:
 			await get_tree().process_frame
 		_foto("espaco_" + CowProjeto.id_de(nome, {}))
+	get_tree().quit()
+
+
+## Fotos do Estúdio de Materiais novo e das Peças com a folha nova (COW_ESTUDIO_TESTE=materiais2).
+func _teste_materiais2() -> void:
+	ir_para("Materiais")
+	materiais.escolher(11)
+	for i in 20:
+		await get_tree().process_frame
+	_foto("materiais_folha")
+	materiais.escolher(62)
+	for i in 12:
+		await get_tree().process_frame
+	_foto("materiais_chao")
+	ir_para("Peças")
+	for i in 10:
+		await get_tree().process_frame
+	recursos.abrir("pecas", "guerreiro")
+	for i in 20:
+		await get_tree().process_frame
+	_foto("pecas_guerreiro")
+	get_tree().quit()
+
+
+## Fotos do mundo para comparar o visual (COW_ESTUDIO_TESTE=visual): o Mundo em tela cheia (sem os
+## painéis), três zooms de dia, o herói de perto e a noite com a fogueira. Só fotografa.
+func _teste_visual() -> void:
+	ir_para("Mundo")
+	mundo.area.abrir("esq", false)
+	mundo.area.abrir("dir", false)
+	var v := mundo.vista
+	var heroi := Vector3.ZERO
+	for e: Dictionary in mundo._entidades():
+		if e.get("modelo") == "heroi":
+			heroi = e["props"]["posicao"]
+	for c: Array in [["visual_longe", 70.0, 10.0, Vector3.ZERO], ["visual_meio", 30.0, 10.0, Vector3.ZERO], ["visual_perto", 12.0, 10.0, heroi], ["visual_heroi", 7.0, 10.0, heroi], ["visual_noite", 14.0, 21.0, heroi]]:
+		v.hora = c[2]
+		if c[3] != Vector3.ZERO:
+			v.alvo = c[3]
+		v.pular_zoom(c[1])
+		for i in 8:
+			await get_tree().process_frame
+		_foto(c[0])
+	mundo.area.abrir("esq", true)
+	mundo.area.abrir("dir", true)
+	get_tree().quit()
+
+
+## Medidas do renderizador (COW_ESTUDIO_TESTE=auditoria): tempo por quadro, chamadas de desenho,
+## objetos, memória de vídeo, em vários zooms e qualidades, com fotos. Só mede; não muda nada.
+func _teste_auditoria() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	ir_para("Mundo")
+	var v := mundo.vista
+	v.hora = 10.0
+	for i in 10:
+		await get_tree().process_frame
+	print("AUDITORIA render: %s · vista %dx%d · lotes %d · objetos %d" % [RenderingServer.get_current_rendering_method(), v.size.x, v.size.y, v._lotes.size(), v._objs.size()])
+	for q: String in ["simples", "media", "alta"]:
+		for z: float in [70.0, 30.0, 12.0]:
+			for let: bool in [true, false]:
+				v.config["qualidade"] = q
+				v.letras = let
+				v.pular_zoom(z)
+				for i in 6:
+					await get_tree().process_frame
+				var t0 := Time.get_ticks_usec()
+				var n := 20
+				for i in n:
+					await get_tree().process_frame
+				var ms := (Time.get_ticks_usec() - t0) / (1000.0 * n)
+				var dc := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+				var ob := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
+				var pr := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+				var vram := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0
+				var tex := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0
+				var nv := CowVistaMundo.niveis(v.size.y / v.zoom, v.config)
+				print("AUDITORIA %s zoom %d %s: %.1f ms · chamadas %d · objetos %d · triângulos %d · vídeo %.0f MB (texturas %.0f) · RAM %.0f MB · letra %.1f px" % [q, int(z), "letras" if let else "formas", ms, dc, ob, pr, vram, tex, OS.get_static_memory_usage() / 1048576.0, nv["a"]])
+				if q == "alta" and let:
+					_foto("auditoria_zoom_%02d" % int(z))
+	v.config["qualidade"] = "alta"
+	v.letras = true
 	get_tree().quit()
 
 

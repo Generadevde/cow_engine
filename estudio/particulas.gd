@@ -175,7 +175,7 @@ func _camada(k: Dictionary, dt: float) -> void:
 		mm.set_instance_transform(j, Transform3D(Basis.from_scale(Vector3(s, s, s)), p[j]))
 		var gl := letras[mini(int(f * letras.size()), letras.size() - 1)]
 		var cor := int(cores[mini(int(f * cores.size()), cores.size() - 1)])
-		mm.set_instance_custom_data(j, Color(gl / 63.0, cor / 63.0, lerpf(b0, b1, f), 1.0))
+		mm.set_instance_custom_data(j, Color(gl / 127.0, cor / 63.0, lerpf(b0, b1, f), 1.0))
 
 
 ## Solta letras de outra camada (pelo nome) onde estas bateram: respingo da chuva, faísca no chão.
