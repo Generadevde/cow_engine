@@ -40,7 +40,7 @@ func _cabecalho(texto: String) -> void:
 			_passo += 1
 			_mostrar())
 		hb.add_child(pula)
-	var fecha := CowTema.botao("✕", "Fechar. Dá para abrir de novo em \"? Primeiros passos\".")
+	var fecha := CowTema.botao("✕", "Fechar. Dá para abrir de novo em \"? Ajuda\" › Primeiros passos.")
 	fecha.pressed.connect(func() -> void:
 		acabou.emit()
 		queue_free())

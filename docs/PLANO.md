@@ -1188,6 +1188,36 @@ subsolos, interiores, peças de formato livre, com colisão, luz, caminho e tudo
   passos por regra (uma regra em laço infinito para com aviso em vez de travar), conferência do formato
   dos saves do jogo.
 
+### Manual integrado e demonstrações (0.51.0)
+
+Pedido do documento "Cow Studio 1.0": manual completo, em português, dentro do Studio, sem internet.
+
+- **? Ajuda** (em cima; junta o Manual e os Primeiros passos) e **F1** (abre a página do espaço aberto).
+  O Manual fica do lado direito enquanto se trabalha.
+- **Páginas por objetivo**: primeiro mundo, personagem, casa, cavernas e pontes, NPC inteligente,
+  diálogos, habilidade ou poder, combate, árvore de habilidades, teclas e ações, inventário, crafting,
+  missões, efeitos visuais, sons e música, salvar e exportar, gerar mundos, cenas, interface. Mais
+  "Comece aqui" (como funciona, do zero ao jogo exportado, atalhos, regras com caixinhas), uma página
+  por espaço (Peças, Materiais, Efeitos, Animação, Som, Mundo, Lógica, IA, Telas, Testar, o projeto),
+  propriedades especiais, arquivos e formato, e o que ele não faz. As páginas ficam em `manual/*.md`.
+- **Referência das caixinhas feita do motor**: cada grupo e cada caixinha (o que recebe, o que devolve,
+  por onde segue, exemplo), lidos de `CowOps` na hora: o Manual não fica desatualizado.
+  "▸ Pôr no quadro aberto da Lógica" põe a caixinha na regra aberta.
+- **Busca** por palavras e intenções ("quero pular", "vida em cima da cabeça", "chuva"): páginas e
+  caixinhas, usando as mesmas intenções da busca de caixinhas.
+- **Simples e avançado**: as seções "Avançado" só aparecem com "Mostrar o avançado".
+- **Botões que abrem a ferramenta** citada (▸ Abrir Mundo...), links entre páginas, e ilustrações.
+- **Demonstrações editáveis** (projetos à parte em `projetos/demonstracoes/`, feitos do exemplo): Caverna,
+  ponte e andares (com um explorador que sobe a escada sozinho); Combate e barra de vida (bonecos de
+  treino, o golpe na tecla F feito pelo Poder rápido, a vida em cima de cada um); Conversa que dá
+  missão (a Ana pede 3 de madeira; as respostas mudam com a missão; a missão no canto da tela).
+- Testes: nenhum link quebrado (páginas, caixinhas, espaços, demonstrações, imagens), todo espaço com a
+  sua página, toda página vira texto, a busca acha o que deve, as propriedades especiais citadas existem
+  no motor, e cada demonstração abre e funciona (o golpe acerta, o explorador sobe, a conversa começa).
+- Escolhas feitas por Claude: um botão "? Ajuda" no lugar de "? Primeiros passos" (a barra de cima não
+  cabia mais um botão em 1600 px; os Primeiros passos estão no começo do Manual); o nome do projeto na
+  barra encolhe com "…" quando é comprido.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

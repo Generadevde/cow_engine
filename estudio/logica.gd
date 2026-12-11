@@ -743,6 +743,16 @@ func _abrir_busca(onde: Vector2) -> void:
 	busca.abrir(onde, extra, filtro, sugeridas)
 
 
+## O Manual pede para pôr esta caixinha no quadro aberto (no meio da vista). Devolve se pôs.
+func por_caixinha_do_manual(op: String) -> bool:
+	if grafo == null or not CowOps.lista().has(op):
+		return false
+	_puxando = []
+	_onde_por = (vista.scroll_offset + vista.size * 0.4) / vista.zoom
+	_por_caixinha(op)
+	return true
+
+
 func _por_caixinha(op: String) -> void:
 	if grafo == null:
 		return
@@ -1195,7 +1205,7 @@ func _mostrar_dir() -> void:
 			return
 	if grafo == null:
 		_dir.add_child(CowTema.rotulo("Nada aberto", 17))
-		_dir.add_child(CowTema.explica("Crie um modelo (um tipo de coisa do jogo), depois uma regra para ele. Ou abra uma regra pronta na lista da esquerda.\n\nSe for a primeira vez, aperte \"? Primeiros passos\" lá em cima."))
+		_dir.add_child(CowTema.explica("Crie um modelo (um tipo de coisa do jogo), depois uma regra para ele. Ou abra uma regra pronta na lista da esquerda.\n\nSe for a primeira vez, aperte \"? Ajuda\" lá em cima (Primeiros passos e o Manual)."))
 		return
 	if _no_escolhido != "" and grafo.nos.has(_no_escolhido):
 		_dir_no(_no_escolhido)

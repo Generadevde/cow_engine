@@ -31,6 +31,8 @@ func _init() -> void:
 	_teste_volumes()
 	_teste_desfazer_geral()
 	_teste_formato()
+	_teste_manual()
+	_teste_demos()
 	_teste_geracao_e_regioes()
 	_teste_combate()
 	_teste_telas_e_conversas()
@@ -1011,6 +1013,101 @@ func _teste_formato() -> void:
 		return c
 	_ok(CowProjeto.migrar({"formato": 0}).get("migrou") == true and int(CowProjeto.migrar({"formato": 0})["formato"]) == 1, "as migrações levam um formato antigo até o de agora")
 	CowProjeto._MIGRACOES.erase(0)
+
+
+## O Manual: as páginas leem, os links, caixinhas, espaços, demonstrações e imagens existem; cada
+## espaço tem a sua página de ajuda; a busca acha pelo que se quer fazer; as propriedades especiais
+## citadas existem no motor; cada página vira BBCode que o RichTextLabel entende.
+func _teste_manual() -> void:
+	CowManualPaginas.recarregar()
+	var todas := CowManualPaginas.todas()
+	_ok(todas.size() >= 30, "o Manual tem %d páginas" % todas.size())
+	var probs := CowManualPaginas.problemas()
+	_ok(probs.is_empty(), "sem links quebrados no Manual: %s" % str(probs.slice(0, 5)))
+	var sem: Array = []
+	for p: Dictionary in todas.values():
+		if str(p["titulo"]) == str(p["id"]) or str(p["resumo"]) == "":
+			sem.append(p["id"])
+	_ok(sem.is_empty(), "toda página tem título e resumo: %s" % str(sem))
+	var falta: Array = []
+	for esp: String in CowManualPaginas.ESPACOS:
+		if CowManualPaginas.do_espaco(esp) == "":
+			falta.append(esp)
+	_ok(falta.is_empty(), "todo espaço tem a sua página de ajuda (F1): faltam %s" % str(falta))
+	var cats := {}
+	for op: Dictionary in CowOps.lista().values():
+		if not op["cat"] in CowOps.CATEGORIAS:
+			cats[op["cat"]] = true
+	_ok(cats.is_empty(), "toda caixinha está num grupo da referência: %s" % str(cats.keys()))
+	var rt := RichTextLabel.new()
+	rt.bbcode_enabled = true
+	var ruins: Array = []
+	for id: String in todas.keys() + ["inicio", "caixinha:cmb.lancar", "caixinha:ev.mudou"]:
+		rt.text = CowManualPaginas.bbcode(id, true)
+		if rt.get_parsed_text().strip_edges().length() < 40 or rt.get_parsed_text().contains("[url"):
+			ruins.append(id)
+	rt.free()
+	_ok(ruins.is_empty(), "toda página vira texto certo: %s" % str(ruins))
+	var curto := CowManualPaginas.bbcode("cavernas_pontes", false)
+	var longo := CowManualPaginas.bbcode("cavernas_pontes", true)
+	_ok(longo.length() > curto.length() and curto.contains("parte avançada"), "o avançado aparece só marcado")
+	for par: Array in [["pular", "teclas_acoes", "fis.pular"], ["vida em cima da cabeça", "combate", ""], ["chuva", "geracao", "fx.clima"], ["caverna", "cavernas_pontes", "con.coberto"], ["inventário", "inventario", "it.guardar"]]:
+		var res := CowManualPaginas.buscar(par[0])
+		var ids := res.map(func(x: Dictionary) -> String: return x["id"])
+		_ok(ids.slice(0, 4).has(par[1]) and (par[2] == "" or ids.has(par[2])), "procurar \"%s\" acha %s %s (%s)" % [par[0], par[1], par[2], str(ids.slice(0, 6))])
+	# as propriedades especiais citadas existem no motor
+	var codigo := ""
+	for pasta: String in ["res://motor", "res://estudio"]:
+		for arq in DirAccess.get_files_at(pasta):
+			if arq.ends_with(".gd"):
+				codigo += FileAccess.get_file_as_string(pasta.path_join(arq))
+	var nao_existem: Array = []
+	var re := RegEx.create_from_string("`([a-z_]+)`")
+	for linha: String in str(todas["propriedades"]["corpo"]).split("\n"):
+		if linha.begins_with("- `"):
+			for m in re.search_all(linha):
+				if not codigo.contains("\"%s\"" % m.get_string(1)):
+					nao_existem.append(m.get_string(1))
+	_ok(nao_existem.is_empty(), "as propriedades especiais do Manual existem no motor: faltam %s" % str(nao_existem))
+
+
+## As demonstrações do Manual: cada uma vira um projeto que abre e roda sem avisos.
+func _teste_demos() -> void:
+	var base := OS.get_user_data_dir().path_join("teste_demos")
+	for id: String in CowManualPaginas.DEMOS:
+		var pasta := CowDemos.instalar(id, base, true)
+		var p := CowProjeto.abrir(pasta)
+		_ok(p != null and p.nome.begins_with("Demonstração"), "a demonstração \"%s\" abre" % id)
+		if p == null:
+			continue
+		var s := CowSim.new(p, 1)
+		s.iniciar()
+		s.avancar(2.0)
+		_ok(s.avisos.is_empty(), "a demonstração \"%s\" roda sem avisos: %s" % [id, str(s.avisos.slice(0, 3))])
+		match id:
+			"caverna":
+				_ok(s._volumes.size() >= 5 and s.todas("explorador").size() == 1, "caverna: ponte, caverna, ilha, escada e piso, e o explorador")
+				var ex: CowEntidade = s.todas("explorador")[0]
+				s.avancar(14.0)
+				_ok(absf(float(ex.props["posicao"].y) - 3.0) < 0.05, "caverna: o explorador sobe a escada até a plataforma (y = %.2f)" % ex.props["posicao"].y)
+			"combate":
+				_ok(s.todas("boneco").size() == 4 and not p.poderes.is_empty() and p.telas.has("vida_boneco"), "combate: 4 bonecos, o poder e a vida em cima deles")
+				var heroi: CowEntidade = s.todas("heroi")[0]
+				var alvo: CowEntidade = s.todas("boneco")[0]
+				var hp: Vector3 = heroi.props["posicao"]
+				var ap: Vector3 = alvo.props["posicao"]
+				s.mudar(heroi, "giro", rad_to_deg(atan2(ap.x - hp.x, ap.z - hp.z)))
+				s.mudar(heroi, "posicao", ap - Vector3(ap.x - hp.x, 0, ap.z - hp.z).normalized() * 1.2)
+				s.tecla("F")
+				s.avancar(0.3)
+				_ok(float(alvo.props.get("vida", 100.0)) < 100.0, "combate: F acerta o boneco na frente (vida %.0f)" % float(alvo.props.get("vida", 100.0)))
+			"conversa":
+				_ok(p.conversas.has("ana") and p.missoes.has("lenha") and s.todas("ana").size() == 1, "conversa: a Ana, a conversa e a missão")
+				s.interagir(s.todas("heroi")[0], s.todas("ana")[0])
+				s.avancar(0.1)
+				_ok(not s.conversa.is_empty() and str(s.conversa.get("id", s.conversa.get("conversa", ""))) != "", "conversa: E na Ana começa a conversa (%s)" % str(s.conversa.keys()))
+	var de_novo := CowDemos.instalar("combate", base)
+	_ok(de_novo == base.path_join("demonstracoes/combate"), "abrir de novo usa a mesma (com o que mudou)")
 
 
 func _teste_geracao_e_regioes() -> void:

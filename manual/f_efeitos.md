@@ -1,0 +1,11 @@
+# Espaço Efeitos
+> Efeitos de letras em camadas: onde nascem, quantas, aparência ao longo da vida, movimento e quando.
+@grupo Ferramentas
+@ordem 3
+@espaco Efeitos
+@palavras efeitos, partículas, camadas, emissor
+
+- **+ Efeito novo**, **Começar de:** um pronto, **Duplicar**, **Apagar**.
+- **Camadas**: **+ Camada**, **Duplicar camada**, **Apagar camada**. Cada camada tem: **Onde nascem**, **Quantas e quanto vivem**, **Aparência ao longo da vida** (letras, cores, tamanho, brilho), **Movimento** e **Quando**.
+- A prévia roda ao vivo (**↻ De novo**); a **Hora** mostra de dia ou de noite. O painel avisa quantas letras o efeito pode ter ao mesmo tempo.
+- Todas as caixinhas que usam efeito estão em [[efeitos_visuais]].

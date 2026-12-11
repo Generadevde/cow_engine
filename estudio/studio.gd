@@ -32,6 +32,7 @@ var _t_salvar := 0.0
 var _t_copia := 0.0
 var _recado_ate := 0.0
 var _tutorial: CowTutorial
+var _manual: CowManual
 var _d_abrir: FileDialog
 var _teste := ""
 var _quadro := 0
@@ -197,6 +198,13 @@ func _barra() -> Control:
 		nav.add_child(b)
 		_abas[nome] = b
 	_nome_proj = CowTema.rotulo("", 14, CowTema.APAGADO)
+	# nome comprido não empurra os botões para fora da janela: corta com "…" (o nome inteiro na dica)
+	_nome_proj.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_nome_proj.clip_text = true
+	_nome_proj.custom_minimum_size.x = 60
+	_nome_proj.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_nome_proj.size_flags_stretch_ratio = 2.0
+	_nome_proj.mouse_filter = Control.MOUSE_FILTER_PASS
 	hb.add_child(_nome_proj)
 	_estado = CowTema.rotulo("", 13, CowTema.APAGADO)
 	_estado.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -209,9 +217,13 @@ func _barra() -> Control:
 		else:
 			testar())
 	hb.add_child(_b_testar)
-	var bt := CowTema.botao("? Primeiros passos", "Desafios curtos que ensinam criando: uma galinha com fome, que procura comida, bota ovos…")
-	bt.pressed.connect(abrir_tutorial)
-	hb.add_child(bt)
+	var bm := CowTema.botao("? Ajuda", "O Manual, sem internet: por objetivo, por ferramenta e todas as caixinhas, e os Primeiros passos (desafios que ensinam criando). F1 abre a página do espaço aberto.")
+	bm.pressed.connect(func() -> void:
+		if _manual:
+			_manual.fechar()
+		else:
+			abrir_manual("inicio"))
+	hb.add_child(bm)
 	var bn := CowTema.botao("Novo", "Começa um projeto vazio")
 	bn.pressed.connect(_pedir_novo)
 	hb.add_child(bn)
@@ -374,6 +386,7 @@ func abrir(pasta: String) -> void:
 	projeto = p
 	_desf.esquecer(p)
 	_nome_proj.text = "· " + p.nome
+	_nome_proj.tooltip_text = p.nome + "\n" + p.pasta
 	_gravar_ultimo(pasta)
 	mundo.usar_projeto(p)
 	materiais.usar_projeto(p)
@@ -417,6 +430,35 @@ func avisar(t: String) -> void:
 	_recado_ate = Time.get_ticks_msec() / 1000.0 + 6.0
 
 
+## Abre o Manual do lado direito (na página dada, ou na do espaço aberto se não der nenhuma).
+func abrir_manual(pagina := "") -> void:
+	if pagina == "":
+		pagina = CowManualPaginas.do_espaco(_espaco)
+		if pagina == "":
+			pagina = "inicio"
+	if _manual == null:
+		_manual = CowManual.new()
+		_manual.studio = self
+		_manual.fechou.connect(func() -> void: _manual = null)
+		add_child(_manual)
+		var r := _conteudo.get_global_rect()
+		_manual.position = Vector2(r.end.x - 492, r.position.y + 8)
+		_manual.size = Vector2(484, r.size.y - 16)
+	_manual.abrir(pagina)
+
+
+## Abre uma demonstração do Manual (um projeto à parte, feito do exemplo). O seu projeto fica salvo.
+func abrir_demonstracao(id: String) -> void:
+	if projeto and _sujo:
+		salvar()
+	var pasta := CowDemos.instalar(id, pasta_projetos())
+	if pasta == "":
+		avisar("Não consegui fazer a demonstração \"%s\"." % id)
+		return
+	abrir(pasta)
+	avisar("Demonstração aberta (um projeto à parte: mexa à vontade). Para voltar ao seu, use Abrir. Aperte ▶ Testar para jogar.")
+
+
 func abrir_tutorial() -> void:
 	if _tutorial:
 		return
@@ -427,7 +469,7 @@ func abrir_tutorial() -> void:
 	_tutorial.acabou.connect(func() -> void: _tutorial = null)
 	add_child(_tutorial)
 	var r := logica.vista.get_global_rect()
-	_tutorial.position = Vector2(r.end.x - 412, r.position.y + 12)
+	_tutorial.position = Vector2(r.end.x - 412 - (492.0 if _manual else 0.0), r.position.y + 12)
 	_tutorial.size = Vector2(400, 10)
 
 
@@ -524,6 +566,10 @@ func _process(delta: float) -> void:
 func _unhandled_key_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and e.ctrl_pressed and e.keycode == KEY_S:
 		salvar()
+		get_viewport().set_input_as_handled()
+		return
+	if e is InputEventKey and e.pressed and e.keycode == KEY_F1:
+		abrir_manual()
 		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventKey and e.pressed and e.ctrl_pressed and (e.keycode == KEY_Z or e.keycode == KEY_Y):
@@ -907,6 +953,12 @@ func _rodar_teste() -> void:
 		"desfazer":
 			if _quadro == 10:
 				_teste_desfazer_tela()
+		"manual":
+			if _quadro == 10:
+				_teste_manual_tela()
+		"demos":
+			if _quadro == 10:
+				_teste_demos_tela()
 		"qualidade":
 			if _quadro == 10:
 				_teste_qualidade()
@@ -2514,6 +2566,83 @@ func _teste_materiais64() -> void:
 	get_tree().quit()
 
 
+## As demonstrações (COW_ESTUDIO_TESTE=demos): abre cada uma (na pasta de usuário, apagada a cada
+## rodada), joga e tira uma foto: o golpe nos bonecos, a Ana falando, o explorador na plataforma.
+func _teste_demos_tela() -> void:
+	for id: String in ["combate", "conversa", "caverna"]:
+		abrir_demonstracao(id)
+		for i in 4:
+			await get_tree().process_frame
+		testar()
+		for i in 8:
+			await get_tree().process_frame
+		var s: CowSim = jogar.sim
+		var heroi: CowEntidade = s.todas("heroi")[0]
+		jogar.vista.hora = 15.0
+		match id:
+			"combate":
+				var alvo: CowEntidade = s.todas("boneco")[0]
+				var ap: Vector3 = alvo.props["posicao"]
+				var hp: Vector3 = heroi.props["posicao"]
+				s.mudar(heroi, "giro", rad_to_deg(atan2(ap.x - hp.x, ap.z - hp.z)))
+				s.mudar(heroi, "posicao", ap - Vector3(ap.x - hp.x, 0, ap.z - hp.z).normalized() * 1.2)
+				for i in 3:
+					s.tecla("F")
+					for k in 14:
+						await get_tree().process_frame
+				print("CHECAGEM vida do boneco: ", alvo.props.get("vida"))
+			"conversa":
+				s.interagir(heroi, s.todas("ana")[0])
+				for i in 12:
+					await get_tree().process_frame
+				print("CHECAGEM conversa: ", s.conversa.get("id", ""))
+			"caverna":
+				var ex: CowEntidade = s.todas("explorador")[0]
+				s.mudar(ex, "posicao", heroi.props["posicao"] + Vector3(4, 3, -2.5))
+				for i in 10:
+					await get_tree().process_frame
+		_foto("demo_" + id)
+		parar_jogo()
+		for i in 3:
+			await get_tree().process_frame
+	get_tree().quit()
+
+
+## O Manual (COW_ESTUDIO_TESTE=manual): o começo, uma página por objetivo, a ficha de uma caixinha, a
+## busca, e o F1 no espaço Efeitos. Só olha; não salva nada.
+func _teste_manual_tela() -> void:
+	ir_para("Mundo")
+	abrir_manual("inicio")
+	for i in 6:
+		await get_tree().process_frame
+	_foto("manual_inicio")
+	_manual.abrir("dialogos")
+	for i in 4:
+		await get_tree().process_frame
+	_foto("manual_pagina")
+	_manual.abrir("caixinha:esp.caminhar")
+	for i in 4:
+		await get_tree().process_frame
+	_foto("manual_caixinha")
+	_manual._busca.text = "quero pular"
+	_manual._mostrar_busca("quero pular")
+	for i in 4:
+		await get_tree().process_frame
+	_foto("manual_busca")
+	_manual.fechar()
+	await get_tree().process_frame
+	ir_para("Efeitos")
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_F1
+	ev.pressed = true
+	_unhandled_key_input(ev)
+	for i in 6:
+		await get_tree().process_frame
+	print("CHECAGEM F1 em Efeitos abriu: ", _manual.pagina_atual() if _manual else "nada")
+	_foto("manual_f1")
+	get_tree().quit()
+
+
 ## Desfazer geral (COW_ESTUDIO_TESTE=desfazer): muda algo em cada espaço sem desfazer próprio, desfaz,
 ## refaz e confere que o espaço se monta de novo sem erro. Só na memória.
 func _teste_desfazer_tela() -> void:
@@ -2557,49 +2686,7 @@ func _teste_volumes() -> void:
 	if OS.get_environment("COW_LUZ_ALTA") != "":
 		mundo.vista.config["qualidade"] = "alta"
 	CowConstrucao.preparar(projeto)
-	var pasta := projeto.pasta.path_join("pecas")
-	DirAccess.make_dir_recursive_absolute(pasta)
-	# ponte: rampa de 4 m, 3 m reta a 2,5 m de altura, rampa de 4 m; laje de 0,5 m; guarda-corpo
-	var ponte := Modelo.new()
-	ponte.vox = 0.25
-	for x in 44:
-		var topo := mini(mini(x + 1, 44 - x), 10)
-		for z in 8:
-			for y in range(maxi(topo - 2, 0), topo):
-				ponte.cubos[Vector3i(x, y, z)] = Modelo.valor(9, 3)
-			if (z == 0 or z == 7) and topo >= 4:
-				ponte.cubos[Vector3i(x, topo, z)] = Modelo.valor(5, 19)
-				if x % 3 == 0:
-					ponte.cubos[Vector3i(x, topo + 1, z)] = Modelo.valor(5, 19)
-	# caverna: casca de rocha 7 x 3,5 x 7 m com uma boca
-	var cav := Modelo.new()
-	cav.vox = 0.25
-	cav.forma("bola", Vector3i(0, 0, 0), Vector3i(28, 16, 28), Modelo.valor(9, 2), true)
-	for c: Vector3i in cav.cubos.keys():
-		if c.z <= -9 and absi(c.x) <= 3 and c.y >= 1 and c.y <= 9:
-			cav.cubos.erase(c)
-	for x2 in range(-12, 12):
-		for z2 in range(-12, 12):
-			if Vector2(x2 + 0.5, z2 + 0.5).length() < 12.5:
-				cav.cubos[Vector3i(x2, 0, z2)] = Modelo.valor(9, 3)
-	# ilha no alto
-	var ilha := Modelo.new()
-	ilha.vox = 0.25
-	ilha.forma("ilha", Vector3i(0, 0, 0), Vector3i(32, 18, 32), Modelo.valor(9, 2))
-	var topo_i := {}
-	for c2: Vector3i in ilha.cubos:
-		var k := Vector2i(c2.x, c2.z)
-		topo_i[k] = maxi(int(topo_i.get(k, c2.y)), c2.y)
-	for k2: Vector2i in topo_i:
-		ilha.cubos[Vector3i(k2.x, topo_i[k2], k2.y)] = Modelo.valor(10, 22)
-	for par: Array in [["ponte_teste", "Ponte (teste)", ponte], ["caverna_teste", "Caverna (teste)", cav], ["ilha_teste", "Ilha (teste)", ilha]]:
-		var cam := pasta.path_join("%s.cow.json" % par[0])
-		(par[2] as Modelo).salvar(cam)
-		projeto.pecas[par[0]] = cam
-		var md := CowProjeto.novo_modelo_vazio(par[0], par[1])
-		md["aparencia"] = par[0]
-		md["propriedades"] = [{"nome": "forma_solida", "tipo": "sim_nao", "inicial": true}]
-		projeto.modelos[par[0]] = md
+	CowDemos.pecas_volumes(projeto)
 	var w: Dictionary = projeto.mundos[mundo.mundo_id]
 	var ents: Array = w["entidades"]
 	var heroi_ent: Dictionary = {}
@@ -2616,9 +2703,9 @@ func _teste_volumes() -> void:
 				if Vector2(pe.x - onde_t.x, pe.z - onde_t.z).length() < 6.0:
 					ents.erase(e2)
 					break
-	ents.append({"modelo": "ponte_teste", "nome": "", "props": {"posicao": base + Vector3(6, 0, 0), "giro": 0.0}})
-	ents.append({"modelo": "caverna_teste", "nome": "", "props": {"posicao": base + Vector3(-6, 0, 7), "giro": 0.0}})
-	ents.append({"modelo": "ilha_teste", "nome": "", "props": {"posicao": base + Vector3(-7, 6.0, -7), "giro": 0.0}})
+	ents.append({"modelo": "ponte", "nome": "", "props": {"posicao": base + Vector3(6, 0, 0), "giro": 0.0}})
+	ents.append({"modelo": "caverna", "nome": "", "props": {"posicao": base + Vector3(-6, 0, 7), "giro": 0.0}})
+	ents.append({"modelo": "ilha", "nome": "", "props": {"posicao": base + Vector3(-7, 6.0, -7), "giro": 0.0}})
 	ents.append({"modelo": "escada", "nome": "", "props": {"posicao": base + Vector3(4, 0, -6), "giro": 0.0, "largura": 1.2, "comprimento": 4.0, "altura": 3.0}})
 	ents.append({"modelo": "piso", "nome": "", "props": {"posicao": base + Vector3(4, 3, -2.5), "giro": 0.0, "largura": 3.0, "fundo": 3.0}})
 	mundo.vista.esquecer_modelos()
