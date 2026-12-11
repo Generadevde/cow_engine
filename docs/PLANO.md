@@ -276,7 +276,8 @@ Depois disso volta o Estúdio de Mundos, na ordem de prioridade da diretriz de M
   Cada uma pode ser escondida ou travada (travada: nada nela é escolhido, mexido ou apagado sem querer;
   Terreno travado não deixa esculpir nem pintar). A camada vem da coisa, do modelo ("camada") ou é Objetos.
 - Limite que continua: o chão é um mapa de alturas (sem cavernas nem saliências). Cavernas, túneis e
-  pontes entram pela construção modular (peças de cubinhos encaixadas), não pelo chão.
+  pontes entram pela construção modular (peças de cubinhos encaixadas), não pelo chão. Desde a 0.46.0 as
+  formas do espaço Peças têm Rocha, Ilha flutuante e Túnel (arco) para isso.
 
 ### Mundos — fábrica de pincéis e carimbos (0.6.0)
 
@@ -1077,6 +1078,13 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 
 - Mundo › Pôr uma coisa: "Procurar…" filtra os modelos; ☆ marca favorito (fica em cima, salvo no
   projeto); os usados há pouco vêm logo depois; o resto embaixo.
+
+### Formas para cavernas e ilhas (0.46.0)
+
+- Peças › Formas e mudanças: "Rocha" (bola irregular, sempre igual), "Ilha flutuante" (quase plana em
+  cima, ponta de rocha embaixo) e "Túnel (arco)" (bloco com um arco aberto de um lado ao outro: túnel,
+  entrada de caverna, ponte, porta de muralha). Com "Deformar" e "Irregular" ficam do jeito que quiser;
+  no Mundo entram com "Pôr uma coisa" (altura para flutuar) e "Encaixar".
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

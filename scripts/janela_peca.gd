@@ -4,7 +4,8 @@ extends Window
 ## pirâmide, anel), transformar (mover, girar, espelhar, dobrar), deformar (torcer, afinar, curvar,
 ## irregular), cortar, juntar outra peça e fazer variações. Tudo desfaz com Ctrl + Z.
 
-const NOMES_FORMAS := {"caixa": "Caixa", "bola": "Bola", "cilindro": "Cilindro", "cone": "Cone", "piramide": "Pirâmide", "anel": "Anel"}
+const NOMES_FORMAS := {"caixa": "Caixa", "bola": "Bola", "cilindro": "Cilindro", "cone": "Cone", "piramide": "Pirâmide", "anel": "Anel",
+	"rocha": "Rocha", "ilha": "Ilha flutuante", "tunel": "Túnel (arco)"}
 
 var editor: Control  ## o editor de cubinhos (principal.gd)
 var _afeta: OptionButton

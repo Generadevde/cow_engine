@@ -64,6 +64,7 @@ func _init() -> void:
 	_teste_conversa_entre_npcs()
 	_teste_construcao_jogador()
 	_teste_liquidos()
+	_teste_formas_terreno()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -3629,3 +3630,24 @@ func _teste_liquidos() -> void:
 	var pasta := ProjectSettings.globalize_path("user://teste_liquidos")
 	p.salvar(pasta)
 	_ok(CowProjeto.abrir(pasta).liquidos.size() == 4, "os líquidos vão junto com o projeto")
+
+
+## Formas para o que o chão de alturas não faz: rocha irregular, ilha flutuante (larga em cima, ponta
+## embaixo) e túnel (arco aberto de um lado ao outro, para cavernas e pontes).
+func _teste_formas_terreno() -> void:
+	var m := Modelo.new()
+	var n := m.forma("tunel", Vector3i(0, 0, 0), Vector3i(20, 16, 20), 70)
+	var meio_vazio := not m.cubos.has(Vector3i(0, 2, 0)) and not m.cubos.has(Vector3i(-9, 2, 0)) and not m.cubos.has(Vector3i(9, 2, 0))
+	_ok(n > 0 and meio_vazio and m.cubos.has(Vector3i(0, 15, 0)) and m.cubos.has(Vector3i(0, 2, -9)), "túnel: dá para passar de um lado ao outro, com teto e paredes")
+	var ilha := Modelo.new()
+	ilha.forma("ilha", Vector3i(0, 0, 0), Vector3i(30, 20, 30), 70)
+	var em_cima := ilha.cubos.keys().filter(func(c: Vector3i) -> bool: return c.y == 14).size()
+	var embaixo := ilha.cubos.keys().filter(func(c: Vector3i) -> bool: return c.y == 2).size()
+	_ok(em_cima > embaixo * 3 and embaixo > 0, "ilha flutuante: larga em cima (%d) e ponta embaixo (%d)" % [em_cima, embaixo])
+	var r1 := Modelo.new()
+	var r2 := Modelo.new()
+	r1.forma("rocha", Vector3i(0, 0, 0), Vector3i(16, 16, 16), 70)
+	r2.forma("rocha", Vector3i(0, 0, 0), Vector3i(16, 16, 16), 70)
+	var bola := Modelo.new()
+	bola.forma("bola", Vector3i(0, 0, 0), Vector3i(16, 16, 16), 70)
+	_ok(r1.cubos.size() == r2.cubos.size() and r1.cubos.size() != bola.cubos.size(), "rocha: irregular (diferente da bola) e sempre igual")

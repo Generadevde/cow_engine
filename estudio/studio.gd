@@ -790,6 +790,9 @@ func _rodar_teste() -> void:
 		"favoritos":
 			if _quadro == 10:
 				_teste_favoritos()
+		"ilha":
+			if _quadro == 10:
+				_teste_ilha()
 		"materiais":
 			match _quadro:
 				10:
@@ -2325,6 +2328,33 @@ func _teste_conexoes() -> void:
 	for i in 20:
 		await get_tree().process_frame
 	_foto("conexoes")
+	get_tree().quit()
+
+
+## Formas para cavernas e ilhas (COW_ESTUDIO_TESTE=ilha): uma ilha flutuante com grama em cima e um
+## túnel de pedra. Não salva nada.
+func _teste_ilha() -> void:
+	ir_para("Peças")
+	for i in 6:
+		await get_tree().process_frame
+	pecas._novo(0.1)
+	var m: Modelo = pecas.vista.modelo
+	m.forma("ilha", Vector3i(0, 0, 0), Vector3i(36, 26, 36), Modelo.valor(9, 2))  # pedra, cinza
+	# a grama por cima: a casa mais alta de cada coluna
+	var topo := {}
+	for c: Vector3i in m.cubos:
+		var k := Vector2i(c.x, c.z)
+		if not topo.has(k) or c.y > topo[k]:
+			topo[k] = c.y
+	for k2: Vector2i in topo:
+		m.cubos[Vector3i(k2.x, topo[k2], k2.y)] = Modelo.valor(10, 22)  # folha, verde
+	m.forma("tunel", Vector3i(30, 0, 0), Vector3i(16, 14, 18), Modelo.valor(9, 3))
+	pecas.vista._suja = true
+	pecas._atualizar()
+	pecas.vista.enquadrar()
+	for i in 10:
+		await get_tree().process_frame
+	_foto("ilha_e_tunel")
 	get_tree().quit()
 
 

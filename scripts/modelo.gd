@@ -105,7 +105,7 @@ func _aplicar(c: Vector3i, v: int) -> void:
 ## Tudo dentro de um traço (desfaz de uma vez). "so_tinta" >= 0: mexe só nos cubinhos dessa tinta
 ## (assim dá para pintar uma parte de uma cor e mexer só nela).
 
-const FORMAS := ["caixa", "bola", "cilindro", "cone", "piramide", "anel"]
+const FORMAS := ["caixa", "bola", "cilindro", "cone", "piramide", "anel", "rocha", "ilha", "tunel"]
 
 
 ## Põe uma forma com a base em "base" (x e z no meio), do tamanho "tam" em cubinhos. Devolve quantos pôs.
@@ -154,7 +154,38 @@ static func _na_forma(tipo: String, p: Vector3, t: Vector3) -> bool:
 			var r_xz := sqrt(u * u + w * w)
 			var y2 := h * 2.0 - 1.0
 			return (r_xz - 0.65) * (r_xz - 0.65) / (0.35 * 0.35) + y2 * y2 <= 1.0
+		"rocha":
+			# uma bola irregular (pedra, rochedo, pedaço de montanha)
+			var y3 := h * 2.0 - 1.0
+			var r3 := sqrt(u * u + y3 * y3 + w * w)
+			return r3 <= 0.78 + 0.22 * _ruido3(p * 0.35)
+		"ilha":
+			# ilha flutuante: em cima quase plana, embaixo uma ponta de rocha irregular
+			var r4 := sqrt(u * u + w * w)
+			if h >= 0.62:
+				var q := (h - 0.62) / 0.38
+				return r4 <= (1.0 - q * q * 0.35) * (0.9 + 0.1 * _ruido3(p * 0.4))
+			return r4 <= pow(h / 0.62, 0.9) * (0.82 + 0.18 * _ruido3(p * 0.3))
+		"tunel":
+			# um bloco com um arco aberto de um lado ao outro (em x): túnel, caverna, ponte, porta de muralha
+			var y5 := h / 0.72
+			return w * w / (0.55 * 0.55) + y5 * y5 > 1.0
 	return true  # caixa
+
+
+## Um ruído simples de 0 a 1, sempre igual para o mesmo ponto (para as formas irregulares).
+static func _ruido3(p: Vector3) -> float:
+	var i := p.floor()
+	var f := p - i
+	f = f * f * (Vector3(3, 3, 3) - 2.0 * f)
+	var s := 0.0
+	for dz in 2:
+		for dy in 2:
+			for dx in 2:
+				var c := i + Vector3(dx, dy, dz)
+				var hsh := fposmod(sin(c.dot(Vector3(127.1, 311.7, 74.7))) * 43758.5453, 1.0)
+				s += hsh * (f.x if dx == 1 else 1.0 - f.x) * (f.y if dy == 1 else 1.0 - f.y) * (f.z if dz == 1 else 1.0 - f.z)
+	return s
 
 
 ## As casas que a mudança mexe (tudo, ou só a tinta).
