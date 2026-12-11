@@ -7,7 +7,7 @@ extends RefCounted
 ##   "entra_fluxo", "fsai": [saídas de fluxo], "pura", "evento", "f": Callable(CowPasso)}
 ## extra: {"fixo": true} (só escrito, sem fio), {"dica": "prop"|"evento"|"modelo"|"estado"|"tecla"}, {"opcoes": [...]}
 
-const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Animação", "Som", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Cenas", "Missões", "IA", "Física", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
+const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Animação", "Som", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Cenas", "Missões", "IA", "Física", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Itens", "Espaço", "Tempo"]
 const COMPARA := ["=", "≠", ">", "<", "≥", "≤"]
 
 static var _lista := {}
@@ -383,6 +383,46 @@ func _montar() -> void:
 	_op("col.sem_repetir", "Coleções", "Sem repetidos", "A lista sem itens repetidos (um conjunto).", [["lista", "lista", []]], [["lista", "lista"]], "", f_sem_repetir)
 	_op("col.ordenar", "Coleções", "Ordenar", "Do menor para o maior. Para entidades, escreva a propriedade que decide a ordem.", [["lista", "lista", []], ["propriedade", "texto", "", PROP], ["do maior para o menor", "sim_nao", false]], [["lista", "lista"]], "", f_ordenar)
 	_op("col.soma", "Coleções", "Somar a lista", "A soma e a média dos números da lista.", [["lista", "lista", []]], [["soma", "num"], ["média", "num"]], "", f_soma)
+	# Itens: ferramentas de inventário (as regras montam o inventário de cada jogo)
+	var INV := ["lista", "texto", "inventario", PROP]
+	_op("it.guardar", "Itens", "Guardar item", "Põe um item (tabela com nome e o que quiser, entidade, ou só o nome) na lista de uma entidade: completa as pilhas, abre casas novas. Limites (0 = sem limite): tamanho da pilha, número de casas, peso máximo. \"sobrou\": o que não coube.", [["entidade", "entidade", null], INV, ["item", "qualquer", ""], ["quantidade", "num", 1.0], ["pilha", "num", 99.0], ["casas", "num", 0.0], ["peso máximo", "num", 0.0], ["campo do peso", "texto", "peso"]], [["guardou", "num"], ["sobrou", "num"]], ">então", func(p: CowPasso) -> String:
+		var e := p.e("entidade")
+		var item: Variant = p.v("item")
+		var r := CowItens.guardar(p.sim, _lista_de(p, e), item, p.n("quantidade") if not (item is CowEntidade) else CowItens.qtd_de(item), p.n("pilha"), p.n("casas"), p.n("peso máximo"), p.t("campo do peso"))
+		if float(r["guardou"]) > 0.0:
+			p.sim.mudar(e, p.t("lista"), r["lista"])
+		p.sai("guardou", r["guardou"])
+		p.sai("sobrou", r["sobrou"])
+		return "então")
+	_op("it.tirar", "Itens", "Tirar item", "Tira uma quantidade de um item da lista (das últimas pilhas primeiro). \"itens\": o que saiu (para pôr em outro lugar ou soltar no chão).", [["entidade", "entidade", null], INV, ["nome", "texto", ""], ["quantidade", "num", 1.0]], [["tirou", "num"], ["itens", "lista"]], ">então", func(p: CowPasso) -> String:
+		var e := p.e("entidade")
+		var r := CowItens.tirar(p.sim, _lista_de(p, e), p.t("nome"), p.n("quantidade"))
+		if float(r["tirou"]) > 0.0:
+			p.sim.mudar(e, p.t("lista"), r["lista"])
+		p.sai("tirou", r["tirou"])
+		p.sai("itens", r["itens"])
+		return "então")
+	_op("it.quantos", "Itens", "Quantos tem", "Quantos daquele item a lista tem (somando as pilhas).", [["entidade", "entidade", null], INV, ["nome", "texto", ""]], [["quantidade", "num"]], "", func(p: CowPasso) -> Variant: return CowItens.quantos(p.sim, _lista_de(p, p.e("entidade")), p.t("nome")))
+	_op("it.peso", "Itens", "Peso da lista", "O peso de tudo (o campo de peso de cada item vezes a quantidade).", [["entidade", "entidade", null], INV, ["campo do peso", "texto", "peso"]], [["peso", "num"]], "", func(p: CowPasso) -> Variant: return CowItens.peso(p.sim, _lista_de(p, p.e("entidade")), p.t("campo do peso")))
+	_op("it.passar", "Itens", "Passar item", "Passa um item de uma entidade para outra (do baú para o jogador, para a loja), só o que couber em quem recebe (com os limites dele).", [["de", "entidade", null], ["lista de", "texto", "inventario", PROP], ["para", "entidade", null], ["lista para", "texto", "inventario", PROP], ["nome", "texto", ""], ["quantidade", "num", 1.0], ["pilha", "num", 99.0], ["casas", "num", 0.0], ["peso máximo", "num", 0.0]], [["passou", "num"]], ">então", f_passar_item)
+	_op("it.dividir", "Itens", "Dividir pilha", "Separa parte da pilha da posição (1 = a primeira) numa casa nova, no fim da lista.", [["entidade", "entidade", null], INV, ["posição", "num", 1.0], ["quantidade", "num", 1.0]], [], ">então", func(p: CowPasso) -> String:
+		var e := p.e("entidade")
+		p.sim.mudar(e, p.t("lista"), CowItens.dividir(_lista_de(p, e), int(p.n("posição")), p.n("quantidade")))
+		return "então")
+	_op("it.ordenar", "Itens", "Ordenar itens", "A lista em ordem de um campo (nome, quantidade, peso, raridade, valor...).", [["lista", "lista", []], ["campo", "texto", "nome"], ["do maior", "sim_nao", false]], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: return CowItens.ordenar(p.sim, p.l("lista"), p.t("campo"), p.b("do maior")))
+	_op("it.filtrar", "Itens", "Filtrar itens", "Só os itens em que o campo compara com o valor (categoria = arma, peso < 5).", [["lista", "lista", []], ["campo", "texto", "categoria"], ["comparação", "opcao", "=", OPS], ["valor", "qualquer", ""]], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: return CowItens.filtrar(p.sim, p.l("lista"), p.t("campo"), p.t("comparação"), p.v("valor")))
+	_op("it.tem_receita", "Itens", "Tem os ingredientes?", "Se a lista tem tudo da receita. Receita: texto (\"Madeira x2, Pedra\") ou lista de tabelas com nome e quantidade (uma linha de banco de dados). \"falta\": o que falta, em texto.", [["entidade", "entidade", null], INV, ["receita", "qualquer", "Madeira x2"]], [["sim", "sim_nao"], ["falta", "texto"]], "", func(p: CowPasso) -> Variant:
+		var f := CowItens.falta(p.sim, _lista_de(p, p.e("entidade")), p.v("receita"))
+		return {"sim": f == "", "falta": f})
+	_op("it.gastar", "Itens", "Gastar ingredientes", "Tira da lista tudo o que a receita pede, se tiver tudo (senão não tira nada e sai por \"falta\").", [["entidade", "entidade", null], INV, ["receita", "qualquer", "Madeira x2"]], [], ">gastou,falta", func(p: CowPasso) -> String:
+		var e := p.e("entidade")
+		var l := _lista_de(p, e)
+		if CowItens.falta(p.sim, l, p.v("receita")) != "":
+			return "falta"
+		for ing: Array in CowItens.ingredientes(p.v("receita")):
+			l = CowItens.tirar(p.sim, l, ing[0], float(ing[1]))["lista"]
+		p.sim.mudar(e, p.t("lista"), l)
+		return "gastou")
 	_op("col.pedaco", "Coleções", "Pedaço da lista", "Os itens da posição \"de\" até \"até\".", [["lista", "lista", []], ["de", "num", 1.0], ["até", "num", 3.0]], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: return p.l("lista").slice(maxi(int(p.n("de")) - 1, 0), maxi(int(p.n("até")), 0)))
 	_op("tab.nova", "Coleções", "Tabela", "Uma tabela com até três pares de nome e valor.", [["nome 1", "texto", ""], ["valor 1", "qualquer", null], ["nome 2", "texto", ""], ["valor 2", "qualquer", null], ["nome 3", "texto", ""], ["valor 3", "qualquer", null]], [["tabela", "tabela"]], "", f_tabela)
 	_op("tab.pegar", "Coleções", "Pegar da tabela", "O valor guardado com este nome na tabela.", [["tabela", "tabela", {}], ["nome", "texto", ""]], [["valor", "qualquer"]], "", func(p: CowPasso) -> Variant: return p.v("tabela").get(p.t("nome")) if p.v("tabela") is Dictionary else null)
@@ -934,6 +974,41 @@ func f_camada_ui(p: CowPasso) -> String:
 		if Catalogo.simples(str(c.get("nome", ""))) == nome:
 			agora = CowTela.alfa_camada(p.sim.projeto, p.sim, {"grupo": c.get("nome", "")})
 	p.sim.camadas_ui[nome] = {"de": agora, "para": clampf(p.n("transparência"), 0.0, 1.0) if p.b("aparece") else 0.0, "desde": p.sim.tempo, "segundos": maxf(p.n("segundos"), 0.0)}
+	return "então"
+
+
+## A lista de itens de uma entidade (vazia se a propriedade não é lista).
+func _lista_de(p: CowPasso, e: CowEntidade) -> Array:
+	var l: Variant = p.sim.ler(e, p.t("lista")) if e else null
+	return l if l is Array else []
+
+
+func f_passar_item(p: CowPasso) -> String:
+	var de := p.e("de")
+	var para := p.e("para")
+	if de == null or para == null:
+		p.sai("passou", 0.0)
+		return "então"
+	var l_de: Variant = p.sim.ler(de, p.t("lista de"))
+	var l_para: Variant = p.sim.ler(para, p.t("lista para"))
+	var origem: Array = l_de if l_de is Array else []
+	var destino: Array = l_para if l_para is Array else []
+	var tem := CowItens.quantos(p.sim, origem, p.t("nome"))
+	var quer := minf(p.n("quantidade"), tem)
+	var passou := 0.0
+	var tirado := CowItens.tirar(p.sim, origem, p.t("nome"), quer)
+	for it: Variant in tirado["itens"]:
+		var g := CowItens.guardar(p.sim, destino, it, CowItens.qtd_de(it), p.n("pilha"), p.n("casas"), p.n("peso máximo"))
+		destino = g["lista"]
+		passou += float(g["guardou"])
+	# o que não coube volta para quem deu
+	var volta := quer - passou
+	var nova_origem: Array = tirado["lista"]
+	if volta > 0.0 and not (tirado["itens"] as Array).is_empty():
+		nova_origem = CowItens.guardar(p.sim, nova_origem, tirado["itens"][0], volta)["lista"]
+	p.sim.mudar(de, p.t("lista de"), nova_origem)
+	p.sim.mudar(para, p.t("lista para"), destino)
+	p.sai("passou", passou)
 	return "então"
 
 

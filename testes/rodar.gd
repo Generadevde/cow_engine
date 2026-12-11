@@ -58,6 +58,7 @@ func _init() -> void:
 	_teste_biomas()
 	_teste_recortes_e_efeitos_ui()
 	_teste_climas()
+	_teste_itens()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -3312,3 +3313,44 @@ func _teste_climas() -> void:
 	CowBiblioteca.importar(dest, pac, false, true)
 	var cl_novo: String = str(dest.biomas["campo"]["climas"][1]["clima"])
 	_ok(dest.climas.size() == 2 and cl_novo == "Chuva (2)", "trazer com outro nome: o bioma passa a apontar para o clima renomeado (%s)" % cl_novo)
+
+
+## Itens: guardar com pilhas, casas e peso; tirar; contar; pesar; passar entre entidades; dividir pilha;
+## ordenar; filtrar; receitas (ter e gastar); e as caixinhas por cima.
+func _teste_itens() -> void:
+	var p := CowExemplos.projeto()
+	var s := CowSim.new(p, 1)
+	var madeira := {"nome": "Madeira", "peso": 2.0, "categoria": "material"}
+	var r := CowItens.guardar(s, [], madeira, 150.0, 64.0, 2.0)
+	_ok(r["lista"].size() == 2 and _perto(r["guardou"], 128.0) and _perto(r["sobrou"], 22.0), "guardar: pilhas de 64 em 2 casas (128 guardadas, 22 sobram)")
+	var r2 := CowItens.guardar(s, [], madeira, 10.0, 99.0, 0.0, 9.0)
+	_ok(_perto(r2["guardou"], 4.0) and _perto(r2["sobrou"], 6.0), "guardar: o peso máximo (9) deixa entrar 4 madeiras de peso 2")
+	var l: Array = CowItens.guardar(s, [], madeira, 30.0, 20.0)["lista"]
+	l = CowItens.guardar(s, l, {"nome": "Espada", "peso": 5.0, "categoria": "arma", "valor": 80.0}, 1.0)["lista"]
+	l = CowItens.guardar(s, l, {"nome": "Maçã", "peso": 0.2, "categoria": "comida", "valor": 2.0}, 5.0)["lista"]
+	_ok(_perto(CowItens.quantos(s, l, "madeira"), 30.0) and l.size() == 4, "quantos tem (somando as pilhas, sem ligar para maiúscula)")
+	_ok(_perto(CowItens.peso(s, l), 30.0 * 2.0 + 5.0 + 1.0), "peso da lista")
+	var t := CowItens.tirar(s, l, "Madeira", 25.0)
+	_ok(_perto(t["tirou"], 25.0) and _perto(CowItens.quantos(s, t["lista"], "Madeira"), 5.0) and t["lista"].size() == 3, "tirar das últimas pilhas; a pilha vazia some")
+	var d := CowItens.dividir(l, 1, 8.0)
+	_ok(d.size() == 5 and _perto(CowItens.qtd_de(d[0]), 12.0) and _perto(CowItens.qtd_de(d[4]), 8.0), "dividir a pilha (20 vira 12 e 8)")
+	var o := CowItens.ordenar(s, l, "valor", true)
+	_ok(CowItens.nome_de(s, o[0]) == "Espada", "ordenar pelo valor, do maior")
+	_ok(CowItens.filtrar(s, l, "categoria", "=", "material").size() == 2 and CowItens.filtrar(s, l, "peso", "<", 1.0).size() == 1, "filtrar por categoria e por peso")
+	_ok(CowItens.falta(s, l, "Madeira x10, Maçã x2") == "" and CowItens.falta(s, l, "Madeira x40, Ferro") == "Madeira x10, Ferro x1", "receita em texto: tem tudo, ou diz o que falta")
+	_ok(CowItens.falta(s, l, [{"nome": "Espada", "quantidade": 1.0}]) == "", "receita como linhas de banco de dados")
+	# caixinhas
+	var h := s.criar("heroi", {"posicao": Vector3.ZERO})
+	var bau := s.criar("heroi", {"posicao": Vector3(2, 0, 0)})
+	s.mudar(bau, "inventario", CowItens.guardar(s, [], madeira, 12.0)["lista"])
+	var g := CowGrafo.new()
+	var np := g.novo_no("it.passar", {"de": bau, "para": h, "nome": "Madeira", "quantidade": 10.0, "peso máximo": 14.0})
+	var q := CowQuadro.new(g, h)
+	s._correr(q, np)
+	_ok(_perto(CowItens.quantos(s, s.ler(h, "inventario"), "Madeira"), 7.0) and _perto(CowItens.quantos(s, s.ler(bau, "inventario"), "Madeira"), 5.0), "passar do baú: só o que cabe no peso (7 de 10); o resto fica no baú")
+	var ng := g.novo_no("it.gastar", {"receita": "Madeira x4"})
+	s._correr(CowQuadro.new(g, h), ng)
+	_ok(_perto(CowItens.quantos(s, s.ler(h, "inventario"), "Madeira"), 3.0), "gastar ingredientes tira a receita")
+	var ng2 := g.novo_no("it.gastar", {"receita": "Madeira x4"})
+	s._correr(CowQuadro.new(g, h), ng2)
+	_ok(_perto(CowItens.quantos(s, s.ler(h, "inventario"), "Madeira"), 3.0), "sem ingredientes, não tira nada")
