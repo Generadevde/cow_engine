@@ -2478,6 +2478,9 @@ func _teste_liquidos() -> void:
 	for i in 40:
 		await get_tree().process_frame
 	_foto("liquidos")
+	if OS.get_environment("COW_SO_NOITE") == "1":
+		get_tree().quit()
+		return
 	mundo.vista.zoom = 60.0
 	mundo.vista.zoom_alvo = 60.0
 	mundo.vista.hora = 12.0

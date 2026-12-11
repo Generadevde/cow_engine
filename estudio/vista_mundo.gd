@@ -1199,6 +1199,12 @@ func _usar_liquidos() -> void:
 		m.set_shader_parameter("liq_rapidez", par["rapidez"])
 		m.set_shader_parameter("liq_corrente", par["correnteza"])
 		m.set_shader_parameter("liq_brilho", par["brilho"])
+	for ml: ShaderMaterial in [_m_luz, _m_lote_luz]:
+		ml.set_shader_parameter("com_liquidos", com)
+		ml.set_shader_parameter("liq_ondas", par["ondas"])
+		ml.set_shader_parameter("liq_rapidez", par["rapidez"])
+		ml.set_shader_parameter("liq_corrente", par["correnteza"])
+		ml.set_shader_parameter("liq_brilho", par["brilho"])
 	_m_letras.set_shader_parameter("com_liquidos", com)
 	_m_letras.set_shader_parameter("liq_reflexo", par["reflexo"])
 	_m_letras.set_shader_parameter("liq_espuma", par["espuma"])

@@ -7,7 +7,12 @@ uniform float rugosidade[64];
 uniform float metal[64];
 uniform float emissao[64];
 uniform float transparencia[64];
-uniform int troca[64];  // materiais trocados nesta entidade (0 = não troca)
+uniform int troca[64];
+uniform float liq_ondas[64];  // líquidos (pela tinta): ondas, rapidez, correnteza e brilho próprio (lava)
+uniform float liq_rapidez[64];
+uniform vec2 liq_corrente[64];
+uniform float liq_brilho[64];
+uniform bool com_liquidos = false;  // materiais trocados nesta entidade (0 = não troca)
 uniform int tinta_troca = -1;  // >= 0: a parte inteira com esta tinta (animação, esqueleto no editor)
 uniform float realce = 0.0;
 uniform vec3 centro = vec3(0.0);
@@ -37,8 +42,8 @@ float ruido(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1, 0)), u.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), u.x), u.y);
 }
-float ondas(vec2 p) {
-	return ruido(p * vec2(1.6, 4.0) + vec2(TIME * 0.4, TIME * 0.2)) * 0.7 + ruido(p * vec2(5.0, 9.0) - vec2(TIME * 0.6, 0.0)) * 0.3;
+float ondas(vec2 p, float rap) {
+	return ruido(p * vec2(1.6, 4.0) + vec2(TIME * 0.4, TIME * 0.2) * rap) * 0.7 + ruido(p * vec2(5.0, 9.0) - vec2(TIME * 0.6, 0.0) * rap) * 0.3;
 }
 
 void vertex() {
@@ -65,13 +70,21 @@ void fragment() {
 	float e = emissao[m];
 	if (m == 14) {
 		// água: as ondas mexem a normal, e o reflexo do céu e das coisas aparece mexendo junto
-		float a = ondas(pm.xz);
-		float dx = ondas(pm.xz + vec2(0.08, 0.0)) - a;
-		float dz = ondas(pm.xz + vec2(0.0, 0.08)) - a;
-		vec3 nw = normalize(vec3(-dx * 6.0, 1.0, -dz * 6.0));
+		float rap = com_liquidos ? liq_rapidez[t] : 1.0;
+		float forca = com_liquidos ? liq_ondas[t] : 1.0;
+		vec2 q = pm.xz - (com_liquidos ? liq_corrente[t] : vec2(0.0)) * TIME;
+		float a = ondas(q, rap);
+		float dx = ondas(q + vec2(0.08, 0.0), rap) - a;
+		float dz = ondas(q + vec2(0.0, 0.08), rap) - a;
+		vec3 nw = normalize(vec3(-dx * 6.0 * forca, 1.0, -dz * 6.0 * forca));
 		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 		SPECULAR = 0.9;
 		ALBEDO = cor * nv * (0.55 + 0.6 * a);
+		if (com_liquidos && liq_brilho[t] > 0.0) {
+			// líquido que brilha sozinho (lava): acende com as ondas
+			e = max(e, liq_brilho[t] * (1.1 + 0.9 * a));
+			SPECULAR = 0.3;
+		}
 	}
 	if (e > 0.0) {
 		float tremor = 0.75 + 0.25 * h(floor(pm.xy * 14.0) + floor(TIME * 8.0));
