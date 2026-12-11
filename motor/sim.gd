@@ -69,6 +69,7 @@ var _t_povoar := 0.0
 var regioes: Array = []
 var _dentro := {}  ## id -> {nome: true}
 var _entrou_em := {}  ## id -> {nome: tempo em que entrou}
+var origem_def := {}  ## id -> a posição em "Quem existe no começo" do mundo (para testar só uma parte)
 var _prox_na_regiao := 0.0
 ## Gerando o mundo (editor): as coisas criadas não rodam as regras delas. "progresso" (0 a 1) é
 ## posto pelas caixinhas que passam pelo mundo todo; "cancelar" (posto por quem espera) para tudo.
@@ -187,7 +188,9 @@ func iniciar(mundo_id := "") -> void:
 	if aberto_ligado:
 		aberto = CowMundoAberto.new(self, mundo_id)
 		aberto.iniciar()
+	var idx_def := -1
 	for d: Dictionary in w.get("entidades", []):
+		idx_def += 1
 		if aberto_ligado and d.get("props", {}).get("posicao") is Vector3:
 			continue  # no mundo aberto, o que tem lugar vem com a região dele
 		for i in int(d.get("quantidade", 1)):
@@ -195,7 +198,9 @@ func iniciar(mundo_id := "") -> void:
 			if mid == "" or mid == CowProjeto.MUNDO:
 				avisar("No começo do jogo há uma entidade do modelo \"%s\", que não existe mais. Tire ela de \"Quem existe no começo\" ou crie o modelo." % d.get("modelo", ""))
 				continue
-			_nova_entidade(mid, d.get("props", {}).duplicate(true), str(d.get("nome", "")))
+			var nova := _nova_entidade(mid, d.get("props", {}).duplicate(true), str(d.get("nome", "")))
+			if nova:
+				origem_def[nova.id] = idx_def
 	_fila.append(["_nascer", {}, mundo, 0])
 	for id in entidades.keys():
 		_fila.append(["_nascer", {}, entidades[id], 0])
@@ -1038,6 +1043,121 @@ func bloqueio(quem: CowEntidade, pos: Vector3, raio := 0.3, y := NAN) -> CowEnti
 				return o2
 			i += 1
 	return null
+
+
+## Testar só uma parte do mundo (tudo é desta partida: o projeto não muda). "cfg":
+## "tipo": "regiao" (com "regiao"), "area" ("rect" [x0, z0, x1, z1]), "coisa" ("def": a posição em "Quem
+## existe no começo"), "ponto" ("ponto", "raio") ou "modelos" ("modelos": nomes com vírgula); "margem"
+## (metros em volta), "manter" (nomes ou modelos que ficam mesmo de fora: o que as regras precisam),
+## "nascer" (onde quem a câmera segue começa), "clima", "props" ("vida=50" por linha, em quem a câmera
+## segue), "itens" ("Espada, Poção x3" no inventário dele) e "eventos" (avisados no começo, com vírgula).
+## A hora vai antes de iniciar ("hora" em CowSim.tempo). Devolve quantas coisas ficaram.
+func so_parte(cfg: Dictionary) -> int:
+	var tipo := str(cfg.get("tipo", "regiao"))
+	var margem := float(cfg.get("margem", 0.0))
+	var seg: Variant = camera.get("seguir")
+	var manter := Array(str(cfg.get("manter", "")).split(",")).map(func(x: String) -> String: return x.strip_edges()).filter(func(x: String) -> bool: return x != "")
+	var modelos := Array(str(cfg.get("modelos", "")).split(",")).map(func(x: String) -> String: return x.strip_edges()).filter(func(x: String) -> bool: return x != "")
+	var centro_def := Vector3.INF
+	if tipo == "coisa":
+		for id0: Variant in origem_def:
+			if int(origem_def[id0]) == int(cfg.get("def", -1)) and entidades.has(id0):
+				centro_def = (entidades[id0] as CowEntidade).props.get("posicao", Vector3.ZERO)
+	var dentro := func(e: CowEntidade) -> bool:
+		var p: Vector3 = e.props["posicao"]
+		var q := Vector2(p.x, p.z)
+		match tipo:
+			"regiao":
+				var r: Dictionary = cfg.get("regiao", {})
+				return CowRegiao.contem(r, q) or (margem > 0.0 and _perto_do_contorno(r, q, margem))
+			"area":
+				var rc: Array = cfg.get("rect", [0, 0, 0, 0])
+				return q.x >= float(rc[0]) - margem and q.x <= float(rc[2]) + margem and q.y >= float(rc[1]) - margem and q.y <= float(rc[3]) + margem
+			"coisa":
+				return int(origem_def.get(e.id, -2)) == int(cfg.get("def", -1)) or (centro_def != Vector3.INF and Vector2(centro_def.x, centro_def.z).distance_to(q) <= maxf(margem, 0.0))
+			"ponto":
+				var pt: Vector3 = cfg.get("ponto", Vector3.ZERO)
+				return Vector2(pt.x, pt.z).distance_to(q) <= float(cfg.get("raio", 10.0)) + margem
+			"modelos":
+				return modelos.any(func(nm: String) -> bool: return do_modelo(e, nm))
+		return true
+	var fora := []
+	for e: CowEntidade in entidades.values():
+		if e == seg or not (e.props.get("posicao") is Vector3):
+			continue
+		if manter.any(func(nm: String) -> bool: return Catalogo.simples(e.nome) == Catalogo.simples(nm) or do_modelo(e, nm)):
+			continue
+		if not dentro.call(e):
+			fora.append(e)
+	for e2: CowEntidade in fora:
+		destruir(e2, true)
+	# onde começa quem a câmera segue
+	if seg is CowEntidade and (seg as CowEntidade).viva:
+		var se: CowEntidade = seg
+		var ps: Vector3 = se.props.get("posicao", Vector3.ZERO)
+		var nasce: Variant = cfg.get("nascer")
+		if nasce is Vector3:
+			mudar(se, "posicao", nasce)
+		elif not dentro.call(se):
+			var c := Vector3.ZERO
+			match tipo:
+				"regiao":
+					var cc := CowRegiao.centro(cfg.get("regiao", {}))
+					c = Vector3(cc.x, maxf(ps.y, float((cfg.get("regiao", {}) as Dictionary).get("baixo", 0.0))), cc.y)
+				"area":
+					var rc2: Array = cfg.get("rect", [0, 0, 0, 0])
+					c = Vector3((float(rc2[0]) + float(rc2[2])) * 0.5, ps.y, (float(rc2[1]) + float(rc2[3])) * 0.5)
+				"coisa":
+					c = (centro_def + Vector3(1.5, 0, 1.5)) if centro_def != Vector3.INF else ps
+				"ponto":
+					c = cfg.get("ponto", ps)
+				_:
+					c = ps
+			mudar(se, "posicao", c)
+		# as condições do teste: propriedades, itens e acontecimentos
+		for linha: String in str(cfg.get("props", "")).split("\n"):
+			if linha.contains("="):
+				var k := linha.get_slice("=", 0).strip_edges()
+				var vt := linha.get_slice("=", 1).strip_edges()
+				var v: Variant = vt
+				if vt.is_valid_float():
+					v = vt.to_float()
+				elif vt.to_lower() in ["sim", "verdadeiro", "true"]:
+					v = true
+				elif vt.to_lower() in ["não", "nao", "falso", "false"]:
+					v = false
+				if k != "":
+					mudar(se, k, v)
+		for it: String in str(cfg.get("itens", "")).split(","):
+			var t := it.strip_edges()
+			if t == "":
+				continue
+			var qtd := 1.0
+			var mx := t.rfind(" x")
+			if mx > 0 and t.substr(mx + 2).is_valid_float():
+				qtd = t.substr(mx + 2).to_float()
+				t = t.substr(0, mx).strip_edges()
+			var lst: Variant = ler(se, "inventario")
+			var r2 := CowItens.guardar(self, lst if lst is Array else [], t, qtd, 99.0, 0.0, 0.0, "peso")
+			mudar(se, "inventario", r2["lista"])
+	if str(cfg.get("clima", "")) != "":
+		mudar_clima(str(cfg["clima"]), 0.0, false)
+	for ev: String in str(cfg.get("eventos", "")).split(","):
+		if ev.strip_edges() != "":
+			emitir(ev.strip_edges())
+	return entidades.size()
+
+
+func _perto_do_contorno(r: Dictionary, q: Vector2, margem: float) -> bool:
+	var c := CowRegiao.contorno(r)
+	for i in c.size():
+		var a: Vector2 = c[i]
+		var b: Vector2 = c[(i + 1) % c.size()]
+		var ab := b - a
+		var t := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		if (a + ab * t).distance_to(q) <= margem:
+			return true
+	return false
 
 
 ## Testar só uma região: tira (sem "Ao ser destruído") o que tem lugar e está fora dela, menos quem a

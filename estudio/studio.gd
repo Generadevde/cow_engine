@@ -626,7 +626,8 @@ func testar(so_regiao := {}) -> void:
 	if so_regiao.is_empty():
 		avisar("Jogando \"%s\". W A S D andam, E interage, Esc para." % projeto.mundos[jogar.mundo_id].get("nome", jogar.mundo_id))
 	else:
-		avisar("Testando só a região \"%s\" (%d coisas). W A S D andam, Esc para." % [so_regiao.get("nome", ""), jogar.sim.entidades.size()])
+		var oq := str({"regiao": "a região \"%s\"" % (so_regiao.get("regiao", so_regiao) as Dictionary).get("nome", ""), "area": "a área marcada", "coisa": "a coisa escolhida", "modelos": "o grupo \"%s\"" % so_regiao.get("modelos", ""), "ponto": "o lugar escolhido"}.get(str(so_regiao.get("tipo", "regiao")), "uma parte"))
+		avisar("Testando só %s (%d coisas; o projeto não muda). W A S D andam, Esc para." % [oq, jogar.sim.entidades.size()])
 
 
 func parar_jogo() -> void:

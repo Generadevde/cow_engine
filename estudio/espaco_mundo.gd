@@ -103,6 +103,8 @@ var _seletor: OptionButton
 var _arrastando := false
 var _botao := 0
 var _escolhido := -1
+var _cond_teste := false  ## o inspetor mostra as condições do teste de uma parte
+var _marcando_nascer := false  ## o próximo clique no mapa marca onde o jogador nasce no teste
 var _t_malha := 0.0
 var _malha_suja := false
 var _desfazer: Array = []
@@ -696,6 +698,14 @@ func _comecar(pos: Vector2) -> void:
 	if (ferramenta == F.TERRENO or ferramenta == F.PINTAR) and _camada_info("Terreno").get("travada", false):
 		recado.emit("A camada Terreno está travada. Destrave em Camadas, à esquerda.")
 		_arrastando = false
+		return
+	if _marcando_nascer and no_chao != null:
+		var pn: Vector3 = no_chao
+		_cond()["nascer"] = [snappedf(pn.x, 0.1), 0.0, snappedf(pn.z, 0.1)]
+		_marcando_nascer = false
+		mudou.emit()
+		recado.emit("No teste, o jogador nasce em (%.1f, %.1f)." % [pn.x, pn.z])
+		_mostrar_dir()
 		return
 	match ferramenta:
 		F.CAMERA:
@@ -1387,6 +1397,9 @@ func _mostrar_dir() -> void:
 		_dir.remove_child(c)
 		c.queue_free()
 	var w: Dictionary = projeto.mundos[mundo_id]
+	if _cond_teste:
+		_painel_condicoes()
+		return
 	if ferramenta == F.AREA:
 		_painel_area()
 		return
@@ -1437,6 +1450,7 @@ func _mostrar_dir() -> void:
 		var mid := projeto.resolver_modelo(str(e.get("modelo", "")))
 		_dir.add_child(CowTema.titulo("Escolhido"))
 		_dir.add_child(CowTema.rotulo(projeto.modelos[mid]["nome"] if projeto.modelos.has(mid) else str(e.get("modelo")), 19))
+		_botoes_teste({"tipo": "coisa", "def": _escolhido, "margem": 8.0}, "▶ Testar só isto (e o que está a 8 m)", "Joga só com esta coisa e o que está perto dela (a margem muda em Condições do teste)")
 		_dir.add_child(CowTema.rotulo("Nome (opcional)", 13, CowTema.APAGADO))
 		_dir.add_child(CowPainelModelo._campo_texto(str(e.get("nome", "")), func(t: String) -> void:
 			e["nome"] = t
@@ -1688,6 +1702,10 @@ func _painel_area() -> void:
 		return
 	var idx := _na_area()
 	_dir.add_child(CowTema.explica("%.0f × %.0f m · %d coisas dentro%s." % [ret.size.x, ret.size.y, idx.size(), "" if _area_filtro == "" else " (só %s)" % projeto.modelos[_area_filtro]["nome"]]))
+	if _area_filtro == "":
+		_botoes_teste({"tipo": "area", "rect": [ret.position.x, ret.position.y, ret.end.x, ret.end.y]}, "▶ Testar só esta área", "Uma construção, uma masmorra, uma cena de combate: joga só com o que está dentro da área")
+	else:
+		_botoes_teste({"tipo": "modelos", "modelos": str(projeto.modelos[_area_filtro]["nome"])}, "▶ Testar só este grupo", "Joga só com as coisas deste modelo (no mundo todo)")
 	var of := OptionButton.new()
 	of.add_item("Tudo")
 	var mods := []
@@ -2661,7 +2679,7 @@ func _painel_regiao() -> void:
 			r["nome"] = t.strip_edges()
 			_sobre.queue_redraw()
 			mudou.emit(), 200, "Nome da região (as regras usam este nome)"))
-	_botao_dir("▶ Testar só esta região", "Joga o mundo só com o que está dentro dela (o resto fica de fora); quem a câmera segue começa no meio dela", func() -> void: testar_regiao.emit(r))
+	_botoes_teste({"tipo": "regiao", "regiao": r}, "▶ Testar só esta região", "Joga o mundo só com o que está dentro dela (o resto fica de fora); quem a câmera segue começa no meio dela")
 	_deslizante(_dir, "Prioridade", "Quando regiões se sobrepõem, a de prioridade maior vem primeiro", float(r.get("prioridade", 0.0)), -10.0, 10.0, 1.0, func(v: float) -> void:
 		r["prioridade"] = v
 		mudou.emit())
@@ -3653,3 +3671,97 @@ func _desl_cam(nome: String, dica: String, valor: float, de: float, ate: float, 
 		n.text = ("%.0f" if passo >= 1.0 else ("%.1f" if passo >= 0.1 else "%.2f")) % v
 		quando.call(v))
 	_dir.add_child(h)
+
+
+# --- testar só uma parte --------------------------------------------------------------------------
+
+## As condições do teste de uma parte, guardadas no mundo (só o Studio usa; o jogo não muda).
+func _cond() -> Dictionary:
+	var w: Dictionary = projeto.mundos[mundo_id]
+	if not (w.get("teste") is Dictionary):
+		w["teste"] = {"hora": -1.0, "clima": "", "props": "", "itens": "", "eventos": "", "manter": "", "margem": 0.0, "nascer": null}
+	return w["teste"]
+
+
+## "▶ Testar…" e "Condições do teste…" para uma parte.
+func _botoes_teste(parte: Dictionary, texto: String, dica: String) -> void:
+	_botao_dir(texto, dica, func() -> void:
+		var cfg := _cond().duplicate(true)
+		cfg.merge(parte, true)
+		if float(_cond().get("margem", 0.0)) > 0.0:
+			cfg["margem"] = float(_cond()["margem"])
+		var nas: Variant = _cond().get("nascer")
+		cfg["nascer"] = Vector3(float(nas[0]), float(nas[1]), float(nas[2])) if nas is Array and (nas as Array).size() >= 3 else null
+		testar_regiao.emit(cfg))
+	_botao_dir("Condições do teste…", "Onde o jogador nasce, a hora, o clima, propriedades, itens, acontecimentos e o que fica mesmo estando de fora", func() -> void:
+		_cond_teste = true
+		_mostrar_dir())
+
+
+func _painel_condicoes() -> void:
+	var c := _cond()
+	_botao_dir("‹ Voltar", "", func() -> void:
+		_cond_teste = false
+		_marcando_nascer = false
+		_mostrar_dir())
+	_dir.add_child(CowTema.titulo("Condições do teste"))
+	_dir.add_child(CowTema.explica("Valem quando você testa só uma parte (uma região, uma área, uma coisa, um grupo). O teste é uma partida à parte: o projeto não muda."))
+	var nas: Variant = c.get("nascer")
+	var tem := nas is Array and (nas as Array).size() >= 3
+	_dir.add_child(CowTema.rotulo("Jogador nasce: " + ("em (%.1f, %.1f)" % [float(nas[0]), float(nas[2])] if tem else "no meio da parte (ou onde já está, se estiver dentro)"), 13))
+	_botao_dir("Escolher no mapa onde nasce" if not _marcando_nascer else "Clique no mapa…", "O próximo clique no mundo marca o ponto", func() -> void:
+		_marcando_nascer = true
+		_mostrar_dir())
+	if tem:
+		_botao_dir("Tirar o ponto", "", func() -> void:
+			c["nascer"] = null
+			mudou.emit()
+			_mostrar_dir())
+	_desl_cond("Hora", "A hora em que o teste começa (−1 = a do jogo)", float(c.get("hora", -1.0)), -1.0, 23.5, 0.5, func(v: float) -> void: c["hora"] = v)
+	var nomes_c: Array = ["O do mundo"]
+	var ids_c: Array = [""]
+	for k: String in projeto.climas:
+		nomes_c.append(str(projeto.climas[k].get("nome", k)))
+		ids_c.append(k)
+	var oc := OptionButton.new()
+	for i in nomes_c.size():
+		oc.add_item("Clima: " + str(nomes_c[i]))
+		if str(ids_c[i]) == str(c.get("clima", "")):
+			oc.select(i)
+	oc.item_selected.connect(func(i: int) -> void:
+		c["clima"] = ids_c[i]
+		mudou.emit())
+	_dir.add_child(oc)
+	_desl_cond("Margem (m)", "Metros a mais em volta da parte (o que está perto também entra)", float(c.get("margem", 0.0)), 0.0, 60.0, 1.0, func(v: float) -> void: c["margem"] = v)
+	_texto_cond(c, "manter", "Ficam mesmo de fora", "Nomes ou modelos (com vírgula) que as regras da parte precisam: o rei que dá a missão, a porta da masmorra", false)
+	_texto_cond(c, "props", "Propriedades do jogador", "Uma por linha: vida=50, nivel=10, tem_chave=sim", true)
+	_texto_cond(c, "itens", "Itens no inventário", "Com vírgula: Espada, Poção x3, Chave", false)
+	_texto_cond(c, "eventos", "Acontecimentos no começo", "Eventos avisados logo no começo (com vírgula), para as regras ouvirem com \"Ao receber evento\": onda_de_inimigos, porta_aberta", false)
+
+
+func _desl_cond(nome: String, dica: String, valor: float, de: float, ate: float, passo: float, f: Callable) -> void:
+	_desl_cam(nome, dica, valor, de, ate, passo, func(v: float) -> void:
+		f.call(v)
+		mudou.emit())
+
+
+func _texto_cond(c: Dictionary, chave: String, nome: String, dica: String, varias: bool) -> void:
+	_dir.add_child(CowTema.rotulo(nome, 13, CowTema.APAGADO))
+	if varias:
+		var te := TextEdit.new()
+		te.text = str(c.get(chave, ""))
+		te.tooltip_text = dica
+		te.custom_minimum_size.y = 70
+		te.text_changed.connect(func() -> void:
+			c[chave] = te.text
+			mudou.emit())
+		_dir.add_child(te)
+	else:
+		var le := LineEdit.new()
+		le.text = str(c.get(chave, ""))
+		le.tooltip_text = dica
+		le.placeholder_text = dica.get_slice(":", 1).strip_edges() if dica.contains(":") else ""
+		le.text_changed.connect(func(t: String) -> void:
+			c[chave] = t
+			mudou.emit())
+		_dir.add_child(le)

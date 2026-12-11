@@ -86,7 +86,8 @@ func _ready() -> void:
 	add_child(_dica)
 
 
-## "so_regiao": testar só esta região (o resto do mundo fica de fora).
+## "so_regiao": testar só esta região (o resto do mundo fica de fora); com "tipo", é uma parte qualquer
+## com as condições do teste (CowSim.so_parte).
 func comecar(p: CowProjeto, mid: String, so_regiao := {}) -> void:
 	projeto = p
 	mundo_id = mid if p.mundos.has(mid) else p.mundo_inicial
@@ -109,8 +110,12 @@ func comecar(p: CowProjeto, mid: String, so_regiao := {}) -> void:
 		sim.camera["giro"] = float(c0.get("giro", 45.0))
 	sim.camera["cfg"] = c0
 	sim.registrou.connect(_novo_registro)
+	if so_regiao.has("tipo") and float(so_regiao.get("hora", -1.0)) >= 0.0:
+		sim.tempo = float(so_regiao["hora"]) * float(p.calendario["segundos_por_hora"])
 	sim.iniciar(mundo_id)
-	if not so_regiao.is_empty():
+	if so_regiao.has("tipo"):
+		sim.so_parte(so_regiao)
+	elif not so_regiao.is_empty():
 		sim.so_regiao(so_regiao)
 	telas.sim = sim
 	som.parar_tudo()

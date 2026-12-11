@@ -1428,7 +1428,27 @@ func _teste_o_que_faltava() -> void:
 	var n := s.so_regiao(reg)
 	_ok(n == 3 and s.mundo.props.get("mortes", 0.0) == 0.0, "testar só a região: ficaram %d (2 dentro + quem a câmera segue), sem \"Ao ser destruído\"" % n)
 	_ok((heroi.props["posicao"] as Vector3).distance_to(Vector3(5, 0, 5)) < 0.01, "quem a câmera segue começa no meio da região")
-	# fontes: trazer, estilos, usos, salvar em outra pasta leva junto
+	# testar uma parte: área, coisa, grupo, condições
+	var mk := func() -> CowSim:
+		var s2 := CowSim.new(p, 1)
+		s2.iniciar("m")
+		var h2 := s2.criar("coisa", {"posicao": Vector3(50, 0, 50)})
+		h2.nome = "Herói"
+		s2.camera["seguir"] = h2
+		return s2
+	var sa: CowSim = mk.call()
+	_ok(sa.so_parte({"tipo": "area", "rect": [0, 0, 4, 4]}) == 2, "testar só a área: a coisa dentro e o herói")
+	var sb: CowSim = mk.call()
+	_ok(sb.so_parte({"tipo": "coisa", "def": 2, "margem": 0.0}) == 2 and sb.entidades.values().any(func(e: CowEntidade) -> bool: return (e.props["posicao"] as Vector3).x == 30.0), "testar só uma coisa (a 3ª do mundo)")
+	var sc: CowSim = mk.call()
+	_ok(sc.so_parte({"tipo": "area", "rect": [0, 0, 4, 4], "manter": "Coisa"}) == 5, "\"ficam mesmo de fora\": o que as regras precisam")
+	var sd: CowSim = mk.call()
+	var n_d := sd.so_parte({"tipo": "area", "rect": [0, 0, 4, 4], "nascer": Vector3(1, 0, 3), "props": "vida=42\ntem_chave=sim", "itens": "Espada, Poção x3", "eventos": "onda"})
+	var hd: CowEntidade = sd.camera["seguir"]
+	var inv: Array = hd.props.get("inventario", [])
+	_ok(n_d == 2 and (hd.props["posicao"] as Vector3) == Vector3(1, 0, 3) and float(hd.props.get("vida", 0.0)) == 42.0 and hd.props.get("tem_chave") == true, "condições: onde nasce e propriedades")
+	_ok(inv.size() == 2 and CowItens.quantos(sd, inv, "Poção") == 3.0, "condições: itens no inventário (%s)" % str(inv))
+
 	var pf := CowProjeto.new()
 	pf.nome = "Fontes"
 	var pasta_f := OS.get_temp_dir().path_join("cow_teste_fontes_u")
