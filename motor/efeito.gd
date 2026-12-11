@@ -1,0 +1,115 @@
+class_name CowEfeito
+## Efeitos visuais feitos de camadas. Cada camada solta letras que nascem num lugar, mudam de letra,
+## de cor e de tamanho ao longo da vida, e se movem (para cima, espalhando, girando, caindo).
+## Uma linha do tempo diz quando cada camada começa e para: assim se faz "o fogo pegando".
+##
+## Efeito: {"id", "nome", "descricao", "duracao" (0 = sem fim), "luz" (força), "luz_altura", "camadas": [camada]}
+
+const CAMADA := {
+	"nome": "Camada", "inicio": 0.0, "fim": 0.0, "subida": 0.0,
+	"forma": "ponto", "raio": 0.2, "origem": [0.0, 0.1, 0.0],
+	"quantidade": 20.0, "max": 300.0, "vida": 1.0, "vida_var": 0.3,
+	"letras": "*+.", "cores": [7, 17, 14], "brilho": 1.0, "brilho_fim": 0.6,
+	"velocidade": [0.0, 1.0, 0.0], "espalhar": 0.3, "gravidade": 0.0, "giro": 0.0, "puxar": 0.0,
+	"tamanho": 0.28, "tamanho_fim": 0.2,
+}
+const FORMAS := ["ponto", "disco", "anel", "esfera", "quadrado"]
+const NOMES_FORMAS := {"ponto": "Um ponto", "disco": "Um disco no chão", "anel": "Um anel", "esfera": "Uma bola", "quadrado": "Uma área quadrada (chuva, neve)"}
+
+const PRONTOS := ["Vazio", "Fogo", "Fogo pegando", "Fumaça", "Faíscas", "Magia", "Chuva", "Explosão"]
+
+
+static func camada(d := {}) -> Dictionary:
+	var c := CAMADA.duplicate(true)
+	c.merge(d, true)
+	return c
+
+
+static func novo(id: String, nome: String, pronto := "Vazio") -> Dictionary:
+	var e := {"id": id, "nome": nome, "descricao": "", "duracao": 0.0, "luz": 0.0, "luz_altura": 0.6, "camadas": []}
+	match pronto:
+		"Vazio":
+			e["camadas"] = [camada({"nome": "Camada 1"})]
+		"Fogo":
+			e["descricao"] = "Uma chama que não apaga, com faíscas e fumaça."
+			e["luz"] = 2.6
+			e["camadas"] = [_chama(1.0), _faiscas(), _fumaca(0.0)]
+		"Fogo pegando":
+			e["descricao"] = "Começa com faíscas, vira uma chama pequena, cresce e solta fumaça."
+			e["luz"] = 2.6
+			var pequena := _chama(0.45)
+			pequena["nome"] = "Chama pequena"
+			pequena["inicio"] = 0.6
+			pequena["fim"] = 2.6
+			pequena["subida"] = 0.8
+			var cheia := _chama(1.0)
+			cheia["nome"] = "Chama cheia"
+			cheia["inicio"] = 2.0
+			cheia["subida"] = 2.0
+			var fa := _faiscas()
+			fa["quantidade"] = 14.0
+			fa["fim"] = 2.5
+			e["camadas"] = [fa, pequena, cheia, _fumaca(2.5)]
+		"Fumaça":
+			e["camadas"] = [_fumaca(0.0)]
+			e["camadas"][0]["quantidade"] = 10.0
+		"Faíscas":
+			var f := _faiscas()
+			f["quantidade"] = 24.0
+			e["camadas"] = [f]
+			e["luz"] = 0.8
+		"Magia":
+			e["descricao"] = "Um anel de brilho girando e subindo."
+			e["luz"] = 1.6
+			e["camadas"] = [camada({"nome": "Anel", "forma": "anel", "raio": 0.7, "origem": [0.0, 0.2, 0.0], "quantidade": 40.0, "vida": 1.4,
+				"letras": "*+o.", "cores": [0, 24, 27, 26], "velocidade": [0.0, 0.7, 0.0], "espalhar": 0.05, "giro": 3.0, "tamanho": 0.26, "tamanho_fim": 0.14}),
+				camada({"nome": "Brilho do meio", "forma": "esfera", "raio": 0.15, "origem": [0.0, 0.9, 0.0], "quantidade": 15.0, "vida": 0.6,
+				"letras": "@*.", "cores": [0, 24], "velocidade": [0.0, 0.2, 0.0], "espalhar": 0.6, "tamanho": 0.3})]
+		"Chuva":
+			e["descricao"] = "Chuva caindo numa área de 16 por 16 metros."
+			e["camadas"] = [camada({"nome": "Gotas", "forma": "quadrado", "raio": 8.0, "origem": [0.0, 7.0, 0.0], "quantidade": 160.0, "max": 400.0, "vida": 1.1, "vida_var": 0.1,
+				"letras": "|", "cores": [24, 25], "brilho": 0.7, "brilho_fim": 0.5, "velocidade": [0.6, -7.0, 0.0], "espalhar": 0.1, "tamanho": 0.25, "tamanho_fim": 0.25})]
+		"Explosão":
+			e["descricao"] = "Um estouro rápido. Use com \"Mostrar efeito\"."
+			e["duracao"] = 1.6
+			e["luz"] = 6.0
+			e["camadas"] = [camada({"nome": "Estouro", "forma": "esfera", "raio": 0.15, "origem": [0.0, 0.6, 0.0], "fim": 0.12, "quantidade": 1500.0, "max": 220.0, "vida": 0.6,
+				"letras": "@#*+.", "cores": [0, 7, 17, 14, 3], "brilho": 1.0, "brilho_fim": 0.3, "velocidade": [0.0, 0.5, 0.0], "espalhar": 6.0, "gravidade": 3.0, "tamanho": 0.34, "tamanho_fim": 0.18}),
+				camada({"nome": "Fumaça", "forma": "esfera", "raio": 0.5, "origem": [0.0, 0.7, 0.0], "inicio": 0.1, "fim": 0.5, "quantidade": 60.0, "vida": 1.4,
+				"letras": "O()o.", "cores": [2, 3, 4], "brilho": 0.35, "brilho_fim": 0.0, "velocidade": [0.0, 0.8, 0.0], "espalhar": 1.0, "tamanho": 0.35, "tamanho_fim": 0.5})]
+	return e
+
+
+static func _chama(forca: float) -> Dictionary:
+	return camada({"nome": "Chama", "forma": "disco", "raio": 0.25 * maxf(forca, 0.4), "origem": [0.0, 0.08, 0.0], "quantidade": 45.0 * forca, "vida": 0.75 * maxf(forca, 0.6), "vida_var": 0.3,
+		"letras": "@#*^'.", "cores": [8, 7, 17, 14, 15], "brilho": 1.0, "brilho_fim": 0.5, "velocidade": [0.0, 1.5 * maxf(forca, 0.6), 0.0],
+		"espalhar": 0.22, "puxar": 1.2, "tamanho": 0.28, "tamanho_fim": 0.16})
+
+
+static func _faiscas() -> Dictionary:
+	return camada({"nome": "Faíscas", "forma": "ponto", "origem": [0.0, 0.25, 0.0], "quantidade": 4.0, "vida": 1.3,
+		"letras": "'.", "cores": [7, 17], "brilho": 1.0, "brilho_fim": 0.4, "velocidade": [0.0, 2.2, 0.0], "espalhar": 0.9, "gravidade": 0.6, "tamanho": 0.18, "tamanho_fim": 0.14})
+
+
+static func _fumaca(inicio: float) -> Dictionary:
+	return camada({"nome": "Fumaça", "forma": "disco", "raio": 0.15, "origem": [0.0, 0.9, 0.0], "inicio": inicio, "subida": 1.0, "quantidade": 5.0, "vida": 2.6,
+		"letras": "oO()~.", "cores": [1, 2, 3], "brilho": 0.35, "brilho_fim": 0.0, "velocidade": [0.25, 0.8, 0.0], "espalhar": 0.2, "tamanho": 0.3, "tamanho_fim": 0.55})
+
+
+## O lugar (dentro da letra) de cada caractere da lista de letras. Caractere que não existe vira "*".
+static func indices_de_letras(t: String) -> PackedInt32Array:
+	var r := PackedInt32Array()
+	for ch in t:
+		var i := Catalogo.GLIFOS.find(ch)
+		r.append(i if i >= 0 else Catalogo.GLIFOS.find("*"))
+	if r.is_empty():
+		r.append(Catalogo.GLIFOS.find("*"))
+	return r
+
+
+## Proteção: soma de partículas vivas que um efeito pode ter.
+static func peso(e: Dictionary) -> float:
+	var s := 0.0
+	for c: Dictionary in e.get("camadas", []):
+		s += minf(float(c.get("quantidade", 0.0)) * float(c.get("vida", 1.0)), float(c.get("max", 300.0)))
+	return s

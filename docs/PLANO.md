@@ -247,6 +247,19 @@ Próximos passos do renderizador, nesta ordem:
 
 Depois disso volta o Estúdio de Mundos, na ordem de prioridade da diretriz de Mundos.
 
+### Efeitos visuais (0.5.1)
+
+- Espaço "Efeitos": efeitos feitos de camadas. Cada camada: onde nascem (ponto, disco, anel, bola, área),
+  quantas por segundo e quanto vivem, letras e cores ao longo da vida, tamanho e brilho do começo ao fim,
+  movimento (sobe, vento, espalha, peso, gira, puxa ao meio) e quando começa, para e cresce. Linha do tempo
+  com as camadas, prévia ao vivo, modelos para começar (fogo, fogo pegando, fumaça, faíscas, magia, chuva,
+  explosão) que depois se muda à vontade.
+- No mundo: a propriedade "efeito" de um modelo prende o efeito na entidade (a fogueira do exemplo tem fogo);
+  caixinhas "Mostrar efeito" (uma vez, num ponto ou numa entidade, podendo seguir) e "Prender efeito".
+- O efeito ilumina em volta (luz de verdade) e as letras dele são desenhadas pelo passo das letras.
+- Proteções: no máximo 2500 letras por efeito e 200 efeitos soltos ao mesmo tempo; aviso no painel quando
+  um efeito passa de 1500 letras.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

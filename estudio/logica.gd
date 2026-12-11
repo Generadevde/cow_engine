@@ -426,6 +426,10 @@ func _sugestoes(dica: String) -> Array:
 		"tecla":
 			for t in ["E", "F", "Q", "R", "ESPAÇO", "1", "2", "3", "SHIFT", "ENTER", "TAB"]:
 				r.append([t, t])
+		"efeito":
+			for k: String in projeto.efeitos:
+				var nm: String = projeto.efeitos[k].get("nome", k)
+				r.append([nm, nm])
 		"material":
 			for id: int in Catalogo.ids():
 				var nm: String = Catalogo.material(id)["nome"]

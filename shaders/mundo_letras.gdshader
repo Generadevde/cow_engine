@@ -91,7 +91,7 @@ vec3 celula(vec2 pix, vec2 grade) {
 		// partícula de efeito: a letra vem pronta; o brilho vem nos 2 bits do fogo
 		g = int(texture(dados, uvc).g * 63.0 + 0.5);
 		cor = paleta[t] * mix(0.35, 1.45, fogo);
-		cheio = 0.08 + 0.3 * fogo;
+		cheio = 0.02 + 0.07 * fogo;
 	} else if (m == 30) {
 		g = CAPIM[int(mod(rnd * 6.0 + floor(h1(cel + 7.0) * 2.0 + sin(TIME * 1.3 + cel.x * 0.2 + cel.y * 0.3) * 0.8), 6.0))];
 		if (rnd < 0.40) g = 0;

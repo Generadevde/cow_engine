@@ -15,7 +15,7 @@ const ACOES := {
 	"ent.interagir": "{quem_eu} interage com {alvo}", "com.emitir": "Avisar {evento} para {para_todos}",
 	"com.registrar": "Mostrar no registro: {texto}", "esp.mover": "Mover {entidade_eu} para {direção}, andando {distância} m",
 	"esp.ir_para": "Andar {passo} m em direção a {destino}", "esp.colocar": "Pôr {entidade_eu} em {ponto}",
-	"jog.camera": "A câmera passa a seguir {entidade_eu}", "jog.zoom": "Zoom da câmera: {modo} {valor}", "jog.material": "Desenhar {de} como {para}{de_entidade}", "jog.aparencia": "Trocar a aparência{de_entidade} para {peça}",
+	"jog.camera": "A câmera passa a seguir {entidade_eu}", "jog.zoom": "Zoom da câmera: {modo} {valor}", "jog.material": "Desenhar {de} como {para}{de_entidade}", "fx.mostrar": "Mostrar o efeito {efeito}", "fx.prender": "Prender o efeito {efeito}{de_entidade}", "jog.aparencia": "Trocar a aparência{de_entidade} para {peça}",
 }
 
 const VALORES := {

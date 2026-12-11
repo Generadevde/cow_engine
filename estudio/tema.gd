@@ -17,6 +17,7 @@ const CORES_CATEGORIA := {
 	"Eventos": Color("f2b84b"), "Controle": Color("c9d1ca"), "Dados": Color("5fc4b8"), "Entidades": Color("86d39a"),
 	"Comunicação": Color("e98fb5"), "Matemática": Color("7fb6f2"), "Lógica": Color("e0675c"), "Texto": Color("e9a0c0"),
 	"Coleções": Color("e8cd5a"), "Espaço": Color("b392f0"), "Tempo": Color("6fd0e8"), "Caixinha": Color("f2b84b"),
+	"Jogador": Color("f29c6b"), "Visual": Color("ff7ad9"),
 }
 
 

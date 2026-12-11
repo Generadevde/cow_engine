@@ -24,6 +24,7 @@ func _init() -> void:
 	_teste_frase()
 	_teste_zoom()
 	_teste_materiais()
+	_teste_efeitos()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
 		var pasta := ProjectSettings.globalize_path("res://projetos/exemplo")
@@ -534,3 +535,47 @@ func _teste_materiais() -> void:
 	_ok(p2 != null and Catalogo.id_de("Pedra quente") == 18 and Catalogo.tinta(28)["nome"] == "Lava", "materiais e cores salvos e reabertos")
 	Catalogo.do_projeto = {}
 	Catalogo.cores_do_projeto = {}
+
+
+func _teste_efeitos() -> void:
+	var p := CowProjeto.new()
+	p.efeitos["faisca"] = CowEfeito.novo("faisca", "Faíscas azuis", "Faíscas")
+	p.efeitos["boom"] = CowEfeito.novo("boom", "Explosão", "Explosão")
+	_ok(not p.resolver_efeito("faiscas AZUIS").is_empty() and not p.resolver_efeito("boom").is_empty(), "acha efeito pelo nome ou id")
+	_ok(CowEfeito.peso(p.efeitos["boom"]) <= 400.0, "a explosão pronta tem um limite de letras: %d" % int(CowEfeito.peso(p.efeitos["boom"])))
+	var m := CowProjeto.novo_modelo_vazio("mago", "Mago")
+	m["regras"] = ["mago"]
+	p.modelos["mago"] = m
+	var g := CowGrafo.new()
+	g.id = "mago"
+	var nasce := g.novo_no("ev.nascer")
+	var mostra := g.novo_no("fx.mostrar", {"efeito": "Explosão", "duração": 2.0})
+	var prende := g.novo_no("fx.prender", {"efeito": "faisca"})
+	var errado := g.novo_no("fx.mostrar", {"efeito": "não existe"})
+	g.ligar(nasce, "então", mostra, ">")
+	g.ligar(mostra, "então", prende, ">")
+	g.ligar(prende, "então", errado, ">")
+	p.regras["mago"] = g
+	var s := CowSim.new(p)
+	var e := s.criar("mago", {"posicao": Vector3(2, 0, 3)})
+	s.avancar(0.1)
+	_ok(s.visuais.size() == 1 and s.visuais[0]["efeito"] == "Explosão" and s.visuais[0]["ponto"] == Vector3(2, 0, 3), "Mostrar efeito pede para a tela, no lugar da entidade: %s" % str(s.visuais))
+	_ok(e.props.get("efeito") == "faisca", "Prender efeito põe a propriedade efeito")
+	_ok(s.avisos.any(func(a: Dictionary) -> bool: return str(a["texto"]).contains("não existe")), "efeito que não existe vira aviso em português")
+	var pasta := OS.get_temp_dir().path_join("cow_teste_efeitos")
+	p.salvar(pasta)
+	var p2 := CowProjeto.abrir(pasta)
+	_ok(p2 != null and p2.efeitos.size() == 2 and (p2.efeitos["boom"]["camadas"] as Array).size() == 2, "efeitos salvos e reabertos")
+	# as partículas andam e acabam
+	var fx := CowParticulas.new()
+	fx.montar(p.efeitos["boom"])
+	for i in 6:
+		fx.passo(1.0 / 30.0)
+	var vivas := 0
+	for k: Dictionary in fx._camadas:
+		vivas += k["p"].size()
+	_ok(vivas > 50, "a explosão soltou letras: %d" % vivas)
+	for i in 120:
+		fx.passo(1.0 / 30.0)
+	_ok(fx.acabou(), "a explosão acaba sozinha")
+	fx.free()

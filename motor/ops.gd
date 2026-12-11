@@ -7,7 +7,7 @@ extends RefCounted
 ##   "entra_fluxo", "fsai": [saídas de fluxo], "pura", "evento", "f": Callable(CowPasso)}
 ## extra: {"fixo": true} (só escrito, sem fio), {"dica": "prop"|"evento"|"modelo"|"estado"|"tecla"}, {"opcoes": [...]}
 
-const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
+const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Visual", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Espaço", "Tempo"]
 const COMPARA := ["=", "≠", ">", "<", "≥", "≤"]
 
 static var _lista := {}
@@ -135,6 +135,9 @@ func _montar() -> void:
 	_op("jog.zoom", "Jogador", "Zoom da câmera", "Aproxima ou afasta a câmera. \"modo\": ver (a tela passa a mostrar tantos metros), aproximar ou afastar (tantas vezes). Respeita os limites de \"Letras e zoom\".", [["modo", "opcao", "ver", {"opcoes": ["ver", "aproximar", "afastar"]}], ["valor", "num", 16.0]], [], ">então", f_zoom)
 	_op("jog.zoom_agora", "Jogador", "Zoom agora", "Quantos metros a tela mostra agora (o zoom pedido).", [], [["metros", "num"]], "", func(p: CowPasso) -> Variant: return float(p.sim.camera.get("zoom", 16.0)))
 	_op("jog.material", "Jogador", "Trocar material", "Na aparência desta entidade, um material passa a ser desenhado como outro (ex.: Pedra vira Pedra quente). Para desfazer, troque pelo mesmo.", [["entidade", "entidade", null], ["de", "texto", "", MAT], ["para", "texto", "", MAT]], [], ">então", f_trocar_material)
+	var EF := {"dica": "efeito"}
+	_op("fx.mostrar", "Visual", "Mostrar efeito", "Solta um efeito (do espaço Efeitos) uma vez. Ligue uma entidade para ele nascer nela, ou um ponto. \"seguir\": o efeito anda junto com a entidade. Duração 0 = a do efeito.", [["efeito", "texto", "", EF], ["entidade", "entidade", null], ["ponto", "ponto", null], ["seguir", "sim_nao", false], ["duração", "num", 0.0]], [], ">então", f_mostrar_efeito)
+	_op("fx.prender", "Visual", "Prender efeito", "A entidade passa a ter este efeito o tempo todo (fogo numa tocha, aura num herói). Vazio tira o efeito.", [["entidade", "entidade", null], ["efeito", "texto", "", EF]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "efeito", p.t("efeito")); return "então")
 	_op("jog.camera", "Jogador", "Câmera seguir", "A câmera passa a acompanhar esta entidade.", [["entidade", "entidade", null], ["zoom", "num", 14.0]], [], ">então", func(p: CowPasso) -> String: p.sim.camera["seguir"] = p.e("entidade"); p.sim.camera["zoom"] = p.n("zoom"); return "então")
 	_op("jog.aparencia", "Jogador", "Mudar aparência", "Troca a peça de cubinhos que desenha a entidade (ex.: árvore vira toco). Vazio volta para a do modelo.", [["entidade", "entidade", null], ["peça", "texto", "", {"dica": "peca"}]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "aparencia", p.t("peça")); return "então")
 
@@ -233,6 +236,26 @@ func f_trocar_material(p: CowPasso) -> String:
 	else:
 		t[str(de)] = para
 	p.sim.mudar(e, "troca_material", t)
+	return "então"
+
+
+func f_mostrar_efeito(p: CowPasso) -> String:
+	var nome := p.t("efeito")
+	if p.sim.projeto.resolver_efeito(nome).is_empty():
+		p.avisar("Mostrar efeito: não achei o efeito \"%s\" (veja o espaço Efeitos)." % nome)
+		return "então"
+	var pedido := {"efeito": nome, "duracao": p.n("duração"), "seguir": p.b("seguir")}
+	var pt: Variant = p.v("ponto")
+	if p.ligada("ponto") and pt is Vector3:
+		pedido["ponto"] = pt
+	else:
+		var e: CowEntidade = p.e("entidade")
+		if e:
+			pedido["entidade"] = e
+			pedido["ponto"] = e.props.get("posicao", Vector3.ZERO)
+	p.sim.visuais.append(pedido)
+	if p.sim.visuais.size() > 500:
+		p.sim.visuais.pop_front()
 	return "então"
 
 

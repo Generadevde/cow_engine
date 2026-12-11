@@ -9,6 +9,7 @@ const INTERVALO_COPIA := 300.0
 const MAX_COPIAS := 15
 
 var materiais: CowMateriais
+var efeitos: CowEfeitos
 var projeto: CowProjeto
 var logica: CowLogica
 var mundo: CowEspacoMundo
@@ -79,6 +80,12 @@ func _ready() -> void:
 		_materiais_mudaram())
 	materiais.recado.connect(avisar)
 	_conteudo.add_child(materiais)
+	efeitos = CowEfeitos.new()
+	efeitos.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	efeitos.visible = false
+	efeitos.mudou.connect(func() -> void: _sujo = true)
+	efeitos.recado.connect(avisar)
+	_conteudo.add_child(efeitos)
 	mundo = CowEspacoMundo.new()
 	mundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mundo.mudou.connect(func() -> void: _sujo = true)
@@ -116,7 +123,7 @@ func _barra() -> Control:
 	fundo_nav.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.FUNDO, Color.TRANSPARENT, 10, 2))
 	fundo_nav.add_child(nav)
 	hb.add_child(fundo_nav)
-	for nome in ["Peças", "Materiais", "Mundo", "Lógica"]:
+	for nome in ["Peças", "Materiais", "Efeitos", "Mundo", "Lógica"]:
 		var b := Button.new()
 		b.text = nome
 		b.toggle_mode = true
@@ -124,6 +131,7 @@ func _barra() -> Control:
 		b.custom_minimum_size = Vector2(88, 36)
 		b.tooltip_text = {"Peças": "Montar peças com cubinhos: personagens, árvores, casas, objetos.",
 			"Materiais": "Criar materiais (quais letras e como reagem à luz) e cores.",
+			"Efeitos": "Fogo, fumaça, magia, explosões: efeitos feitos de camadas de letras.",
 			"Mundo": "Pintar o chão, levantar morros e pôr as coisas no lugar.",
 			"Lógica": "As regras do jogo com caixinhas, e o laboratório para testar."}[nome]
 		b.add_theme_stylebox_override("normal", CowTema.caixa(Color.TRANSPARENT, Color.TRANSPARENT, 8, 8))
@@ -200,6 +208,7 @@ func ir_para(nome: String) -> void:
 	logica.visible = nome == "Lógica"
 	mundo.visible = nome == "Mundo"
 	materiais.visible = nome == "Materiais"
+	efeitos.visible = nome == "Efeitos"
 	jogar.visible = nome == "Jogar"
 	if nome == "Mundo":
 		mundo.vista.sincronizar([])
@@ -230,6 +239,7 @@ func abrir(pasta: String) -> void:
 	_gravar_ultimo(pasta)
 	mundo.usar_projeto(p)
 	materiais.usar_projeto(p)
+	efeitos.usar_projeto(p)
 	_materiais_mudaram()
 	logica.mundo_id = mundo.mundo_id
 	logica.usar_projeto(p)
@@ -554,6 +564,9 @@ func _rodar_teste() -> void:
 		"agua":
 			if _quadro == 10:
 				_teste_agua()
+		"efeitos":
+			if _quadro == 10:
+				_teste_efeitos()
 		"materiais":
 			match _quadro:
 				10:
@@ -704,4 +717,31 @@ func _teste_agua() -> void:
 		for i in 6:
 			await get_tree().process_frame
 		_foto(c[0])
+	get_tree().quit()
+
+
+## Fotos do espaço Efeitos e do fogo no mundo (COW_ESTUDIO_TESTE=efeitos).
+func _teste_efeitos() -> void:
+	ir_para("Efeitos")
+	for i in 40:
+		await get_tree().process_frame
+	_foto("efeitos_fogo")
+	efeitos.novo_efeito("Magia")
+	for i in 40:
+		await get_tree().process_frame
+	_foto("efeitos_magia")
+	efeitos.novo_efeito("Explosão")
+	for i in 8:
+		await get_tree().process_frame
+	_foto("efeitos_explosao")
+	ir_para("Mundo")
+	var v := mundo.vista
+	for e: Dictionary in mundo._entidades():
+		if e.get("modelo") == "fogueira":
+			v.alvo = e["props"]["posicao"]
+	v.pular_zoom(9.0)
+	v.hora = 21.0
+	for i in 40:
+		await get_tree().process_frame
+	_foto("efeitos_mundo_noite")
 	get_tree().quit()

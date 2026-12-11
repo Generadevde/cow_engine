@@ -142,6 +142,12 @@ func _process(delta: float) -> void:
 	sim.teclas = _apertadas.duplicate()
 	sim.avancar(minf(delta, 0.1))
 	vista.sincronizar(sim.entidades.values())
+	# efeitos pedidos pelas regras (caixinha Mostrar efeito)
+	for r: Dictionary in sim.visuais:
+		var pos: Vector3 = r.get("ponto", Vector3.ZERO)
+		var onde := Vector3(pos.x, (vista.terreno.altura_em(pos.x, pos.z) if vista.terreno else 0.0) + pos.y, pos.z)
+		vista.soltar_efeito(projeto.resolver_efeito(str(r["efeito"])), onde, float(r.get("duracao", 0.0)), r.get("entidade") if r.get("seguir", false) else null)
+	sim.visuais.clear()
 	vista.hora = fposmod(sim.tempo / float(projeto.calendario["segundos_por_hora"]), float(projeto.calendario["horas_por_dia"]))
 	var seg: Variant = sim.camera.get("seguir")
 	var foco := Vector3.ZERO

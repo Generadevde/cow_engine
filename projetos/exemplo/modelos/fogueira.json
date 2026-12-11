@@ -11,6 +11,11 @@
 			"min": 0.0,
 			"nome": "luz",
 			"tipo": "num"
+		},
+		{
+			"inicial": "fogo",
+			"nome": "efeito",
+			"tipo": "texto"
 		}
 	],
 	"regras": []

@@ -57,11 +57,14 @@ static func _aventura(p: CowProjeto) -> void:
 	pin["herda"] = "arvore"
 	pin["aparencia"] = "pinheiro"
 	p.modelos["pinheiro"] = pin
-	for d in [["pedra", "Pedra", "pedra", []], ["fogueira", "Fogueira", "fogueira", [_pr("luz", "num", 3.0, 0.0)]], ["casa", "Casa", "casa", []]]:
+	for d in [["pedra", "Pedra", "pedra", []], ["fogueira", "Fogueira", "fogueira", [_pr("luz", "num", 3.0, 0.0), _pr("efeito", "texto", "fogo")]], ["casa", "Casa", "casa", []]]:
 		var m := CowProjeto.novo_modelo_vazio(d[0], d[1])
 		m["aparencia"] = d[2]
 		m["propriedades"] = d[3]
 		p.modelos[d[0]] = m
+
+	# um efeito de fogo de exemplo (espaço Efeitos), preso na fogueira pela propriedade "efeito"
+	p.efeitos["fogo"] = CowEfeito.novo("fogo", "Fogo", "Fogo")
 
 	# andar com o teclado e a câmera seguir
 	var g := CowGrafo.new()

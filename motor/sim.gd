@@ -24,6 +24,8 @@ var abortado := false
 ## O que o jogador está apertando (o jogo preenche a cada quadro) e o que a câmera faz.
 var teclas := {}  ## nome da tecla em maiúsculas -> true
 var camera := {"seguir": null, "zoom": 14.0, "giro": 45.0}
+## Pedidos para a tela (efeitos para mostrar uma vez). Quem desenha lê e esvazia.
+var visuais: Array = []
 
 ## Para o laboratório
 var rastrear := false

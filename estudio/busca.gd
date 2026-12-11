@@ -33,6 +33,8 @@ const GRUPOS := [
 		["com.emitir", "ent.interagir", "com.registrar"]],
 	["Jogador e câmera", "Teclado, a direção das setas, o que a câmera segue e o zoom.",
 		["jog.direcao", "jog.tecla", "jog.camera", "jog.zoom", "jog.zoom_agora", "jog.material", "jog.aparencia"]],
+	["Efeitos e aparência", "Fogo, fumaça, magia, trocar material e aparência.",
+		["fx.mostrar", "fx.prender", "jog.material", "jog.aparencia"]],
 	["Listas e tabelas", "Guardar e mexer em vários valores juntos.",
 		["col.lista", "col.mais", "col.menos", "col.tamanho", "col.item", "col.contem", "col.sortear", "col.embaralhar", "col.ordenar", "col.soma", "col.juntar", "col.sem_repetir", "col.posicao", "col.pedaco", "tab.nova", "tab.pegar", "tab.por", "tab.nomes"]],
 ]
@@ -83,8 +85,8 @@ const INTENCOES := {
 	"conta": ["mat.formula", "mat.somar", "mat.multiplicar"], "calcul": ["mat.formula"], "formula": ["mat.formula"], "porcent": ["mat.porcentagem", "ctl.chance"], "metade": ["mat.dividir", "mat.porcentagem"],
 	"estado": ["ctl.mudar_estado", "ev.entrar_estado", "ev.sair_estado"], "modo": ["ctl.mudar_estado"], "dorm": ["ctl.mudar_estado", "ev.entrar_estado"],
 	"tecla": ["ev.tecla", "jog.tecla"], "machuc": ["dado.somar"], "dano": ["dado.somar"], "ferir": ["dado.somar"], "curar": ["dado.somar", "dado.mudar"],
-	"explos": ["ent.destruir", "esp.perto", "com.emitir"], "atac": ["esp.mais_perto", "dado.somar", "ent.interagir"], "comer": ["dado.somar", "ev.receber"],
-	"crescer": ["dado.somar", "ev.cada", "jog.aparencia"], "visual": ["jog.aparencia"], "aparencia": ["jog.aparencia"], "camera": ["jog.camera", "jog.zoom"], "zoom": ["jog.zoom", "jog.zoom_agora"], "material": ["jog.material"], "temperatura": ["jog.material", "ev.mudou"], "brilh": ["jog.material"], "aproxim": ["jog.zoom"], "afast": ["jog.zoom"],
+	"explos": ["fx.mostrar", "ent.destruir", "esp.perto", "com.emitir"], "atac": ["esp.mais_perto", "dado.somar", "ent.interagir"], "comer": ["dado.somar", "ev.receber"],
+	"crescer": ["dado.somar", "ev.cada", "jog.aparencia"], "visual": ["jog.aparencia"], "aparencia": ["jog.aparencia"], "camera": ["jog.camera", "jog.zoom"], "zoom": ["jog.zoom", "jog.zoom_agora"], "material": ["jog.material"], "efeito": ["fx.mostrar", "fx.prender"], "fogo": ["fx.mostrar", "fx.prender"], "fumaca": ["fx.mostrar"], "magia": ["fx.mostrar", "fx.prender"], "particula": ["fx.mostrar"], "aura": ["fx.prender"], "temperatura": ["jog.material", "ev.mudou"], "brilh": ["jog.material"], "aproxim": ["jog.zoom"], "afast": ["jog.zoom"],
 	"teclado": ["jog.direcao", "jog.tecla", "ev.tecla"], "ovo": ["ent.criar", "ctl.chance"], "plant": ["ev.novo_dia", "dado.somar", "ent.criar"], "apert": ["ev.tecla"], "botao": ["ev.tecla"], "jogador": ["ev.tecla", "ev.interagir"],
 	"interag": ["ev.interagir", "ent.interagir"], "tocar": ["ev.interagir"], "usar": ["ev.interagir", "ent.interagir"], "convers": ["ev.interagir"],
 }

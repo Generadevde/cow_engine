@@ -26,6 +26,8 @@ var letras := LETRAS_PADRAO.duplicate()
 ## Materiais e cores do projeto (por cima dos prontos do catálogo). id -> campos; índice -> {"nome", "cor"}.
 var materiais := {}
 var cores := {}
+## Efeitos visuais (espaço Efeitos): id -> efeito (veja CowEfeito).
+var efeitos := {}
 var modelos := {}  ## id -> Dictionary
 var regras := {}  ## id -> CowGrafo
 var caixinhas := {}  ## id -> CowGrafo
@@ -128,6 +130,19 @@ func descendentes(modelo_id: String) -> Array:
 
 
 ## Acha o modelo pelo id ou pelo nome, sem ligar para maiúsculas e acentos ("Pessoa" acha "pessoa").
+## Um efeito pelo id ou pelo nome (sem ligar para maiúsculas e acentos). Vazio se não existe.
+func resolver_efeito(texto: String) -> Dictionary:
+	if texto == "":
+		return {}
+	if efeitos.has(texto):
+		return efeitos[texto]
+	var alvo := id_de(texto, {})
+	for k: String in efeitos:
+		if k == alvo or id_de(str(efeitos[k].get("nome", "")), {}) == alvo:
+			return efeitos[k]
+	return {}
+
+
 func resolver_modelo(texto: String) -> String:
 	if modelos.has(texto):
 		return texto
@@ -350,7 +365,7 @@ func salvar(destino := "") -> bool:
 	for sub in ["modelos", "regras", "caixinhas", "mundos", "pecas"]:
 		DirAccess.make_dir_recursive_absolute(pasta.path_join(sub))
 	var cab := {"formato": 1, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial, "letras": letras,
-		"materiais": _materiais_json(), "cores": _cores_json(),
+		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos,
 		"mundo": CowTipos.para_json(modelos[MUNDO])}
 	if not _gravar(pasta.path_join("projeto.cow.json"), cab):
 		return false
@@ -386,6 +401,8 @@ static func abrir(origem: String) -> CowProjeto:
 		var c: Dictionary = cab["cores"][k]
 		var rgb: Array = c.get("cor", [1, 1, 1])
 		p.cores[int(k)] = {"nome": str(c.get("nome", "Cor")), "cor": Color(rgb[0], rgb[1], rgb[2])}
+	for k: String in cab.get("efeitos", {}):
+		p.efeitos[k] = cab["efeitos"][k]
 	p.aplicar_catalogo()
 	if cab.has("mundo"):
 		p.modelos[MUNDO] = _modelo_limpo(CowTipos.de_json(cab["mundo"]))

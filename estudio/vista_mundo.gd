@@ -39,6 +39,9 @@ var _env_luz: Environment
 var _m_luz: ShaderMaterial
 var _chao_luz: MeshInstance3D
 var _luzes := PackedVector4Array()
+var _luzes_fx := PackedVector4Array()  ## luzes dos efeitos, refeitas a cada quadro
+var _fx_presos := {}  ## chave da entidade -> CowParticulas (propriedade "efeito")
+var _fx_soltos: Array = []  ## [CowParticulas, entidade a seguir ou null]
 var _sombras := PackedVector4Array()
 
 
@@ -262,10 +265,13 @@ func sincronizar(lista: Array) -> void:
 		var pos: Vector3 = props["posicao"]
 		var y := terreno.altura_em(pos.x, pos.z) if terreno else 0.0
 		var onde := Vector3(pos.x, y + pos.y, pos.z)
-		var luz := float(props.get("luz", 0.0)) if (props.get("luz") is float) else 0.0
+		var luz_v: Variant = _prop(modelo, props, "luz")
+		var luz := float(luz_v) if luz_v is float else 0.0
 		if luz > 0.0 and _luzes.size() < 8:
 			_luzes.append(Vector4(onde.x, onde.y + 0.8, onde.z, luz))
 		vistos[chave] = true
+		var ef_v: Variant = _prop(modelo, props, "efeito")
+		_efeito_preso(chave, ef_v if ef_v is String else "", onde)
 		if peca == "":
 			continue
 		var o: Dictionary = _objs.get(chave, {})
@@ -317,11 +323,108 @@ func sincronizar(lista: Array) -> void:
 		o["mat_luz"].set_shader_parameter("realce", 0.25 if chave == escolhido else 0.0)
 		if _sombras.size() < 64:
 			_sombras.append(Vector4(onde.x, onde.z, o["raio"] * esc, 0.5))
+	for k in _fx_presos.keys():
+		if not vistos.has(k):
+			_fx_presos[k].queue_free()
+			_fx_presos.erase(k)
 	for k in _objs.keys():
 		if not vistos.has(k):
 			_objs[k]["no"].queue_free()
 			_objs[k]["luz"].queue_free()
 			_objs.erase(k)
+
+
+## Uma propriedade da entidade; se ela não tem (editando o mundo), o valor inicial do modelo.
+func _prop(modelo: String, props: Dictionary, nome: String) -> Variant:
+	if props.has(nome):
+		return props[nome]
+	if projeto == null or modelo == "":
+		return null
+	var p := projeto.propriedade(modelo, nome)
+	return p.get("inicial") if not p.is_empty() else null
+
+
+func _efeito_preso(chave: Variant, nome: String, onde: Vector3) -> void:
+	var atual: CowParticulas = _fx_presos.get(chave)
+	if atual and atual.get_meta("nome", "") != nome:
+		atual.queue_free()
+		_fx_presos.erase(chave)
+		atual = null
+	if nome == "" or projeto == null:
+		return
+	if atual == null:
+		var ef := projeto.resolver_efeito(nome)
+		if ef.is_empty():
+			return
+		atual = _novo_fx(ef, 0.0)
+		atual.set_meta("nome", nome)
+		_fx_presos[chave] = atual
+	atual.position = onde
+
+
+func _novo_fx(ef: Dictionary, dur: float) -> CowParticulas:
+	var fx := CowParticulas.new()
+	fx.montar(ef, dur)
+	for c in fx.get_children():
+		if c is GeometryInstance3D:
+			c.layers = 1
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tela.add_child(fx)
+	return fx
+
+
+## Solta um efeito uma vez num ponto do mundo (ou seguindo uma entidade).
+func soltar_efeito(ef: Dictionary, onde: Vector3, dur := 0.0, seguir: Variant = null) -> void:
+	if ef.is_empty() or _fx_soltos.size() > 200:
+		return
+	var fx := _novo_fx(ef, dur)
+	if float(ef.get("duracao", 0.0)) <= 0.0 and dur <= 0.0:
+		fx.duracao = 3.0
+	fx.position = onde
+	_fx_soltos.append([fx, seguir])
+
+
+## Reinicia um efeito preso (para a prévia do espaço Efeitos).
+func recomecar_efeitos() -> void:
+	for fx: CowParticulas in _fx_presos.values():
+		fx.queue_free()
+	_fx_presos.clear()
+
+
+func _passo_efeitos(delta: float) -> void:
+	var dt := minf(delta, 0.1)
+	_luzes_fx = PackedVector4Array()
+	for fx: CowParticulas in _fx_presos.values():
+		fx.passo(dt)
+		var l := fx.luz()
+		if l > 0.05:
+			_luzes_fx.append(Vector4(fx.position.x, fx.position.y + float(fx.ef.get("luz_altura", 0.6)), fx.position.z, l))
+	var i := 0
+	while i < _fx_soltos.size():
+		var fx: CowParticulas = _fx_soltos[i][0]
+		var seg: Variant = _fx_soltos[i][1]
+		if seg is CowEntidade and seg.viva and seg.props.get("posicao") is Vector3:
+			var p: Vector3 = seg.props["posicao"]
+			fx.position = Vector3(p.x, (terreno.altura_em(p.x, p.z) if terreno else 0.0) + p.y, p.z)
+		fx.passo(dt)
+		if fx.acabou():
+			fx.queue_free()
+			_fx_soltos.remove_at(i)
+			continue
+		var l2 := fx.luz()
+		if l2 > 0.05:
+			_luzes_fx.append(Vector4(fx.position.x, fx.position.y + float(fx.ef.get("luz_altura", 0.6)), fx.position.z, l2))
+		i += 1
+
+
+## As luzes das coisas e dos efeitos juntas (no máximo 8).
+func _todas_luzes() -> PackedVector4Array:
+	var r := _luzes.duplicate()
+	for l in _luzes_fx:
+		if r.size() >= 8:
+			break
+		r.append(l)
+	return r
 
 
 func _herdado(modelo: String, campo: String) -> Variant:
@@ -341,6 +444,7 @@ func _process(delta: float) -> void:
 		_luz.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 	_tela.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_passo_efeitos(delta)
 	var g := deg_to_rad(giro)
 	# zoom suave: anda pela escala (log) até o alvo; o ponto do mouse fica parado
 	zoom_alvo = limitar(zoom_alvo)
@@ -375,8 +479,8 @@ func _process(delta: float) -> void:
 		m.set_shader_parameter("sol", dir_sol)
 		m.set_shader_parameter("sol_f", lerpf(0.32, 0.78, dia))
 		m.set_shader_parameter("amb", lerpf(0.10, 0.30, dia))
-		m.set_shader_parameter("luzes", _completar(_luzes, 8))
-		m.set_shader_parameter("n_luzes", _luzes.size())
+		m.set_shader_parameter("luzes", _completar(_todas_luzes(), 8))
+		m.set_shader_parameter("n_luzes", _todas_luzes().size())
 		m.set_shader_parameter("sombras", _completar(_sombras, 64))
 		m.set_shader_parameter("n_sombras", _sombras.size())
 		m.set_shader_parameter("centro", alvo)
@@ -417,10 +521,11 @@ func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
 	_env_luz.ambient_light_energy = lerpf(0.55, 0.75, dia)
 	_env_luz.ssao_enabled = alta
 	_env_luz.ssr_enabled = alta
+	var todas := _todas_luzes()
 	for i in _omnis.size():
 		var o := _omnis[i]
-		if i < _luzes.size():
-			var l := _luzes[i]
+		if i < todas.size():
+			var l := todas[i]
 			o.visible = true
 			o.position = Vector3(l.x, l.y, l.z)
 			var tremor := 0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.009 + i * 3.7) * sin(Time.get_ticks_msec() * 0.0053 + i)
