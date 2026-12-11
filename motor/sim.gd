@@ -24,6 +24,7 @@ var abortado := false
 
 ## O que o jogador está apertando (o jogo preenche a cada quadro) e o que a câmera faz.
 var teclas := {}  ## nome da tecla em maiúsculas -> true (e as ações que elas acionam)
+var historico_teclas: Array = []  ## [[nome em maiúsculas, tempo]] das últimas teclas e ações apertadas (combos)
 var eixos := {"andar": Vector2.ZERO, "mirar": Vector2.ZERO}  ## os analógicos do controle (-1 a 1)
 var mouse := {"mundo": null, "esquerdo": false, "direito": false}  ## onde o mouse aponta no chão
 var vibrar := {}  ## pedido para o controle tremer: {"fraca", "forte", "segundos"}
@@ -1060,10 +1061,40 @@ func interagir(quem: CowEntidade, alvo: CowEntidade) -> void:
 
 ## O jogador apertou uma tecla (ou ação). Vai para quem escuta "Ao apertar tecla".
 func tecla(nome: String) -> void:
+	historico_teclas.append([nome.to_upper(), tempo])
+	for ac0: String in acoes_de(nome):
+		historico_teclas.append([ac0.to_upper(), tempo])
+	if historico_teclas.size() > 48:
+		historico_teclas = historico_teclas.slice(historico_teclas.size() - 48)
 	_fila.append(["tecla:" + nome.to_upper(), {}, null, 0])
 	for ac: String in acoes_de(nome):
 		_fila.append(["tecla:" + ac, {}, null, 0])
 	_despachar()
+
+
+## A sequência (teclas ou ações, na ordem) acabou de ser feita, com no máximo "intervalo" segundos entre
+## uma e outra? Outras teclas no meio (andar) não atrapalham. "consumir": o combo não vale de novo.
+func combo(sequencia: Array, intervalo: float, consumir := true) -> bool:
+	if sequencia.is_empty():
+		return false
+	var nomes := {}
+	for x: String in sequencia:
+		nomes[x.to_upper()] = true
+	var h := historico_teclas.filter(func(a: Array) -> bool: return nomes.has(a[0]))
+	if h.size() < sequencia.size():
+		return false
+	var ini := h.size() - sequencia.size()
+	if tempo - float(h[-1][1]) > intervalo:
+		return false
+	for i in sequencia.size():
+		var a: Array = h[ini + i]
+		if str(a[0]) != str(sequencia[i]).to_upper():
+			return false
+		if i > 0 and float(a[1]) - float(h[ini + i - 1][1]) > intervalo:
+			return false
+	if consumir:
+		historico_teclas.clear()
+	return true
 
 
 ## As ações (do mapa de controles) que esta tecla ou botão aciona.

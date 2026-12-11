@@ -1021,6 +1021,16 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   "Distribuir" (espaço igual na horizontal ou na vertical, mesmo tamanho); cada um continua com a âncora
   dele (0.40.1).
 
+### Combos (0.41.0)
+
+- Caixinha "Combo" (Jogador): se a sequência de teclas ou ações ("ataque, ataque, especial") acabou de ser
+  feita, com no máximo tantos segundos entre uma e outra. Outras teclas no meio (andar) não atrapalham;
+  "consumir" faz não valer de novo. Use depois de "Ao apertar tecla" da última da sequência.
+- Poder rápido: na "Tecla", várias separadas por vírgula viram um combo (a regra escuta a última e
+  confere a sequência com "Combo" e "Se").
+- Esquiva, bloqueio e invulnerabilidade continuam com "Mudar por um tempo" numa propriedade sua (as suas
+  regras de dano olham para ela); interromper com "Interromper".
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

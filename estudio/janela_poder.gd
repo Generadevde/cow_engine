@@ -124,7 +124,7 @@ func montar() -> void:
 	var mods2 := _modelos()
 	_opcoes("Modelo", ["(nenhum: use a caixinha numa regra sua)"] + mods2, [""] + mods2, "dono")
 	if str(conf.get("dono", "")) != "":
-		_campo("Tecla", "tecla", "Q, E, 1, CONTROLE X, MOUSE DIREITO ou uma ação dos Controles. Vazio: sem regra de tecla.")
+		_campo("Tecla", "tecla", "Q, E, 1, CONTROLE X, MOUSE DIREITO ou uma ação dos Controles. Várias separadas por vírgula viram um combo (J, J, K). Vazio: sem regra de tecla.")
 func _botoes() -> void:
 	var hb := HBoxContainer.new()
 	_form.add_child(hb)
@@ -161,7 +161,7 @@ func _o_que_faz() -> String:
 	var t := str(conf.get("tipo", "circulo"))
 	var partes: Array = []
 	if str(conf.get("dono", "")) != "" and str(conf.get("tecla", "")) != "":
-		partes.append("Quando %s aperta %s" % [conf["dono"], str(conf["tecla"]).to_upper()])
+		partes.append(("Quando %s faz o combo %s" if str(conf["tecla"]).contains(",") else "Quando %s aperta %s") % [conf["dono"], str(conf["tecla"]).to_upper()])
 	else:
 		partes.append("Quando a caixinha \"Poder: %s\" roda" % conf.get("nome", ""))
 	partes.append("e já passaram %s s" % CowTipos.texto(float(conf.get("recarga", 1.0))))

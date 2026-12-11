@@ -69,9 +69,18 @@ static func criar(projeto: CowProjeto, conf: Dictionary, id := "") -> String:
 		g.id = rt
 		g.nome = "%s: tecla %s" % [nome, tecla.to_upper()]
 		g.descricao = "Feita pelo poder \"%s\" (Lógica › Poder)." % nome
-		var ev := g.novo_no("ev.tecla", {"tecla": tecla.to_upper()}, Vector2(0, 0))
-		var cx := g.novo_no("cx:" + cid, {}, Vector2(260, 0))
-		g.ligar(ev, "então", cx, ">")
+		# "J, J, K" é um combo: a regra escuta a última e confere a sequência
+		var seq: Array = Array(tecla.split(",", false)).map(func(x: String) -> String: return x.strip_edges().to_upper()).filter(func(x: String) -> bool: return x != "")
+		var ev := g.novo_no("ev.tecla", {"tecla": seq[-1] if not seq.is_empty() else tecla.to_upper()}, Vector2(0, 0))
+		var cx := g.novo_no("cx:" + cid, {}, Vector2(520 if seq.size() > 1 else 260, 0))
+		if seq.size() > 1:
+			var se := g.novo_no("ctl.se", {}, Vector2(260, 0))
+			var cb := g.novo_no("jog.combo", {"sequência": ", ".join(seq), "segundos": float(conf.get("combo_s", 0.5))}, Vector2(260, 120))
+			g.ligar(ev, "então", se, ">")
+			g.ligar(cb, "sim", se, "condição")
+			g.ligar(se, "sim", cx, ">")
+		else:
+			g.ligar(ev, "então", cx, ">")
 		projeto.regras[rt] = g
 		(projeto.modelos[dono]["regras"] as Array).append(rt)
 	elif rt != "":

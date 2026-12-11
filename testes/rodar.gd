@@ -60,6 +60,7 @@ func _init() -> void:
 	_teste_climas()
 	_teste_itens()
 	_teste_interacoes_ui()
+	_teste_combos()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -3476,3 +3477,43 @@ func _teste_interacoes_ui() -> void:
 	s.avancar(0.0)
 	_ok(not s.telas_abertas.has("menu_ui") and _perto(m.props.get("n_cancelar", 0.0), 1.0), "cancelar fecha a tela que bloqueia e avisa \"cancelar\"")
 	tj.free()
+
+
+## Combos: a sequência na ordem, com tempo máximo entre as teclas; outras teclas no meio não atrapalham;
+## consumir faz o combo não valer de novo.
+func _teste_combos() -> void:
+	var p := CowExemplos.projeto()
+	var s := CowSim.new(p, 1)
+	s.tecla("J")
+	s.avancar(0.2)
+	s.tecla("W")
+	s.tecla("J")
+	s.avancar(0.2)
+	s.tecla("K")
+	_ok(s.combo(["J", "J", "K"], 0.5, false), "J, J, K com outra tecla (W) no meio vale")
+	_ok(not s.combo(["J", "K", "K"], 0.5, false), "sequência diferente não vale")
+	s.avancar(0.6)
+	_ok(not s.combo(["J", "J", "K"], 0.5, false), "depois do tempo não vale mais")
+	s.tecla("J")
+	s.avancar(0.7)
+	s.tecla("J")
+	s.tecla("K")
+	_ok(not s.combo(["J", "J", "K"], 0.5, false), "um intervalo grande no meio quebra o combo")
+	s.tecla("J")
+	s.tecla("J")
+	s.tecla("K")
+	var g := CowGrafo.new()
+	var n := g.novo_no("jog.combo", {"sequência": "j, j, k", "segundos": 0.5})
+	var r: Variant = s._calcular(CowQuadro.new(g, s.mundo), n, s.meta(g, n)).get("sim")
+	_ok(r == true and not s.combo(["J", "J", "K"], 0.5), "a caixinha Combo vale uma vez (consome)")
+	# o poder rápido com combo
+	var conf := CowPoder.novo("Golpe triplo")
+	conf["tipo"] = "circulo"
+	conf["dono"] = "Herói"
+	conf["tecla"] = "j, j, k"
+	var pid := CowPoder.criar(p, conf)
+	var rt := str(p.poderes[pid]["ids"].get("regra_tecla", ""))
+	var gr: CowGrafo = p.regras.get(rt)
+	var ops_r: Array = gr.nos.values().map(func(no: Dictionary) -> String: return str(no["op"])) if gr else []
+	var ev_k: Array = gr.nos.values().filter(func(no: Dictionary) -> bool: return no["op"] == "ev.tecla") if gr else []
+	_ok(ops_r.has("jog.combo") and ops_r.has("ctl.se") and ev_k.size() == 1 and ev_k[0]["v"]["tecla"] == "K", "poder com combo: a regra escuta K e confere J, J, K")
