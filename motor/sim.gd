@@ -37,6 +37,10 @@ var sons: Array = []
 var musica := {}
 ## Quem mudou desde que quem desenha olhou (id -> true): só essas são redesenhadas.
 var mudados := {}
+var mundo_id := ""  ## o mundo em que o jogo começou (o save guarda)
+var historico: Array = []  ## "Anotar no histórico": {"tempo", "dia", "hora", "texto", "dados"}
+var contagens := {}  ## "Contar": nome -> número
+var pedido_carregar := ""  ## "Carregar jogo" pede; carrega no começo do próximo quadro
 ## A cena tocando (veja CowCena), a legenda na tela e a transição (escurecer, clarear).
 var cena := {}
 var legenda := {}  ## {"texto", "ate"}
@@ -120,6 +124,7 @@ func _init(p: CowProjeto, semente := 1) -> void:
 func iniciar(mundo_id := "") -> void:
 	if mundo_id == "":
 		mundo_id = projeto.mundo_inicial
+	self.mundo_id = mundo_id
 	var w: Dictionary = projeto.mundos.get(mundo_id, {})
 	if w.has("terreno"):
 		terreno = CowTerreno.de_json(w["terreno"])
@@ -143,11 +148,14 @@ func iniciar(mundo_id := "") -> void:
 
 # --- entidades ---------------------------------------------------------------------
 
-func _nova_entidade(modelo: String, props: Dictionary, nome := "") -> CowEntidade:
+func _nova_entidade(modelo: String, props: Dictionary, nome := "", id_fixo := -1) -> CowEntidade:
 	var e := CowEntidade.new()
-	e.id = 0 if modelo == CowProjeto.MUNDO else _proximo_id
-	if modelo != CowProjeto.MUNDO:
-		_proximo_id += 1
+	if id_fixo >= 0:  # carregando um save: a entidade volta com o número que tinha
+		e.id = id_fixo
+	else:
+		e.id = 0 if modelo == CowProjeto.MUNDO else _proximo_id
+		if modelo != CowProjeto.MUNDO:
+			_proximo_id += 1
 	e.modelo = modelo
 	e.nome = nome
 	for pr: Dictionary in projeto.propriedades_de(modelo):
@@ -373,6 +381,8 @@ func _chave(no: Dictionary) -> String:
 			return "_fim_cena"
 		"ev.encostar":
 			return "_encostou"
+		"ev.carregar":
+			return "_carregou"
 		"ev.perceber":
 			return "_perceber"
 		"ev.perder":
@@ -852,6 +862,10 @@ func _disparar(e: CowEntidade, g: CowGrafo, no_id: String, saidas: Dictionary) -
 ## Faz o tempo do jogo andar. Tudo o que estava marcado para acontecer acontece na ordem,
 ## e as viradas de hora, dia e estação acontecem na hora certa.
 func avancar(dt: float) -> void:
+	if pedido_carregar != "":
+		var esp := pedido_carregar
+		pedido_carregar = ""
+		CowSalvar.carregar(self, esp)
 	_despachar()  # o que ficou na fila acontece agora, antes de o tempo andar
 	var fim := tempo + maxf(dt, 0.0)
 	var sph := float(projeto.calendario["segundos_por_hora"])
@@ -1416,6 +1430,57 @@ func _quadro_perto(o: Array, saidas: Dictionary) -> bool:
 	e.set_meta("_dt_acum_soma", 0.0)
 	e.set_meta("_dt_acum", acum)
 	return true
+
+
+# --- salvar e carregar ------------------------------------------------------------
+
+## Tira tudo do jogo (sem "Ao ser destruída") para o save entrar no lugar. O Mundo começa de novo.
+func limpar_para_carregar() -> void:
+	for e: CowEntidade in entidades.values():
+		mudados[e.id] = true
+		e.viva = false
+	entidades.clear()
+	_por_modelo.clear()
+	_espaco.clear()
+	_solidos.clear()
+	_esp_solidos.clear()
+	_mentes.clear()
+	_moveis.clear()
+	_animados.clear()
+	_auto.clear()
+	_globais.clear()
+	_fila.clear()
+	_baldes.clear()
+	_chaves.clear()
+	_dentro.clear()
+	_pulos.clear()
+	grupos.clear()
+	cena = {}
+	legenda = {}
+	transicao = {}
+	conversa = {}
+	baloes.clear()
+	avisos_tela.clear()
+	marcas.clear()
+	sons.clear()
+	historico = []
+	contagens = {}
+	mundo = _nova_entidade(CowProjeto.MUNDO, {}, "Mundo")
+
+
+## Depois que as propriedades de uma entidade carregada entram: põe ela nos índices.
+func _depois_de_carregar(e: CowEntidade) -> void:
+	mudados[e.id] = true
+	if e.props.get("posicao") is Vector3:
+		_espaco_por(e)
+		if not regioes.is_empty():
+			var d := {}
+			for nm: String in CowRegiao.em(regioes, Vector2(e.props["posicao"].x, e.props["posicao"].z)):
+				d[Catalogo.simples(nm)] = true
+			_dentro[e.id] = d
+	_ver_solido(e)
+	if e.props.get("velocidade") is Vector3 and (e.props["velocidade"] as Vector3).length() > 0.0001:
+		_moveis[e.id] = e
 
 
 # --- mentes ------------------------------------------------------------------------

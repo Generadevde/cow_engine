@@ -37,7 +37,7 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Cow Studio (0.17.0)
+## Cow Studio (0.18.0)
 
 Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio, com os espaços **Peças** (cubinhos),
 **Materiais** (quais letras e como reagem à luz, e as cores), **Efeitos** (fogo, fumaça, magia em camadas de letras), **Animação** (esqueleto das peças e animações com linha do tempo), **Som** (sons por síntese e músicas num sequenciador), **Mundo** (chão, construção, pincéis, carimbos, regiões e geração), **Lógica** (regras com caixinhas e laboratório), **IA** (mentes: o que cada um precisa, sente, percebe e como decide) e **Telas** (HUD, menus, inventários, conversas e cenas). **▶ Testar**
@@ -92,6 +92,10 @@ F3 mostra o que cada um pensa. Caixinhas do grupo IA: memória, boatos, relaçõ
 Na Lógica, **Controles e física** liga ações com nome (pular, atacar) a teclas, botões do controle de
 videogame e do mouse; as regras usam o nome da ação. O analógico anda e mira. Com "Dar corpo físico" num
 modelo, as caixinhas do grupo Física (pular, impulso, força, corda) mexem nele com massa, atrito e quique.
+
+O jogo salva e carrega em espaços pelas caixinhas "Salvar o jogo" e "Carregar o jogo" (o jogo inteiro volta
+igual), guarda configurações, anota um histórico e conta coisas. Na Lógica, **DADOS** tem os bancos de
+dados (tabelas de itens, inimigos, receitas, que dá até para colar de uma planilha) e os saves feitos testando.
 
 ## Direção do projeto
 

@@ -47,6 +47,8 @@ var cenas := {}
 var mentes := {}
 ## Controles (ações, teclas de andar) e física do mundo (veja CowControles).
 var controles := CowControles.padrao()
+## Bancos de dados: id -> tabela (veja CowBanco).
+var bancos := {}
 var fisica := CowControles.FISICA_PADRAO.duplicate()
 var versao_esqueleto := {}
 var modelos := {}  ## id -> Dictionary
@@ -407,7 +409,7 @@ func salvar(destino := "") -> bool:
 		DirAccess.make_dir_recursive_absolute(pasta.path_join(sub))
 	var cab := {"formato": 1, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial, "letras": letras,
 		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas,
-		"animacoes": animacoes, "esqueletos": esqueletos, "sons": sons, "musicas": musicas, "cenas": cenas, "mentes": mentes, "controles": controles, "fisica": fisica,
+		"animacoes": animacoes, "esqueletos": esqueletos, "sons": sons, "musicas": musicas, "cenas": cenas, "mentes": mentes, "controles": controles, "fisica": fisica, "bancos": bancos,
 		"mundo": CowTipos.para_json(modelos[MUNDO])}
 	if not _gravar(pasta.path_join("projeto.cow.json"), cab):
 		return false
@@ -463,6 +465,8 @@ static func abrir(origem: String) -> CowProjeto:
 		p.cenas[k] = cab["cenas"][k]
 	for k: String in cab.get("mentes", {}):
 		p.mentes[k] = cab["mentes"][k]
+	for k: String in cab.get("bancos", {}):
+		p.bancos[k] = cab["bancos"][k]
 	if cab.get("controles") is Dictionary:
 		p.controles.merge(cab["controles"], true)
 	if cab.get("fisica") is Dictionary:

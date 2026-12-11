@@ -9,14 +9,14 @@ class_name CowBiblioteca
 ## Tipos: modelo, regra, caixinha, peca, esqueleto, animacao, som, musica, efeito, tela, conversa,
 ##        pincel, carimbo, material, mente, cena.
 
-const TIPOS := ["modelo", "mente", "peca", "animacao", "som", "musica", "efeito", "tela", "conversa", "cena", "pincel", "carimbo", "caixinha", "regra", "material"]
+const TIPOS := ["modelo", "mente", "banco", "peca", "animacao", "som", "musica", "efeito", "tela", "conversa", "cena", "pincel", "carimbo", "caixinha", "regra", "material"]
 const NOMES := {"modelo": "Modelos (com regras e tudo)", "peca": "Peças", "animacao": "Animações", "som": "Sons", "musica": "Músicas",
 	"efeito": "Efeitos", "tela": "Telas", "conversa": "Conversas", "pincel": "Pincéis", "carimbo": "Carimbos",
-	"caixinha": "Caixinhas", "regra": "Regras", "material": "Materiais", "esqueleto": "Esqueletos", "mente": "Mentes (IA)", "cena": "Cenas"}
+	"caixinha": "Caixinhas", "regra": "Regras", "material": "Materiais", "esqueleto": "Esqueletos", "mente": "Mentes (IA)", "cena": "Cenas", "banco": "Bancos de dados"}
 const CONTAGEM := {"modelo": ["modelo", "modelos"], "regra": ["regra", "regras"], "caixinha": ["caixinha", "caixinhas"], "peca": ["peça", "peças"],
 	"esqueleto": ["esqueleto", "esqueletos"], "animacao": ["animação", "animações"], "som": ["som", "sons"], "musica": ["música", "músicas"],
 	"efeito": ["efeito", "efeitos"], "tela": ["tela", "telas"], "conversa": ["conversa", "conversas"], "pincel": ["pincel", "pincéis"],
-	"carimbo": ["carimbo", "carimbos"], "material": ["material", "materiais"], "mente": ["mente", "mentes"], "cena": ["cena", "cenas"]}
+	"carimbo": ["carimbo", "carimbos"], "material": ["material", "materiais"], "mente": ["mente", "mentes"], "cena": ["cena", "cenas"], "banco": ["banco de dados", "bancos de dados"]}
 
 
 ## "3 regras, 1 peça..." do que tem num pacote.
@@ -31,7 +31,7 @@ static func resumo(pac: Dictionary) -> String:
 
 ## Entradas de caixinha que apontam para outros recursos (pela dica delas).
 const DICAS := {"modelo": "modelo", "animacao": "animacao", "som": "som", "musica": "musica", "efeito": "efeito",
-	"tela": "tela", "conversa": "conversa", "pincel": "pincel", "carimbo": "carimbo", "peca": "peca", "cena": "cena"}
+	"tela": "tela", "conversa": "conversa", "pincel": "pincel", "carimbo": "carimbo", "peca": "peca", "cena": "cena", "banco": "banco"}
 
 
 ## O que existe no projeto de um tipo: [[id, nome]], em ordem de nome.
@@ -86,6 +86,8 @@ static func _dic(projeto: CowProjeto, tipo: String) -> Dictionary:
 			return projeto.mentes
 		"cena":
 			return projeto.cenas
+		"banco":
+			return projeto.bancos
 	return {}
 
 

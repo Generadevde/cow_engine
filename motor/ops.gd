@@ -110,6 +110,25 @@ func _montar() -> void:
 	_op("dado.mudar", "Dados", "Mudar propriedade", "Troca o valor. Se a propriedade não existe ainda nessa entidade, ela é criada.", [["entidade", "entidade", null], ["propriedade", "texto", "", PROP], ["valor", "qualquer", null]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), p.t("propriedade"), p.v("valor")); return "então")
 	_op("dado.somar", "Dados", "Somar à propriedade", "Soma (ou tira, com número negativo) e respeita o mínimo e o máximo da propriedade.", [["entidade", "entidade", null], ["propriedade", "texto", "", PROP], ["quanto", "num", 1.0]], [["novo", "num"]], ">então", f_somar_prop)
 	_op("dado.tem", "Dados", "Tem propriedade", "Sim se a entidade tem esta propriedade.", [["entidade", "entidade", null], ["propriedade", "texto", "", PROP]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return e != null and e.props.has(p.t("propriedade")))
+	var BAN := {"dica": "banco"}
+	var COL := {"dica": "coluna"}
+	_op("banco.valor", "Dados", "Valor do banco", "Lê uma célula de um banco de dados: a linha pelo nome (a primeira coluna) e a coluna. Ex.: banco Itens, linha espada, coluna preço.", [["banco", "texto", "", BAN], ["linha", "qualquer", ""], ["coluna", "texto", "", COL]], [["valor", "qualquer"], ["achou", "sim_nao"]], "", f_banco_valor)
+	_op("banco.linha", "Dados", "Linha do banco", "A primeira linha em que a coluna tem este valor (sem coluna: pela primeira coluna), como tabela (use \"Pegar da tabela\").", [["banco", "texto", "", BAN], ["coluna", "texto", "", COL], ["valor", "qualquer", ""]], [["linha", "tabela"], ["achou", "sim_nao"]], "", f_banco_linha)
+	_op("banco.linhas", "Dados", "Linhas do banco", "As linhas que passam no filtro (sem coluna: todas), como uma lista de tabelas.", [["banco", "texto", "", BAN], ["coluna", "texto", "", COL], ["comparação", "opcao", "=", OPS], ["valor", "qualquer", ""]], [["lista", "lista"]], "", f_banco_linhas)
+	_op("banco.sortear", "Dados", "Sortear do banco", "Uma linha ao acaso (tesouro, inimigo, fala). Com \"peso\" (uma coluna de número), as de peso maior saem mais.", [["banco", "texto", "", BAN], ["peso", "texto", "", COL]], [["linha", "tabela"], ["achou", "sim_nao"]], "", f_banco_sortear)
+	_op("banco.coluna", "Dados", "Coluna do banco", "Todos os valores de uma coluna, numa lista (os nomes de todos os itens, por exemplo).", [["banco", "texto", "", BAN], ["coluna", "texto", "", COL]], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: return CowBanco.todas(CowBanco.achar(p.sim.projeto.bancos, p.t("banco"))).map(func(l: Dictionary) -> Variant: return l.get(p.t("coluna"))))
+	_op("dado.salvar_jogo", "Dados", "Salvar o jogo", "Salva o jogo inteiro num espaço (1, 2, 3, \"automático\"...): as entidades, o Mundo, o tempo, o chão, as telas abertas, o histórico. \"descrição\" aparece na lista de saves (ex.: o nome do lugar).", [["espaço", "texto", "1", {"dica": "save"}], ["descrição", "texto", ""]], [], ">salvou,falhou", func(p: CowPasso) -> String: return "salvou" if CowSalvar.salvar(p.sim, p.t("espaço"), p.t("descrição")) else "falhou")
+	_op("dado.carregar_jogo", "Dados", "Carregar o jogo", "Volta o jogo para como ele estava no save deste espaço (no começo do próximo quadro). Depois dispara \"Ao carregar o jogo\". Uma regra parada num \"Esperar\" não continua depois de carregar.", [["espaço", "texto", "1", {"dica": "save"}]], [], ">vai carregar,não existe", f_carregar_jogo)
+	_op("dado.save", "Dados", "Save do espaço", "Se existe save neste espaço, a descrição, quando foi salvo e o dia e hora do jogo nele (para montar uma tela de carregar).", [["espaço", "texto", "1", {"dica": "save"}]], [["existe", "sim_nao"], ["descrição", "texto"], ["quando", "texto"], ["dia", "num"], ["hora", "num"]], "", f_save_info)
+	_op("dado.saves", "Dados", "Lista de saves", "Os espaços que têm save, o mais novo primeiro.", [], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: return CowSalvar.lista(p.sim.projeto).map(func(x: Dictionary) -> String: return str(x["espaco"])))
+	_op("dado.apagar_save", "Dados", "Apagar save", "Apaga o save deste espaço.", [["espaço", "texto", "1", {"dica": "save"}]], [], ">então", func(p: CowPasso) -> String: CowSalvar.apagar(p.sim.projeto, p.t("espaço")); return "então")
+	_op("ev.carregar", "Eventos", "Ao carregar o jogo", "Logo depois que um save é carregado (no Mundo e em todas as entidades que tiverem esta regra). Bom para abrir as telas certas ou tocar a música do lugar.", [], [["espaço", "texto"]], "*então")
+	_op("dado.configurar", "Dados", "Gravar configuração", "Guarda uma configuração que vale para todos os saves e continua depois de fechar o jogo (volume, dificuldade, idioma, teclas).", [["nome", "texto", "volume"], ["valor", "qualquer", 1.0]], [], ">então", func(p: CowPasso) -> String: CowSalvar.gravar_configuracao(p.sim.projeto, p.t("nome"), p.v("valor")); return "então")
+	_op("dado.configuracao", "Dados", "Configuração", "Uma configuração gravada (ou o padrão, se ainda não tem).", [["nome", "texto", "volume"], ["padrão", "qualquer", 1.0]], [["valor", "qualquer"]], "", func(p: CowPasso) -> Variant: var c := CowSalvar.configuracoes(p.sim.projeto); return CowTipos.de_json(c[p.t("nome")]) if c.has(p.t("nome")) else p.v("padrão"))
+	_op("dado.anotar", "Dados", "Anotar no histórico", "Guarda um acontecimento com o dia e a hora do jogo (\"o rei morreu\", \"a vila foi atacada\"). O histórico vai junto no save.", [["texto", "texto", ""], ["dados", "qualquer", null]], [], ">então", f_anotar)
+	_op("dado.historico", "Dados", "Histórico", "Os últimos acontecimentos anotados (o mais novo no fim). Com \"tem\", só os que têm este texto. \"lista\": tabelas com texto, dia, hora e dados; \"frases\": prontas para mostrar.", [["quantos", "num", 10.0], ["tem", "texto", ""]], [["lista", "lista"], ["frases", "lista"]], "", f_historico)
+	_op("dado.contar", "Dados", "Contar", "Soma numa contagem com nome (inimigos derrotados, mortes, colheitas, passos). Não precisa criar propriedade; vai junto no save.", [["nome", "texto", ""], ["quanto", "num", 1.0]], [], ">então", func(p: CowPasso) -> String: p.sim.contagens[p.t("nome")] = float(p.sim.contagens.get(p.t("nome"), 0.0)) + p.n("quanto"); return "então")
+	_op("dado.contagem", "Dados", "Contagem", "Quanto está uma contagem (0 se nunca contou).", [["nome", "texto", ""]], [["valor", "num"]], "", func(p: CowPasso) -> Variant: return float(p.sim.contagens.get(p.t("nome"), 0.0)))
 	_op("dado.apagar", "Dados", "Apagar propriedade", "Tira a propriedade da entidade.", [["entidade", "entidade", null], ["propriedade", "texto", "", PROP]], [], ">então", f_apagar)
 
 	# --- Entidades ----------------------------------------------------------------
@@ -902,6 +921,85 @@ func f_girar_camera(p: CowPasso) -> String:
 	var g := float(p.sim.camera.get("giro", 45.0))
 	p.sim.camera["giro"] = fposmod(g + p.n("graus") if p.t("modo") == "somar" else p.n("graus"), 360.0)
 	return "então"
+
+
+func _banco(p: CowPasso) -> Dictionary:
+	var b := CowBanco.achar(p.sim.projeto.bancos, p.t("banco"))
+	if b.is_empty() and p.t("banco") != "":
+		p.sim.avisar("Não existe banco de dados chamado \"%s\" (Lógica › Bancos de dados)." % p.t("banco"), p.q.grafo.id, p.no_id, p.q.eu)
+	return b
+
+
+func f_banco_valor(p: CowPasso) -> Variant:
+	var b := _banco(p)
+	var l := CowBanco.achar_linha(b, "", p.v("linha"))
+	if l.is_empty() or not l.has(p.t("coluna")):
+		return {"valor": null, "achou": false}
+	return {"valor": l[p.t("coluna")], "achou": true}
+
+
+func f_banco_linha(p: CowPasso) -> Variant:
+	var l := CowBanco.achar_linha(_banco(p), p.t("coluna"), p.v("valor"))
+	return {"linha": l, "achou": not l.is_empty()}
+
+
+func f_banco_linhas(p: CowPasso) -> Variant:
+	var todas := CowBanco.todas(_banco(p))
+	var col := p.t("coluna")
+	if col == "":
+		return todas
+	var op := p.t("comparação")
+	var val: Variant = p.v("valor")
+	return todas.filter(func(l: Dictionary) -> bool: return l.has(col) and comparar(l[col], op, val))
+
+
+func f_banco_sortear(p: CowPasso) -> Variant:
+	var todas := CowBanco.todas(_banco(p))
+	if todas.is_empty():
+		return {"linha": {}, "achou": false}
+	var col := p.t("peso")
+	if col == "":
+		return {"linha": todas[p.sim.rng.randi_range(0, todas.size() - 1)], "achou": true}
+	var total := 0.0
+	for l: Dictionary in todas:
+		total += maxf(float(CowBanco.converter("num", l.get(col, 0.0))), 0.0)
+	if total <= 0.0:
+		return {"linha": {}, "achou": false}
+	var r := p.sim.rng.randf() * total
+	for l: Dictionary in todas:
+		r -= maxf(float(CowBanco.converter("num", l.get(col, 0.0))), 0.0)
+		if r <= 0.0:
+			return {"linha": l, "achou": true}
+	return {"linha": todas[-1], "achou": true}
+
+
+func f_carregar_jogo(p: CowPasso) -> String:
+	if not CowSalvar.existe(p.sim.projeto, p.t("espaço")):
+		return "não existe"
+	p.sim.pedido_carregar = p.t("espaço")
+	return "vai carregar"
+
+
+func f_save_info(p: CowPasso) -> Variant:
+	var d := CowSalvar.ler(p.sim.projeto, p.t("espaço"))
+	if d.is_empty():
+		return {"existe": false, "descrição": "", "quando": "", "dia": 0.0, "hora": 0.0}
+	return {"existe": true, "descrição": str(d.get("descricao", "")), "quando": str(d.get("quando", "")).replace("T", " "), "dia": float(d.get("dia", 1)), "hora": float(d.get("hora", 0))}
+
+
+func f_anotar(p: CowPasso) -> String:
+	p.sim.historico.append({"tempo": p.sim.tempo, "dia": float(p.sim.dia()), "hora": float(p.sim.hora()), "texto": p.t("texto"), "dados": p.v("dados")})
+	if p.sim.historico.size() > 5000:  # o histórico não cresce sem fim
+		p.sim.historico = p.sim.historico.slice(p.sim.historico.size() - 5000)
+	return "então"
+
+
+func f_historico(p: CowPasso) -> Variant:
+	var tem := p.t("tem")
+	var l: Array = p.sim.historico if tem == "" else p.sim.historico.filter(func(x: Dictionary) -> bool: return str(x["texto"]).containsn(tem))
+	var n := maxi(int(p.n("quantos")), 0)
+	l = l.slice(maxi(l.size() - n, 0))
+	return {"lista": l.map(func(x: Dictionary) -> Dictionary: return x.duplicate()), "frases": l.map(func(x: Dictionary) -> String: return "Dia %d, %02d h: %s" % [int(x["dia"]), int(x["hora"]), x["texto"]])}
 
 
 func f_decidir(p: CowPasso) -> String:

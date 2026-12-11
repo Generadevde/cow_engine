@@ -38,7 +38,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Inteligência artificial | Mentes: necessidades, traços, emoções, percepção, decisão por pontuação, memória, relações, grupos, bando, aprendizado (0.16.0) |
 | Narrativas e cinemáticas | Conversas ramificadas (0.8.0) e cenas com linha do tempo (0.15.0). Missões: não |
 | Física e controles | Ações com nome em teclas, controle de videogame e mouse; analógicos, mira, vibração; corpos com massa, atrito, quica, pulo, força, corda e encostar (0.17.0) |
-| Dados e salvamento | Projeto inteiro salvo e exportado (0.9.0). Salvar o jogo em espaços (save): não |
+| Dados e salvamento | Saves em espaços com o jogo inteiro, configurações, histórico, contagens e bancos de dados (0.18.0) |
 | Laboratório de testes | Laboratório de regras e mundo-arena de habilidades (0.3.0, 0.7.1) |
 | Integração e biblioteca | Projeto com recursos; biblioteca que leva qualquer recurso com as dependências (0.14.0) |
 
@@ -597,6 +597,43 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   - no ar o atrito não freia (só o "arrasto"), mas quem não tem gravidade continua parando pelo atrito,
     como antes;
   - uma força dura só o quadro em que foi dada.
+
+### Dados e salvamento (0.18.0)
+
+- **Saves em espaços** (1, 2, "automático"...), pelas caixinhas:
+  - Salvar o jogo, Carregar o jogo, Save do espaço, Lista de saves, Apagar save, e o evento Ao carregar
+    o jogo.
+  - Ele monta a tela de salvar do jeito dele.
+  - Fica na pasta de dados do jogo (`saves/<projeto>/`), também no jogo exportado.
+- **O que um save guarda**: o jogo inteiro.
+  - O tempo e a sorte: o sorteio continua igual.
+  - Todas as entidades, com o mesmo número: propriedades (as que apontam para outra entidade voltam
+    apontando), marcas de "só uma vez", memórias, relações, aprendizado e grupos.
+  - O Mundo, o chão se mudou, as telas abertas, a câmera, a música, os eventos com atraso, o histórico
+    e as contagens.
+- **Carregar** acontece no começo do próximo quadro: uma regra pode pedir no meio dela. Os índices de
+  espaço e de sólidos são refeitos, e "Ao nascer" não roda de novo.
+- **Versões**:
+  - um modelo apagado do projeto fica de fora, com aviso;
+  - uma propriedade nova começa com o valor inicial;
+  - um save de formato mais novo avisa.
+- **Configurações** que valem para todos os saves e continuam depois de fechar o jogo (volume,
+  dificuldade): Gravar configuração e Configuração.
+- **Histórico** (Anotar no histórico e Histórico, com frases prontas "Dia 3, 14 h: ...") e
+  **contagens** com nome (Contar e Contagem), sem precisar criar propriedade.
+- **Bancos de dados**: tabelas que ele preenche numa janela (itens, inimigos, receitas, falas,
+  tesouros).
+  - Tipos de coluna: texto, número, sim ou não.
+  - Dá para colar de uma planilha; coluna só de números vira número sozinha.
+  - Caixinhas: Valor do banco, Linha do banco, Linhas do banco (com filtro), Sortear do banco (com
+    peso) e Coluna do banco.
+  - A biblioteca leva bancos de dados.
+- Na Lógica, a seção "DADOS": os bancos, "+ Banco de dados" e "Saves deste projeto" (ver e apagar os
+  saves feitos testando, ver e limpar as configurações).
+- Limites:
+  - uma regra parada num "Esperar" não continua depois de carregar;
+  - animações no meio recomeçam (as que tocam sozinhas voltam sozinhas);
+  - os bancos de dados não mudam durante o jogo (o que muda fica nas entidades e no Mundo).
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

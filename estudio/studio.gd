@@ -719,6 +719,9 @@ func _rodar_teste() -> void:
 		"controles":
 			if _quadro == 10:
 				_teste_controles()
+		"dados":
+			if _quadro == 10:
+				_teste_dados()
 		"materiais":
 			match _quadro:
 				10:
@@ -1631,4 +1634,51 @@ func _teste_controles() -> void:
 		if no is Button and (no as Button).text == "Dar corpo físico":
 			(no as Button).pressed.emit()
 	print("CHECAGEM corpo: ", projeto.propriedades_de("heroi").map(func(pr: Dictionary) -> String: return "%s=%s" % [pr["nome"], pr.get("inicial")]))
+	get_tree().quit()
+
+
+## Fotos dos bancos de dados e dos saves, e um salvar e carregar de verdade no jogo
+## (COW_ESTUDIO_TESTE=dados). O banco e o save são criados só aqui, no teste.
+func _teste_dados() -> void:
+	var b := CowBanco.novo("itens", "Itens")
+	CowBanco.colar(b, "nome\tpreço\tpeso\tchance\nespada\t50\t3,5\t10\nescudo\t35\t5\t20\narco\t40\t1,2\t15\npoção\t8\t0,3\t60\ncoroa\t900\t1\t1")
+	projeto.bancos["itens"] = b
+	ir_para("Lógica")
+	logica._escolha_esq = {"tipo": "banco", "id": "itens"}
+	logica.atualizar_tudo()
+	for i in 6:
+		await get_tree().process_frame
+	_foto("dados_banco")
+	CowPainelDados._janela = null
+	for no: Node in logica._dir.get_children():
+		if no is Button and (no as Button).text.begins_with("Abrir a tabela"):
+			(no as Button).pressed.emit()
+	for i in 6:
+		await get_tree().process_frame
+	_foto("dados_tabela")
+	CowPainelDados._janela.hide()
+	# no jogo: salva, anda, carrega e volta
+	testar()
+	for i in 10:
+		await get_tree().process_frame
+	var h: CowEntidade = jogar.sim.camera.get("seguir")
+	var antes: Vector3 = h.props["posicao"]
+	CowSalvar.salvar(jogar.sim, "1", "Clareira")
+	jogar.sim.mudar(h, "posicao", antes + Vector3(6, 0, 0))
+	for i in 10:
+		await get_tree().process_frame
+	jogar.sim.pedido_carregar = "1"
+	for i in 10:
+		await get_tree().process_frame
+	var h2: CowEntidade = jogar.sim.camera.get("seguir")
+	print("CHECAGEM carregar no jogo: ", antes, " -> ", h2.props["posicao"] if h2 else null, " entidades=", jogar.sim.entidades.size(), " avisos=", jogar.sim.avisos.size())
+	_foto("dados_jogo")
+	parar_jogo()
+	ir_para("Lógica")
+	logica._escolha_esq = {"tipo": "saves", "id": ""}
+	logica._mostrar_dir()
+	for i in 6:
+		await get_tree().process_frame
+	_foto("dados_saves")
+	CowSalvar.apagar(projeto, "1")
 	get_tree().quit()

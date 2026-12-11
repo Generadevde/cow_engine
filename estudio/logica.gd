@@ -235,6 +235,20 @@ func _atualizar_lista() -> void:
 	ic.set_text(0, "Controles e física")
 	ic.set_tooltip_text(0, "Ações (pular, atacar...) ligadas a teclas, controle de videogame e mouse; gravidade do mundo")
 	ic.set_metadata(0, {"tipo": "controles", "id": ""})
+	var sd: TreeItem = sec.call("DADOS", "Bancos de dados (tabelas) e os saves")
+	for k: String in projeto.bancos:
+		var ib := _arvore.create_item(sd)
+		ib.set_text(0, "▦ " + str(projeto.bancos[k].get("nome", k)))
+		ib.set_tooltip_text(0, "%d linhas" % (projeto.bancos[k].get("linhas", []) as Array).size())
+		ib.set_metadata(0, {"tipo": "banco", "id": k})
+	var inb := _arvore.create_item(sd)
+	inb.set_text(0, "+ Banco de dados")
+	inb.set_custom_color(0, CowTema.AMBAR)
+	inb.set_tooltip_text(0, "Uma tabela que você preenche (itens, inimigos, receitas) e as regras leem")
+	inb.set_metadata(0, {"tipo": "novo_banco", "id": ""})
+	var isv := _arvore.create_item(sd)
+	isv.set_text(0, "Saves deste projeto")
+	isv.set_metadata(0, {"tipo": "saves", "id": ""})
 	if grafo:
 		_marcar_na_lista()
 
@@ -273,6 +287,9 @@ func _escolheu_na_lista() -> void:
 	if it == null or not (it.get_metadata(0) is Dictionary):
 		return
 	var md: Dictionary = it.get_metadata(0)
+	if md["tipo"] == "novo_banco":
+		CowPainelDados.novo_banco.call_deferred(self)
+		return
 	_escolha_esq = md
 	match md["tipo"]:
 		"regra", "caixinha":
@@ -418,6 +435,25 @@ func _sugestoes(dica: String) -> Array:
 			for k in projeto.modelos:
 				if k != CowProjeto.MUNDO:
 					r.append([projeto.modelos[k]["nome"], k])
+		"banco":
+			for k: String in projeto.bancos:
+				var nb: String = projeto.bancos[k].get("nome", k)
+				r.append([nb, nb])
+		"coluna":
+			var vcol := {}
+			for b: Dictionary in projeto.bancos.values():
+				for cn: String in CowBanco.colunas(b):
+					if not vcol.has(cn):
+						vcol[cn] = true
+						r.append(["%s   (%s)" % [cn, b.get("nome", "")], cn])
+		"save":
+			var vs := {}
+			for x: Dictionary in CowSalvar.lista(projeto):
+				vs[str(x["espaco"])] = true
+			for e0 in ["1", "2", "3", "automático"]:
+				vs[e0] = true
+			for e1: String in vs:
+				r.append([e1, e1])
 		"comportamento":
 			var vc := {}
 			for mt: Dictionary in projeto.mentes.values():
@@ -1054,6 +1090,10 @@ func _mostrar_dir() -> void:
 			CowPainelModelo.montar_comeco(_dir, self)
 		"controles":
 			CowPainelControles.montar(_dir, self)
+		"banco":
+			CowPainelDados.montar_banco(_dir, self, _escolha_esq["id"])
+		"saves":
+			CowPainelDados.montar_saves(_dir, self)
 			return
 	if grafo == null:
 		_dir.add_child(CowTema.rotulo("Nada aberto", 17))

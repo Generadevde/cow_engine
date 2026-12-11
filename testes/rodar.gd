@@ -41,6 +41,8 @@ func _init() -> void:
 	_teste_cenas()
 	_teste_ia()
 	_teste_controles_e_fisica()
+	_teste_saves()
+	_teste_bancos()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -2058,3 +2060,124 @@ func _teste_controles_e_fisica() -> void:
 	s.camera["giro"] = 300.0
 	s._correr(CowQuadro.new(gg, b), ng)
 	_ok(_perto(float(s.camera["giro"]), 30.0), "girar a câmera dá a volta (300 + 90 = 30)")
+
+
+## Salvar e carregar: o jogo volta igual (referências, memórias, grupos, sorte, eventos com atraso),
+## dispara "Ao carregar o jogo"; lista e apaga saves; configurações; histórico e contagens.
+func _teste_saves() -> void:
+	var p := CowProjeto.new()
+	p.nome = "Teste de saves do Cow"
+	p.modelos["pessoa"] = CowProjeto.novo_modelo_vazio("pessoa", "Pessoa")
+	p.modelos["pessoa"]["propriedades"] = [{"nome": "vida", "tipo": "num", "inicial": 10.0}, {"nome": "amigo", "tipo": "qualquer", "inicial": null}]
+	p.modelos["muro"] = CowProjeto.novo_modelo_vazio("muro", "Muro")
+	p.modelos["temp"] = CowProjeto.novo_modelo_vazio("temp", "Temp")
+	p.modelos[CowProjeto.MUNDO]["propriedades"] = [{"nome": "ouro", "tipo": "num", "inicial": 0.0}, {"nome": "carregou", "tipo": "num", "inicial": 0.0}, {"nome": "chegadas", "tipo": "num", "inicial": 0.0}]
+	p.modelos[CowProjeto.MUNDO]["regras"] = ["m"]
+	var g := CowGrafo.new()
+	g.id = "m"
+	g.ligar(g.novo_no("ev.carregar"), "então", g.novo_no("dado.somar", {"propriedade": "carregou", "quanto": 1.0}), ">")
+	g.ligar(g.novo_no("ev.receber", {"evento": "chegou"}), "então", g.novo_no("dado.somar", {"propriedade": "chegadas", "quanto": 1.0}), ">")
+	p.regras["m"] = g
+	for x in CowSalvar.lista(p):
+		CowSalvar.apagar(p, x["espaco"])
+	var s := CowSim.new(p, 5)
+	s.iniciar("")
+	var ana := s.criar("pessoa", {"posicao": Vector3(1, 0, 2), "vida": 7.0}, "Ana")
+	var bia := s.criar("pessoa", {"posicao": Vector3(4, 0, 2)}, "Bia")
+	s.mudar(ana, "amigo", bia)
+	var muro := s.criar("muro", {"posicao": Vector3(0, 0, 10), "solido": true, "raio_solido": 1.0})
+	CowIA.lembrar(s, ana, "lobo", Vector3(9, 0, 9))
+	CowIA.lembrar(s, ana, "pão", 3.0, 500.0)
+	CowIA.mudar_relacao(ana, bia, "amizade", 30.0)
+	CowIA.entrar_grupo(s, ana, "vila")
+	CowIA.entrar_grupo(s, bia, "vila")
+	s.mudar(s.mundo, "ouro", 50.0)
+	s.telas_abertas["hud"] = true
+	s.camera["seguir"] = ana
+	s.contagens["colheitas"] = 3.0
+	s.emitir("chegou", null, {}, null, 5.0)
+	s.avancar(1.0)
+	var ga := CowGrafo.new()
+	var na := ga.novo_no("dado.anotar", {"texto": "A ponte caiu"})
+	s._correr(CowQuadro.new(ga, s.mundo), na)
+	var t_salvo := s.tempo
+	var sorte := s.rng.state
+	var gs := CowGrafo.new()
+	var ns := gs.novo_no("dado.salvar_jogo", {"espaço": "1", "descrição": "Vila"})
+	s._correr(CowQuadro.new(gs, s.mundo), ns)
+	_ok(CowSalvar.existe(p, "1") and CowSalvar.lista(p).size() == 1 and CowSalvar.lista(p)[0]["descricao"] == "Vila", "salvou no espaço 1, com a descrição na lista")
+	# o jogo continua e muda tudo
+	s.destruir(bia)
+	s.mudar(ana, "vida", 0.0)
+	s.mudar(s.mundo, "ouro", 999.0)
+	s.criar("temp", {"posicao": Vector3.ZERO})
+	s.contagens["colheitas"] = 50.0
+	s.rng.randf()
+	var gl := CowGrafo.new()
+	var nl := gl.novo_no("dado.carregar_jogo", {"espaço": "1"})
+	s._correr(CowQuadro.new(gl, s.mundo), nl)
+	_ok(s.pedido_carregar == "1", "carregar pede para o começo do próximo quadro")
+	s.avancar(0.0)
+	var a2 := s.achar_nome("Ana")
+	var b2 := s.achar_nome("Bia")
+	_ok(a2 != null and b2 != null and a2.id == ana.id and b2.id == bia.id and s.todas("temp").is_empty(), "voltaram as entidades do save, com os mesmos números; a criada depois sumiu")
+	_ok(float(a2.props["vida"]) == 7.0 and a2.props["amigo"] == b2 and a2.props["posicao"] == Vector3(1, 0, 2), "propriedades voltam, e a referência aponta para a entidade nova")
+	_ok(float(s.mundo.props["ouro"]) == 50.0 and float(s.mundo.props["carregou"]) == 1.0, "o Mundo volta e \"Ao carregar o jogo\" roda")
+	_ok(_perto(s.tempo, t_salvo) and s.rng.state == sorte and float(s.contagens["colheitas"]) == 3.0, "o tempo, a sorte e as contagens voltam")
+	_ok(CowIA.lembranca(s, a2, "lobo").get("valor") == Vector3(9, 0, 9) and is_inf(float(CowIA.lembranca(s, a2, "lobo")["ate"])) and CowIA.lembranca(s, a2, "pão").get("valor") == 3.0, "as memórias voltam (a de \"para sempre\" também)")
+	_ok(CowIA.relacao(a2, b2, "amizade") == 30.0 and CowIA.membros(s, "vila").size() == 2, "relações e grupos voltam")
+	_ok(s.telas_abertas.has("hud") and s.camera["seguir"] == a2, "as telas abertas e a câmera voltam")
+	_ok(not s.livre(null, Vector3(0, 0, 10)) and s.perto(Vector3(1, 0, 2), 0.5).has(a2), "os índices de espaço e de sólidos são refeitos")
+	var gh := CowGrafo.new()
+	var nh := gh.novo_no("dado.historico", {"quantos": 5.0})
+	var hist: Dictionary = s._calcular(CowQuadro.new(gh, s.mundo), nh, s.meta(gh, nh))
+	_ok((hist["frases"] as Array).size() == 1 and str(hist["frases"][0]).ends_with("A ponte caiu"), "o histórico volta e vira frases")
+	for i in 5:
+		s.avancar(1.0)
+	_ok(float(s.mundo.props["chegadas"]) == 1.0, "o evento com atraso guardado no save acontece depois de carregar")
+	# modelo que não existe mais
+	p.modelos.erase("muro")
+	var s2 := CowSim.new(p, 1)
+	s2.iniciar("")
+	_ok(CowSalvar.carregar(s2, "1") and s2.todas("pessoa").size() == 2 and not s2.avisos.is_empty(), "modelo apagado do projeto: o save carrega sem ele e avisa")
+	_ok(not CowSalvar.carregar(s2, "nao existe"), "espaço sem save não carrega")
+	# configurações valem entre jogos
+	CowSalvar.gravar_configuracao(p, "volume", 0.3)
+	var s3 := CowSim.new(p, 1)
+	var gc := CowGrafo.new()
+	var nc := gc.novo_no("dado.configuracao", {"nome": "volume", "padrão": 1.0})
+	_ok(_perto(s3._calcular(CowQuadro.new(gc, s3.mundo), nc, s3.meta(gc, nc)).get("valor"), 0.3), "a configuração gravada vale num jogo novo")
+	CowSalvar.apagar(p, "1")
+	_ok(not CowSalvar.existe(p, "1") and CowSalvar.lista(p).is_empty(), "apagar o save")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(CowSalvar.pasta(p).path_join("configuracoes.json")))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(CowSalvar.pasta(p)))
+
+
+## Bancos de dados: colar de planilha, achar valor e linha, filtrar, sortear com peso, renomear coluna.
+func _teste_bancos() -> void:
+	var p := CowProjeto.new()
+	var b := CowBanco.novo("itens", "Itens")
+	var n := CowBanco.colar(b, "nome\tpreço\traro\tchance\nespada\t50\tnão\t1\nescudo\t35,5\tnão\t3\ncoroa\t900\tsim\t0")
+	b["colunas"][2]["tipo"] = "sim_nao"
+	p.bancos["itens"] = b
+	_ok(n == 3 and CowBanco.tipo(b, "preço") == "num" and CowBanco.tipo(b, "nome") == "texto", "colar de planilha: 3 linhas, coluna de números vira número")
+	var s := CowSim.new(p, 9)
+	var g := CowGrafo.new()
+	var nv := g.novo_no("banco.valor", {"banco": "itens", "linha": "Escudo", "coluna": "preço"})
+	var q := CowQuadro.new(g, s.mundo)
+	_ok(_perto(s._calcular(q, nv, s.meta(g, nv)).get("valor"), 35.5), "valor do banco: escudo custa 35,5 (vírgula vira ponto)")
+	var nl := g.novo_no("banco.linha", {"banco": "Itens", "coluna": "raro", "valor": true})
+	_ok(s._calcular(q, nl, s.meta(g, nl)).get("linha", {}).get("nome") == "coroa", "linha do banco pela coluna sim/não")
+	var nf := g.novo_no("banco.linhas", {"banco": "itens", "coluna": "preço", "comparação": "<", "valor": 100.0})
+	var ls: Array = s._calcular(q, nf, s.meta(g, nf)).get("lista", [])
+	_ok(ls.size() == 2, "linhas do banco com filtro (preço < 100)")
+	var ns := g.novo_no("banco.sortear", {"banco": "itens", "peso": "chance"})
+	var conta := {}
+	for i in 400:
+		var l: Dictionary = s._calcular(CowQuadro.new(g, s.mundo), ns, s.meta(g, ns)).get("linha", {})
+		conta[l.get("nome", "")] = int(conta.get(l.get("nome", ""), 0)) + 1
+	_ok(not conta.has("coroa") and int(conta.get("escudo", 0)) > int(conta.get("espada", 0)) * 2, "sortear com peso: chance 0 nunca sai, chance 3 sai mais (%s)" % conta)
+	CowBanco.renomear_coluna(b, "preço", "valor")
+	_ok(float(CowBanco.achar_linha(b, "", "espada").get("valor", 0.0)) == 50.0, "renomear coluna leva os valores junto")
+	var pac := CowBiblioteca.pacote(p, [["banco", "itens"]])
+	_ok((pac["recursos"].get("banco", {}) as Dictionary).has("itens"), "a biblioteca leva bancos de dados")
