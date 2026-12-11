@@ -311,6 +311,7 @@ func _process(delta: float) -> void:
 		vista.soltar_efeito(projeto.resolver_efeito(str(r["efeito"])), onde, float(r.get("duracao", 0.0)), r.get("entidade") if r.get("seguir", false) else null)
 	sim.visuais.clear()
 	vista.hora = fposmod(sim.tempo / float(projeto.calendario["segundos_por_hora"]), float(projeto.calendario["horas_por_dia"]))
+	vista.ar = sim.ar
 	var seg: Variant = sim.camera.get("seguir")
 	var foco := Vector3.ZERO
 	if seg is CowEntidade and seg.viva:

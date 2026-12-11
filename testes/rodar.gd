@@ -3152,4 +3152,33 @@ func _teste_biomas() -> void:
 	p.salvar(pasta)
 	var p2 := CowProjeto.abrir(pasta)
 	_ok(p2.biomas.size() == 5 and (p2.biomas["campo"]["criaturas"] as Array).size() == 1, "os biomas vão junto com o projeto")
+	# luz e ar: o do bioma de quem a câmera segue, devagar; as regras mudam e voltam; vai no save
+	var sar := CowSim.new(p, 5)
+	sar.terreno = CowTerreno.novo(80, 1.0)
+	CowBioma.pintar(p, sar.terreno, Vector3(0, 0, 0), 200.0, "campo")
+	CowBioma.pintar(p, sar.terreno, Vector3(25, 0, 0), 8.0, "deserto")
+	var har := sar.criar("heroi", {"posicao": Vector3(0, 0, 0)})
+	sar.camera["seguir"] = har
+	sar.avancar(0.1)
+	_ok(is_equal_approx(float(sar.ar["forca"]), 0.0), "no campo a luz é a normal")
+	sar.mudar(har, "posicao", Vector3(25, 0, 0))
+	sar.avancar(0.6)
+	var meio_f := float(sar.ar["forca"])
+	for i in 40:
+		sar.avancar(0.1)
+	_ok(meio_f > 0.0 and meio_f < 0.3 and is_equal_approx(float(sar.ar["forca"]), 0.3) and (sar.ar["cor"] as Color).is_equal_approx(Color("#ffd9a0")), "no deserto a luz fica amarela devagar (%.2f no meio)" % meio_f)
+	var gl := CowGrafo.new()
+	gl.id = "luz_teste"
+	var nl := gl.novo_no("fx.luz_ar", {"cor da luz": "#4060ff", "força": 0.8, "névoa": 0.5, "segundos": 0.0})
+	sar._correr(CowQuadro.new(gl, sar.mundo), nl)
+	sar.avancar(0.1)
+	_ok(is_equal_approx(float(sar.ar["forca"]), 0.8) and is_equal_approx(float(sar.ar["nevoa"]), 0.5), "\"Luz e ar\" das regras manda (em 0 segundos, na hora)")
+	var foto_ar := CowSalvar.foto(sar)
+	var sbr := CowSim.new(p, 5)
+	CowSalvar.aplicar(sbr, foto_ar)
+	_ok(is_equal_approx(float(sbr.ar_regra.get("luz_forca", 0.0)), 0.8), "a luz das regras vai no save")
+	sar._correr(CowQuadro.new(gl, sar.mundo), gl.novo_no("fx.luz_bioma", {"segundos": 1.0}))
+	for i in 12:
+		sar.avancar(0.1)
+	_ok(is_equal_approx(float(sar.ar["forca"]), 0.3), "\"Voltar à luz do bioma\" volta à do deserto")
 

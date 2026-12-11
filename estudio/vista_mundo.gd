@@ -26,6 +26,10 @@ var giro := 45.0  ## de que lado a câmera olha, em graus
 ## O quanto a câmera olha de cima, em graus (35,26 = isométrico; 90 = de cima).
 var inclinacao := -INCLINACAO
 var hora := 10.0  ## 0 a 24
+## A luz e o ar do lugar (CowBioma.ar_normal): cor da luz, névoa, efeito no ar seguindo a câmera.
+var ar := {}
+var _ar_efeito := ""
+var _fx_ar: CowParticulas = null
 var letras := true
 ## "simples": a luz é calculada no próprio passo de dados (leve, como na 0.4).
 ## "media": luz de verdade com sombras. "alta": também oclusão, reflexos e mais sombras.
@@ -1103,10 +1107,11 @@ func _process(delta: float) -> void:
 		m.set_shader_parameter("sombras", _completar(_sombras, 64))
 		m.set_shader_parameter("n_sombras", _sombras.size())
 		m.set_shader_parameter("centro", alvo)
-		m.set_shader_parameter("nevoa_ini", zoom * 1.6)
-		m.set_shader_parameter("nevoa_fim", zoom * 3.2)
+		m.set_shader_parameter("nevoa_ini", zoom * 1.6 * (1.0 - 0.55 * float(ar.get("nevoa", 0.0))))
+		m.set_shader_parameter("nevoa_fim", zoom * 3.2 * (1.0 - 0.5 * float(ar.get("nevoa", 0.0))))
 	_dentro_shaders(mats)
 	_m_letras.set_shader_parameter("dia", dia)
+	_usar_ar(dia)
 	_luz_de_verdade(dir_sol, dia, de_dia)
 	# a grade de letras, presa ao mundo
 	var nv := niveis(size.y / maxf(zoom, 0.01), config)
@@ -1119,6 +1124,31 @@ func _process(delta: float) -> void:
 	_m_letras.set_shader_parameter("filtro", bool(config.get("filtro", true)))
 	celula_px = nv["a"] if nv["w"] < 0.5 else nv["b"]
 	_m_letras.set_shader_parameter("modo", 1 if letras else 0)
+
+
+## A cor da luz, a névoa e o efeito no ar (que anda junto com a câmera).
+func _usar_ar(_dia: float) -> void:
+	var a := ar if not ar.is_empty() else CowBioma.ar_normal()
+	var c: Color = a["cor"]
+	var cn: Color = a["cor_nevoa"]
+	_m_letras.set_shader_parameter("ar_cor", Vector3(c.r, c.g, c.b))
+	_m_letras.set_shader_parameter("ar_forca", float(a["forca"]))
+	_m_letras.set_shader_parameter("nevoa_cor", Vector3(cn.r, cn.g, cn.b))
+	_m_letras.set_shader_parameter("nevoa", float(a["nevoa"]))
+	var id := str(a["efeito"])
+	if id != _ar_efeito:
+		_ar_efeito = id
+		if _fx_ar != null:
+			_fx_ar.parar = true  # o que já está no ar termina de cair
+			_fx_soltos.append([_fx_ar, null])
+			_fx_ar = null
+		var ef := projeto.resolver_efeito(id) if projeto != null and id != "" else {}
+		if not ef.is_empty():
+			_fx_ar = _novo_fx(ef, 0.0)
+			_fx_ar.duracao = 0.0  # no ar não acaba
+	if _fx_ar != null:
+		_fx_ar.position = Vector3(alvo.x, (terreno.altura_em(alvo.x, alvo.z) if terreno else 0.0), alvo.z)
+		_fx_ar.passo(minf(get_process_delta_time(), 0.1))
 
 
 ## O passo de luz: câmera igual, sol ou lua, luzes das coisas, ambiente e qualidade.
@@ -1162,8 +1192,8 @@ func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
 		mats_l.append_array(x["mats_luz"])
 	for m: ShaderMaterial in mats_l:
 		m.set_shader_parameter("centro", alvo)
-		m.set_shader_parameter("nevoa_ini", zoom * 1.6)
-		m.set_shader_parameter("nevoa_fim", zoom * 3.2)
+		m.set_shader_parameter("nevoa_ini", zoom * 1.6 * (1.0 - 0.55 * float(ar.get("nevoa", 0.0))))
+		m.set_shader_parameter("nevoa_fim", zoom * 3.2 * (1.0 - 0.5 * float(ar.get("nevoa", 0.0))))
 
 
 func _completar(a: PackedVector4Array, n: int) -> PackedVector4Array:

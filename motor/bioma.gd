@@ -19,7 +19,8 @@ const ESCALA_CLIMA := 160.0  ## de quantos em quantos metros o clima muda
 
 static func novo(id: String, nome: String) -> Dictionary:
 	return {"id": id, "nome": nome, "cor": "#4f8a4b", "chao": 0, "temperatura": 0.5, "umidade": 0.5,
-		"relevo": {"altura": 0.0, "variacao": 1.5, "escala": 30.0}, "vegetacao": [], "criaturas": [], "som": "", "propriedades": {}}
+		"relevo": {"altura": 0.0, "variacao": 1.5, "escala": 30.0}, "vegetacao": [], "criaturas": [], "som": "", "propriedades": {},
+		"luz": "#ffffff", "luz_forca": 0.0, "nevoa": 0.0, "nevoa_cor": "#b8c4cc", "efeito_ar": ""}
 
 
 ## Biomas prontos para começar (você muda tudo depois).
@@ -30,6 +31,9 @@ static func exemplos() -> Array:
 	f["chao"] = 5
 	f["cor"] = "#2f6b3a"
 	f["relevo"] = {"altura": 0.5, "variacao": 2.5, "escala": 28.0}
+	f["luz"] = "#c8eab0"
+	f["luz_forca"] = 0.25
+	f["nevoa"] = 0.08
 	var c := novo("campo", "Campo")
 	c["temperatura"] = 0.5
 	c["umidade"] = 0.4
@@ -42,18 +46,27 @@ static func exemplos() -> Array:
 	d["chao"] = 2
 	d["cor"] = "#d9c58c"
 	d["relevo"] = {"altura": 0.3, "variacao": 1.8, "escala": 22.0}
+	d["luz"] = "#ffd9a0"
+	d["luz_forca"] = 0.3
+	d["nevoa"] = 0.12
+	d["nevoa_cor"] = "#e8d3a8"
 	var m := novo("montanha", "Montanha")
 	m["temperatura"] = 0.15
 	m["umidade"] = 0.45
 	m["chao"] = 3
 	m["cor"] = "#7a8089"
 	m["relevo"] = {"altura": 4.0, "variacao": 6.0, "escala": 24.0}
+	m["nevoa"] = 0.18
 	var n := novo("neve", "Neve")
 	n["temperatura"] = 0.0
 	n["umidade"] = 0.6
 	n["chao"] = 6
 	n["cor"] = "#e6ecf0"
 	n["relevo"] = {"altura": 2.0, "variacao": 3.0, "escala": 30.0}
+	n["luz"] = "#dfe9ff"
+	n["luz_forca"] = 0.25
+	n["nevoa"] = 0.25
+	n["nevoa_cor"] = "#e6ecf0"
 	return [f, c, d, m, n]
 
 
@@ -261,3 +274,36 @@ static func _na_hora(quando: String, noite: bool) -> bool:
 		"noite":
 			return noite
 	return true
+
+
+# --- luz e ar ------------------------------------------------------------------------------------
+
+## A luz e o ar sem nada: luz branca, sem névoa, sem efeito.
+static func ar_normal(d: Dictionary = {}) -> Dictionary:
+	return {
+		"cor": Color.from_string(str(d.get("luz", "#ffffff")), Color.WHITE),
+		"forca": clampf(float(d.get("luz_forca", 0.0)), 0.0, 1.0),
+		"nevoa": clampf(float(d.get("nevoa", 0.0)), 0.0, 1.0),
+		"cor_nevoa": Color.from_string(str(d.get("nevoa_cor", "#b8c4cc")), Color(0.72, 0.77, 0.8)),
+		"efeito": str(d.get("efeito_ar", "")),
+	}
+
+
+## A luz e o ar do bioma onde está quem a câmera segue ({} se não tem bioma).
+static func ar_aqui(sim: CowSim) -> Dictionary:
+	var s: Variant = sim.camera.get("seguir")
+	if sim.terreno == null or sim.projeto.biomas.is_empty() or not (s is CowEntidade) or not (s.props.get("posicao") is Vector3):
+		return {}
+	var p: Vector3 = s.props["posicao"]
+	return sim.projeto.biomas.get(sim.terreno.bioma_em(p.x, p.z), {})
+
+
+## No meio do caminho entre duas (t de 0 a 1). O efeito troca na metade.
+static func ar_misturar(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
+	return {
+		"cor": (a["cor"] as Color).lerp(b["cor"], t),
+		"forca": lerpf(a["forca"], b["forca"], t),
+		"nevoa": lerpf(a["nevoa"], b["nevoa"], t),
+		"cor_nevoa": (a["cor_nevoa"] as Color).lerp(b["cor_nevoa"], t),
+		"efeito": b["efeito"] if t >= 0.5 else a["efeito"],
+	}

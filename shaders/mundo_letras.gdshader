@@ -19,6 +19,10 @@ uniform vec3 paleta[32];
 uniform int rampas[224];
 uniform float brilho_mat[32];  // força das letras de cada material (Estúdio de Materiais)
 uniform float dia = 1.0;  // 1 = dia claro, 0 = noite
+uniform vec3 ar_cor = vec3(1.0);  // a cor da luz do lugar (bioma ou regras)
+uniform float ar_forca = 0.0;
+uniform vec3 nevoa_cor = vec3(0.72, 0.77, 0.8);
+uniform float nevoa = 0.0;
 uniform int modo = 1;
 uniform float px_por_metro = 50.0;  // quantos pixels da tela tem um metro (para o reflexo na água)
 uniform float contorno = 0.13;  // quanto a luz precisa mudar entre vizinhas para virar contorno
@@ -199,17 +203,24 @@ vec3 celula(vec2 pix, vec2 grade) {
 	return cor * a * 1.75 + cor * cheio;
 }
 
+// a luz e o ar do lugar por cima de tudo: a cor da luz tinge, a névoa clareia (de noite, menos)
+vec3 com_ar(vec3 c, vec2 uv) {
+	if (mat(uv) == 0) return c;  // fora do mundo fica preto
+	c *= mix(vec3(1.0), ar_cor * 1.2, ar_forca);
+	return mix(c, nevoa_cor * (0.25 + 0.6 * dia), nevoa * 0.6);
+}
+
 void fragment() {
 	vec2 pix = UV * tam;
 	if (modo == 0) {
 		int m; int t; float luz; float fogo;
 		ler(UV, m, t, luz, fogo);
-		COLOR = vec4(com_luz ? texture(cor_luz, UV).rgb : (m == 0 ? vec3(0.0) : pintar(t, luz, fogo) * 1.3), 1.0);
+		COLOR = vec4(com_ar(com_luz ? texture(cor_luz, UV).rgb : (m == 0 ? vec3(0.0) : pintar(t, luz, fogo) * 1.3), UV), 1.0);
 	} else {
 		vec3 c = celula(pix, cel_a);
 		if (mistura > 0.002) {
 			c = mix(c, celula(pix, cel_b), mistura);
 		}
-		COLOR = vec4(c, 1.0);
+		COLOR = vec4(com_ar(c, UV), 1.0);
 	}
 }

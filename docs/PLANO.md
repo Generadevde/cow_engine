@@ -935,8 +935,7 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
     hora, sem ninguém ver (a mais de 25 m);
   - o som de fundo do bioma toca repetindo e troca devagar quando o jogador muda de bioma.
 - O bioma de cada casa vai no chão (arquivo do mundo, regiões do mundo aberto, saves).
-- Falta: luz e efeitos de ar por bioma (a cor da luz da Floresta Temporal); dá para fazer com regras e
-  "Ao entrar num bioma" por enquanto.
+- Luz e ar por bioma: veio na 0.35.0 (veja abaixo).
 
 ### Vistas do editor de mundo (0.34.0)
 
@@ -947,6 +946,17 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - Já existiam: zoom suave, girar, andar com as setas e o botão do meio, letras ou formas, a hora (luz do
   dia e da noite).
 - Falta: vista em perspectiva (a grade de letras foi feita para a câmera sem perspectiva) e prévia do clima.
+
+### Luz e ar (0.35.0)
+
+- Cada bioma tem "Luz e ar": cor da luz e força (tinge tudo), névoa e a cor dela (clareia e encurta a
+  vista; de noite clareia menos), e um efeito no ar (um efeito do espaço Efeitos que fica em volta da
+  câmera: folhas, neve, poeira, vaga-lumes).
+- No jogo, troca devagar (3 s) quando quem a câmera segue muda de bioma.
+- Caixinhas (Visual): "Luz e ar" (manda na luz até voltar, em tantos segundos) e "Voltar à luz do bioma".
+  O que as regras pediram vai no save.
+- No editor: "Ver aqui a luz e o ar deste bioma" (o painel do bioma); some quando troca de ferramenta.
+- Fora do mundo continua preto (a névoa não pinta o vazio).
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

@@ -102,6 +102,7 @@ var _refazer: Array = []
 var _girar_ao_acaso: CheckBox
 var _panando := false
 var ver_bloqueios := false
+var ver_ar_bioma := false
 
 
 func _ready() -> void:
@@ -315,6 +316,9 @@ func _sincronizar() -> void:
 
 func escolher_ferramenta(f: int) -> void:
 	ferramenta = f
+	if f != F.BIOMA and ver_ar_bioma:
+		ver_ar_bioma = false
+		vista.ar = {}
 	for k: int in _b_ferr:
 		_b_ferr[k].button_pressed = k == f
 	for c in _esq_extra.get_children():
@@ -683,6 +687,66 @@ func _continuar(pos: Vector2) -> void:
 				md = {"subir": "descer", "descer": "subir"}.get(md, md)
 			_terreno.esculpir(md, p, pincel, forca, formato, suave, _alvo_nivelar, _semente)
 			_malha_suja = true
+
+
+## A luz e o ar de um bioma: cor da luz, névoa, efeito no ar; e ver aqui no editor.
+func _luz_e_ar_bioma(b: Dictionary) -> void:
+	_dir.add_child(CowTema.rotulo("Luz e ar", 13, CowTema.AMBAR))
+	var ver := func() -> void:
+		if ver_ar_bioma:
+			vista.ar = CowBioma.ar_normal(b)
+	ver.call()
+	var hl := HBoxContainer.new()
+	hl.add_child(CowTema.rotulo("Cor da luz", 13, CowTema.APAGADO))
+	var cl := ColorPickerButton.new()
+	cl.color = Color.from_string(str(b.get("luz", "#ffffff")), Color.WHITE)
+	cl.custom_minimum_size = Vector2(60, 28)
+	cl.color_changed.connect(func(c: Color) -> void:
+		b["luz"] = "#" + c.to_html(false)
+		ver.call()
+		mudou.emit())
+	hl.add_child(cl)
+	hl.add_child(CowTema.rotulo("da névoa", 13, CowTema.APAGADO))
+	var cn := ColorPickerButton.new()
+	cn.color = Color.from_string(str(b.get("nevoa_cor", "#b8c4cc")), Color.GRAY)
+	cn.custom_minimum_size = Vector2(60, 28)
+	cn.color_changed.connect(func(c: Color) -> void:
+		b["nevoa_cor"] = "#" + c.to_html(false)
+		ver.call()
+		mudou.emit())
+	hl.add_child(cn)
+	_dir.add_child(hl)
+	_deslizante(_dir, "Força da luz", "Quanto a cor da luz tinge tudo (0 = nada)", float(b.get("luz_forca", 0.0)), 0.0, 1.0, 0.05, func(v: float) -> void:
+		b["luz_forca"] = v
+		ver.call()
+		mudou.emit())
+	_deslizante(_dir, "Névoa", "0 = ar limpo, 1 = névoa fechada", float(b.get("nevoa", 0.0)), 0.0, 1.0, 0.05, func(v: float) -> void:
+		b["nevoa"] = v
+		ver.call()
+		mudou.emit())
+	var he := HBoxContainer.new()
+	he.add_child(CowTema.rotulo("Efeito no ar", 13, CowTema.APAGADO))
+	var nomes_ef: Array = [""] + projeto.efeitos.keys().map(func(k: String) -> String: return str(projeto.efeitos[k].get("nome", k)))
+	var oe := OptionButton.new()
+	for n: String in nomes_ef:
+		oe.add_item(n if n != "" else "(nenhum)")
+	oe.select(maxi(nomes_ef.find(str(b.get("efeito_ar", ""))), 0))
+	oe.tooltip_text = "Um efeito do espaço Efeitos que fica no ar em volta da câmera (folhas, neve, poeira, vaga-lumes)"
+	oe.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	oe.item_selected.connect(func(j: int) -> void:
+		b["efeito_ar"] = nomes_ef[j]
+		ver.call()
+		mudou.emit())
+	he.add_child(oe)
+	_dir.add_child(he)
+	var cv := CheckBox.new()
+	cv.text = "Ver aqui a luz e o ar deste bioma"
+	cv.tooltip_text = "Só no editor. No jogo, a luz e o ar trocam devagar quando quem a câmera segue muda de bioma (e as regras podem mudar com \"Luz e ar\")."
+	cv.button_pressed = ver_ar_bioma
+	cv.toggled.connect(func(on: bool) -> void:
+		ver_ar_bioma = on
+		vista.ar = CowBioma.ar_normal(b) if on else {})
+	_dir.add_child(cv)
 
 
 ## O que bloqueia, por cima da vista: água, chão íngreme (por casa, em volta do meio da tela) e coisas sólidas.
@@ -2198,6 +2262,7 @@ func _painel_biomas() -> void:
 		mudou.emit())
 	hs.add_child(osm)
 	_dir.add_child(hs)
+	_luz_e_ar_bioma(b)
 	_dir.add_child(CowTema.rotulo("Propriedades suas", 13, CowTema.AMBAR))
 	var props: Dictionary = b.get("propriedades", {})
 	b["propriedades"] = props

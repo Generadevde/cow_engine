@@ -163,6 +163,14 @@ func _montar() -> void:
 	_op("jog.material", "Jogador", "Trocar material", "Na aparência desta entidade, um material passa a ser desenhado como outro (ex.: Pedra vira Pedra quente). Para desfazer, troque pelo mesmo.", [["entidade", "entidade", null], ["de", "texto", "", MAT], ["para", "texto", "", MAT]], [], ">então", f_trocar_material)
 	var EF := {"dica": "efeito"}
 	_op("fx.mostrar", "Visual", "Mostrar efeito", "Solta um efeito (do espaço Efeitos) uma vez. Ligue uma entidade para ele nascer nela, ou um ponto. \"seguir\": o efeito anda junto com a entidade. Duração 0 = a do efeito.", [["efeito", "texto", "", EF], ["entidade", "entidade", null], ["ponto", "ponto", null], ["seguir", "sim_nao", false], ["duração", "num", 0.0]], [], ">então", f_mostrar_efeito)
+	_op("fx.luz_ar", "Visual", "Luz e ar", "Muda a cor da luz, a névoa e o efeito no ar (folhas, neve, poeira) devagar, em \"segundos\". Fica assim até \"Voltar à luz do bioma\". Força e névoa de 0 a 1; cor como #ffd9a0.", [["cor da luz", "texto", "#ffffff"], ["força", "num", 0.3], ["névoa", "num", 0.0], ["cor da névoa", "texto", "#b8c4cc"], ["efeito no ar", "texto", "", EF], ["segundos", "num", 3.0]], [], ">então", func(p: CowPasso) -> String:
+		p.sim.ar_regra = {"luz": p.t("cor da luz"), "luz_forca": p.n("força"), "nevoa": p.n("névoa"), "nevoa_cor": p.t("cor da névoa"), "efeito_ar": p.t("efeito no ar"), "segundos": p.n("segundos")}
+		return "então")
+	_op("fx.luz_bioma", "Visual", "Voltar à luz do bioma", "A luz e o ar voltam a ser os do bioma onde a câmera está (ou nenhum), devagar.", [["segundos", "num", 3.0]], [], ">então", func(p: CowPasso) -> String:
+		if not p.sim.ar_regra.is_empty():
+			p.sim.ar_volta = p.n("segundos")
+			p.sim.ar_regra = {}
+		return "então")
 	_op("fx.prender", "Visual", "Prender efeito", "A entidade passa a ter este efeito o tempo todo (fogo numa tocha, aura num herói). Vazio tira o efeito.", [["entidade", "entidade", null], ["efeito", "texto", "", EF]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "efeito", p.t("efeito")); return "então")
 	var ANIM := {"dica": "animacao"}
 	var PARTE := {"dica": "parte"}

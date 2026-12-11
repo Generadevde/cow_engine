@@ -75,6 +75,17 @@ var cancelar := false
 var telas_abertas := {}
 ## Camadas de interface mudadas pelas regras: nome simples -> {"de", "para", "desde", "segundos"}.
 var camadas_ui := {}
+## Luz e ar (cor da luz, névoa, efeito no ar): o do bioma onde a câmera está, ou o pedido pelas regras
+## ("Luz e ar"). "ar" é o de agora (a vista usa); "ar_regra" fica salvo (vazio = o do bioma).
+var ar := {}
+var ar_regra := {}
+var _ar_de := {}
+var _ar_para := {}
+var _ar_t := 1.0
+var _ar_dur := 3.0
+var _t_ar := 0.0
+var _ar_bioma := {}
+var ar_volta := -1.0  ## "Voltar à luz do bioma": em quantos segundos
 ## Parâmetros de componentes mudados pelas regras: "tela/elemento" -> {parâmetro: valor}.
 var ui_valores := {}
 var avisos_tela: Array = []  ## {"texto", "ate"}
@@ -1152,6 +1163,7 @@ func avancar(dt: float) -> void:
 		ir_para_mundo(str(pm["mundo"]), pm.get("viajantes", []), pm.get("chegada", ""), pm.get("ponto"))
 	if aberto != null:
 		aberto.passo(dt)
+	_passo_ar(dt)
 	if not projeto.biomas.is_empty() and not gerando:
 		_t_povoar -= dt
 		if _t_povoar <= 0.0:
@@ -1310,6 +1322,29 @@ func segundos_por_dia() -> float:
 
 func dia() -> int:
 	return int(tempo / segundos_por_dia()) + 1
+
+
+## A luz e o ar andam devagar até o pedido (regras) ou o do bioma de quem a câmera segue.
+func _passo_ar(dt: float) -> void:
+	_t_ar -= dt
+	if _t_ar <= 0.0:
+		_t_ar = 0.5
+		_ar_bioma = CowBioma.ar_aqui(self)
+	var alvo := CowBioma.ar_normal(ar_regra if not ar_regra.is_empty() else _ar_bioma)
+	if ar.is_empty():
+		ar = alvo
+		_ar_para = alvo
+		_ar_t = 1.0
+		return
+	if alvo != _ar_para:
+		_ar_de = ar.duplicate()
+		_ar_para = alvo
+		_ar_t = 0.0
+		_ar_dur = float(ar_regra.get("segundos", 3.0)) if not ar_regra.is_empty() else (ar_volta if ar_volta >= 0.0 else 3.0)
+		ar_volta = -1.0
+	if _ar_t < 1.0:
+		_ar_t = 1.0 if _ar_dur <= 0.0 else minf(_ar_t + dt / _ar_dur, 1.0)
+		ar = CowBioma.ar_misturar(_ar_de, _ar_para, _ar_t)
 
 
 func hora() -> int:

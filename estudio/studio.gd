@@ -2217,6 +2217,30 @@ func _teste_biomas() -> void:
 	for i in 20:
 		await get_tree().process_frame
 	_foto("biomas_perto")
+	# luz e ar: a prévia do deserto e da neve (com um efeito de teste no ar, só na memória)
+	projeto.efeitos["ar_teste"] = CowEfeito.novo("ar_teste", "Ar de teste", "Chuva")
+	projeto.biomas["neve"]["efeito_ar"] = "Ar de teste"
+	for bid: String in ["deserto", "neve"]:
+		var achou: Variant = null
+		var t := mundo._terreno
+		var z := t.canto.y + 2.0
+		while achou == null and z < t.canto.y + t.lado():
+			var x := t.canto.x + 2.0
+			while x < t.canto.x + t.lado():
+				if t.bioma_em(x, z) == bid and t.bioma_em(x + 6.0, z) == bid and t.bioma_em(x - 6.0, z) == bid and t.bioma_em(x, z + 6.0) == bid and t.bioma_em(x, z - 6.0) == bid:
+					achou = Vector3(x, t.altura_em(x, z), z)
+					break
+				x += 4.0
+			z += 4.0
+		if achou == null:
+			continue
+		mundo.vista.alvo = achou
+		mundo.bioma_id = bid
+		mundo.ver_ar_bioma = true
+		mundo._mostrar_dir()
+		for i in 40:
+			await get_tree().process_frame
+		_foto("biomas_ar_" + bid)
 	get_tree().quit()
 
 
