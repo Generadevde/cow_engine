@@ -1391,6 +1391,36 @@ func _teste_representacao() -> void:
 	_teste_materiais_avancados()
 	_teste_vegetacao()
 	_teste_mascaras()
+	_teste_agua_fenomenos()
+
+
+## Etapa 6: o fundo da água, chuva molhando, efeitos prontos novos (cachoeira, neve...).
+func _teste_agua_fenomenos() -> void:
+	var t := CowTerreno.novo(30, 1.0)
+	t.pintar(Vector3(0, 0, 0), 8.0, CowTerreno.AGUA)
+	var f := t.fundos()
+	var meio := t.casa_de(0, 0)
+	var beira := t.casa_de(7.2, 0)
+	var seco := t.casa_de(12, 0)
+	_ok(f[meio.y * t.n + meio.x] > 0.9 and f[beira.y * t.n + beira.x] < 0.3 and f[seco.y * t.n + seco.x] == 0.0, "o fundo: meio %.2f, beira %.2f" % [f[meio.y * t.n + meio.x], f[beira.y * t.n + beira.x]])
+	var mm := t.malha_pedaco(0, 0, t.n, t.n, false)
+	var cores: PackedColorArray = mm.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var maior := 0.0
+	for c: Color in cores:
+		maior = maxf(maior, c.g)
+	_ok(cores.size() == mm.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() and maior > 0.8 and cores[0].r == 1.0, "o chão leva o fundo da água nos vértices")
+	var pj := CowProjeto.new()
+	pj.liquidos["mar"] = CowLiquido.exemplos()[3]
+	_ok(is_equal_approx(CowLiquido.parametros(pj)["fundo"][int(pj.liquidos["mar"]["tinta"])], 0.9), "o líquido diz quanto escurece no fundo")
+	_ok(float(CowClima.juntar({}, CowClima.exemplos()[0])["chuva"]) > 0.5 and is_equal_approx(float(CowBioma.ar_misturar(CowBioma.ar_normal({}), CowBioma.ar_normal({"chuva": 1.0}), 0.5)["chuva"]), 0.5), "a chuva molha aos poucos")
+	for nome: String in ["Cachoeira", "Neve", "Névoa rasteira", "Folhas ao vento", "Vagalumes", "Poeira"]:
+		var e := CowEfeito.novo("x", nome, nome)
+		var letras_ok := true
+		for c: Dictionary in e["camadas"]:
+			for ch in str(c["letras"]):
+				if Catalogo.GLIFOS.find(ch) < 0:
+					letras_ok = false
+		_ok(not (e["camadas"] as Array).is_empty() and CowEfeito.peso(e) <= 1200.0 and letras_ok, "efeito pronto \"%s\" (%d partículas no máximo)" % [nome, int(CowEfeito.peso(e))])
 
 
 ## Etapa 5: pintar o chão por regras (altura, inclinação, água, manchas, sobre qual chão).

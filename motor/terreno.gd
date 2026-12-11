@@ -496,8 +496,58 @@ func hash_pedaco(i0: int, j0: int, i1: int, j1: int) -> int:
 
 
 ## A malha de um pedaço do chão (casas i0..i1-1, j0..j1-1), com a saia só onde ele toca a borda do mundo.
+## Quão funda é cada casa de água (0 na beira, 1 a 4 m ou mais da beira): a água fica mais clara e
+## verde perto da terra e escura no meio. Guardado até o chão mudar.
+var _fundo := PackedFloat32Array()
+var _fundo_hash := 0
+
+
+func fundos() -> PackedFloat32Array:
+	var h := hash(chao)
+	if h == _fundo_hash and _fundo.size() == n * n:
+		return _fundo
+	_fundo_hash = h
+	_fundo.resize(n * n)
+	var tem := false
+	for k in n * n:
+		_fundo[k] = 1.0e9 if chao[k] == AGUA else 0.0
+		tem = tem or chao[k] == AGUA
+	if tem:
+		for passada in 2:
+			var ordem := range(n * n) if passada == 0 else range(n * n - 1, -1, -1)
+			var viz: Array = [[-1, 0, 1.0], [0, -1, 1.0], [-1, -1, 1.4142], [1, -1, 1.4142]] if passada == 0 else [[1, 0, 1.0], [0, 1, 1.0], [1, 1, 1.4142], [-1, 1, 1.4142]]
+			for k: int in ordem:
+				if _fundo[k] == 0.0:
+					continue
+				var i := k % n
+				var j := k / n
+				var melhor := _fundo[k]
+				for o: Array in viz:
+					var i2: int = i + int(o[0])
+					var j2: int = j + int(o[1])
+					if i2 >= 0 and j2 >= 0 and i2 < n and j2 < n:
+						melhor = minf(melhor, _fundo[j2 * n + i2] + float(o[2]))
+				_fundo[k] = melhor
+		for k in n * n:
+			_fundo[k] = clampf((_fundo[k] * cel - 0.5) / 4.0, 0.0, 1.0)
+	return _fundo
+
+
+## O fundo num canto da grade: a média das 4 casas em volta (beira = 0).
+func _fundo_canto(f: PackedFloat32Array, i: int, j: int) -> float:
+	var s := 0.0
+	for d: Vector2i in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]:
+		var a := i + d.x
+		var b := j + d.y
+		if a >= 0 and b >= 0 and a < n and b < n:
+			s += f[b * n + a]
+	return s * 0.25
+
+
 func malha_pedaco(i0: int, j0: int, i1: int, j1: int, saias := true) -> ArrayMesh:
 	var vs := PackedVector3Array()
+	var cores := PackedColorArray()
+	var fu := fundos()
 	var ns := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var w := n + 1
@@ -548,6 +598,16 @@ func malha_pedaco(i0: int, j0: int, i1: int, j1: int, saias := true) -> ArrayMes
 			ns.append(n01)
 			for _k in 6:
 				uvs.append(uv)
+			if chao[j * n + i] == AGUA:
+				var f00 := _fundo_canto(fu, i, j)
+				var f10 := _fundo_canto(fu, i + 1, j)
+				var f11 := _fundo_canto(fu, i + 1, j + 1)
+				var f01 := _fundo_canto(fu, i, j + 1)
+				for fv: float in [f00, f10, f11, f00, f11, f01]:
+					cores.append(Color(1.0, fv, 0.0, 1.0))
+			else:
+				for _k in 6:
+					cores.append(Color(1.0, 0.0, 0.0, 1.0))
 	# a saia: paredes nas bordas do mundo, para ele não parecer uma folha de papel
 	var fundo := -3.0
 	var saia := Vector2(61, 20)
@@ -556,6 +616,7 @@ func malha_pedaco(i0: int, j0: int, i1: int, j1: int, saias := true) -> ArrayMes
 			vs.append(p)
 			ns.append(nn)
 			uvs.append(saia)
+			cores.append(Color(1.0, 0.0, 0.0, 1.0))
 	var xa := canto.x
 	var xb := canto.x + lado()
 	var za := canto.y
@@ -581,6 +642,7 @@ func malha_pedaco(i0: int, j0: int, i1: int, j1: int, saias := true) -> ArrayMes
 	arr[Mesh.ARRAY_VERTEX] = vs
 	arr[Mesh.ARRAY_NORMAL] = ns
 	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_COLOR] = cores
 	var mm := ArrayMesh.new()
 	if vs.is_empty():
 		return mm

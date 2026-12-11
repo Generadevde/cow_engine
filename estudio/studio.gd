@@ -1502,6 +1502,9 @@ func _rodar_teste() -> void:
 		"chao_regras":
 			if _quadro == 10:
 				_teste_chao_regras()
+		"agua2":
+			if _quadro == 10:
+				_teste_agua2()
 		"qualidade":
 			if _quadro == 10:
 				_teste_qualidade()
@@ -3118,6 +3121,39 @@ func _teste_espacos() -> void:
 		for i in 30:
 			await get_tree().process_frame
 		_foto("espaco_" + CowProjeto.id_de(nome, {}))
+	get_tree().quit()
+
+
+## Fotos da água com fundo, chuva e uma cachoeira (COW_ESTUDIO_TESTE=agua2). Não salva.
+func _teste_agua2() -> void:
+	ir_para("Mundo")
+	mundo.area.abrir("esq", false)
+	mundo.area.abrir("dir", false)
+	var v := mundo.vista
+	var lago := Vector3.ZERO
+	var n := 0
+	for j in mundo._terreno.n:
+		for i in mundo._terreno.n:
+			if mundo._terreno.chao[j * mundo._terreno.n + i] == CowTerreno.AGUA:
+				lago += Vector3(mundo._terreno.ponto_de(i + 0.5, j + 0.5).x, 0, mundo._terreno.ponto_de(i + 0.5, j + 0.5).y)
+				n += 1
+	lago /= maxf(n, 1)
+	v.alvo = lago
+	v.hora = 10.0
+	v.pular_zoom(11.0)
+	for i in 12:
+		await get_tree().process_frame
+	_foto("agua_fundo")
+	v.ar = CowBioma.ar_normal({"chuva": 0.9, "luz": "#8fa0b8", "luz_forca": 0.35, "nevoa": 0.2})
+	for i in 12:
+		await get_tree().process_frame
+	_foto("agua_chuva")
+	v.ar = {}
+	v.soltar_efeito(CowEfeito.novo("cachoeira", "Cachoeira", "Cachoeira"), lago + Vector3(2.0, 0.0, -2.0), 0.0)
+	await get_tree().create_timer(1.5).timeout
+	_foto("agua_cachoeira")
+	mundo.area.abrir("esq", true)
+	mundo.area.abrir("dir", true)
 	get_tree().quit()
 
 

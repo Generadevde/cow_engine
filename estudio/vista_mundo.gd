@@ -1320,12 +1320,14 @@ func _usar_liquidos() -> void:
 		m.set_shader_parameter("liq_rapidez", par["rapidez"])
 		m.set_shader_parameter("liq_corrente", par["correnteza"])
 		m.set_shader_parameter("liq_brilho", par["brilho"])
+		m.set_shader_parameter("liq_fundo", par["fundo"])
 	for ml: ShaderMaterial in [_m_luz, _m_lote_luz]:
 		ml.set_shader_parameter("com_liquidos", com)
 		ml.set_shader_parameter("liq_ondas", par["ondas"])
 		ml.set_shader_parameter("liq_rapidez", par["rapidez"])
 		ml.set_shader_parameter("liq_corrente", par["correnteza"])
 		ml.set_shader_parameter("liq_brilho", par["brilho"])
+		ml.set_shader_parameter("liq_fundo", par["fundo"])
 	_m_letras.set_shader_parameter("com_liquidos", com)
 	_m_letras.set_shader_parameter("liq_reflexo", par["reflexo"])
 	_m_letras.set_shader_parameter("liq_espuma", par["espuma"])
@@ -1372,6 +1374,7 @@ func _usar_ar(_dia: float) -> void:
 		sd = Vector2(1.0, 0.0)
 	sd = sd.normalized()
 	_m_letras.set_shader_parameter("vento", Vector3(sd.x, sd.y, float(a.get("vento", 0.3))))
+	_m_letras.set_shader_parameter("chuva", float(a.get("chuva", 0.0)))
 	var c: Color = a["cor"]
 	var cn: Color = a["cor_nevoa"]
 	_m_letras.set_shader_parameter("ar_cor", Vector3(c.r, c.g, c.b))

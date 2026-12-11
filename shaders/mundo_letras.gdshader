@@ -50,6 +50,7 @@ const int FLORES[4] = {11, 107, 108, 96};
 uniform vec3 vento = vec3(0.95, 0.3, 0.3);  // xy = para onde o vento sopra na tela, z = força (0 calmo, 1 forte)
 uniform vec4 pisadas[16];  // quem anda no capim: xy = onde (pixels da tela), z = raio (pixels)
 uniform int n_pisadas = 0;
+uniform float chuva = 0.0;  // 0 seco, 1 chuva forte: o chão escurece e a água ganha os anéis das gotas
 uniform float transicao = 0.6;  // metros: a passagem entre dois chãos (terra e grama, duas tintas) é quebrada, não uma linha
 const int TERRA[6] = {1, 2, 6, 97, 103, 7};
 
@@ -388,6 +389,18 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 			g = (onda > 0.5) ? 8 : 9;
 			cor = mix(cor, vec3(0.75, 0.85, 0.95) * (0.45 + 0.5 * dia), 0.55);
 		}
+		// chuva na água: em casas sorteadas, a cada instante, um anel abre e some (°, depois o)
+		if (chuva > 0.0) {
+			float fase = h1(cel + 211.0) * 9.0;
+			float tq = TIME * 1.7 + fase;
+			if (h1(cel + floor(tq) * 3.1 + 5.0) < chuva * 0.22) {
+				float k = fract(tq);
+				if (k < 0.45) {
+					g = k < 0.2 ? 100 : 13;
+					cor = mix(cor, vec3(0.8, 0.9, 1.0) * (0.4 + 0.5 * dia), 0.6);
+				}
+			}
+		}
 	} else {
 		float lr = com_luz ? luz : pow(luz, 0.7) * 1.2;
 		int i = int(clamp(lr + (rq - 0.5) * (0.12 + 0.45 * r6.w), 0.0, 0.999) * 7.0);
@@ -467,6 +480,11 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 		float lc = dot(cor, vec3(0.3, 0.55, 0.15));
 		float l2 = max(dot(r5.rgb, vec3(0.3, 0.55, 0.15)), 0.04);
 		cor = mix(cor, r5.rgb * (lc / l2), clamp(w, 0.0, 1.0));
+	}
+	// chão molhado: mais escuro e um pouco mais frio
+	if (chuva > 0.0 && m >= 61) {
+		cor *= vec3(1.0 - 0.32 * chuva, 1.0 - 0.3 * chuva, 1.0 - 0.22 * chuva);
+		cheio *= 1.0 - 0.3 * chuva;
 	}
 	// cintilar: o brilho de cada letra sobe e desce devagar
 	if (r6.z > 0.0) {

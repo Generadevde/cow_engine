@@ -1390,6 +1390,16 @@ Etapa 5.
   natural, não a linha dos triângulos do chão (Letras e zoom › Mais › Passagem entre chãos).
 - As manchas por material da etapa 3 valem nos chãos (grama seca, terra úmida).
 
+### Água e fenômenos (1.7.0)
+
+Etapa 6.
+- **Fundo da água**: o chão guarda nos vértices a distância até a beira; a água fica clara e esverdeada
+  no raso e escura no meio (Líquido › "Fundo", 0 a 1; o mar 0,9, o pântano 0,2).
+- **Chuva que molha**: o clima tem "Molhado" (a chuva 0,7, a tempestade 1): o chão escurece e a água
+  ganha os anéis das gotas. Passa aos poucos, como a luz e o vento.
+- **Efeitos prontos novos**: Cachoeira (água caindo, espuma e névoa embaixo), Neve, Névoa rasteira,
+  Folhas ao vento, Vagalumes e Poeira. Jeito pronto "Água caindo" para a parede da cachoeira.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

@@ -12,6 +12,7 @@ uniform float liq_ondas[64];  // líquidos (pela tinta): ondas, rapidez, corrent
 uniform float liq_rapidez[64];
 uniform vec2 liq_corrente[64];
 uniform float liq_brilho[64];
+uniform float liq_fundo[64];  // quanto a água escurece no meio e clareia na beira (COLOR.g do chão = fundo)
 uniform bool com_liquidos = false;
 uniform vec4 ondulacoes[16];  // quem anda na água: xy = onde (x, z), z = quando começou, w = força
 uniform int n_ondulacoes = 0;
@@ -103,7 +104,11 @@ void fragment() {
 		vec3 nw = normalize(vec3(-dx * 6.0 * forca, 1.0, -dz * 6.0 * forca));
 		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 		SPECULAR = 0.9;
-		ALBEDO = cor * nv * (0.55 + 0.6 * a);
+		// fundo: na beira clara e esverdeada (dá para ver o raso), no meio escura
+		float fd = COLOR.g * (com_liquidos ? liq_fundo[t] : 0.6);
+		vec3 raso = mix(cor, vec3(0.45, 0.62, 0.5) * 0.6 + cor * 0.6, 0.45) * 1.35;
+		vec3 base_agua = mix(raso, cor * 0.42, clamp(COLOR.g * 1.2, 0.0, 1.0));
+		ALBEDO = mix(cor, base_agua, clamp(fd / 0.6, 0.0, 1.0)) * nv * (0.55 + 0.6 * a);
 		if (com_liquidos && liq_brilho[t] > 0.0) {
 			// líquido que brilha sozinho (lava): acende com as ondas
 			e = max(e, liq_brilho[t] * (1.1 + 0.9 * a));

@@ -255,6 +255,7 @@ const JEITOS_PRONTOS := [
 	["Brasa", "Carvão em brasa: pisca e troca de letra", {"rampa": ".,:;*%@", "agitacao": 0.3, "cintilar": 0.6, "cor2": "#ffcf5a", "cor2_jeito": "luz", "cor2_quanto": 0.5, "emissao": 1.5}],
 	["Energia mágica", "Brilho que sobe, troca de letra e pulsa", {"rampa": "˙∙✧✦✶*@", "agitacao": 0.6, "cintilar": 0.5, "fluxo": 0.6, "fluxo_direcao": -90.0, "emissao": 2.5, "destaque": 1.3}],
 	["Lava", "Escorre devagar, brilha e borbulha", {"rampa": ".~≈≋%#@", "fluxo": 0.3, "fluxo_direcao": 90.0, "cintilar": 0.3, "agitacao": 0.2, "cor2": "#ffe27a", "cor2_jeito": "luz", "cor2_quanto": 0.5, "emissao": 2.0}],
+	["Água caindo", "Para a parede de uma cachoeira: traços que escorrem para baixo e espumam", {"rampa": " .:¦│|│", "fluxo": 1.6, "fluxo_direcao": 90.0, "agitacao": 0.25, "cintilar": 0.2, "orientacao": "fixa", "densidade": 1.3, "transparencia": 0.15}],
 	["Cristal", "Facetas que cintilam, um pouco transparente", {"rampa": ".∙◦◆♦✦●", "cintilar": 0.4, "contraste": 1.3, "transparencia": 0.3, "silhueta": 0.9, "rugosidade": 0.1}],
 	["Desenho a traço", "Como gravura: traços que seguem a forma, fundo escuro", {"rampa": " ˙╱╱╳╳▓", "orientacao": "forma", "preenchimento": 0.03, "silhueta": 1.0, "contraste": 1.2}],
 	["Fantasma", "Transparente, desbotado e cintilando", {"transparencia": 0.6, "intensidade": 0.85, "cintilar": 0.25, "saturacao": 0.4, "luminosidade": 1.2}],

@@ -977,6 +977,9 @@ func _painel_liquidos() -> void:
 	_deslizante(_dir, "Brilho", "Brilha sozinho e ilumina em volta (lava)", float(l3.get("brilho", 0.0)), 0.0, 1.0, 0.05, func(v: float) -> void:
 		l3["brilho"] = v
 		mudou.emit())
+	_deslizante(_dir, "Fundo", "Quanto o meio escurece e a beira clareia (raso × fundo). 0 = tudo igual", float(l3.get("fundo", 0.6)), 0.0, 1.0, 0.05, func(v: float) -> void:
+		l3["fundo"] = v
+		mudou.emit())
 	var ce := CheckBox.new()
 	ce.text = "Espuma na beira"
 	ce.button_pressed = bool(l3.get("espuma", true))
@@ -1157,6 +1160,10 @@ func _painel_climas_projeto() -> void:
 			mudou.emit())
 		_deslizante(_dir, "Vento", "0 = calmo, 1 = forte, 1.5 = vendaval. Vale se for mais forte que o do lugar", float(c.get("vento", 0.3)), 0.0, 1.5, 0.05, func(v: float) -> void:
 			c["vento"] = v
+			_ar_previa()
+			mudou.emit())
+		_deslizante(_dir, "Molhado", "0 = seco; 1 = chuva forte: o chão escurece e a água ganha os anéis das gotas (o efeito no ar é que mostra as gotas caindo)", float(c.get("chuva", 0.0)), 0.0, 1.0, 0.05, func(v: float) -> void:
+			c["chuva"] = v
 			_ar_previa()
 			mudou.emit())
 		var he := HBoxContainer.new()

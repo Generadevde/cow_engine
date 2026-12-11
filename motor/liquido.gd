@@ -6,25 +6,25 @@ class_name CowLiquido
 ## No chão, a casa de "Água" ganha o líquido pintado (sem líquido, é a água comum).
 ##
 ## Líquido: {"id", "nome", "tinta", "ondas", "rapidez", "correnteza": [x, z], "reflexo", "brilho", "espuma",
-## "propriedades"}
+## "fundo" (0 a 1: quanto o meio escurece e a beira clareia), "propriedades"}
 
 const TINTA_AGUA := 25  ## a cor da água comum (Azul)
 
 
 static func novo(id: String, nome: String) -> Dictionary:
 	return {"id": id, "nome": nome, "tinta": 24, "ondas": 1.0, "rapidez": 1.0, "correnteza": [0.0, 0.0], "reflexo": 1.0,
-		"brilho": 0.0, "espuma": true, "propriedades": {}}
+		"brilho": 0.0, "espuma": true, "fundo": 0.6, "propriedades": {}}
 
 
 static func exemplos() -> Array:
 	var r := novo("rio", "Rio")
 	r.merge({"tinta": 24, "ondas": 1.2, "rapidez": 1.3, "correnteza": [1.2, 0.0]}, true)
 	var p := novo("pantano", "Pântano")
-	p.merge({"tinta": 23, "ondas": 0.3, "rapidez": 0.4, "reflexo": 0.35, "espuma": false}, true)
+	p.merge({"tinta": 23, "ondas": 0.3, "rapidez": 0.4, "reflexo": 0.35, "espuma": false, "fundo": 0.2}, true)
 	var l := novo("lava", "Lava")
-	l.merge({"tinta": 17, "ondas": 0.5, "rapidez": 0.3, "reflexo": 0.0, "brilho": 0.9, "espuma": false, "propriedades": {"dano": 20.0}}, true)
+	l.merge({"tinta": 17, "ondas": 0.5, "rapidez": 0.3, "reflexo": 0.0, "brilho": 0.9, "espuma": false, "fundo": 0.3, "propriedades": {"dano": 20.0}}, true)
 	var m := novo("mar", "Mar agitado")
-	m.merge({"tinta": 26, "ondas": 1.8, "rapidez": 1.6, "reflexo": 0.7}, true)
+	m.merge({"tinta": 26, "ondas": 1.8, "rapidez": 1.6, "reflexo": 0.7, "fundo": 0.9}, true)
 	return [r, p, l, m]
 
 
@@ -56,7 +56,9 @@ static func parametros(projeto: CowProjeto) -> Dictionary:
 	var brilho := PackedFloat32Array()
 	var espuma := PackedFloat32Array()
 	var corr := PackedVector2Array()
+	var fundo := PackedFloat32Array()
 	for i in 64:
+		fundo.append(0.6)
 		ondas.append(1.0)
 		rapidez.append(1.0)
 		reflexo.append(1.0)
@@ -70,6 +72,7 @@ static func parametros(projeto: CowProjeto) -> Dictionary:
 		reflexo[i2] = clampf(float(l.get("reflexo", 1.0)), 0.0, 1.0)
 		brilho[i2] = clampf(float(l.get("brilho", 0.0)), 0.0, 1.0)
 		espuma[i2] = 1.0 if bool(l.get("espuma", true)) else 0.0
+		fundo[i2] = clampf(float(l.get("fundo", 0.6)), 0.0, 1.0)
 		var c: Array = l.get("correnteza", [0.0, 0.0])
 		corr[i2] = Vector2(float(c[0]), float(c[1])) if c.size() == 2 else Vector2.ZERO
-	return {"ondas": ondas, "rapidez": rapidez, "reflexo": reflexo, "brilho": brilho, "espuma": espuma, "correnteza": corr}
+	return {"ondas": ondas, "rapidez": rapidez, "reflexo": reflexo, "brilho": brilho, "espuma": espuma, "correnteza": corr, "fundo": fundo}

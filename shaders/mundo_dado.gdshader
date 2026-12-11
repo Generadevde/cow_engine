@@ -15,6 +15,7 @@ uniform float liq_ondas[64];  // líquidos (pela tinta): força das ondas, rapid
 uniform float liq_rapidez[64];
 uniform vec2 liq_corrente[64];
 uniform float liq_brilho[64];
+uniform float liq_fundo[64];
 uniform bool com_liquidos = false;
 uniform vec4 ondulacoes[16];  // quem anda na água: xy = onde (x, z), z = quando começou, w = força
 uniform int n_ondulacoes = 0;
@@ -112,6 +113,8 @@ void fragment() {
 			}
 		}
 		tot = (amb + sol_f * 0.55) * (0.3 + 1.0 * onda * onda) * (0.5 + 0.5 * ao) + f * (0.4 + onda);
+		// fundo: a beira mais clara, o meio mais escuro
+		tot *= mix(1.0, mix(1.3, 0.62, COLOR.g), com_liquidos ? liq_fundo[ti] / 0.6 : 1.0);
 		if (com_liquidos && liq_brilho[ti] > 0.0) {
 			// líquido que brilha sozinho (lava): acende com as ondas e conta como luz quente
 			tot += liq_brilho[ti] * (0.55 + 0.6 * onda);

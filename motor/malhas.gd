@@ -194,7 +194,7 @@ static func de_cubos(cubos: Dictionary, vox: float, suave := 0.75, desloc: Varia
 		var uv := Vector2(v / 64, v % 64)
 		var centro := (Vector3(c) + meio) * vox - centro_xz
 		for l: Vector3i in livres:
-			var cor := Color.WHITE
+			var cor := Color(1.0, 0.5, 1.0, 1.0)  # r = céu que vê; g = fundo médio (água numa peça: fonte, poço)
 			if com_ceu:
 				var fr := c + l
 				var tapado := 1 if int(topo.get(Vector2i(fr.x, fr.z), -1048576)) > fr.y else 0

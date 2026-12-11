@@ -288,6 +288,7 @@ static func ar_normal(d: Dictionary = {}) -> Dictionary:
 		"efeito": str(d.get("efeito_ar", "")),
 		"vento": clampf(float(d.get("vento", 0.3)), 0.0, 1.5),
 		"vento_dir": float(d.get("vento_dir", 20.0)),
+		"chuva": clampf(float(d.get("chuva", 0.0)), 0.0, 1.0),
 	}
 
 
@@ -310,4 +311,5 @@ static func ar_misturar(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
 		"efeito": b["efeito"] if t >= 0.5 else a["efeito"],
 		"vento": lerpf(float(a.get("vento", 0.3)), float(b.get("vento", 0.3)), t),
 		"vento_dir": rad_to_deg(lerp_angle(deg_to_rad(float(a.get("vento_dir", 20.0))), deg_to_rad(float(b.get("vento_dir", 20.0))), t)),
+		"chuva": lerpf(float(a.get("chuva", 0.0)), float(b.get("chuva", 0.0)), t),
 	}
