@@ -32,12 +32,31 @@ var escolhido: Variant = null  ## a chave da entidade realçada
 
 var _tela: SubViewport
 var _camera: Camera3D
-var _chao: MeshInstance3D
 var _m_dado: ShaderMaterial
 var _m_letras: ShaderMaterial
 var _objs := {}  ## chave -> {"no": Node3D (raiz), "peca", "mat", "mat_luz", "juntas", ...} (veja _montar_obj)
 ## O relógio das animações: quem joga põe aqui o tempo do jogo a cada quadro.
 var tempo_anim := 0.0
+## Muitas coisas iguais e paradas (árvores, pedras) vão em lotes: uma malha desenhada muitas vezes,
+## separada por pedaços do mundo (para o que está fora da tela não ser desenhado). Longe, usa versões
+## com menos cubinhos (nível de detalhe).
+const LOTE_M := 32.0
+const PEDACO := 32  ## casas de chão por pedaço
+var _estado := {}  ## chave -> {"onde", "raio", "lote"}
+var _lotes := {}  ## chave do lote -> {"mm", "a", "b", "membros": {chave: Transform3D}, "sujo", "peca"}
+var _lod := 0
+var _raios := {}  ## malha -> raio
+var _info_mod := {}  ## modelo -> aparência herdada
+var _luz_de := {}  ## chave -> Vector4 (as coisas que brilham)
+var _formas := {}  ## chave -> {"forma", "t"} (partes de construção)
+var _posados := {}  ## chaves com pose aplicada (para voltar ao descanso quando a animação acaba)
+var _dentro := false
+var _t_sombras := 0.0
+var _m_lote: ShaderMaterial
+var _m_lote_luz: ShaderMaterial
+var _pedacos := {}  ## Vector2i -> [MeshInstance3D dados, MeshInstance3D luz, impressão]
+var _sim_visto: CowSim = null
+var _terreno_visto := -1
 var _mundo3d: World3D
 var _luz: SubViewport
 var _cam_luz: Camera3D
@@ -45,7 +64,6 @@ var _sol: DirectionalLight3D
 var _omnis: Array[OmniLight3D] = []
 var _env_luz: Environment
 var _m_luz: ShaderMaterial
-var _chao_luz: MeshInstance3D
 var _luzes := PackedVector4Array()
 var _luzes_fx := PackedVector4Array()  ## luzes dos efeitos, refeitas a cada quadro
 var _fx_presos := {}  ## chave da entidade -> CowParticulas (propriedade "efeito")
@@ -74,12 +92,9 @@ func _ready() -> void:
 	_tela.add_child(_camera)
 	_m_dado = ShaderMaterial.new()
 	_m_dado.shader = DADO
-	_chao = MeshInstance3D.new()
-	_chao.material_override = _m_dado
-	_chao.layers = 1
-	_chao.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_tela.add_child(_chao)
 	_montar_luz()
+	_m_lote = _m_dado.duplicate() as ShaderMaterial
+	_m_lote_luz = _m_luz.duplicate() as ShaderMaterial
 	var quadro := ColorRect.new()
 	quadro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	quadro.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -141,10 +156,6 @@ func _montar_luz() -> void:
 	_m_luz = ShaderMaterial.new()
 	_m_luz.shader = LUZ
 	_materiais_em(_m_luz)
-	_chao_luz = MeshInstance3D.new()
-	_chao_luz.material_override = _m_luz
-	_chao_luz.layers = 2
-	_tela.add_child(_chao_luz)
 
 
 ## Põe os materiais e as cores do catálogo num material do passo de luz.
@@ -163,7 +174,9 @@ func atualizar_materiais() -> void:
 	_m_letras.set_shader_parameter("brilho_mat", Catalogo.campo("brilho", 1.0))
 	var tr := Catalogo.campo("transparencia", 0.0)
 	_m_dado.set_shader_parameter("transparencia", tr)
+	_m_lote.set_shader_parameter("transparencia", tr)
 	_materiais_em(_m_luz)
+	_materiais_em(_m_lote_luz)
 	for o: Dictionary in _objs.values():
 		for m: ShaderMaterial in o["mats"]:
 			m.set_shader_parameter("transparencia", tr)
@@ -241,124 +254,416 @@ func pular_zoom(z: float) -> void:
 	ancora_zoom = null
 
 
+## O chão é desenhado em pedaços; só os pedaços que mudaram desde a última vez são refeitos.
 func usar_terreno(t: CowTerreno) -> void:
+	if t != terreno:
+		for p: Array in _pedacos.values():
+			(p[0] as Node).queue_free()
+			(p[1] as Node).queue_free()
+		_pedacos.clear()
 	terreno = t
 	_padroes.clear()
-	_chao.mesh = t.malha()
-	_chao_luz.mesh = _chao.mesh
+	var np := ceili(t.n / float(PEDACO))
+	for cj in np:
+		for ci in np:
+			var i0 := ci * PEDACO
+			var j0 := cj * PEDACO
+			var i1 := mini(i0 + PEDACO, t.n)
+			var j1 := mini(j0 + PEDACO, t.n)
+			var h := t.hash_pedaco(i0, j0, i1, j1)
+			var k := Vector2i(ci, cj)
+			var pd: Array = _pedacos.get(k, [])
+			if not pd.is_empty() and pd[2] == h:
+				continue
+			var m := t.malha_pedaco(i0, j0, i1, j1)
+			if pd.is_empty():
+				var a := MeshInstance3D.new()
+				a.material_override = _m_dado
+				a.layers = 1
+				a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				_tela.add_child(a)
+				var b := MeshInstance3D.new()
+				b.material_override = _m_luz
+				b.layers = 2
+				_tela.add_child(b)
+				pd = [a, b, h]
+				_pedacos[k] = pd
+			(pd[0] as MeshInstance3D).mesh = m
+			(pd[1] as MeshInstance3D).mesh = m
+			pd[2] = h
 
 
 ## Põe no mundo o que existe: CowEntidade (jogando) ou {"chave", "modelo", "props"} (editando).
+## O que não está na lista sai. Uma coisa que não mudou desde a última vez quase não custa.
 func sincronizar(lista: Array) -> void:
 	var vistos := {}
-	_luzes = PackedVector4Array()
-	_sombras = PackedVector4Array()
-	var dentro := _dentro_de_construcao(lista)
+	_dentro = _dentro_de_construcao(lista)
 	for x in lista:
-		var chave: Variant
-		var modelo: String
-		var props: Dictionary
-		if x is CowEntidade:
-			chave = x.id
-			modelo = x.modelo
-			props = x.props
-		else:
-			chave = x["chave"]
-			modelo = x["modelo"]
-			props = x["props"]
-		if not (props.get("posicao") is Vector3):
-			continue
-		var malha_direta: ArrayMesh = x.get("malha") if x is Dictionary and x.get("malha") is ArrayMesh else null
-		var peca: String = str(props.get("aparencia", ""))
-		if malha_direta:
-			peca = "malha:%d" % malha_direta.get_instance_id()
-		elif peca == "":
-			peca = str(_herdado(modelo, "aparencia"))
-		var forma := ""
-		var giro_extra := 0.0
-		if CowConstrucao.e_forma(peca):
-			forma = peca
-			var todas := _com_padroes(modelo, props)
-			var py: float = (props["posicao"] as Vector3).y
-			if py > cortar_acima:
-				continue
-			if dentro and esconder_por is Vector3:
-				var ep: Vector3 = esconder_por
-				var longe := Vector2(ep.x, ep.z).distance_to(Vector2(props["posicao"].x, props["posicao"].z)) > 16.0
-				if not longe and (forma == "@telhado" or py > ep.y + 1.2):
-					continue
-			if forma == "@porta" and bool(todas.get("aberta", false)):
-				giro_extra = 90.0
-			var mc := CowConstrucao.malha(forma, todas)
-			malha_direta = mc[0]
-			peca = "malha:%d" % malha_direta.get_instance_id()
-		var pos: Vector3 = props["posicao"]
-		var y := terreno.altura_em(pos.x, pos.z) if terreno else 0.0
-		var onde := Vector3(pos.x, y + pos.y, pos.z)
-		var luz_v: Variant = _prop(modelo, props, "luz")
-		var luz := float(luz_v) if luz_v is float else 0.0
-		if luz > 0.0 and _luzes.size() < 8:
-			_luzes.append(Vector4(onde.x, onde.y + 0.8, onde.z, luz))
+		var chave: Variant = x.id if x is CowEntidade else x["chave"]
 		vistos[chave] = true
-		var ef_v: Variant = _prop(modelo, props, "efeito")
+		_aplicar(x)
+	for k in _estado.keys():
+		if not vistos.has(k):
+			_tirar(k)
+	_fechar_sincronia()
+
+
+## No jogo: só o que o sim diz que mudou desde o último quadro, e o que está animando. Com muitas
+## coisas paradas (uma floresta), quase nada é refeito a cada quadro.
+func sincronizar_sim(sim: CowSim) -> void:
+	if sim != _sim_visto or sim.terreno_versao != _terreno_visto:
+		_sim_visto = sim
+		_terreno_visto = sim.terreno_versao
+		sim.mudados = {}
+		sincronizar(sim.entidades.values())
+		return
+	var fazer: Dictionary = sim.mudados
+	sim.mudados = {}
+	# quem o jogador é entrou ou saiu de uma construção: telhados e andares de cima mudam
+	var d := _dentro_formas()
+	if d != _dentro:
+		_dentro = d
+		for k: Variant in _formas:
+			fazer[k] = true
+	elif _dentro:
+		for k: Variant in _formas:
+			fazer[k] = true
+	for id: Variant in fazer:
+		var e: CowEntidade = sim.entidades.get(id)
+		if e == null or not e.viva:
+			_tirar(id)
+		else:
+			_aplicar(e)
+	for id: Variant in sim._animados:
+		if not fazer.has(id):
+			var e2: CowEntidade = sim._animados[id]
+			if e2.viva:
+				_aplicar(e2)
+	# o que estava animando e parou: uma última vez, para voltar à pose de descanso
+	for id: Variant in _posados.keys():
+		if not sim._animados.has(id) and not fazer.has(id):
+			var e3: CowEntidade = sim.entidades.get(id)
+			if e3:
+				_aplicar(e3)
+			_posados.erase(id)
+	_fechar_sincronia()
+
+
+func _aparencia_modelo(modelo: String) -> String:
+	if not _info_mod.has(modelo):
+		_info_mod[modelo] = str(_herdado(modelo, "aparencia"))
+	return _info_mod[modelo]
+
+
+## Desenha (ou atualiza) uma coisa.
+func _aplicar(x: Variant) -> void:
+	var chave: Variant
+	var modelo: String
+	var props: Dictionary
+	if x is CowEntidade:
+		chave = x.id
+		modelo = x.modelo
+		props = x.props
+	else:
+		chave = x["chave"]
+		modelo = x["modelo"]
+		props = x["props"]
+	var pos_v: Variant = props.get("posicao")
+	if not (pos_v is Vector3):
+		_tirar(chave)
+		return
+	var pos: Vector3 = pos_v
+	var malha_direta: ArrayMesh = x.get("malha") if x is Dictionary and x.get("malha") is ArrayMesh else null
+	var peca: String = str(props.get("aparencia", ""))
+	if malha_direta:
+		peca = "malha:%d" % malha_direta.get_instance_id()
+	elif peca == "":
+		peca = _aparencia_modelo(modelo)
+	var giro_extra := 0.0
+	var oculto := false
+	if CowConstrucao.e_forma(peca):
+		var forma := peca
+		var todas := _com_padroes(modelo, props)
+		_formas[chave] = {"forma": forma, "t": todas}
+		if pos.y > cortar_acima:
+			oculto = true
+		elif _dentro and esconder_por is Vector3:
+			var ep: Vector3 = esconder_por
+			var longe := Vector2(ep.x, ep.z).distance_to(Vector2(pos.x, pos.z)) > 16.0
+			if not longe and (forma == "@telhado" or pos.y > ep.y + 1.2):
+				oculto = true
+		if forma == "@porta" and bool(todas.get("aberta", false)):
+			giro_extra = 90.0
+		if not oculto:
+			malha_direta = CowConstrucao.malha(forma, todas)[0]
+			peca = "malha:%d" % malha_direta.get_instance_id()
+	elif _formas.has(chave):
+		_formas.erase(chave)
+	var y := terreno.altura_em(pos.x, pos.z) if terreno else 0.0
+	var onde := Vector3(pos.x, y + pos.y, pos.z)
+	var luz_v: Variant = props.get("luz") if props.has("luz") else _prop(modelo, props, "luz")
+	var luz := float(luz_v) if luz_v is float else 0.0
+	if luz > 0.0:
+		_luz_de[chave] = Vector4(onde.x, onde.y + 0.8, onde.z, luz)
+	elif _luz_de.has(chave):
+		_luz_de.erase(chave)
+	var ef_v: Variant = props.get("efeito") if props.has("efeito") else _prop(modelo, props, "efeito")
+	if ef_v is String and ef_v != "" or _fx_presos.has(chave):
 		_efeito_preso(chave, ef_v if ef_v is String else "", onde)
-		if peca == "":
-			continue
-		# peça com esqueleto: uma junta para cada parte, que a animação mexe
-		var chave_peca := peca
-		if malha_direta == null and projeto and projeto.esqueletos.has(peca):
-			chave_peca = "esq:%s:%d" % [peca, int(projeto.versao_esqueleto.get(peca, 0))]
-		var o: Dictionary = _objs.get(chave, {})
-		if o.is_empty() or o["peca"] != chave_peca:
-			if not o.is_empty():
-				o["no"].queue_free()
-			o = _montar_obj(peca, chave_peca, malha_direta)
-			if o.is_empty():
-				_objs.erase(chave)
-				continue
-			_objs[chave] = o
-		var esc := float(props.get("tamanho", 1.0)) if props.get("tamanho") is float else 1.0
-		var raiz: Node3D = o["no"]
+	if peca == "" or oculto:
+		_tirar_desenho(chave)
+		_estado[chave] = {"onde": onde, "raio": 0.0, "lote": ""}
+		return
+	var esc := float(props.get("tamanho", 1.0)) if props.get("tamanho") is float else 1.0
+	var g := deg_to_rad((float(props.get("giro", 0.0)) if props.get("giro") is float else 0.0) + giro_extra)
+	var troca: Variant = props.get("troca_material")
+	var com_troca := troca is Dictionary and not (troca as Dictionary).is_empty()
+	var animado := false
+	if x is CowEntidade:
+		animado = not (x as CowEntidade).anim.is_empty()
+	else:
+		animado = x.has("anim") or x.has("pose") or x.has("pintar_partes") or x.has("realce_parte")
+	var esq := malha_direta == null and projeto != null and projeto.esqueletos.has(peca)
+	if not esq and not animado and not com_troca and chave != escolhido:
+		_tirar_obj(chave)
+		var tr := Transform3D(Basis(Vector3.UP, g).scaled(Vector3.ONE * esc), onde)
+		var lk := _por_no_lote(chave, peca, malha_direta, tr)
+		_estado[chave] = {"onde": onde, "raio": _raio_de(peca, malha_direta) * esc, "lote": lk}
+		return
+	_tirar_do_lote(chave)
+	# peça com esqueleto: uma junta para cada parte, que a animação mexe
+	var chave_peca := peca
+	if esq:
+		chave_peca = "esq:%s:%d" % [peca, int(projeto.versao_esqueleto.get(peca, 0))]
+	var o: Dictionary = _objs.get(chave, {})
+	if o.is_empty() or o["peca"] != chave_peca:
+		if not o.is_empty():
+			o["no"].queue_free()
+		o = _montar_obj(peca, chave_peca, malha_direta)
+		if o.is_empty():
+			_objs.erase(chave)
+			_estado[chave] = {"onde": onde, "raio": 0.0, "lote": ""}
+			return
+		_objs[chave] = o
+	var raiz: Node3D = o["no"]
+	if raiz.position != onde:
 		raiz.position = onde
-		raiz.rotation.y = deg_to_rad((float(props.get("giro", 0.0)) if props.get("giro") is float else 0.0) + giro_extra)
+	if raiz.rotation.y != g:
+		raiz.rotation.y = g
+	if raiz.scale.x != esc:
 		raiz.scale = Vector3.ONE * esc
-		var realce := 0.35 if chave == escolhido else 0.0
-		if o["realce"] != realce:
-			o["realce"] = realce
-			o["mat"].set_shader_parameter("realce", realce)
-			o["mat_luz"].set_shader_parameter("realce", realce * 0.7)
-			for k: String in o["partes_mat"]:
-				o["partes_feitas"][k] = "?"
-		# materiais trocados nesta entidade (caixinha "Trocar material")
-		var troca: Variant = props.get("troca_material", {})
-		var chave_troca := str(troca) if troca is Dictionary else ""
-		if o.get("troca", "") != chave_troca:
-			o["troca"] = chave_troca
-			o["troca_arr"] = _troca_de(troca)
-			o["mat"].set_shader_parameter("troca", o["troca_arr"])
-			o["mat_luz"].set_shader_parameter("troca", o["troca_arr"])
-			for k: String in o["partes_mat"]:
-				o["partes_feitas"][k] = "?"
-		if not o["juntas"].is_empty():
-			var pose := {}
-			if x is CowEntidade:
-				if not x.anim.is_empty():
-					pose = CowAnimacao.pose(projeto.animacoes, x.anim, tempo_anim)
-			elif x.get("anim") is Dictionary:
-				pose = CowAnimacao.pose(projeto.animacoes, x["anim"], tempo_anim)
-			elif x.get("pose") is Dictionary:
-				pose = x["pose"]
-			_posar(o, pose, x.get("pintar_partes", {}) if x is Dictionary else {}, str(x.get("realce_parte", "")) if x is Dictionary else "")
-		if _sombras.size() < 64:
-			_sombras.append(Vector4(onde.x, onde.z, o["raio"] * esc, 0.5))
-	for k in _fx_presos.keys():
-		if not vistos.has(k):
-			_fx_presos[k].queue_free()
-			_fx_presos.erase(k)
-	for k in _objs.keys():
-		if not vistos.has(k):
-			_objs[k]["no"].queue_free()
-			_objs.erase(k)
+	var realce := 0.35 if chave == escolhido else 0.0
+	if o["realce"] != realce:
+		o["realce"] = realce
+		o["mat"].set_shader_parameter("realce", realce)
+		o["mat_luz"].set_shader_parameter("realce", realce * 0.7)
+		for k: String in o["partes_mat"]:
+			o["partes_feitas"][k] = "?"
+	# materiais trocados nesta entidade (caixinha "Trocar material")
+	var chave_troca := str(troca) if com_troca else ""
+	if o.get("troca", "") != chave_troca:
+		o["troca"] = chave_troca
+		o["troca_arr"] = _troca_de(troca)
+		o["mat"].set_shader_parameter("troca", o["troca_arr"])
+		o["mat_luz"].set_shader_parameter("troca", o["troca_arr"])
+		for k: String in o["partes_mat"]:
+			o["partes_feitas"][k] = "?"
+	if not o["juntas"].is_empty():
+		var pose := {}
+		if x is CowEntidade:
+			if not x.anim.is_empty():
+				pose = CowAnimacao.pose(projeto.animacoes, x.anim, tempo_anim)
+		elif x.get("anim") is Dictionary:
+			pose = CowAnimacao.pose(projeto.animacoes, x["anim"], tempo_anim)
+		elif x.get("pose") is Dictionary:
+			pose = x["pose"]
+		_posar(o, pose, x.get("pintar_partes", {}) if x is Dictionary else {}, str(x.get("realce_parte", "")) if x is Dictionary else "")
+		if pose.is_empty():
+			_posados.erase(chave)
+		else:
+			_posados[chave] = true
+	_estado[chave] = {"onde": onde, "raio": o["raio"] * esc, "lote": ""}
+
+
+## Tira uma coisa do mundo (e o que ela tinha preso: luz, efeito).
+func _tirar(chave: Variant) -> void:
+	_tirar_desenho(chave)
+	_estado.erase(chave)
+	_luz_de.erase(chave)
+	_formas.erase(chave)
+	_posados.erase(chave)
+	if _fx_presos.has(chave):
+		_fx_presos[chave].queue_free()
+		_fx_presos.erase(chave)
+
+
+func _tirar_desenho(chave: Variant) -> void:
+	_tirar_obj(chave)
+	_tirar_do_lote(chave)
+
+
+func _tirar_obj(chave: Variant) -> void:
+	if _objs.has(chave):
+		_objs[chave]["no"].queue_free()
+		_objs.erase(chave)
+
+
+func _tirar_do_lote(chave: Variant) -> void:
+	var lk := str(_estado.get(chave, {}).get("lote", ""))
+	if lk == "" or not _lotes.has(lk):
+		return
+	var l: Dictionary = _lotes[lk]
+	if (l["membros"] as Dictionary).erase(chave):
+		l["sujo"] = true
+	_estado[chave]["lote"] = ""
+
+
+## Põe a coisa no lote da peça dela, no pedaço do mundo onde ela está. Devolve a chave do lote.
+func _por_no_lote(chave: Variant, peca: String, malha_direta: ArrayMesh, tr: Transform3D) -> String:
+	var lk := "%s|%d|%d" % [peca, floori(tr.origin.x / LOTE_M), floori(tr.origin.z / LOTE_M)]
+	var antigo := str(_estado.get(chave, {}).get("lote", ""))
+	if antigo != "" and antigo != lk:
+		_tirar_do_lote(chave)
+	var l: Dictionary = _lotes.get(lk, {})
+	if l.is_empty():
+		l = _novo_lote(peca, malha_direta)
+		if l.is_empty():
+			return ""
+		_lotes[lk] = l
+	var membros: Dictionary = l["membros"]
+	var atual: Variant = membros.get(chave)
+	if atual == null or atual != tr:
+		membros[chave] = tr
+		l["sujo"] = true
+	return lk
+
+
+func _novo_lote(peca: String, malha_direta: ArrayMesh) -> Dictionary:
+	var malha: Mesh = malha_direta if malha_direta else _malha_lod(peca, _lod)
+	if malha == null:
+		return {}
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = malha
+	var a := MultiMeshInstance3D.new()
+	a.multimesh = mm
+	a.material_override = _m_lote
+	a.layers = 1
+	a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tela.add_child(a)
+	var b := MultiMeshInstance3D.new()
+	b.multimesh = mm
+	b.material_override = _m_lote_luz
+	b.layers = 2
+	_tela.add_child(b)
+	return {"mm": mm, "a": a, "b": b, "membros": {}, "sujo": true, "peca": peca if malha_direta == null else ""}
+
+
+func _malha_lod(peca: String, nivel: int) -> Mesh:
+	var mm := CowMalhas.da_peca_lod(projeto, peca, nivel) if projeto else []
+	return mm[0] if not mm.is_empty() else null
+
+
+func _raio_de(peca: String, malha_direta: ArrayMesh) -> float:
+	if malha_direta:
+		var c := malha_direta.get_aabb()
+		return maxf(c.size.x, c.size.z) * 0.45
+	if not _raios.has(peca):
+		var mm := CowMalhas.da_peca(projeto, peca) if projeto else []
+		_raios[peca] = maxf((mm[1] as AABB).size.x, (mm[1] as AABB).size.z) * 0.45 if not mm.is_empty() else 0.5
+	return _raios[peca]
+
+
+## Depois de mexer: refaz os lotes que mudaram, escolhe as luzes e as sombras mais perto.
+func _fechar_sincronia() -> void:
+	for lk: String in _lotes.keys():
+		var l: Dictionary = _lotes[lk]
+		if not l["sujo"]:
+			continue
+		l["sujo"] = false
+		var membros: Dictionary = l["membros"]
+		var n := membros.size()
+		var mm: MultiMesh = l["mm"]
+		if n == 0:
+			(l["a"] as Node).queue_free()
+			(l["b"] as Node).queue_free()
+			_lotes.erase(lk)
+			continue
+		var buf := PackedFloat32Array()
+		buf.resize(n * 12)
+		var i := 0
+		for t: Transform3D in membros.values():
+			var bs := t.basis
+			buf[i] = bs.x.x
+			buf[i + 1] = bs.y.x
+			buf[i + 2] = bs.z.x
+			buf[i + 3] = t.origin.x
+			buf[i + 4] = bs.x.y
+			buf[i + 5] = bs.y.y
+			buf[i + 6] = bs.z.y
+			buf[i + 7] = t.origin.y
+			buf[i + 8] = bs.x.z
+			buf[i + 9] = bs.y.z
+			buf[i + 10] = bs.z.z
+			buf[i + 11] = t.origin.z
+			i += 12
+		if mm.instance_count != n:
+			mm.instance_count = n
+		mm.buffer = buf
+	# as 8 luzes mais perto do que a câmera olha
+	_luzes = PackedVector4Array()
+	if _luz_de.size() <= 8:
+		for v: Vector4 in _luz_de.values():
+			_luzes.append(v)
+	else:
+		var todas: Array = _luz_de.values()
+		todas.sort_custom(func(a: Vector4, b: Vector4) -> bool: return Vector2(a.x - alvo.x, a.z - alvo.z).length_squared() < Vector2(b.x - alvo.x, b.z - alvo.z).length_squared())
+		for k in 8:
+			_luzes.append(todas[k])
+	_sombras_perto(false)
+
+
+## As sombras redondas (para a luz simples): as coisas mais perto do meio da tela, no máximo 64.
+func _sombras_perto(forcar: bool) -> void:
+	var agora := Time.get_ticks_msec() / 1000.0
+	if not forcar and agora < _t_sombras:
+		return
+	_t_sombras = agora + 0.15
+	_sombras = PackedVector4Array()
+	var alcance := zoom * 1.4
+	for est: Dictionary in _estado.values():
+		var r: float = est["raio"]
+		if r <= 0.0:
+			continue
+		var o: Vector3 = est["onde"]
+		if absf(o.x - alvo.x) > alcance or absf(o.z - alvo.z) > alcance:
+			continue
+		_sombras.append(Vector4(o.x, o.z, r, 0.5))
+		if _sombras.size() >= 64:
+			break
+
+
+## Quem o jogador é está dentro de uma construção (em cima de um piso)? Pelo que já está desenhado.
+func _dentro_formas() -> bool:
+	if not (esconder_por is Vector3):
+		return false
+	var ep: Vector3 = esconder_por
+	for f: Dictionary in _formas.values():
+		if f["forma"] != "@piso":
+			continue
+		if _sobre_piso(f["t"], ep):
+			return true
+	return false
+
+
+func _sobre_piso(t: Dictionary, ep: Vector3) -> bool:
+	var p: Vector3 = t["posicao"]
+	if p.y > ep.y + 0.6:
+		return false
+	var g := deg_to_rad(float(t.get("giro", 0.0)))
+	var rel := Vector2(ep.x - p.x, ep.z - p.z)
+	var u := Vector2(cos(g), -sin(g))
+	return absf(rel.dot(u)) <= float(t.get("largura", 4.0)) * 0.5 and absf(rel.dot(Vector2(-u.y, u.x))) <= float(t.get("fundo", 4.0)) * 0.5
 
 
 ## Cria o que desenha uma entidade: uma raiz com a malha (ou as juntas das partes, cada uma com a sua).
@@ -517,6 +822,8 @@ func _com_padroes(modelo: String, props: Dictionary) -> Dictionary:
 ## Esquece os valores iniciais guardados (os modelos mudaram).
 func esquecer_modelos() -> void:
 	_padroes.clear()
+	_info_mod.clear()
+	_raios.clear()
 
 
 ## Se quem o jogador controla está em cima de um piso (dentro de uma construção).
@@ -529,17 +836,10 @@ func _dentro_de_construcao(lista: Array) -> bool:
 		var props: Dictionary = x.props if x is CowEntidade else x.get("props", {})
 		var peca := str(props.get("aparencia", ""))
 		if peca == "":
-			peca = str(_herdado(modelo, "aparencia"))
+			peca = _aparencia_modelo(modelo)
 		if peca != "@piso" or not (props.get("posicao") is Vector3):
 			continue
-		var t := _com_padroes(modelo, props)
-		var p: Vector3 = t["posicao"]
-		if p.y > ep.y + 0.6:
-			continue
-		var g := deg_to_rad(float(t.get("giro", 0.0)))
-		var rel := Vector2(ep.x - p.x, ep.z - p.z)
-		var u := Vector2(cos(g), -sin(g))
-		if absf(rel.dot(u)) <= float(t.get("largura", 4.0)) * 0.5 and absf(rel.dot(Vector2(-u.y, u.x))) <= float(t.get("fundo", 4.0)) * 0.5:
+		if _sobre_piso(_com_padroes(modelo, props), ep):
 			return true
 	return false
 
@@ -663,6 +963,15 @@ func _process(delta: float) -> void:
 	else:
 		zoom = zoom_alvo
 		ancora_zoom = null
+	# nível de detalhe: de longe as peças dos lotes usam menos cubinhos (as letras ficam miúdas de qualquer jeito)
+	var nivel := 0 if zoom < 45.0 else (1 if zoom < 100.0 else 2)
+	if nivel != _lod:
+		_lod = nivel
+		for l: Dictionary in _lotes.values():
+			if str(l["peca"]) != "":
+				var m := _malha_lod(str(l["peca"]), _lod)
+				if m:
+					(l["mm"] as MultiMesh).mesh = m
 	var inc := deg_to_rad(-INCLINACAO)
 	var dir := Vector3(sin(g) * cos(inc), sin(inc), cos(g) * cos(inc))
 	_camera.size = zoom
@@ -674,7 +983,7 @@ func _process(delta: float) -> void:
 	var dia := smoothstep(0.0, 0.35, claro)
 	var dir_sol := Vector3(-cos(sol_ang), maxf(sin(sol_ang), 0.25), 0.45).normalized() if de_dia else Vector3(-0.4, 0.7, 0.55).normalized()
 	var altura_no_g := qualidade != "simples" and letras
-	var mats: Array = [_m_dado]
+	var mats: Array = [_m_dado, _m_lote]
 	for o: Dictionary in _objs.values():
 		mats.append_array(o["mats"])
 	for m: ShaderMaterial in mats:
@@ -740,7 +1049,7 @@ func _luz_de_verdade(dir_sol: Vector3, dia: float, de_dia: bool) -> void:
 			o.shadow_enabled = alta and i < 2
 		else:
 			o.visible = false
-	var mats_l: Array = [_m_luz]
+	var mats_l: Array = [_m_luz, _m_lote_luz]
 	for x: Dictionary in _objs.values():
 		mats_l.append_array(x["mats_luz"])
 	for m: ShaderMaterial in mats_l:
@@ -767,10 +1076,13 @@ func chao_em(p: Vector2) -> Variant:
 func entidade_em(p: Vector2) -> Variant:
 	var melhor: Variant = null
 	var md := 28.0
-	for k in _objs:
-		var no: Node3D = _objs[k]["no"]
-		var raio_tela := maxf(_objs[k]["raio"] / zoom * size.y, 14.0)
-		var c := _camera.unproject_position(no.position + Vector3(0, _objs[k]["raio"], 0))
+	for k: Variant in _estado:
+		var est: Dictionary = _estado[k]
+		var r: float = est["raio"]
+		if r <= 0.0:
+			continue
+		var raio_tela := maxf(r / zoom * size.y, 14.0)
+		var c := _camera.unproject_position((est["onde"] as Vector3) + Vector3(0, r, 0))
 		var d := c.distance_to(p)
 		if d < maxf(md, raio_tela) and d < md + raio_tela:
 			md = d

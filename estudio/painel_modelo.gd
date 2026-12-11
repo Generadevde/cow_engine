@@ -125,6 +125,48 @@ static func montar(dir: VBoxContainer, lg: CowLogica, id: String) -> void:
 		hb.add_child(ab)
 		dir.add_child(hb)
 	if not mundo:
+		var dl: Array = CowTema.dobravel("Longe do jogador (mundos grandes)", m.get("longe", {}).get("modo", "igual") != "igual")
+		dir.add_child(dl[0])
+		var cx: VBoxContainer = dl[1]
+		cx.add_child(CowTema.explica("Num mundo grande, o que está longe pode rodar as regras \"A cada\" e \"A cada quadro\" mais devagar, ou parar, para o jogo aguentar muitas coisas. Use a saída \"passou\" de \"A cada\" para a conta continuar certa (a fome sobe pelo tempo que passou)."))
+		if not (m.get("longe") is Dictionary):
+			m["longe"] = {"modo": "igual", "metros": 60.0, "vezes": 4}
+		var lg_: Dictionary = m["longe"]
+		var hm := _linha()
+		hm.add_child(CowTema.rotulo("Longe", 13, CowTema.APAGADO))
+		var om := OptionButton.new()
+		var modos := ["igual", "devagar", "parado"]
+		om.add_item("roda igual")
+		om.add_item("roda mais devagar")
+		om.add_item("fica parado")
+		om.selected = maxi(modos.find(str(lg_.get("modo", "igual"))), 0)
+		om.item_selected.connect(func(i: int) -> void:
+			lg_["modo"] = modos[i]
+			lg.mudou.emit())
+		hm.add_child(om)
+		cx.add_child(hm)
+		var hd := _linha()
+		hd.add_child(CowTema.rotulo("A partir de (metros)", 13, CowTema.APAGADO))
+		var sm := SpinBox.new()
+		sm.min_value = 5
+		sm.max_value = 5000
+		sm.value = float(lg_.get("metros", 60.0))
+		sm.value_changed.connect(func(x: float) -> void:
+			lg_["metros"] = x
+			lg.mudou.emit())
+		hd.add_child(sm)
+		cx.add_child(hd)
+		var hv := _linha()
+		hv.add_child(CowTema.rotulo("Vezes mais devagar", 13, CowTema.APAGADO))
+		var sv := SpinBox.new()
+		sv.min_value = 2
+		sv.max_value = 100
+		sv.value = float(lg_.get("vezes", 4))
+		sv.value_changed.connect(func(x: float) -> void:
+			lg_["vezes"] = int(x)
+			lg.mudou.emit())
+		hv.add_child(sv)
+		cx.add_child(hv)
 		var bdu := CowTema.botao("Duplicar modelo", "Faz uma cópia deste modelo, com as mesmas propriedades e regras")
 		bdu.pressed.connect(func() -> void: lg.duplicar_recurso("modelo", id))
 		dir.add_child(bdu)

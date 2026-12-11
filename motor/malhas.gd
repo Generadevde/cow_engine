@@ -5,11 +5,59 @@ class_name CowMalhas
 
 static var _cache := {}  ## caminho -> [data do arquivo, ArrayMesh, AABB]
 static var _cache_partes := {}  ## peça -> [data do arquivo, versão do esqueleto, resultado]
+static var _cache_lod := {}  ## "caminho|nível" -> [data do arquivo, ArrayMesh, AABB]
 
 
 static func esquecer() -> void:
 	_cache.clear()
 	_cache_partes.clear()
+	_cache_lod.clear()
+
+
+## A peça com menos detalhe, para de longe: nível 1 junta cada 2x2x2 cubinhos num só, nível 2 cada 4x4x4.
+## Um cubinho grande existe se uma boa parte dos pequenos existia, com o material e a tinta mais comuns.
+static func da_peca_lod(projeto: CowProjeto, peca: String, nivel: int) -> Array:
+	if nivel <= 0:
+		return da_peca(projeto, peca)
+	var base := da_peca(projeto, peca)
+	if base.is_empty():
+		return []
+	var caminho: String = projeto.pecas.get(peca, "")
+	var quando := FileAccess.get_modified_time(caminho)
+	var chave := "%s|%d" % [caminho, nivel]
+	var c: Array = _cache_lod.get(chave, [])
+	if not c.is_empty() and c[0] == quando:
+		return [c[1], c[2]]
+	var m := Modelo.abrir(caminho)
+	if m == null:
+		return base
+	var f := 1 << nivel
+	var cont := {}
+	for v: Vector3i in m.cubos:
+		var b := Vector3i(floori(v.x / float(f)), floori(v.y / float(f)), floori(v.z / float(f)))
+		if not cont.has(b):
+			cont[b] = {}
+		var d: Dictionary = cont[b]
+		d[m.cubos[v]] = int(d.get(m.cubos[v], 0)) + 1
+	var minimo := maxi(int(f * f * f / 4.0), 1)
+	var grandes := {}
+	for b: Vector3i in cont:
+		var d2: Dictionary = cont[b]
+		var total := 0
+		var melhor := 0
+		var mais := -1
+		for val: int in d2:
+			total += int(d2[val])
+			if int(d2[val]) > mais:
+				mais = int(d2[val])
+				melhor = val
+		if total >= minimo:
+			grandes[b] = melhor
+	if grandes.is_empty():
+		return base
+	var malha := de_cubos(grandes, m.vox * f, 0.5)
+	_cache_lod[chave] = [quando, malha, base[1]]
+	return [malha, base[1]]
 
 
 ## A peça separada nas partes do esqueleto (vazio se a peça não tem esqueleto).

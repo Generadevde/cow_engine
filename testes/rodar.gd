@@ -35,6 +35,7 @@ func _init() -> void:
 	_teste_animacao()
 	_teste_esqueleto()
 	_teste_som()
+	_teste_escala()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -1400,6 +1401,100 @@ func _teste_som() -> void:
 	_ok(p2.sons.has("bip") and (p2.musicas["tema"]["pistas"] as Array).size() == 1, "sons e músicas voltam ao abrir")
 	# o som salvo e reaberto (números viram decimais no JSON) soa igual
 	_ok(CowSom.amostras(p2.sons["bip"]).size() == CowSom.amostras(bip).size(), "o som reaberto tem o mesmo tamanho")
+
+
+## Mundos grandes: chão em pedaços (só o que mudou é refeito), peças com menos detalhe de longe,
+## o sim avisando quem mudou, regras mais devagar longe do jogador e geração que dá para cancelar.
+func _teste_escala() -> void:
+	# pedaços do chão: juntos têm os mesmos triângulos que a malha inteira
+	var t := CowTerreno.novo(64, 1.0)
+	t.esculpir("subir", Vector3(3, 0, -5), 6.0, 2.0, "redondo", 0.5, 0.0, 1)
+	var inteiro := (t.malha().surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var soma := 0
+	for cj in 2:
+		for ci in 2:
+			soma += (t.malha_pedaco(ci * 32, cj * 32, ci * 32 + 32, cj * 32 + 32).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	_ok(soma == inteiro, "os pedaços do chão somam a malha inteira (%d e %d vértices)" % [soma, inteiro])
+	var h00 := t.hash_pedaco(0, 0, 32, 32)
+	var h11 := t.hash_pedaco(32, 32, 64, 64)
+	t.alturas[60 * 65 + 60] += 1.0
+	_ok(t.hash_pedaco(0, 0, 32, 32) == h00 and t.hash_pedaco(32, 32, 64, 64) != h11, "mexer num canto só muda o pedaço dele")
+	t.alturas[32 * 65 + 32] += 1.0
+	_ok(t.hash_pedaco(0, 0, 32, 32) != h00, "mexer na borda muda os dois lados (as normais olham o vizinho)")
+	# peça com menos detalhe
+	var p := CowProjeto.abrir(ProjectSettings.globalize_path("res://projetos/exemplo"))
+	var base: ArrayMesh = CowMalhas.da_peca(p, "carvalho")[0]
+	var lod1: ArrayMesh = CowMalhas.da_peca_lod(p, "carvalho", 1)[0]
+	var nb := (base.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var nl := (lod1.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	_ok(nl < nb / 2 and nl > 0, "de longe a árvore tem bem menos faces (%d -> %d vértices)" % [nb, nl])
+	var ab := base.get_aabb()
+	var al := lod1.get_aabb()
+	_ok(absf(ab.size.y - al.size.y) < 0.3 and absf(ab.size.x - al.size.x) < 0.4, "e o mesmo tamanho (%.2f x %.2f)" % [ab.size.y, al.size.y])
+	# o sim avisa quem mudou (para desenhar só isso)
+	var pr := CowProjeto.new()
+	pr.modelos["bicho"] = CowProjeto.novo_modelo_vazio("bicho", "Bicho")
+	pr.modelos["bicho"]["propriedades"] = [{"nome": "fome", "tipo": "num", "inicial": 0.0}]
+	pr.modelos["bicho"]["regras"] = ["fome"]
+	var g := CowGrafo.new()
+	g.id = "fome"
+	var cada := g.novo_no("ev.cada", {"segundos": 1.0})
+	var soma_ := g.novo_no("dado.somar", {"propriedade": "fome", "quanto": 1.0})
+	g.ligar(cada, "então", soma_, ">")
+	var guarda := g.novo_no("dado.mudar", {"propriedade": "passou_ult"})
+	g.ligar(soma_, "então", guarda, ">")
+	g.ligar(cada, "passou", guarda, "valor")
+	pr.regras["fome"] = g
+	pr.modelos["jogador"] = CowProjeto.novo_modelo_vazio("jogador", "Jogador")
+	var s := CowSim.new(pr)
+	var jog := s.criar("jogador", {"posicao": Vector3.ZERO})
+	var perto := s.criar("bicho", {"posicao": Vector3(10, 0, 0)})
+	var longe := s.criar("bicho", {"posicao": Vector3(200, 0, 0)})
+	_ok(s.mudados.has(perto.id) and s.mudados.has(longe.id), "criar avisa quem mudou")
+	s.mudados = {}
+	s.mudar(perto, "fome", 3.0)
+	_ok(s.mudados.size() == 1 and s.mudados.has(perto.id), "mudar uma propriedade avisa só ela")
+	s.mudar(perto, "fome", 0.0)
+	# longe do jogador: mais devagar
+	s.camera["seguir"] = jog
+	pr.modelos["bicho"]["longe"] = {"modo": "devagar", "metros": 60.0, "vezes": 4}
+	s._longe_cache.clear()
+	s._tem_longe = true
+	s.avancar(8.05)
+	_ok(int(perto.props["fome"]) == 8, "perto roda normal: fome %s" % perto.props["fome"])
+	_ok(int(longe.props["fome"]) == 2 and is_equal_approx(float(longe.props.get("passou_ult", 0.0)), 4.0), "longe roda 4 vezes mais devagar e \"passou\" diz 4 s (fome %s, passou %s)" % [longe.props["fome"], longe.props.get("passou_ult")])
+	pr.modelos["bicho"]["longe"] = {"modo": "parado", "metros": 60.0}
+	s._longe_cache.clear()
+	var f0 := int(longe.props["fome"])
+	s.avancar(5.0)
+	_ok(int(longe.props["fome"]) == f0, "longe e parado: não roda")
+	s.mudar(longe, "posicao", Vector3(20, 0, 0))
+	s.avancar(1.05)
+	_ok(int(longe.props["fome"]) == f0 + 1 and float(longe.props.get("passou_ult", 0.0)) > 5.0, "voltou para perto: roda, e \"passou\" conta o tempo parado (%s)" % longe.props.get("passou_ult"))
+	# gerar noutra linha e cancelar
+	var pg := CowProjeto.new()
+	pg.mundos["m"] = {"id": "m", "nome": "M", "entidades": [], "terreno": CowTerreno.novo(200, 1.0).para_json()}
+	var gg := CowGrafo.new()
+	gg.id = "gerar"
+	var ev := gg.novo_no("ev.gerar")
+	var cc := gg.novo_no("ter.cada_casa", {"passo": 1.0})
+	var mu := gg.novo_no("ter.mudar_altura", {"altura": 1.0})
+	gg.ligar(ev, "então", cc, ">")
+	gg.ligar(cc, "cada casa", mu, ">")
+	gg.ligar(cc, "ponto", mu, "ponto")
+	pg.regras["gerar"] = gg
+	pg.modelos[CowProjeto.MUNDO]["regras"] = ["gerar"]
+	var sg := CowGerador.novo_sim(pg, "m", 1)
+	var th := Thread.new()
+	th.start(func() -> Dictionary: return CowGerador.gerar(pg, "m", 1, Rect2(), [], sg))
+	var espera := Time.get_ticks_msec()
+	while sg.progresso < 0.05 and Time.get_ticks_msec() - espera < 20000:
+		OS.delay_msec(5)
+	var andou := sg.progresso
+	sg.cancelar = true
+	var r: Dictionary = th.wait_to_finish()
+	_ok(andou > 0.0 and andou < 1.0, "a geração conta o andamento (%.2f)" % andou)
+	_ok(bool(r.get("cancelado", false)) and r["entidades"].is_empty(), "cancelar para a geração sem mudar nada")
 
 
 func _teste_scripts_do_studio() -> void:

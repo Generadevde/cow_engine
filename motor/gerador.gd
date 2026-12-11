@@ -3,18 +3,29 @@ class_name CowGerador
 ## As regras usam as caixinhas de Terreno (altura, ruído, pintar, pincel, carimbo, para cada casa) e
 ## de entidades (criar). O resultado volta para o mundo do editor; áreas protegidas não mudam.
 
-## Devolve {"terreno" (json), "entidades" (novas, para pôr no mundo), "apagar" (índices das antigas a tirar),
-## "avisos", "ms", "passos"}. area = Rect2() para o mundo todo.
-static func gerar(projeto: CowProjeto, mundo_id: String, semente: int, area := Rect2(), protegidas: Array = []) -> Dictionary:
-	var t0 := Time.get_ticks_msec()
+## O sim que vai gerar (para quem quer acompanhar o progresso ou cancelar, gerando noutra linha).
+static func novo_sim(projeto: CowProjeto, mundo_id: String, semente: int) -> CowSim:
 	var w: Dictionary = projeto.mundos[mundo_id]
 	var sim := CowSim.new(projeto, semente)
 	sim.gerando = true
 	sim.limite_passos = 5000000
 	sim.terreno = CowTerreno.de_json(w.get("terreno"))
 	sim.regioes = w.get("regioes", [])
+	return sim
+
+
+## Devolve {"terreno" (json), "entidades" (novas, para pôr no mundo), "apagar" (índices das antigas a tirar),
+## "avisos", "ms", "cancelado"}. area = Rect2() para o mundo todo. Pode rodar noutra linha (Thread):
+## não mexe no projeto, só lê; o resultado é aplicado por quem chamou.
+static func gerar(projeto: CowProjeto, mundo_id: String, semente: int, area := Rect2(), protegidas: Array = [], sim: CowSim = null) -> Dictionary:
+	var t0 := Time.get_ticks_msec()
+	var w: Dictionary = projeto.mundos[mundo_id]
+	if sim == null:
+		sim = novo_sim(projeto, mundo_id, semente)
 	var original := CowTerreno.de_json(w.get("terreno"))
 	sim.gerar(semente, area)
+	if sim.cancelar:
+		return {"cancelado": true, "terreno": w.get("terreno"), "entidades": [], "apagar": [], "avisos": [], "ms": Time.get_ticks_msec() - t0, "abortado": true}
 	var t := sim.terreno
 	var toda := area.size == Vector2.ZERO
 	# fora da área e dentro das protegidas o chão volta ao que era
@@ -52,7 +63,7 @@ static func gerar(projeto: CowProjeto, mundo_id: String, semente: int, area := R
 			var pos2: Variant = ents[i].get("props", {}).get("posicao")
 			if pos2 is Vector3 and area.has_point(Vector2(pos2.x, pos2.z)) and not _protegido(protegidas, Vector2(pos2.x, pos2.z)):
 				apagar.append(i)
-	return {"terreno": t.para_json(), "entidades": novas, "apagar": apagar, "avisos": sim.avisos, "ms": Time.get_ticks_msec() - t0, "abortado": sim.abortado}
+	return {"terreno": t.para_json(), "entidades": novas, "apagar": apagar, "avisos": sim.avisos, "ms": Time.get_ticks_msec() - t0, "abortado": sim.abortado, "cancelado": false}
 
 
 static func _protegido(protegidas: Array, p: Vector2) -> bool:

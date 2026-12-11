@@ -990,6 +990,8 @@ func _teste_gerar() -> void:
 	mundo._gerador_exemplo()
 	mundo.semente_gerar = 4
 	mundo._gerar(Rect2())
+	while not mundo._geracao.is_empty():
+		await get_tree().process_frame
 	mundo._mostrar_dir()
 	for i in 8:
 		await get_tree().process_frame
@@ -1017,9 +1019,23 @@ func _teste_gerar() -> void:
 	mundo.semente_gerar = 77
 	mundo.escolher_ferramenta(CowEspacoMundo.F.GERAR)
 	mundo._gerar(mundo._area_rect())
+	while not mundo._geracao.is_empty():
+		await get_tree().process_frame
 	for i in 8:
 		await get_tree().process_frame
 	_foto("gerar_area")
+	# um mundo grande (256 x 256): a geração roda noutra linha, com andamento e Cancelar
+	mundo._terreno = CowTerreno.novo(256, 1.0)
+	mundo.vista.usar_terreno(mundo._terreno)
+	mundo.vista.pular_zoom(120.0)
+	mundo._gerar(Rect2())
+	for i in 20:
+		await get_tree().process_frame
+	_foto("gerar_andamento")
+	(mundo._geracao["sim"] as CowSim).cancelar = true
+	while not mundo._geracao.is_empty():
+		await get_tree().process_frame
+	print("cancelado: o mundo grande ficou com %d coisas" % mundo._entidades().size())
 	get_tree().quit()
 
 

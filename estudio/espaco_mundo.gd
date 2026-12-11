@@ -677,6 +677,7 @@ func _terminar() -> void:
 
 
 func _process(delta: float) -> void:
+	_acompanhar_geracao()
 	if not is_visible_in_tree():
 		return
 	_sobre.queue_redraw()
@@ -1920,12 +1921,76 @@ func _painel_gerar() -> void:
 	_dir.add_child(CowTema.explica("Regiões protegidas: %d (desenhe em Regiões e marque \"Protegida\" para guardar o que você fez à mão)." % prot))
 
 
+## Gera noutra linha (o Studio não trava): uma janela mostra o andamento e deixa cancelar.
+var _geracao := {}
+
+
 func _gerar(area: Rect2) -> void:
+	if not _geracao.is_empty():
+		return
 	_lembrar()
 	var w: Dictionary = projeto.mundos[mundo_id]
 	w["terreno"] = _terreno.para_json()
 	var prot := _regioes().filter(func(r: Dictionary) -> bool: return r.get("protegida", false))
-	var r := CowGerador.gerar(projeto, mundo_id, semente_gerar, area, prot)
+	var sim := CowGerador.novo_sim(projeto, mundo_id, semente_gerar)
+	var th := Thread.new()
+	var cobre := ColorRect.new()
+	cobre.color = Color(0, 0, 0, 0.45)
+	cobre.mouse_filter = Control.MOUSE_FILTER_STOP
+	cobre.top_level = true  # por cima do espaço todo, fora da arrumação das colunas
+	add_child(cobre)
+	cobre.global_position = get_global_rect().position
+	cobre.size = size
+	var cx := PanelContainer.new()
+	cx.add_theme_stylebox_override("panel", CowTema.caixa(CowTema.PAINEL, CowTema.AMBAR, 12, 16, 2))
+	cx.custom_minimum_size = Vector2(420, 0)
+	cobre.add_child(cx)
+	(func() -> void: cx.position = (cobre.size - cx.size) * 0.5).call_deferred()
+	var vb := VBoxContainer.new()
+	cx.add_child(vb)
+	vb.add_child(CowTema.rotulo("Gerando o mundo…", 16))
+	var barra := ProgressBar.new()
+	barra.min_value = 0.0
+	barra.max_value = 1.0
+	barra.custom_minimum_size.y = 22
+	vb.add_child(barra)
+	var info := CowTema.rotulo("", 13, CowTema.APAGADO)
+	vb.add_child(info)
+	var bc := CowTema.botao("Cancelar", "Para a geração; o mundo fica como estava")
+	bc.pressed.connect(func() -> void:
+		sim.cancelar = true
+		bc.disabled = true
+		bc.text = "Cancelando…")
+	vb.add_child(bc)
+	_geracao = {"thread": th, "sim": sim, "area": area, "prot": prot, "cobre": cobre, "barra": barra, "info": info, "t0": Time.get_ticks_msec()}
+	var proj := projeto
+	var mid := mundo_id
+	var sem := semente_gerar
+	th.start(func() -> Dictionary: return CowGerador.gerar(proj, mid, sem, area, prot, sim))
+
+
+## Acompanha a geração (chamado a cada quadro) e aplica o resultado quando ela termina.
+func _acompanhar_geracao() -> void:
+	if _geracao.is_empty():
+		return
+	var sim: CowSim = _geracao["sim"]
+	var th: Thread = _geracao["thread"]
+	(_geracao["barra"] as ProgressBar).value = sim.progresso
+	(_geracao["info"] as Label).text = "%d%% · %.1f s · %d caixinhas" % [int(sim.progresso * 100.0), (Time.get_ticks_msec() - int(_geracao["t0"])) / 1000.0, sim.n_caixinhas]
+	if th.is_alive():
+		return
+	var r: Dictionary = th.wait_to_finish()
+	var area: Rect2 = _geracao["area"]
+	var prot: Array = _geracao["prot"]
+	(_geracao["cobre"] as Node).queue_free()
+	_geracao = {}
+	if bool(r.get("cancelado", false)):
+		recado.emit("Geração cancelada: o mundo ficou como estava.")
+		return
+	_aplicar_geracao(r, area, prot)
+
+
+func _aplicar_geracao(r: Dictionary, area: Rect2, prot: Array) -> void:
 	var ents := _entidades()
 	if area.size == Vector2.ZERO:
 		if limpar_antes:
@@ -1965,7 +2030,7 @@ func _gerador_exemplo() -> void:
 	var se2 := g.novo_no("ctl.se", {}, Vector2(1180, 120))
 	var c2 := g.novo_no("log.comparar", {"comparação": ">", "b": 3.5}, Vector2(940, 260))
 	var pedra := g.novo_no("ter.pintar", {"chão": "Pedra"}, Vector2(1420, 60))
-	var sorte := g.novo_no("ctl.chance", {"chance": 0.02}, Vector2(1420, 220))
+	var sorte := g.novo_no("ctl.chance", {"porcento": 2.0}, Vector2(1420, 220))
 	var modelo := _primeiro_modelo()
 	var cria := g.novo_no("ent.criar", {"modelo": modelo}, Vector2(1660, 220))
 	g.ligar(ev, "então", cada, ">")

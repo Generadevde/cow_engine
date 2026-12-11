@@ -360,6 +360,105 @@ func malha() -> ArrayMesh:
 	return m
 
 
+## Uma impressão digital de um pedaço do chão (com uma casa de margem, porque as normais da borda
+## olham os vizinhos): muda quando qualquer altura ou tipo de chão do pedaço muda.
+func hash_pedaco(i0: int, j0: int, i1: int, j1: int) -> int:
+	var w := n + 1
+	var h := 17
+	var a := maxi(i0 - 1, 0)
+	var b := mini(i1 + 2, w)
+	for j in range(maxi(j0 - 1, 0), mini(j1 + 2, w)):
+		h = (h * 31 + hash(alturas.slice(j * w + a, j * w + b))) & 0x3fffffffffffffff
+	for j in range(j0, j1):
+		h = (h * 31 + hash(chao.slice(j * n + i0, j * n + i1))) & 0x3fffffffffffffff
+	return h
+
+
+## A malha de um pedaço do chão (casas i0..i1-1, j0..j1-1), com a saia só onde ele toca a borda do mundo.
+func malha_pedaco(i0: int, j0: int, i1: int, j1: int) -> ArrayMesh:
+	var vs := PackedVector3Array()
+	var ns := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var m := meio()
+	var w := n + 1
+	var nw := i1 - i0 + 1
+	var normal := PackedVector3Array()
+	normal.resize(nw * (j1 - j0 + 1))
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var hx := alturas[j * w + mini(i + 1, n)] - alturas[j * w + maxi(i - 1, 0)]
+			var hz := alturas[mini(j + 1, n) * w + i] - alturas[maxi(j - 1, 0) * w + i]
+			normal[(j - j0) * nw + (i - i0)] = Vector3(-hx, 2.0 * cel, -hz).normalized()
+	var uv_tipo: Array[Vector2] = []
+	for tp: Dictionary in TIPOS:
+		uv_tipo.append(Vector2(tp["mat"], tp["tinta"]))
+	var ult := TIPOS.size() - 1
+	for j in range(j0, j1):
+		var z0 := j * cel - m
+		var z1 := z0 + cel
+		for i in range(i0, i1):
+			var uv: Vector2 = uv_tipo[mini(chao[j * n + i], ult)]
+			var x0 := i * cel - m
+			var x1 := x0 + cel
+			var p00 := Vector3(x0, alturas[j * w + i], z0)
+			var p10 := Vector3(x1, alturas[j * w + i + 1], z0)
+			var p11 := Vector3(x1, alturas[(j + 1) * w + i + 1], z1)
+			var p01 := Vector3(x0, alturas[(j + 1) * w + i], z1)
+			var b := (j - j0) * nw + (i - i0)
+			var n00 := normal[b]
+			var n10 := normal[b + 1]
+			var n11 := normal[b + nw + 1]
+			var n01 := normal[b + nw]
+			vs.append(p00)
+			vs.append(p10)
+			vs.append(p11)
+			vs.append(p00)
+			vs.append(p11)
+			vs.append(p01)
+			ns.append(n00)
+			ns.append(n10)
+			ns.append(n11)
+			ns.append(n00)
+			ns.append(n11)
+			ns.append(n01)
+			for _k in 6:
+				uvs.append(uv)
+	# a saia: paredes nas bordas do mundo, para ele não parecer uma folha de papel
+	var fundo := -3.0
+	var saia := Vector2(29, 20)
+	var borda := func(a: Vector3, b2: Vector3, nn: Vector3) -> void:
+		for p: Vector3 in [a, b2, Vector3(b2.x, fundo, b2.z), a, Vector3(b2.x, fundo, b2.z), Vector3(a.x, fundo, a.z)]:
+			vs.append(p)
+			ns.append(nn)
+			uvs.append(saia)
+	if j1 == n:
+		for i in range(i0, i1):
+			var x0 := i * cel - m
+			borda.call(Vector3(x0 + cel, alturas[n * w + i + 1], m), Vector3(x0, alturas[n * w + i], m), Vector3(0, 0, 1))
+	if j0 == 0:
+		for i in range(i0, i1):
+			var x0 := i * cel - m
+			borda.call(Vector3(x0, alturas[i], -m), Vector3(x0 + cel, alturas[i + 1], -m), Vector3(0, 0, -1))
+	if i1 == n:
+		for j in range(j0, j1):
+			var z0 := j * cel - m
+			borda.call(Vector3(m, alturas[j * w + n], z0), Vector3(m, alturas[(j + 1) * w + n], z0 + cel), Vector3(1, 0, 0))
+	if i0 == 0:
+		for j in range(j0, j1):
+			var z0 := j * cel - m
+			borda.call(Vector3(-m, alturas[(j + 1) * w], z0 + cel), Vector3(-m, alturas[j * w], z0), Vector3(-1, 0, 0))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = vs
+	arr[Mesh.ARRAY_NORMAL] = ns
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	var mm := ArrayMesh.new()
+	if vs.is_empty():
+		return mm
+	mm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mm
+
+
 func para_json() -> Dictionary:
 	var hs := []
 	for h in alturas:

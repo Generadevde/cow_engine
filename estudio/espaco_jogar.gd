@@ -193,7 +193,7 @@ func _process(delta: float) -> void:
 	var quem: Variant = sim.camera.get("seguir")
 	vista.esconder_por = quem.props.get("posicao") if (quem is CowEntidade and quem.viva) else null
 	vista.tempo_anim = sim.tempo
-	vista.sincronizar(sim.entidades.values())
+	vista.sincronizar_sim(sim)
 	# efeitos pedidos pelas regras (caixinha Mostrar efeito)
 	for r: Dictionary in sim.visuais:
 		var pos: Vector3 = r.get("ponto", Vector3.ZERO)

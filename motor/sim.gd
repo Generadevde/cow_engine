@@ -31,6 +31,8 @@ var visuais: Array = []
 ## tocando ({"id", "desde", "trans"}). Quem toca lê e esvazia os pedidos.
 var sons: Array = []
 var musica := {}
+## Quem mudou desde que quem desenha olhou (id -> true): só essas são redesenhadas.
+var mudados := {}
 var _aparencias := {}
 ## O chão do mundo (para as caixinhas de Terreno). Quem desenha olha terreno_versao para saber se mudou.
 var terreno: CowTerreno
@@ -38,8 +40,11 @@ var terreno_versao := 0
 ## As regiões do mundo (veja CowRegiao) e em quais cada entidade está.
 var regioes: Array = []
 var _dentro := {}  ## id -> {nome: true}
-## Gerando o mundo (editor): as coisas criadas não rodam as regras delas.
+## Gerando o mundo (editor): as coisas criadas não rodam as regras delas. "progresso" (0 a 1) é
+## posto pelas caixinhas que passam pelo mundo todo; "cancelar" (posto por quem espera) para tudo.
 var gerando := false
+var progresso := 0.0
+var cancelar := false
 ## Interface: telas abertas (id -> true), avisos na tela, balões de fala e a conversa em andamento.
 var telas_abertas := {}
 var avisos_tela: Array = []  ## {"texto", "ate"}
@@ -56,6 +61,10 @@ var marcas: Array = []  ## {"tipo": "area"|"rastro"|"numero", ..., "ate": tempo}
 var _animados := {}
 var _auto := {}
 var _movs_cache := {}
+## Simulação por distância: modelos que rodam mais devagar (ou param) longe do jogador.
+var _longe_cache := {}
+var _tem_longe := false
+var _pulos := {}  ## "entidade:grafo:caixinha" -> [vezes puladas, tempo da última vez que rodou]
 
 ## Para o laboratório
 var rastrear := false
@@ -84,6 +93,10 @@ var _estacao_vista := ""
 
 func _init(p: CowProjeto, semente := 1) -> void:
 	projeto = p
+	for m: Dictionary in p.modelos.values():
+		var l: Variant = m.get("longe")
+		if l is Dictionary and str(l.get("modo", "igual")) != "igual":
+			_tem_longe = true
 	rng.seed = semente
 	tempo = float(p.calendario.get("hora_inicial", 0.0)) * float(p.calendario["segundos_por_hora"])
 	mundo = _nova_entidade(CowProjeto.MUNDO, {}, "Mundo")
@@ -132,6 +145,7 @@ func _nova_entidade(modelo: String, props: Dictionary, nome := "") -> CowEntidad
 		e.props[k] = props[k]
 	if e.id != 0:
 		entidades[e.id] = e
+		mudados[e.id] = true
 	if not _por_modelo.has(modelo):
 		_por_modelo[modelo] = {}
 	_por_modelo[modelo][e.id] = e
@@ -181,6 +195,7 @@ func destruir(e: CowEntidade) -> void:
 		_disparar(e, o[0], o[1], {})
 	e.viva = false
 	entidades.erase(e.id)
+	mudados[e.id] = true
 	_animados.erase(e.id)
 	_auto.erase(e.id)
 	if _por_modelo.has(e.modelo):
@@ -246,6 +261,7 @@ func mudar(e: CowEntidade, nome: String, valor: Variant) -> void:
 	if typeof(antes) == typeof(valor) and antes == valor and not (valor is Array or valor is Dictionary):
 		return
 	e.props[nome] = valor
+	mudados[e.id] = true
 	if nome == "velocidade":
 		if valor is Vector3 and (valor as Vector3).length() > 0.0001:
 			_moveis[e.id] = e
@@ -269,6 +285,7 @@ func mudar_estado(e: CowEntidade, estado: String) -> void:
 	if antes == estado:
 		return
 	e.props["estado"] = estado
+	mudados[e.id] = true
 	if antes != "" and e.ouvintes.has("sai:" + antes):
 		_fila.append(["sai:" + antes, {"proximo": estado}, e, _geracao + 1])
 	if e.ouvintes.has("entra:" + estado):
@@ -640,9 +657,12 @@ func _despachar() -> void:
 		_geracao = ger
 		var alvo: Variant = it[2]
 		if alvo == null:
+			var quadro: bool = _tem_longe and it[0] == "_quadro"
 			for o: Array in _globais.get(it[0], []).duplicate():
 				if o[0].viva:
-					_disparar(o[0], o[1], o[2], it[1])
+					if quadro and not _quadro_perto(o, it[1]):
+						continue
+					_disparar(o[0], o[1], o[2], it[1] if not quadro else {"dt": o[0].get_meta("_dt_acum", it[1]["dt"])})
 		elif alvo is CowEntidade and alvo.viva:
 			for o: Array in alvo.ouvintes.get(it[0], []).duplicate():
 				_disparar(alvo, o[0], o[1], it[1])
@@ -712,7 +732,18 @@ func _rodar_agendado(a: Array) -> void:
 			var e: CowEntidade = a[2]
 			if e.viva:
 				_agendar(a[0] + a[5], 0, e, a[3], a[4], a[5])
-				_disparar(e, a[3], a[4], {})
+				var vezes := _longe(e)
+				var k := "%d:%s:%s" % [e.id, (a[3] as CowGrafo).id, a[4]]
+				var pl: Array = _pulos.get(k, [0, tempo - float(a[5])])
+				if vezes < 0:
+					return
+				pl[0] = int(pl[0]) + 1
+				if pl[0] >= maxi(vezes, 1):
+					var passou := tempo - float(pl[1])
+					_pulos[k] = [0, tempo]
+					_disparar(e, a[3], a[4], {"passou": passou})
+				else:
+					_pulos[k] = pl
 		1:  # continuar depois de "Esperar": a2 = quadro, a3 = no, a4 = porta
 			var q: CowQuadro = a[2]
 			if q.eu.viva and int(q.eu.get_meta("interrompido", 0)) == int(a[5] if a[5] != null else 0):
@@ -959,6 +990,9 @@ func _correr(q: CowQuadro, no_id: String) -> void:
 func _executar(q: CowQuadro, no_id: String) -> Array:
 	_passos += 1
 	n_caixinhas += 1
+	if cancelar:
+		abortado = true
+		return []
 	if _passos > limite_passos:
 		abortado = true
 		avisar("A regra \"%s\" passou de %d caixinhas de uma vez e foi parada. Provavelmente há uma repetição que não termina." % [q.grafo.nome, limite_passos], q.grafo.id, no_id, q.eu)
@@ -1164,6 +1198,61 @@ func avisar(texto: String, grafo := "", no := "", quem: CowEntidade = null) -> v
 
 func _relogio() -> String:
 	return "dia %d, %02d h" % [dia(), hora()]
+
+
+# --- simulação por distância ----------------------------------------------------------
+
+## O que o modelo diz para fazer longe do jogador: {"modo": "igual"|"devagar"|"parado", "metros", "vezes"}.
+func _config_longe(modelo: String) -> Dictionary:
+	if _longe_cache.has(modelo):
+		return _longe_cache[modelo]
+	var r := {}
+	for m: Dictionary in projeto.cadeia(modelo):
+		var l: Variant = m.get("longe")
+		if l is Dictionary and str(l.get("modo", "igual")) != "igual":
+			r = l
+	_longe_cache[modelo] = r
+	return r
+
+
+## 0 = roda normal; n > 1 = roda uma vez a cada n; -1 = parado. Perto (ou sem jogador) é sempre normal.
+func _longe(e: CowEntidade) -> int:
+	var c := _config_longe(e.modelo)
+	if c.is_empty():
+		return 0
+	var seg: Variant = camera.get("seguir")
+	if not (seg is CowEntidade) or seg == e or not (seg as CowEntidade).viva:
+		return 0
+	var a: Variant = e.props.get("posicao")
+	var b: Variant = (seg as CowEntidade).props.get("posicao")
+	if not (a is Vector3) or not (b is Vector3):
+		return 0
+	var d := Vector2(a.x - b.x, a.z - b.z).length()
+	if d <= float(c.get("metros", 60.0)):
+		return 0
+	return -1 if str(c.get("modo", "")) == "parado" else maxi(int(c.get("vezes", 4)), 2)
+
+
+## "A cada quadro" de uma entidade longe: pula quadros (somando o tempo) ou não roda.
+func _quadro_perto(o: Array, saidas: Dictionary) -> bool:
+	var e: CowEntidade = o[0]
+	var vezes := _longe(e)
+	if vezes == 0:
+		if e.has_meta("_dt_acum"):
+			e.remove_meta("_dt_acum")
+		return true
+	if vezes < 0:
+		return false
+	var n := int(e.get_meta("_quadros", 0)) + 1
+	var acum := float(e.get_meta("_dt_acum_soma", 0.0)) + float(saidas.get("dt", 0.0))
+	if n < vezes:
+		e.set_meta("_quadros", n)
+		e.set_meta("_dt_acum_soma", acum)
+		return false
+	e.set_meta("_quadros", 0)
+	e.set_meta("_dt_acum_soma", 0.0)
+	e.set_meta("_dt_acum", acum)
+	return true
 
 
 # --- som ---------------------------------------------------------------------------

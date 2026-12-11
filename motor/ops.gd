@@ -78,7 +78,7 @@ func _montar() -> void:
 	# --- Eventos: onde uma regra começa --------------------------------------------
 	_op("ev.nascer", "Eventos", "Ao nascer", "Quando a entidade passa a existir (ou quando o jogo começa, para as que já estão no mundo).", [], [], "*então")
 	_op("ev.morrer", "Eventos", "Ao ser destruída", "Logo antes de a entidade deixar de existir.", [], [], "*então")
-	_op("ev.cada", "Eventos", "A cada", "Repete sozinho, para sempre, a cada tantos segundos do jogo.", [["segundos", "num", 1.0]], [], "*então")
+	_op("ev.cada", "Eventos", "A cada", "Repete sozinho, para sempre, a cada tantos segundos do jogo. \"passou\": quantos segundos passaram desde a última vez (mais que \"segundos\" quando a entidade está longe do jogador e o modelo diz para ela rodar mais devagar).", [["segundos", "num", 1.0]], [["passou", "num"]], "*então")
 	_op("ev.quadro", "Eventos", "A cada quadro", "Toda vez que a tela é desenhada. Use para movimento suave. \"dt\" é o tempo desde o último quadro.", [], [["dt", "num"]], "*então")
 	_op("ev.receber", "Eventos", "Ao receber evento", "Quando alguém emite um evento com este nome para esta entidade ou para todos.", [["evento", "texto", "", EVT]], [["valor", "qualquer"], ["dados", "tabela"], ["origem", "entidade"]], "*então")
 	_op("ev.mudou", "Eventos", "Ao mudar propriedade", "Quando o valor desta propriedade muda nesta entidade.", [["propriedade", "texto", "", PROP]], [["antes", "qualquer"], ["depois", "qualquer"]], "*então")
@@ -513,12 +513,17 @@ func f_cada_casa(p: CowPasso) -> String:
 	var passo := maxf(p.n("passo"), t.cel * 0.25)
 	var n := int(floor(t.n * t.cel / passo))
 	for j in n:
+		p.sim.progresso = float(j) / float(n)
+		if p.sim.cancelar:
+			p.sim.abortado = true
+			return "fim"
 		for i in n:
 			p.sai("ponto", Vector3(-t.meio() + (i + 0.5) * passo, 0.0, -t.meio() + (j + 0.5) * passo))
 			p.seguir("cada casa")
 			if p.q.interromper or p.sim.abortado:
 				p.q.interromper = false
 				return "fim"
+	p.sim.progresso = 1.0
 	return "fim"
 
 

@@ -462,6 +462,30 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - Acordes funcionam (várias notas no mesmo passo). Falta: trazer sons gravados (arquivos), som abafado
   atrás de paredes e música gerada pelas regras.
 
+### Mundos grandes (0.12.0)
+
+- **Chão em pedaços** de 32 × 32 casas: ao esculpir ou pintar, só os pedaços que mudaram são refeitos
+  (cada pedaço tem uma impressão digital, com uma casa de margem por causa das normais).
+- **Coisas iguais em lotes**: árvores, pedras e tudo o que é igual e está parado vira uma malha desenhada
+  muitas vezes, separada por pedaços de 32 m do mundo (o que está fora da tela não é desenhado).
+  Personagens com esqueleto, animados, escolhidos no editor ou com material trocado continuam separados.
+- **Nível de detalhe**: de longe (zoom acima de 45 m e de 100 m) as peças dos lotes usam versões com
+  menos cubinhos (2 × 2 × 2 e 4 × 4 × 4 viram um). As letras ficam miúdas de longe, então não se nota.
+- **Só o que mudou é redesenhado no jogo**: o sim avisa quais entidades mudaram; as paradas não custam nada.
+- **Simulação por distância** (no modelo, "Longe do jogador"): longe, as regras "A cada" e "A cada quadro"
+  rodam mais devagar (uma vez a cada N) ou param. "A cada" ganhou a saída "passou" (os segundos desde a
+  última vez), para a conta continuar certa.
+- **Gerar noutra linha**: a geração do mundo não trava o Studio; uma janela mostra o andamento e tem
+  Cancelar (o mundo fica como estava).
+- Medido nesta máquina (processador, sem placa de vídeo): chão de 256 × 256 inteiro 239 ms → 70 ms, e
+  mudar um pedaço 2 ms; 3000 árvores no editor 133 ms → 33 ms; no jogo, 3000 coisas paradas 133 ms →
+  0,2 ms por quadro, e com 50 andando 1,4 ms. As chamadas de desenho caem de 6000 para 128 (lotes).
+  Precisa medir no Ryzen 7 7735HS com a Radeon 680M.
+- Corrigido: o gerador de exemplo ("Criar um gerador para começar") punha árvore em metade das casas
+  (a chance estava num campo com nome errado); agora são 2%.
+- Falta: mundos maiores que a memória (carregar pedaços do disco aos poucos), e regiões do mundo que
+  dormem inteiras (hoje a distância vale por modelo).
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).
