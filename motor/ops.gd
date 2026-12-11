@@ -327,6 +327,13 @@ func _montar() -> void:
 	_op("ui.aviso", "Interface", "Aviso na tela", "Uma mensagem que aparece e some (missão concluída, item recebido).", [["texto", "texto", "Missão concluída!"], ["segundos", "num", 3.0]], [], ">então", func(p: CowPasso) -> String: p.sim.avisos_tela.append({"texto": p.t("texto"), "ate": p.sim.tempo + p.n("segundos")}); return "então")
 	_op("ui.balao", "Interface", "Balão de fala", "Um balão com texto em cima de uma entidade (conversas entre NPCs, comentários).", [["entidade", "entidade", null], ["texto", "texto", "Olá!"], ["segundos", "num", 3.0]], [], ">então", f_balao)
 	_op("conv.iniciar", "Interface", "Começar conversa", "Abre uma conversa do Estúdio de Interfaces › Conversas entre esta entidade (quem fala) e o jogador.", [["conversa", "texto", "", {"dica": "conversa"}], ["com", "entidade", null], ["jogador", "entidade", null]], [], ">então", f_conversa)
+	_op("conv.entre", "Interface", "Conversa entre NPCs", "Duas entidades conversam sozinhas, em balões em cima delas, com uma conversa de Telas › Conversas: \"npc\" nas falas é a primeira, \"jogador\" é a segunda. Onde há respostas, a segunda escolhe uma ao acaso (entre as que passam na condição). No fim avisa \"fim da conversa\" para as duas.", [["conversa", "texto", "", {"dica": "conversa"}], ["primeira", "entidade", null], ["segunda", "entidade", null], ["rapidez", "num", 1.0]], [], ">então", func(p: CowPasso) -> String:
+		var c := CowConversa.achar(p.sim.projeto, p.t("conversa"))
+		if c.is_empty():
+			p.avisar("Conversa entre NPCs: não achei a conversa \"%s\"." % p.t("conversa"))
+			return "então"
+		CowConversa.comecar_entre(p.sim, c, p.e("primeira"), p.e("segunda"), p.n("rapidez"))
+		return "então")
 	_op("conv.falando", "Interface", "Em conversa?", "Se há uma conversa aberta agora.", [], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return not p.sim.conversa.is_empty())
 	_op("jog.camera", "Jogador", "Câmera seguir", "A câmera passa a acompanhar esta entidade.", [["entidade", "entidade", null], ["zoom", "num", 14.0]], [], ">então", func(p: CowPasso) -> String: p.sim.camera["seguir"] = p.e("entidade"); p.sim.camera["zoom"] = p.n("zoom"); return "então")
 	_op("jog.aparencia", "Jogador", "Mudar aparência", "Troca a peça de cubinhos que desenha a entidade (ex.: árvore vira toco). Vazio volta para a do modelo.", [["entidade", "entidade", null], ["peça", "texto", "", {"dica": "peca"}]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "aparencia", p.t("peça")); return "então")

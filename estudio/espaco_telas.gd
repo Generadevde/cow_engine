@@ -260,7 +260,7 @@ func _montar() -> void:
 		_lista.add_child(CowTema.explica("\nNo jogo: telas que começam abertas aparecem sozinhas. Caixinhas \"Abrir tela\", \"Fechar tela\", \"Aviso na tela\" e \"Balão de fala\" (grupo Interface)."))
 		_painel_tela()
 	else:
-		_lista.add_child(CowTema.explica("\nNo jogo: caixinha \"Começar conversa\" (por exemplo em \"Ao interagir\" no NPC). Números escolhem a resposta; Enter continua."))
+		_lista.add_child(CowTema.explica("\nNo jogo: caixinha \"Começar conversa\" (por exemplo em \"Ao interagir\" no NPC). Números escolhem a resposta; Enter continua. Duas entidades conversando sozinhas, em balões: caixinha \"Conversa entre NPCs\"."))
 		_montar_conversa()
 
 

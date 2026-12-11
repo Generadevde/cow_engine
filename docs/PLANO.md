@@ -1031,6 +1031,14 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
 - Esquiva, bloqueio e invulnerabilidade continuam com "Mudar por um tempo" numa propriedade sua (as suas
   regras de dano olham para ela); interromper com "Interromper".
 
+### Conversa entre NPCs (0.42.0)
+
+- Caixinha "Conversa entre NPCs" (Interface): duas entidades conversam sozinhas com uma conversa de
+  Telas › Conversas, em balões em cima de quem fala ("npc" nas falas é a primeira, "jogador" é a segunda).
+  O tempo de cada balão vem do tamanho do texto (e da "rapidez"). Onde há respostas, a segunda escolhe uma
+  ao acaso entre as que passam na condição; eventos das falas e das respostas são avisados. No fim avisa
+  "fim da conversa" para as duas. Várias conversas assim podem acontecer ao mesmo tempo.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

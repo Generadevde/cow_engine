@@ -101,6 +101,7 @@ var avisos_tela: Array = []  ## {"texto", "ate"}
 var baloes: Array = []  ## {"ent", "texto", "ate"}
 var conversa := {}  ## {"id", "fala", "npc", "jogador"} ou vazio
 var conversa_acabou := -1.0  ## quando a última conversa acabou (para a cena continuar do instante certo)
+var conversas_npc: Array = []  ## conversas entre NPCs em balões (CowConversa.comecar_entre)
 ## Coisas que se movem sozinhas (propriedade "velocidade"): projéteis, empurrões, quedas.
 var _moveis := {}
 ## Com depurar ligado, as regras deixam marcas para ver (áreas, trajetórias, números que mudam).
@@ -1250,6 +1251,8 @@ func avancar(dt: float) -> void:
 			_t_missoes = 0.25
 			CowMissao.passo(self)
 	_passo_cena()
+	if not conversas_npc.is_empty():
+		CowConversa.passo_entre(self)
 	if _globais.has("_quadro"):
 		_fila.append(["_quadro", {"dt": dt}, null, 0])
 	_despachar()
@@ -1879,6 +1882,7 @@ func limpar_para_carregar() -> void:
 	legenda = {}
 	transicao = {}
 	conversa = {}
+	conversas_npc = []
 	baloes.clear()
 	avisos_tela.clear()
 	marcas.clear()

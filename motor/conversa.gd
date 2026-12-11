@@ -171,3 +171,93 @@ static func escolher(sim: CowSim, i: int) -> void:
 	if str(x.get("evento", "")) != "":
 		sim.emitir(str(x["evento"]), null, {}, null, 0.0, sim.conversa.get("npc"))
 	_ir(sim, str(x.get("vai", "")))
+
+
+# --- conversas entre NPCs (em balões, sem o jogador) ----------------------------------------------
+
+## Começa uma conversa entre duas entidades, em balões em cima de quem fala: "npc" na conversa é "a",
+## "jogador" é "b". Anda sozinha (o tempo de cada fala vem do tamanho do texto); onde há respostas, "b"
+## escolhe uma ao acaso entre as que passam na condição. Várias podem acontecer ao mesmo tempo.
+static func comecar_entre(sim: CowSim, c: Dictionary, a: CowEntidade, b: CowEntidade, rapidez := 1.0) -> void:
+	if c.is_empty() or a == null or b == null:
+		return
+	# quem já está numa dessas conversas sai dela
+	sim.conversas_npc = sim.conversas_npc.filter(func(x: Dictionary) -> bool: return x["a"] != a and x["b"] != a and x["a"] != b and x["b"] != b)
+	var cv := {"id": c["id"], "a": a, "b": b, "fala": "", "ate": sim.tempo, "rapidez": maxf(rapidez, 0.1)}
+	sim.conversas_npc.append(cv)
+	_ir_entre(sim, cv, str(c.get("inicio", "")))
+
+
+## Anda as conversas entre NPCs (no passo do sim).
+static func passo_entre(sim: CowSim) -> void:
+	var i := 0
+	while i < sim.conversas_npc.size():
+		var cv: Dictionary = sim.conversas_npc[i]
+		if not (cv["a"] as CowEntidade).viva or not (cv["b"] as CowEntidade).viva:
+			sim.conversas_npc.remove_at(i)
+			continue
+		if sim.tempo >= float(cv["ate"]):
+			var c: Dictionary = sim.projeto.conversas.get(str(cv["id"]), {})
+			var f: Dictionary = c.get("falas", {}).get(str(cv["fala"]), {})
+			var prox := str(f.get("depois", ""))
+			var rs := _respostas_entre(sim, cv, f)
+			if not rs.is_empty():
+				var x: Dictionary = rs[sim.rng.randi() % rs.size()]
+				var quem_b: CowEntidade = cv["b"]
+				var texto := CowTela.preencher(str(x.get("texto", "")), quem_b, sim)
+				if texto.strip_edges() != "":
+					sim.baloes.append({"ent": quem_b, "texto": texto, "ate": sim.tempo + _dura(texto, float(cv["rapidez"]))})
+				if str(x.get("evento", "")) != "":
+					sim.emitir(str(x["evento"]), null, {}, null, 0.0, cv["a"])
+				prox = str(x.get("vai", ""))
+				cv["ate"] = sim.tempo + _dura(texto, float(cv["rapidez"]))
+				cv["fala"] = ""
+				cv["depois"] = prox
+				i += 1
+				continue
+			if str(cv.get("depois", "")) != "" and str(cv["fala"]) == "":
+				prox = str(cv["depois"])
+				cv.erase("depois")
+			if not _ir_entre(sim, cv, prox):
+				sim.conversas_npc.remove_at(i)
+				continue
+		i += 1
+
+
+## Vai para a fala (false = acabou: avisa "fim da conversa" para as duas).
+static func _ir_entre(sim: CowSim, cv: Dictionary, fala_id: String) -> bool:
+	var c: Dictionary = sim.projeto.conversas.get(str(cv["id"]), {})
+	var f: Dictionary = c.get("falas", {}).get(fala_id, {})
+	if f.is_empty():
+		sim.emitir("fim da conversa", null, {"conversa": str(c.get("nome", ""))}, [cv["a"], cv["b"]])
+		return false
+	cv["fala"] = fala_id
+	var variantes := str(f.get("texto", "")).split("|", false)
+	var texto := variantes[sim.rng.randi() % variantes.size()].strip_edges() if variantes.size() > 0 else ""
+	var quem := str(f.get("quem", "npc"))
+	var falante: CowEntidade = cv["b"] if quem == "jogador" else cv["a"]
+	texto = CowTela.preencher(texto, falante, sim)
+	var dur := _dura(texto, float(cv["rapidez"]))
+	if texto != "":
+		sim.baloes.append({"ent": falante, "texto": texto, "ate": sim.tempo + dur})
+	if str(f.get("evento", "")) != "":
+		sim.emitir(str(f["evento"]), null, {}, null, 0.0, cv["a"])
+	cv["ate"] = sim.tempo + dur
+	return true
+
+
+static func _respostas_entre(sim: CowSim, cv: Dictionary, f: Dictionary) -> Array:
+	var r: Array = []
+	for x: Dictionary in f.get("respostas", []):
+		var se: Dictionary = x.get("se", {})
+		if not se.is_empty() and str(se.get("propriedade", "")) != "":
+			var e: CowEntidade = cv["a"] if str(se.get("de", "jogador")) == "npc" else cv["b"]
+			if not CowOps.comparar(sim.ler(e, str(se["propriedade"])), str(se.get("comparacao", ">")), se.get("valor", 0.0)):
+				continue
+		r.append(x)
+	return r
+
+
+## Quanto tempo um balão fica (leitura: 1,2 s mais um pouco por letra).
+static func _dura(texto: String, rapidez: float) -> float:
+	return (1.2 + texto.length() * 0.055) / maxf(rapidez, 0.1)

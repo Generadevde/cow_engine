@@ -61,6 +61,7 @@ func _init() -> void:
 	_teste_itens()
 	_teste_interacoes_ui()
 	_teste_combos()
+	_teste_conversa_entre_npcs()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -3517,3 +3518,30 @@ func _teste_combos() -> void:
 	var ops_r: Array = gr.nos.values().map(func(no: Dictionary) -> String: return str(no["op"])) if gr else []
 	var ev_k: Array = gr.nos.values().filter(func(no: Dictionary) -> bool: return no["op"] == "ev.tecla") if gr else []
 	_ok(ops_r.has("jog.combo") and ops_r.has("ctl.se") and ev_k.size() == 1 and ev_k[0]["v"]["tecla"] == "K", "poder com combo: a regra escuta K e confere J, J, K")
+
+
+## Conversa entre NPCs: falas em balões em cima de quem fala, andando sozinhas; a segunda escolhe uma
+## resposta; no fim avisa "fim da conversa".
+func _teste_conversa_entre_npcs() -> void:
+	var p := CowExemplos.projeto()
+	var c := CowConversa.nova("fofoca", "Fofoca")
+	c["falas"]["f1"] = CowConversa.fala("f1", "npc", "Viu o dragão?")
+	c["falas"]["f1"]["respostas"] = [CowConversa.resposta("Vi sim!", "f2")]
+	c["falas"]["f2"] = CowConversa.fala("f2", "npc", "Que medo.")
+	p.conversas["fofoca"] = c
+	var s := CowSim.new(p, 1)
+	var a := s.criar("heroi", {"posicao": Vector3.ZERO}, "Ana")
+	var b := s.criar("heroi", {"posicao": Vector3(1, 0, 0)}, "Beto")
+	var g := CowGrafo.new()
+	var n := g.novo_no("conv.entre", {"conversa": "Fofoca", "primeira": a, "segunda": b})
+	s._correr(CowQuadro.new(g, s.mundo), n)
+	_ok(s.baloes.size() == 1 and s.baloes[0]["ent"] == a and s.baloes[0]["texto"] == "Viu o dragão?", "a primeira fala aparece num balão em cima de Ana")
+	var falas: Array = []
+	for i in 120:
+		s.avancar(0.1)
+		for bl: Dictionary in s.baloes:
+			var linha := "%s: %s" % [(bl["ent"] as CowEntidade).nome, bl["texto"]]
+			if not falas.has(linha):
+				falas.append(linha)
+	_ok(falas == ["Ana: Viu o dragão?", "Beto: Vi sim!", "Ana: Que medo."], "anda sozinha: Beto responde e Ana continua (%s)" % ", ".join(falas))
+	_ok(s.conversas_npc.is_empty(), "no fim a conversa sai da lista")
