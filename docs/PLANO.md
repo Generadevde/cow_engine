@@ -1071,6 +1071,7 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   "Pintar líquido". A biblioteca leva líquidos.
 - Como funciona: os shaders recebem os parâmetros pela cor da água (32 de cada), então só a água do chão
   muda; peças com o material Água usam os parâmetros da cor delas.
+- Quem anda na água faz anéis que se abrem em volta (até 16 ao mesmo tempo, 2,5 s cada) (0.45.1).
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

@@ -2359,6 +2359,22 @@ func _teste_liquidos() -> void:
 	for i in 20:
 		await get_tree().process_frame
 	_foto("liquidos_dia")
+	# alguém andando no lago faz anéis na água
+	var heroi_id := ""
+	for k: String in projeto.modelos:
+		if str(projeto.modelos[k].get("nome", "")) == "Herói":
+			heroi_id = k
+	var nadador := {"modelo": heroi_id, "nome": "", "props": {"posicao": Vector3(-14, 0, -8)}}
+	(w["entidades"] as Array).append(nadador)
+	mundo.vista.alvo = Vector3(-12, 0, -8)
+	mundo.vista.zoom = 18.0
+	mundo.vista.zoom_alvo = 18.0
+	for i in 24:
+		nadador["props"]["posicao"] = Vector3(-14 + i * 0.18, 0, -8 + sin(i * 0.3) * 0.5)
+		mundo._sincronizar()
+		await get_tree().create_timer(0.06).timeout
+	print("CHECAGEM nadador na tela: ", mundo.vista.posicao_na_tela(Vector3(-9.9, 0, -7.7)), " anéis: ", mundo.vista._ondulacoes.size())
+	_foto("liquidos_aneis")
 	get_tree().quit()
 
 

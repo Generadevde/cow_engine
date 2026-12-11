@@ -33,6 +33,8 @@ var hora := 10.0  ## 0 a 24
 var ar := {}
 var _ar_efeito := ""
 var _liq_hash := 0
+var _ondulacoes: Array = []  ## [Vector4(x, z, quando, força)]: anéis na água de quem anda nela
+var _ond_ultima := {}  ## chave -> quando fez o último anel
 var _fx_ar: CowParticulas = null
 var letras := true
 ## "simples": a luz é calculada no próprio passo de dados (leve, como na 0.4).
@@ -428,6 +430,9 @@ func _aplicar(x: Variant) -> void:
 		_formas.erase(chave)
 	var y := terreno.altura_em(pos.x, pos.z) if terreno else 0.0
 	var onde := Vector3(pos.x, y + pos.y, pos.z)
+	var onde_antes: Variant = (_estado.get(chave, {}) as Dictionary).get("onde")
+	if onde_antes is Vector3 and (onde_antes as Vector3).distance_to(onde) > 0.02 and pos.y < 0.6:
+		_ondular(chave, onde)
 	var luz_v: Variant = props.get("luz") if props.has("luz") else _prop(modelo, props, "luz")
 	var luz := float(luz_v) if luz_v is float else 0.0
 	if luz > 0.0:
@@ -1063,6 +1068,7 @@ func _process(delta: float) -> void:
 	_tela.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_passo_efeitos(delta)
 	_usar_liquidos()
+	_usar_ondulacoes()
 	var g := deg_to_rad(giro)
 	# zoom suave: anda pela escala (log) até o alvo; o ponto do mouse fica parado
 	zoom_alvo = limitar(zoom_alvo)
@@ -1143,6 +1149,34 @@ func _process(delta: float) -> void:
 	_m_letras.set_shader_parameter("filtro", bool(config.get("filtro", true)))
 	celula_px = nv["a"] if nv["w"] < 0.5 else nv["b"]
 	_m_letras.set_shader_parameter("modo", 1 if letras else 0)
+
+
+## Um anel na água onde alguém andou (no máximo 16 ao mesmo tempo; cada um de 0,35 em 0,35 s).
+func _ondular(chave: Variant, onde: Vector3) -> void:
+	if terreno == null or terreno.tipo_em(onde.x, onde.z) != CowTerreno.AGUA:
+		return
+	var agora := Time.get_ticks_msec() / 1000.0
+	if agora - float(_ond_ultima.get(chave, -10.0)) < 0.35:
+		return
+	_ond_ultima[chave] = agora
+	_ondulacoes.append(Vector4(onde.x, onde.z, agora, 1.0))
+	if _ondulacoes.size() > 16:
+		_ondulacoes.pop_front()
+	if _ond_ultima.size() > 256:
+		_ond_ultima.clear()
+
+
+func _usar_ondulacoes() -> void:
+	var agora := Time.get_ticks_msec() / 1000.0
+	while not _ondulacoes.is_empty() and agora - float(_ondulacoes[0].z) > 2.5:
+		_ondulacoes.pop_front()
+	var arr := PackedVector4Array(_ondulacoes)
+	var n := arr.size()
+	arr.resize(16)
+	for m: ShaderMaterial in [_m_dado, _m_lote]:
+		m.set_shader_parameter("ondulacoes", arr)
+		m.set_shader_parameter("n_ondulacoes", n)
+		m.set_shader_parameter("agora_s", agora)
 
 
 ## Os líquidos do projeto nos shaders (ondas, rapidez, correnteza, brilho, reflexo, espuma, pela tinta)

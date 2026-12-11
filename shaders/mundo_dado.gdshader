@@ -15,6 +15,9 @@ uniform float liq_rapidez[32];
 uniform vec2 liq_corrente[32];
 uniform float liq_brilho[32];
 uniform bool com_liquidos = false;
+uniform vec4 ondulacoes[16];  // quem anda na água: xy = onde (x, z), z = quando começou, w = força
+uniform int n_ondulacoes = 0;
+uniform float agora_s = 0.0;
 uniform float nevoa_ini = 40.0;
 uniform float nevoa_fim = 90.0;
 uniform float realce = 0.0;
@@ -98,6 +101,15 @@ void fragment() {
 		vec2 q = pm.xz - corr * TIME;
 		float onda = ruido(q * vec2(1.6, 4.0) + vec2(TIME * 0.4, TIME * 0.2) * rap) * 0.7 + ruido(q * vec2(5.0, 9.0) - vec2(TIME * 0.6, 0.0) * rap) * 0.3;
 		onda = mix(0.5, onda, clamp(forca_o, 0.0, 2.0) * 0.5 + 0.5 * min(forca_o, 1.0));
+		// anéis na água em volta de quem anda nela
+		for (int i = 0; i < n_ondulacoes; i++) {
+			float idade = agora_s - ondulacoes[i].z;
+			if (idade >= 0.0 && idade < 2.5) {
+				float r = length(pm.xz - ondulacoes[i].xy);
+				float anel = exp(-pow((r - 0.3 - idade * 1.8) * 2.5, 2.0)) * (1.0 - idade / 2.5) * ondulacoes[i].w;
+				onda += anel * 1.4;
+			}
+		}
 		tot = (amb + sol_f * 0.55) * (0.3 + 1.0 * onda * onda) * (0.5 + 0.5 * ao) + f * (0.4 + onda);
 		if (com_liquidos && liq_brilho[ti] > 0.0) {
 			// líquido que brilha sozinho (lava): acende com as ondas e conta como luz quente
