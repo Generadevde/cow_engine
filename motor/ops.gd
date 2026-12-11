@@ -7,7 +7,7 @@ extends RefCounted
 ##   "entra_fluxo", "fsai": [saídas de fluxo], "pura", "evento", "f": Callable(CowPasso)}
 ## extra: {"fixo": true} (só escrito, sem fio), {"dica": "prop"|"evento"|"modelo"|"estado"|"tecla"}, {"opcoes": [...]}
 
-const CATEGORIAS := ["Eventos", "Controle", "Dados", "Entidades", "Jogador", "Câmera", "Visual", "Animação", "Som", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Cenas", "Missões", "IA", "Física", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Itens", "Espaço", "Tempo"]
+const CATEGORIAS := ["Eventos", "Controle", "Turnos", "Dados", "Entidades", "Jogador", "Câmera", "Visual", "Animação", "Som", "Construção", "Terreno", "Regiões", "Combate", "Interface", "Cenas", "Missões", "IA", "Física", "Comunicação", "Matemática", "Lógica", "Texto", "Coleções", "Itens", "Espaço", "Tempo"]
 const COMPARA := ["=", "≠", ">", "<", "≥", "≤"]
 
 static var _lista := {}
@@ -78,6 +78,11 @@ func _montar() -> void:
 	# --- Eventos: onde uma regra começa --------------------------------------------
 	_op("ev.nascer", "Eventos", "Ao nascer", "Quando a entidade passa a existir (ou quando o jogo começa, para as que já estão no mundo).", [], [], "*então")
 	_op("ev.morrer", "Eventos", "Ao ser destruída", "Logo antes de a entidade deixar de existir.", [], [], "*então")
+	_op("ev.vez", "Eventos", "Ao começar a vez", "Quando começa a vez desta entidade numa fila de turnos (na regra do Mundo: a de qualquer um, em \"quem\").", [], [["quem", "entidade"], ["fila", "texto"], ["rodada", "num"], ["fase", "texto"]], "*então")
+	_op("ev.rodada", "Eventos", "Ao começar a rodada", "Na regra do Mundo: quando uma fila de turnos começa outra rodada.", [], [["fila", "texto"], ["rodada", "num"]], "*então")
+	_op("ev.fase", "Eventos", "Ao mudar de fase", "Quando a vez muda de fase (mover, agir...).", [], [["fila", "texto"], ["rodada", "num"], ["fase", "texto"]], "*então")
+	_op("ev.fim_turnos", "Eventos", "Ao terminar os turnos", "Na regra do Mundo: quando uma fila acaba (sozinha, quando só sobra um grupo, ou com \"Parar os turnos\").", [], [["fila", "texto"], ["vencedor", "texto"], ["rodada", "num"]], "*então")
+	_op("ev.acao_plano", "Eventos", "Ao resolver ação planejada", "Para cada ação planejada, quando \"Resolver as ações planejadas\" roda, em ordem de prioridade.", [], [["quem", "entidade"], ["ação", "texto"], ["valor", "qualquer"], ["ordem", "num"], ["fila", "texto"]], "*então")
 	_op("ev.romper", "Eventos", "Ao romper uma ligação", "Quando uma ligação física desta entidade rompe (força demais com \"resistência\", ou Desfazer ligação).", [], [["ligação", "num"], ["tipo", "texto"]], "*então")
 	_op("ev.fim_caminho", "Eventos", "Ao chegar ao fim do caminho", "Quando esta entidade (na regra do Mundo, qualquer uma: \"quem andava\") chega ao fim de um caminho que não repete.", [], [["caminho", "texto"], ["quem andava", "entidade"]], "*então")
 	_op("ev.bateu_caminho", "Eventos", "Ao bater andando no caminho", "Quando quem anda num caminho bate em algo (com \"se bater\" diferente de atravessar). \"quem\": no que bateu.", [], [["quem", "entidade"], ["caminho", "texto"], ["quem andava", "entidade"]], "*então")
@@ -237,6 +242,124 @@ func _montar() -> void:
 	_op("fis.no_chao", "Física", "Está no chão?", "Sim se a entidade não está no ar (pulando, caindo, voando).", [["entidade", "entidade", null]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: var e := p.e("entidade"); return e != null and (not (e.props.get("posicao") is Vector3) or (e.props["posicao"] as Vector3).y <= 0.01))
 	_op("fis.velocidade", "Física", "Velocidade", "Para onde e quão rápido (metros por segundo) a entidade está indo pela física.", [["entidade", "entidade", null]], [["velocidade", "ponto"], ["rapidez", "num"]], "", f_velocidade)
 	_op("fis.parar", "Física", "Parar o movimento", "Zera a velocidade e as forças da entidade.", [["entidade", "entidade", null]], [], ">então", func(p: CowPasso) -> String: var e := p.e("entidade"); p.sim.mudar(e, "velocidade", Vector3.ZERO); return "então")
+	var FILA := ["fila", "texto", "Combate", {"dica": "fila"}]
+	var fila_de := func(p: CowPasso) -> Dictionary: return p.sim.filas.get(p.t("fila"), {})
+	_op("tur.criar", "Turnos", "Criar fila de turnos", "Uma fila de quem joga (combate por turnos, cartas, tabuleiro, estratégia, eventos). \"ordenar por\": uma propriedade (iniciativa, velocidade: maior primeiro), \"sorte\" ou vazio. Modo: um por vez, por grupos (o grupo todo joga junto) ou todos juntos (a vez acaba quando todos dizem \"Pronto\"). Fases: nomes com vírgula (mover, agir). Pontos de ação dados a cada vez (0 = nenhum). \"pausar quem espera\": quem não está na vez fica parado. \"acabar quando sobrar um grupo\": a fila acaba sozinha.", [FILA, ["participantes", "lista", []], ["ordenar por", "texto", "iniciativa", PROP], ["modo", "opcao", "um por vez", {"opcoes": CowTurnos.MODOS}], ["propriedade do grupo", "texto", "grupo", PROP], ["fases", "texto", ""], ["pontos por vez", "num", 0.0], ["propriedade dos pontos", "texto", "pontos_acao", PROP], ["pausar quem espera", "sim_nao", false], ["acabar quando sobrar um grupo", "sim_nao", false], ["começar já", "sim_nao", true]], [], ">então", func(p: CowPasso) -> String:
+		var fases := Array(p.t("fases").split(",")).map(func(x: String) -> String: return x.strip_edges()).filter(func(x: String) -> bool: return x != "")
+		var lst: Variant = p.v("participantes")
+		var f := CowTurnos.nova(p.t("fila"), (lst as Array).duplicate() if lst is Array else [], {"modo": p.t("modo"), "grupo_prop": p.t("propriedade do grupo"), "fases": fases,
+			"pontos": p.n("pontos por vez"), "pontos_prop": p.t("propriedade dos pontos"), "pausar_quem_espera": p.v("pausar quem espera") == true, "fim_um_grupo": p.v("acabar quando sobrar um grupo") == true})
+		CowTurnos.ordenar(p.sim, f, p.t("ordenar por"))
+		p.sim.filas[p.t("fila")] = f
+		if p.v("começar já") != false:
+			p.sim.turnos_comecar(f)
+		return "então")
+	_op("tur.comecar", "Turnos", "Começar os turnos", "Começa (ou recomeça) a fila: rodada 1, a vez do primeiro.", [FILA], [], ">então", func(p: CowPasso) -> String:
+		var f: Dictionary = fila_de.call(p)
+		if not f.is_empty():
+			p.sim.turnos_comecar(f)
+		return "então")
+	_op("tur.passar", "Turnos", "Passar a vez", "A vez vai para o próximo (ou o próximo grupo). Quando todos jogaram, começa outra rodada.", [FILA], [], ">então", func(p: CowPasso) -> String:
+		var f: Dictionary = fila_de.call(p)
+		if not f.is_empty():
+			p.sim.turnos_passar(f)
+		return "então")
+	_op("tur.fase", "Turnos", "Próxima fase", "Vai para a próxima fase da vez (mover → agir → fim); depois da última, a vez passa.", [FILA], [], ">então", func(p: CowPasso) -> String:
+		var f: Dictionary = fila_de.call(p)
+		if not f.is_empty():
+			p.sim.turnos_proxima_fase(f)
+		return "então")
+	_op("tur.pronto", "Turnos", "Pronto (terminei)", "Nos modos \"todos\" e \"grupos\": esta entidade terminou a vez dela; quando todos da vez terminarem, a vez passa sozinha (ações ao mesmo tempo).", [FILA, ["entidade", "entidade", null]], [], ">então", func(p: CowPasso) -> String:
+		var f: Dictionary = fila_de.call(p)
+		if not f.is_empty():
+			p.sim.turnos_pronto(f, p.e("entidade"))
+		return "então")
+	_op("tur.parar", "Turnos", "Parar os turnos", "A fila acaba (fim do combate, da partida). Avisa \"Ao terminar os turnos\" com o vencedor que você disser.", [FILA, ["vencedor", "texto", ""]], [], ">então", func(p: CowPasso) -> String:
+		var f: Dictionary = fila_de.call(p)
+		if not f.is_empty():
+			p.sim.turnos_parar(f, p.t("vencedor"))
+		return "então")
+	_op("tur.vez", "Turnos", "De quem é a vez", "Quem joga agora (no modo por grupos ou todos, \"todos da vez\" tem a lista), a rodada, a fase e o grupo.", [FILA], [["quem", "entidade"], ["todos da vez", "lista"], ["rodada", "num"], ["fase", "texto"], ["grupo", "texto"], ["ativa", "sim_nao"]], "", func(p: CowPasso) -> Variant:
+		var f: Dictionary = fila_de.call(p)
+		if f.is_empty():
+			return {"quem": null, "todos da vez": [], "rodada": 0.0, "fase": "", "grupo": "", "ativa": false}
+		var at := CowTurnos.ativos(p.sim, f)
+		return {"quem": at[0] if not at.is_empty() else null, "todos da vez": at, "rodada": float(f["rodada"]), "fase": p.sim._nome_fase(f),
+			"grupo": CowTurnos.grupo_de(p.sim, f, at[0]) if not at.is_empty() else "", "ativa": bool(f["ativa"])})
+	_op("tur.e_vez", "Turnos", "É a vez dele?", "Se esta entidade está jogando agora nesta fila.", [FILA, ["entidade", "entidade", null]], [["é", "sim_nao"]], "", func(p: CowPasso) -> Variant:
+		var f: Dictionary = fila_de.call(p)
+		return not f.is_empty() and bool(f["ativa"]) and CowTurnos.ativos(p.sim, f).has(p.e("entidade")))
+	_op("tur.gastar", "Turnos", "Gastar pontos de ação", "Tira pontos (de \"propriedade\") se tiver o bastante: sai por \"gastou\" ou \"faltou\" (andar custa 1, atacar custa 2...).", [["entidade", "entidade", null], ["quanto", "num", 1.0], ["propriedade", "texto", "pontos_acao", PROP]], [["sobrou", "num"]], ">gastou,faltou", func(p: CowPasso) -> String:
+		var e := p.e("entidade")
+		var tem := float(p.sim.ler(e, p.t("propriedade"))) if e and (p.sim.ler(e, p.t("propriedade")) is float) else 0.0
+		if tem + 0.0001 < p.n("quanto"):
+			p.sai("sobrou", tem)
+			return "faltou"
+		p.sim.mudar(e, p.t("propriedade"), tem - p.n("quanto"))
+		p.sai("sobrou", tem - p.n("quanto"))
+		return "gastou")
+	_op("tur.entrar", "Turnos", "Entrar na fila", "Põe alguém na fila: no fim, logo depois de quem joga agora, ou na ordem da propriedade.", [FILA, ["entidade", "entidade", null], ["onde", "opcao", "no fim", {"opcoes": ["no fim", "em seguida", "na ordem"]}], ["ordenar por", "texto", "iniciativa", PROP]], [], ">então", func(p: CowPasso) -> String:
+		var f: Dictionary = fila_de.call(p)
+		var e := p.e("entidade")
+		if f.is_empty() or e == null or (f["participantes"] as Array).has(e):
+			return "então"
+		var l: Array = f["participantes"]
+		match p.t("onde"):
+			"em seguida":
+				l.insert(mini(int(f["vez"]) % maxi(l.size(), 1) + 1, l.size()), e)
+			"na ordem":
+				var atual: Variant = l[int(f["vez"]) % l.size()] if not l.is_empty() else null
+				l.append(e)
+				CowTurnos.ordenar(p.sim, f, p.t("ordenar por"))
+				if atual != null:
+					f["vez"] = l.find(atual)
+			_:
+				l.append(e)
+		return "então")
+	_op("tur.sair", "Turnos", "Sair da fila", "Tira alguém da fila (fugiu, foi derrotado). Se era a vez dele, a vez passa.", [FILA, ["entidade", "entidade", null]], [], ">então", func(p: CowPasso) -> String:
+		var f: Dictionary = fila_de.call(p)
+		var e := p.e("entidade")
+		if f.is_empty() or e == null:
+			return "então"
+		var l: Array = f["participantes"]
+		var i := l.find(e)
+		if i < 0:
+			return "então"
+		var era := CowTurnos.ativos(p.sim, f).has(e) and str(f["modo"]) == "um por vez"
+		l.remove_at(i)
+		p.sim.pausados.erase(e.id)
+		if i < int(f["vez"]) % maxi(l.size() + 1, 1):
+			f["vez"] = int(f["vez"]) - 1
+		if era and bool(f["ativa"]):
+			f["vez"] = int(f["vez"]) - 1
+			p.sim.turnos_passar(f)
+		return "então")
+	_op("tur.participantes", "Turnos", "Quem está na fila", "Os participantes vivos da fila (só de um grupo, se escrever) e quantos são.", [FILA, ["grupo", "texto", ""]], [["lista", "lista"], ["quantos", "num"]], "", func(p: CowPasso) -> Variant:
+		var f: Dictionary = fila_de.call(p)
+		var l := CowTurnos.vivos(f) if not f.is_empty() else []
+		if p.t("grupo") != "":
+			l = l.filter(func(e: CowEntidade) -> bool: return CowTurnos.grupo_de(p.sim, f, e) == p.t("grupo"))
+		return {"lista": l, "quantos": float(l.size())})
+	_op("tur.planejar", "Turnos", "Planejar ação", "Guarda uma ação para acontecer junto com as outras (todos escolhem, depois tudo acontece): \"Resolver as ações planejadas\" avisa cada uma, da maior prioridade para a menor.", [FILA, ["entidade", "entidade", null], ["ação", "texto", "atacar"], ["valor", "qualquer", null], ["prioridade", "num", 0.0]], [], ">então", func(p: CowPasso) -> String:
+		var f: Dictionary = fila_de.call(p)
+		if not f.is_empty():
+			(f["planos"] as Array).append([p.n("prioridade"), p.e("entidade"), p.t("ação"), p.v("valor")])
+		return "então")
+	_op("tur.resolver", "Turnos", "Resolver as ações planejadas", "Tudo o que foi planejado acontece agora, em ordem de prioridade: \"Ao resolver ação planejada\" para cada uma.", [FILA], [], ">então", func(p: CowPasso) -> String:
+		var f: Dictionary = fila_de.call(p)
+		if not f.is_empty():
+			p.sim.turnos_resolver(f)
+		return "então")
+	_op("tur.pausar", "Turnos", "Pausar coisas", "Para (ou solta) entidades: sem \"A cada\", \"A cada quadro\", mente, física e caminho, enquanto o resto do mundo continua (pausa seletiva).", [["entidade ou lista", "qualquer", null], ["pausar", "sim_nao", true]], [], ">então", func(p: CowPasso) -> String:
+		var alvo: Variant = p.v("entidade ou lista")
+		var l: Array = alvo if alvo is Array else ([alvo] if alvo is CowEntidade else [p.q.eu])
+		for e: Variant in l:
+			if e is CowEntidade:
+				if p.v("pausar") != false:
+					p.sim.pausados[(e as CowEntidade).id] = true
+				else:
+					p.sim.pausados.erase((e as CowEntidade).id)
+		return "então")
 	_op("fis.ligar", "Física", "Ligar (física)", "Liga uma coisa a outra (ou a um ponto do mundo) e a ligação fica valendo sozinha: rígida (solda), corda, corrente (com elos de um modelo seu), mola, dobradiça (porta, ponte levadiça: eixo de pé ou deitado), eixo (roda, moinho), esférica (pêndulo), trilho e pistão (elevador). \"eixo\": vertical, x ou z. Motor: \"velocidade\" (graus/s ou m/s) e \"força\". Limites: graus na dobradiça, metros no trilho e no pistão. \"resistência\" > 0: a ligação rompe quando força demais (Ao romper a ligação). Sai a ligação (para o motor, o pistão e desfazer).", [["entidade", "entidade", null], ["tipo", "opcao", "dobradica", {"opcoes": CowLigacoes.TIPOS.map(func(t: Array) -> String: return str(t[0]))}], ["presa a", "qualquer", null], ["âncora", "ponto", null], ["eixo", "opcao", "vertical", {"opcoes": ["vertical", "x", "z"]}], ["comprimento", "num", -1.0], ["rigidez", "num", 20.0], ["amortecimento", "num", 2.0], ["velocidade", "num", 0.0], ["força", "num", 0.0], ["mínimo", "num", 0.0], ["máximo", "num", 0.0], ["resistência", "num", 0.0], ["peso", "sim_nao", false], ["elos", "num", 0.0], ["modelo dos elos", "texto", "", {"dica": "modelo"}]], [["ligação", "num"]], ">então", func(p: CowPasso) -> String:
 		var e := p.e("entidade")
 		var outro: Variant = p.v("presa a")

@@ -482,6 +482,8 @@ func _desenhar_el(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Diction
 			_mapa(el, r, k, fonte, fundo, borda)
 		"camera":
 			_visao_camera(el, r, k, fonte, borda, tela)
+		"turnos":
+			_ordem_turnos(el, r, k, fonte, fs, fundo, borda, cor)
 		"letras":
 			var y := r.position.y + fs
 			var al_l: HorizontalAlignment = {"esquerda": HORIZONTAL_ALIGNMENT_LEFT, "meio": HORIZONTAL_ALIGNMENT_CENTER, "direita": HORIZONTAL_ALIGNMENT_RIGHT}.get(str(el.get("alinhar", "esquerda")), HORIZONTAL_ALIGNMENT_LEFT)
@@ -1419,3 +1421,41 @@ func custo_visoes() -> Array:
 		var info: Dictionary = _vistas_cam[ch]
 		r.append([ch.get_slice("/", 2), float(info.get("ms", 0.0)), bool((info["no"] as CowVistaMundo).pausada)])
 	return r
+
+
+## "Ordem dos turnos": quem joga (em destaque), quem vem depois, a rodada e a fase.
+func _ordem_turnos(el: Dictionary, r: Rect2, k: float, fonte: Font, fs: int, fundo: Color, borda: Color, cor: Color) -> void:
+	if fundo.a > 0.0:
+		_g.draw_rect(r, fundo)
+	if borda.a > 0.0:
+		_g.draw_rect(r, borda, false, maxf(1.0, k))
+	var dest := _cor(el.get("destaque"), Color(0.95, 0.72, 0.3))
+	dest.a *= _alfa
+	var f: Dictionary = sim.filas.get(str(el.get("fila", "")), {}) if sim and not previa else {}
+	var nomes: Array = []
+	var ativos: Array = []
+	var topo := "Rodada 1 · mover"
+	if f.is_empty():
+		nomes = ["Herói", "Lobo", "Maga", "Ogro"]
+		ativos = [0]
+	else:
+		var at := CowTurnos.ativos(sim, f)
+		for e: CowEntidade in CowTurnos.vivos(f):
+			nomes.append(e.nome if e.nome != "" else str(sim.projeto.modelos.get(e.modelo, {}).get("nome", e.modelo)))
+			if at.has(e):
+				ativos.append(nomes.size() - 1)
+		topo = "Rodada %d%s%s" % [int(f["rodada"]), (" · " + sim._nome_fase(f)) if sim._nome_fase(f) != "" else "", "" if bool(f["ativa"]) else " · acabou"]
+	var pequeno := maxi(int(fs * 0.7), 6)
+	_g.draw_string(fonte, r.position + Vector2(8 * k, pequeno + 4 * k), topo, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 16 * k, pequeno, Color(cor.r, cor.g, cor.b, cor.a * 0.8))
+	var x := r.position.x + 8 * k
+	var y := r.position.y + pequeno + 10 * k
+	for i in nomes.size():
+		var w := fonte.get_string_size(str(nomes[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 16 * k
+		if x + w > r.end.x:
+			break
+		var caixa := Rect2(Vector2(x, y), Vector2(w, fs + 10 * k))
+		if ativos.has(i):
+			_g.draw_rect(caixa, Color(dest.r, dest.g, dest.b, 0.28 * _alfa))
+			_g.draw_rect(caixa, dest, false, maxf(1.5, 2.0 * k))
+		_g.draw_string(fonte, caixa.position + Vector2(8 * k, fs + 2 * k), str(nomes[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, dest if ativos.has(i) else cor)
+		x += w + 6 * k

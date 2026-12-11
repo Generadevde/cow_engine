@@ -40,7 +40,7 @@ static func passo(sim: CowSim) -> void:
 	var sph := float(sim.projeto.calendario["segundos_por_hora"])
 	for e: CowEntidade in sim._mentes.values():
 		var d: Dictionary = e.ia
-		if sim.tempo < float(d["prox"]) or not e.viva:
+		if sim.tempo < float(d["prox"]) or not e.viva or sim.pausados.has(e.id):
 			continue
 		var m := sim.mente_do(e)
 		if m.is_empty():

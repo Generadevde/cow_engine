@@ -39,7 +39,7 @@ const CORES_CATEGORIA := {
 	"Eventos": Color("f2b84b"), "Controle": Color("c9d1ca"), "Dados": Color("5fc4b8"), "Entidades": Color("86d39a"),
 	"Comunicação": Color("e98fb5"), "Matemática": Color("7fb6f2"), "Lógica": Color("e0675c"), "Texto": Color("e9a0c0"),
 	"Coleções": Color("e8cd5a"), "Itens": Color("d8b27a"), "Espaço": Color("b392f0"), "Tempo": Color("6fd0e8"), "Caixinha": Color("f2b84b"),
-	"Jogador": Color("f29c6b"), "Câmera": Color("7fb8ff"), "Visual": Color("ff7ad9"), "Animação": Color("7ae0c8"), "Som": Color("f0d060"), "Cenas": Color("e8a0ff"), "IA": Color("ff9f7a"), "Missões": Color("f5c28a"), "Física": Color("8fd0e8"), "Construção": Color("d9a066"), "Terreno": Color("9bc45a"), "Regiões": Color("6fb0d0"), "Combate": Color("ff6b6b"), "Interface": Color("c9a0ff"),
+	"Jogador": Color("f29c6b"), "Câmera": Color("7fb8ff"), "Turnos": Color("c79bff"), "Visual": Color("ff7ad9"), "Animação": Color("7ae0c8"), "Som": Color("f0d060"), "Cenas": Color("e8a0ff"), "IA": Color("ff9f7a"), "Missões": Color("f5c28a"), "Física": Color("8fd0e8"), "Construção": Color("d9a066"), "Terreno": Color("9bc45a"), "Regiões": Color("6fb0d0"), "Combate": Color("ff6b6b"), "Interface": Color("c9a0ff"),
 }
 
 static var _forte: FontVariation

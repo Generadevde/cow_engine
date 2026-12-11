@@ -1548,6 +1548,75 @@ func _teste_o_que_faltava() -> void:
 		sl.avancar(0.1)
 	_ok(bool(lf.get("rompida", false)) and not sl.ligacoes.has(lf) and (fraca.props["posicao"] as Vector3).y < 2.0, "corda fraca (5) rompe com o peso (1 kg, uns 9,8) e a coisa cai")
 	_ok(not bool(lfo.get("rompida", false)) and absf((forte.props["posicao"] as Vector3).distance_to(Vector3(55, 4, 0)) - 1.0) < 0.1, "corda forte (30) segura (esforço %.1f)" % float(lfo.get("esforco", 0.0)))
+	# turnos e controle de execução
+	var pt := CowProjeto.new()
+	var mt := CowProjeto.novo_modelo_vazio("lut", "Lutador")
+	mt["regras"] = ["vez"]
+	pt.modelos["lut"] = mt
+	var gv := CowGrafo.new()
+	gv.id = "vez"
+	var evv := gv.novo_no("ev.vez", {})
+	var sv := gv.novo_no("dado.somar", {"propriedade": "vezes", "quanto": 1.0})
+	gv.ligar(evv, "então", sv, ">")
+	var ca := gv.novo_no("ev.cada", {"segundos": 0.1})
+	var sa2 := gv.novo_no("dado.somar", {"propriedade": "tiques", "quanto": 1.0})
+	gv.ligar(ca, "então", sa2, ">")
+	pt.regras["vez"] = gv
+	pt.mundos["m"] = {"id": "m", "nome": "M", "entidades": []}
+	pt.mundo_inicial = "m"
+	var st := CowSim.new(pt, 1)
+	st.iniciar("m")
+	var a1 := st.criar("lut", {"posicao": Vector3.ZERO, "iniciativa": 5.0, "grupo": "heróis"})
+	var a2 := st.criar("lut", {"posicao": Vector3.ZERO, "iniciativa": 9.0, "grupo": "monstros"})
+	var a3 := st.criar("lut", {"posicao": Vector3.ZERO, "iniciativa": 7.0, "grupo": "heróis"})
+	var f := CowTurnos.nova("Combate", [a1, a2, a3], {"fases": ["mover", "agir"], "pontos": 3.0, "pausar_quem_espera": true, "fim_um_grupo": true})
+	CowTurnos.ordenar(st, f, "iniciativa")
+	st.turnos_comecar(f)
+	st.avancar(0.05)
+	_ok(CowTurnos.ativos(st, f) == [a2] and float(a2.props.get("vezes", 0.0)) == 1.0 and float(a2.props.get("pontos_acao", 0.0)) == 3.0, "ordem por iniciativa: o de 9 joga primeiro, com 3 pontos de ação")
+	st.avancar(0.5)
+	_ok(float(a1.props.get("tiques", 0.0)) == 0.0 and float(a2.props.get("tiques", 0.0)) >= 4.0, "pausa seletiva: quem espera não roda \"A cada\"")
+	st.turnos_proxima_fase(f)
+	_ok(st._nome_fase(f) == "agir" and CowTurnos.ativos(st, f) == [a2], "fases: mover → agir, a vez continua")
+	st.turnos_proxima_fase(f)
+	_ok(CowTurnos.ativos(st, f) == [a3] and st._nome_fase(f) == "mover", "depois da última fase, a vez passa (para o de 7)")
+	st.turnos_passar(f)
+	st.turnos_passar(f)
+	_ok(int(f["rodada"]) == 2 and CowTurnos.ativos(st, f) == [a2], "todos jogaram: rodada 2")
+	st.destruir(a2)
+	st.turnos_passar(f)
+	_ok(not bool(f["ativa"]), "sobrou um grupo: a fila acaba sozinha")
+	var f2 := CowTurnos.nova("Cartas", [a1, a3], {"modo": "todos"})
+	st.turnos_comecar(f2)
+	st.turnos_pronto(f2, a1)
+	_ok(int(f2["rodada"]) == 1, "todos juntos: espera todos dizerem pronto")
+	st.turnos_pronto(f2, a3)
+	_ok(int(f2["rodada"]) == 2, "todos prontos: próxima rodada")
+	f2["planos"] = [[1.0, a1, "defender", null], [5.0, a3, "atacar", 3.0]]
+	var ordem := []
+	var gm := CowGrafo.new()
+	gm.id = "plano"
+	var ep := gm.novo_no("ev.acao_plano", {})
+	var gp := gm.novo_no("dado.somar", {"propriedade": "planos_feitos", "quanto": 1.0})
+	gm.ligar(ep, "então", gp, ">")
+	st.turnos_resolver(f2)
+	_ok((f2["planos"] as Array).is_empty(), "as ações planejadas foram resolvidas")
+	# a demonstração de combate por turnos joga sozinha até o fim (os botões viram eventos)
+	var pdt := CowDemos.instalar("turnos", OS.get_temp_dir().path_join("cow_teste_demo_turnos"), true)
+	var pjt := CowProjeto.abrir(pdt) if pdt != "" else null
+	if pjt:
+		var sdt := CowSim.new(pjt, 3)
+		sdt.iniciar(pjt.mundo_inicial)
+		var rodadas := 0
+		for i in 400:
+			sdt.avancar(0.2)
+			if sdt.telas_abertas.has("acoes_heroi"):
+				sdt.emitir("atacar")
+			if sdt.filas.has("Combate") and not bool(sdt.filas["Combate"]["ativa"]):
+				break
+		var fdt: Dictionary = sdt.filas.get("Combate", {})
+		rodadas = int(fdt.get("rodada", 0))
+		_ok(not fdt.is_empty() and not bool(fdt["ativa"]) and sdt.telas_abertas.has("fim_combate") and sdt.avisos.is_empty(), "demonstração de turnos: o combate acaba (rodada %d) e mostra o fim; avisos %s" % [rodadas, str(sdt.avisos)])
 	var pf := CowProjeto.new()
 	pf.nome = "Fontes"
 	var pasta_f := OS.get_temp_dir().path_join("cow_teste_fontes_u")

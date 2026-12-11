@@ -624,6 +624,9 @@ func _sugestoes(dica: String) -> Array:
 		"camada_ui":
 			for c: Dictionary in projeto.camadas_ui:
 				r.append([str(c.get("nome", "")), str(c.get("nome", ""))])
+		"fila":
+			for nm_f: String in ["Combate", "Partida", "Rodada de cartas"]:
+				r.append([nm_f, nm_f])
 		"caminho":
 			for mid_c: String in projeto.mundos:
 				for cm: Dictionary in projeto.mundos[mid_c].get("caminhos", []):

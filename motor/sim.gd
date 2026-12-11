@@ -71,6 +71,8 @@ var _dentro := {}  ## id -> {nome: true}
 var _entrou_em := {}  ## id -> {nome: tempo em que entrou}
 var caminhos: Array = []  ## os caminhos do mundo (CowCaminho)
 var ligacoes: Array = []  ## as ligações físicas (CowLigacoes)
+var filas := {}  ## nome -> fila de turnos (CowTurnos)
+var pausados := {}  ## id -> true: parados (sem "A cada", "A cada quadro", mente, física, caminho)
 var _prox_ligacao := 1
 var _em_caminho := {}  ## id -> o estado de quem anda num caminho
 var origem_def := {}  ## id -> a posição em "Quem existe no começo" do mundo (para testar só uma parte)
@@ -654,6 +656,16 @@ func _chave(no: Dictionary) -> String:
 			return "_caminho_fim"
 		"ev.romper":
 			return "_romper"
+		"ev.vez":
+			return "_vez"
+		"ev.rodada":
+			return "_rodada"
+		"ev.fase":
+			return "_fase"
+		"ev.fim_turnos":
+			return "_fim_turnos"
+		"ev.acao_plano":
+			return "_acao_plano"
 		"ev.bateu_caminho":
 			return "_caminho_bateu"
 		"ev.quadro":
@@ -772,8 +784,8 @@ func _fisica(dt: float) -> void:
 				_moveis.erase(e.id)
 				destruir(e)
 				continue
-			if _em_caminho.has(e.id):
-				continue  # quem anda num caminho não cai nem é empurrado: o caminho manda
+			if _em_caminho.has(e.id) or pausados.has(e.id):
+				continue  # quem anda num caminho não cai nem é empurrado: o caminho manda (e quem está parado, para)
 			var v: Vector3 = e.props.get("velocidade", Vector3.ZERO)
 			var pos: Vector3 = e.props.get("posicao", Vector3.ZERO)
 			v.y -= float(e.props.get("gravidade", 0.0)) * h
@@ -1060,6 +1072,138 @@ func bloqueio(quem: CowEntidade, pos: Vector3, raio := 0.3, y := NAN) -> CowEnti
 	return null
 
 
+# --- turnos ---------------------------------------------------------------------------------------
+
+func _evento_para(e: Variant, chave: String, dados: Dictionary) -> void:
+	if e is CowEntidade and (e as CowEntidade).viva and (e as CowEntidade).ouvintes.has(chave):
+		_fila.append([chave, dados, e, _geracao + 1])
+
+
+func _evento_mundo(chave: String, dados: Dictionary) -> void:
+	if mundo and mundo.ouvintes.has(chave):
+		_fila.append([chave, dados, mundo, _geracao + 1])
+
+
+## Começa (ou recomeça) a fila: rodada 1, a vez do primeiro.
+func turnos_comecar(f: Dictionary) -> void:
+	f["ativa"] = true
+	f["rodada"] = 1
+	f["vez"] = 0
+	f["fase"] = 0
+	filas[str(f["nome"])] = f
+	_pular_mortos(f)
+	_evento_mundo("_rodada", {"fila": str(f["nome"]), "rodada": 1.0})
+	_comeca_vez(f)
+
+
+func _pular_mortos(f: Dictionary) -> void:
+	if str(f.get("modo", "")) != "um por vez":
+		return
+	var l: Array = f["participantes"]
+	for i in l.size():
+		var e: Variant = l[int(f["vez"]) % maxi(l.size(), 1)]
+		if e is CowEntidade and (e as CowEntidade).viva:
+			return
+		f["vez"] = int(f["vez"]) + 1
+
+
+func _comeca_vez(f: Dictionary) -> void:
+	f["prontos"] = {}
+	var at := CowTurnos.ativos(self, f)
+	# pontos de ação de quem joga agora
+	if float(f.get("pontos", 0.0)) > 0.0:
+		for e: CowEntidade in at:
+			mudar(e, str(f.get("pontos_prop", "pontos_acao")), float(f["pontos"]))
+	# quem espera fica parado
+	if bool(f.get("pausar_quem_espera", false)):
+		for e2: CowEntidade in CowTurnos.vivos(f):
+			if at.has(e2):
+				pausados.erase(e2.id)
+			else:
+				pausados[e2.id] = true
+	var dados := {"fila": str(f["nome"]), "rodada": float(f["rodada"]), "fase": _nome_fase(f)}
+	for e3: CowEntidade in at:
+		var d2 := dados.duplicate()
+		d2["quem"] = e3
+		_evento_para(e3, "_vez", d2)
+		if mundo and mundo.ouvintes.has("_vez"):
+			_fila.append(["_vez", d2, mundo, _geracao + 1])
+	if not (f["fases"] as Array).is_empty():
+		_evento_mundo("_fase", dados)
+
+
+func _nome_fase(f: Dictionary) -> String:
+	var fs: Array = f["fases"]
+	return str(fs[int(f["fase"]) % fs.size()]) if not fs.is_empty() else ""
+
+
+## A próxima fase da vez (sem mais fases, a vez passa).
+func turnos_proxima_fase(f: Dictionary) -> void:
+	if not bool(f.get("ativa", false)):
+		return
+	if int(f["fase"]) < (f["fases"] as Array).size() - 1:
+		f["fase"] = int(f["fase"]) + 1
+		_evento_mundo("_fase", {"fila": str(f["nome"]), "rodada": float(f["rodada"]), "fase": _nome_fase(f)})
+		for e: CowEntidade in CowTurnos.ativos(self, f):
+			_evento_para(e, "_fase", {"fila": str(f["nome"]), "rodada": float(f["rodada"]), "fase": _nome_fase(f)})
+	else:
+		turnos_passar(f)
+
+
+## Passa a vez (a rodada vira quando todos jogaram). Acaba sozinha se só sobrar um grupo ("fim_um_grupo").
+func turnos_passar(f: Dictionary) -> void:
+	if not bool(f.get("ativa", false)):
+		return
+	if bool(f.get("fim_um_grupo", false)):
+		var gs := CowTurnos.grupos(self, f)
+		if gs.size() <= 1:
+			turnos_parar(f, gs[0] if gs.size() == 1 else "")
+			return
+	if CowTurnos.vivos(f).is_empty():
+		turnos_parar(f, "")
+		return
+	f["fase"] = 0
+	var n := CowTurnos.vezes_na_rodada(self, f)
+	var antes := int(f["vez"]) % n
+	f["vez"] = int(f["vez"]) + 1
+	_pular_mortos(f)
+	if int(f["vez"]) % n <= antes or str(f.get("modo", "")) == "todos":
+		f["rodada"] = int(f["rodada"]) + 1
+		_evento_mundo("_rodada", {"fila": str(f["nome"]), "rodada": float(f["rodada"])})
+	_comeca_vez(f)
+
+
+## Para "todos" e "grupos": esta entidade terminou; quando todos da vez terminarem, a vez passa.
+func turnos_pronto(f: Dictionary, e: CowEntidade) -> void:
+	if e == null or not bool(f.get("ativa", false)):
+		return
+	(f["prontos"] as Dictionary)[e.id] = true
+	for a: CowEntidade in CowTurnos.ativos(self, f):
+		if not (f["prontos"] as Dictionary).has(a.id):
+			return
+	turnos_passar(f)
+
+
+func turnos_parar(f: Dictionary, vencedor := "") -> void:
+	f["ativa"] = false
+	for e: CowEntidade in f["participantes"]:
+		pausados.erase(e.id)
+	_evento_mundo("_fim_turnos", {"fila": str(f["nome"]), "vencedor": vencedor, "rodada": float(f["rodada"])})
+
+
+## As ações planejadas (ações simultâneas): todas acontecem agora, da maior prioridade para a menor.
+func turnos_resolver(f: Dictionary) -> void:
+	var pl: Array = f["planos"]
+	pl.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
+	var i := 0
+	for p: Array in pl:
+		i += 1
+		var d := {"quem": p[1], "ação": p[2], "valor": p[3], "ordem": float(i), "fila": str(f["nome"])}
+		_evento_para(p[1], "_acao_plano", d)
+		_evento_mundo("_acao_plano", d)
+	f["planos"] = []
+
+
 # --- ligações físicas ------------------------------------------------------------------------------
 
 ## Liga "a" a "b" (ou ao ponto "ancora" do mundo, sem "b") com uma ligação física (CowLigacoes). Devolve ela.
@@ -1223,6 +1367,8 @@ func _passo_caminhos(dt: float) -> void:
 		var est: Dictionary = _em_caminho.get(id, {})
 		if e == null or not e.viva or est.is_empty():
 			_em_caminho.erase(id)
+			continue
+		if pausados.has(id):
 			continue
 		var c: Dictionary = est["c"]
 		var r := CowCaminho.andar(c, est, dt)
@@ -1904,6 +2050,8 @@ func _despachar() -> void:
 				if o[0].viva:
 					if quadro and not _quadro_perto(o, it[1]):
 						continue
+					if it[0] == "_quadro" and pausados.has(o[0].id):
+						continue
 					_disparar(o[0], o[1], o[2], it[1] if not quadro else {"dt": o[0].get_meta("_dt_acum", it[1]["dt"])})
 		elif alvo is CowEntidade and alvo.viva:
 			for o: Array in alvo.ouvintes.get(it[0], []).duplicate():
@@ -2036,6 +2184,8 @@ func _rodar_agendado(a: Array) -> void:
 			var e: CowEntidade = a[2]
 			if e.viva:
 				_agendar(a[0] + a[5], 0, e, a[3], a[4], a[5])
+				if pausados.has(e.id):
+					return
 				var vezes := _longe(e)
 				var k := "%d:%s:%s" % [e.id, (a[3] as CowGrafo).id, a[4]]
 				var pl: Array = _pulos.get(k, [0, tempo - float(a[5])])

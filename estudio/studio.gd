@@ -1542,6 +1542,9 @@ func _rodar_teste() -> void:
 		"demo_mecanismos":
 			if _quadro == 10:
 				_teste_demo_mecanismos()
+		"demo_turnos":
+			if _quadro == 10:
+				_teste_demo_turnos()
 		"laboratorio_visual":
 			if _quadro == 10:
 				_teste_laboratorio_visual()
@@ -3524,6 +3527,32 @@ func _teste_demo_mecanismos() -> void:
 	for i in 20:
 		await get_tree().process_frame
 	_foto("mec_jogo")
+	get_tree().quit()
+
+
+## A demonstração "Combate por turnos" (COW_ESTUDIO_TESTE=demo_turnos): a vez de um herói (botões) e o fim.
+func _teste_demo_turnos() -> void:
+	var pasta := CowDemos.instalar("turnos", OS.get_temp_dir().path_join("cow_demo_turnos"), true)
+	var antes := _ler_ultimo()
+	abrir(pasta)
+	_gravar_ultimo(antes)
+	testar()
+	var s := jogar.sim
+	var t0 := Time.get_ticks_msec()
+	while not s.telas_abertas.has("acoes_heroi") and Time.get_ticks_msec() - t0 < 20000:
+		await get_tree().process_frame
+	s.camera["zoom"] = 14.0
+	for i in 20:
+		await get_tree().process_frame
+	_foto("turnos_vez")
+	while s.filas.has("Combate") and bool(s.filas["Combate"]["ativa"]) and Time.get_ticks_msec() - t0 < 90000:
+		if s.telas_abertas.has("acoes_heroi"):
+			s.emitir("atacar")
+		await get_tree().process_frame
+	for i in 20:
+		await get_tree().process_frame
+	print("CHECAGEM turnos: rodada %s, acabou %s" % [str(s.filas.get("Combate", {}).get("rodada")), str(not bool(s.filas.get("Combate", {}).get("ativa", true)))])
+	_foto("turnos_fim")
 	get_tree().quit()
 
 

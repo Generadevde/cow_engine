@@ -996,7 +996,7 @@ func _painel_tela_conteudo() -> void:
 			mudou.emit())
 		_dir.add_child(cr)
 		_dir.add_child(CowTema.explica("Um efeito do espaço Efeitos dentro da tela: brilho num item raro, fogo num retrato, estrelas ao subir de nível. Junto com \"Recortado pela caixa de\", fica dentro de um painel."))
-	if tipo not in ["componente", "efeito", "mapa", "tabela", "camera"]:
+	if tipo not in ["componente", "efeito", "mapa", "tabela", "camera", "turnos"]:
 		var dica_txt := "Use {propriedade} para mostrar valores: \"Vida: {vida}/{vida_max}\", \"Ouro: {ouro}\". Em Letras, várias linhas formam um desenho."
 		var te := TextEdit.new()
 		te.text = str(el.get("texto", ""))
@@ -1058,6 +1058,10 @@ func _painel_tela_conteudo() -> void:
 			_campo("Vê (m)", str(el.get("visao", 15.0)), func(x: String) -> void: el["visao"] = x.to_float(), "Até onde o jogador descobre o mapa em volta dele")
 		_campo("Marcas", str(el.get("marcas", "")), func(x: String) -> void: el["marcas"] = x, "Modelo=letra[:cor], separadas por vírgula: Lobo=L:#ff4040, Vila=V:#ffd060, Baú=B")
 		_dir.add_child(CowTema.explica("O mapa se desenha sozinho do chão do mundo (cor de cada tipo de chão, mais claro no alto), com \"@\" em quem ele segue (De quem) e as marcas dos modelos que você escolher."))
+	if tipo == "turnos":
+		_campo("Fila", str(el.get("fila", "Combate")), func(x: String) -> void: el["fila"] = x, "O nome da fila de turnos (Criar fila de turnos)")
+		_cor("Destaque", el, "destaque")
+		_dir.add_child(CowTema.explica("Mostra a ordem da fila: quem joga agora em destaque, quem vem depois, a rodada e a fase."))
 	if tipo == "camera":
 		var nomes_c: Array = projeto.cameras.values().map(func(c: Dictionary) -> String: return str(c.get("nome", "")))
 		for pr: Array in CowCamera.PRONTAS:

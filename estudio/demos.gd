@@ -30,6 +30,8 @@ static func instalar(id: String, pasta_projetos: String, do_zero := false) -> St
 			_cameras(p)
 		"mecanismos":
 			_mecanismos(p)
+		"turnos":
+			_turnos(p)
 	p.salvar()
 	return destino
 
@@ -564,3 +566,177 @@ static func _mecanismos(p: CowProjeto) -> void:
 	tx["texto"] = "1/2 abre e fecha a porta · 3/4 baixa e levanta a ponte · 5/6 elevador · 7 solta a armadilha da corrente"
 	td["elementos"] = [tx]
 	p.telas["mecanismos_hud"] = td
+
+
+# --- combate por turnos ---------------------------------------------------------------------------
+
+## Combate por turnos feito só com as caixinhas de Turnos, Dados, Coleções e Telas: dois heróis (você escolhe
+## a ação nos botões) contra dois monstros (atacam sozinhos), em ordem de iniciativa; acaba quando sobra
+## um lado. Tudo é editável: vida, ataque, iniciativa, quem joga, as ações e a tela.
+static func _turnos(p: CowProjeto) -> void:
+	var b := _base(p)
+	_abrir_espaco(p, [b + Vector3(0, 0, 3)], 6.0)
+	var ents := _ents(p)
+	_modelo(p, "lutador", "Lutador", "", [_pr("vida", "num", 20.0), _pr("ataque", "num", 5.0), _pr("iniciativa", "num", 5.0), _pr("grupo", "texto", "")])
+	var tipos := [["cavaleiro", "Cavaleiro", {15: 18, 16: 19, 25: 20}, 32.0, 7.0, 6.0, "heróis", Vector3(-2, 0, 0)],
+		["arqueira", "Arqueira", {15: 13, 16: 14, 25: 12}, 22.0, 9.0, 8.0, "heróis", Vector3(-2, 0, 2.5)],
+		["goblin", "Goblin", {15: 9, 16: 10, 25: 8}, 18.0, 5.0, 7.0, "monstros", Vector3(3, 0, 0)],
+		["ogro", "Ogro", {15: 3, 16: 4, 25: 2}, 40.0, 9.0, 3.0, "monstros", Vector3(3, 0, 2.5)]]
+	for t: Array in tipos:
+		var m := _modelo(p, str(t[0]), str(t[1]), _recolorir(p, "guerreiro", str(t[0]), t[2]), [_pr("vida", "num", t[3]), _pr("ataque", "num", t[4]), _pr("iniciativa", "num", t[5]), _pr("grupo", "texto", t[6])])
+		m["herda"] = "lutador"
+		ents.append({"modelo": str(t[0]), "nome": str(t[1]), "props": {"posicao": b + Vector3(0, 0, 3) + (t[7] as Vector3), "giro": 90.0 if str(t[6]) == "heróis" else 270.0}})
+	# a regra do Mundo
+	var g := CowGrafo.new()
+	g.id = "turnos"
+	g.nome = "Combate por turnos"
+	# 1. começa: a fila com todos os lutadores, por iniciativa, acaba quando sobrar um lado
+	var nasce := g.novo_no("ev.nascer", {}, Vector2(40, 40))
+	var esp := g.novo_no("ctl.esperar", {"segundos": 1.0}, Vector2(260, 40))
+	var todos := g.novo_no("ent.todas", {"modelo": "Lutador"}, Vector2(260, 150))
+	var cria := g.novo_no("tur.criar", {"fila": "Combate", "ordenar por": "iniciativa", "modo": "um por vez", "propriedade do grupo": "grupo", "acabar quando sobrar um grupo": true}, Vector2(500, 40))
+	g.ligar(nasce, "então", esp, ">")
+	g.ligar(esp, "depois", cria, ">")
+	g.ligar(todos, "lista", cria, "participantes")
+	# 2. a vez de alguém: herói abre os botões; monstro ataca sozinho um herói qualquer e passa
+	var vez := g.novo_no("ev.vez", {}, Vector2(40, 300))
+	var gr := g.novo_no("dado.ler", {"propriedade": "grupo"}, Vector2(260, 400))
+	var eh := g.novo_no("log.comparar", {"comparação": "=", "b": "heróis"}, Vector2(480, 400))
+	var se := g.novo_no("ctl.se", {}, Vector2(700, 300))
+	var guarda := g.novo_no("dado.mudar", {"propriedade": "vez_de"}, Vector2(920, 260))
+	var mundo1 := g.novo_no("ent.mundo", {}, Vector2(700, 200))
+	var abre := g.novo_no("ui.abrir", {"tela": "Ações do herói"}, Vector2(1140, 260))
+	g.ligar(vez, "então", se, ">")
+	g.ligar(vez, "quem", gr, "entidade")
+	g.ligar(gr, "valor", eh, "a")
+	g.ligar(eh, "sim", se, "condição")
+	g.ligar(se, "sim", guarda, ">")
+	g.ligar(mundo1, "mundo", guarda, "entidade")
+	g.ligar(vez, "quem", guarda, "valor")
+	g.ligar(guarda, "então", abre, ">")
+	var esp2 := g.novo_no("ctl.esperar", {"segundos": 0.8}, Vector2(920, 420))
+	var herois := g.novo_no("tur.participantes", {"fila": "Combate", "grupo": "heróis"}, Vector2(920, 540))
+	var alvo := g.novo_no("col.sortear", {}, Vector2(1140, 540))
+	var atk := g.novo_no("dado.ler", {"propriedade": "ataque"}, Vector2(1140, 640))
+	var neg := g.novo_no("mat.multiplicar", {"b": -1.0}, Vector2(1360, 640))
+	var dano := g.novo_no("dado.somar", {"propriedade": "vida"}, Vector2(1360, 420))
+	var num := g.novo_no("ui.numero", {"cor": "#ff5544"}, Vector2(1580, 420))
+	# o sorteio vai para "alvo" no Mundo (cada caixinha que lê o sorteio sortearia de novo)
+	var mundo_a := g.novo_no("ent.mundo", {}, Vector2(1140, 740))
+	var guarda_a := g.novo_no("dado.mudar", {"propriedade": "alvo"}, Vector2(1140, 420))
+	var le_a := g.novo_no("dado.ler", {"propriedade": "alvo"}, Vector2(1360, 740))
+	g.ligar(se, "não", esp2, ">")
+	g.ligar(herois, "lista", alvo, "lista")
+	g.ligar(esp2, "depois", guarda_a, ">")
+	g.ligar(mundo_a, "mundo", guarda_a, "entidade")
+	g.ligar(alvo, "item", guarda_a, "valor")
+	g.ligar(mundo_a, "mundo", le_a, "entidade")
+	g.ligar(vez, "quem", atk, "entidade")
+	g.ligar(atk, "valor", neg, "a")
+	g.ligar(guarda_a, "então", dano, ">")
+	g.ligar(le_a, "valor", dano, "entidade")
+	g.ligar(neg, "resultado", dano, "quanto")
+	g.ligar(dano, "então", num, ">")
+	g.ligar(le_a, "valor", num, "entidade")
+	g.ligar(neg, "resultado", num, "texto")
+	var morre := _cair_se_acabou(g, dano, le_a, Vector2(1800, 420))
+	var passa := g.novo_no("tur.passar", {"fila": "Combate"}, Vector2(2240, 420))
+	g.ligar(morre, "depois", passa, ">")
+	# 3. os botões do herói: atacar (um monstro qualquer), defender (+3 de vida) ou passar
+	var ev_at := g.novo_no("ev.receber", {"evento": "atacar"}, Vector2(40, 820))
+	var fecha := g.novo_no("ui.fechar", {"tela": "Ações do herói"}, Vector2(260, 820))
+	var mundo2 := g.novo_no("ent.mundo", {}, Vector2(40, 940))
+	var quem := g.novo_no("dado.ler", {"propriedade": "vez_de"}, Vector2(260, 940))
+	var monstros := g.novo_no("tur.participantes", {"fila": "Combate", "grupo": "monstros"}, Vector2(480, 1040))
+	var alvo2 := g.novo_no("col.sortear", {}, Vector2(700, 1040))
+	var atk2 := g.novo_no("dado.ler", {"propriedade": "ataque"}, Vector2(480, 940))
+	var neg2 := g.novo_no("mat.multiplicar", {"b": -1.0}, Vector2(700, 940))
+	var dano2 := g.novo_no("dado.somar", {"propriedade": "vida"}, Vector2(920, 820))
+	var num2 := g.novo_no("ui.numero", {"cor": "#ffcc44"}, Vector2(1140, 820))
+	var guarda_b := g.novo_no("dado.mudar", {"propriedade": "alvo"}, Vector2(480, 820))
+	var le_b := g.novo_no("dado.ler", {"propriedade": "alvo"}, Vector2(920, 1040))
+	g.ligar(ev_at, "então", fecha, ">")
+	g.ligar(fecha, "então", guarda_b, ">")
+	g.ligar(mundo2, "mundo", guarda_b, "entidade")
+	g.ligar(monstros, "lista", alvo2, "lista")
+	g.ligar(alvo2, "item", guarda_b, "valor")
+	g.ligar(mundo2, "mundo", le_b, "entidade")
+	g.ligar(guarda_b, "então", dano2, ">")
+	g.ligar(mundo2, "mundo", quem, "entidade")
+	g.ligar(quem, "valor", atk2, "entidade")
+	g.ligar(atk2, "valor", neg2, "a")
+	g.ligar(le_b, "valor", dano2, "entidade")
+	g.ligar(neg2, "resultado", dano2, "quanto")
+	g.ligar(dano2, "então", num2, ">")
+	g.ligar(le_b, "valor", num2, "entidade")
+	g.ligar(neg2, "resultado", num2, "texto")
+	var morre2 := _cair_se_acabou(g, dano2, le_b, Vector2(1360, 820))
+	var passa2 := g.novo_no("tur.passar", {"fila": "Combate"}, Vector2(1800, 820))
+	g.ligar(morre2, "depois", passa2, ">")
+	var ev_def := g.novo_no("ev.receber", {"evento": "defender"}, Vector2(40, 1200))
+	var fecha3 := g.novo_no("ui.fechar", {"tela": "Ações do herói"}, Vector2(260, 1200))
+	var cura := g.novo_no("dado.somar", {"propriedade": "vida", "quanto": 3.0}, Vector2(480, 1200))
+	var passa3 := g.novo_no("tur.passar", {"fila": "Combate"}, Vector2(700, 1200))
+	g.ligar(ev_def, "então", fecha3, ">")
+	g.ligar(fecha3, "então", cura, ">")
+	g.ligar(quem, "valor", cura, "entidade")
+	g.ligar(cura, "então", passa3, ">")
+	# 4. o fim
+	var fim := g.novo_no("ev.fim_turnos", {}, Vector2(40, 1360))
+	var msg := g.novo_no("ui.abrir", {"tela": "Fim do combate"}, Vector2(260, 1360))
+	g.ligar(fim, "então", msg, ">")
+	p.regras["turnos"] = g
+	(p.modelos[CowProjeto.MUNDO]["regras"] as Array).append("turnos")
+	# as telas: a ordem dos turnos sempre; os botões quando é a vez de um herói
+	var hud := CowTela.nova("turnos_hud", "Ordem dos turnos")
+	var ordem := CowTela.elemento("turnos", "ordem")
+	ordem["ancora"] = "topo"
+	ordem["pos"] = [0.0, 16.0]
+	ordem["tam"] = [620.0, 70.0]
+	hud["elementos"] = [ordem]
+	p.telas["turnos_hud"] = hud
+	var acoes := CowTela.nova("acoes_heroi", "Ações do herói")
+	acoes["comeca_aberta"] = false
+	var els := []
+	var i := 0
+	for bt: Array in [["Atacar", "atacar"], ["Defender (+3 de vida)", "defender"]]:
+		var e := CowTela.elemento("botao", "b_" + str(bt[1]))
+		e["ancora"] = "baixo"
+		e["pos"] = [-180.0 + 360.0 * i, 40.0]
+		e["tam"] = [320.0, 64.0]
+		e["texto"] = bt[0]
+		e["clique"] = {"acao": "evento", "alvo": bt[1]}
+		els.append(e)
+		i += 1
+	acoes["elementos"] = els
+	p.telas["acoes_heroi"] = acoes
+	var tf := CowTela.nova("fim_combate", "Fim do combate")
+	tf["comeca_aberta"] = false
+	var tt := CowTela.elemento("texto", "fim")
+	tt["ancora"] = "meio"
+	tt["pos"] = [0.0, 0.0]
+	tt["tam"] = [700.0, 80.0]
+	tt["alinhar"] = "meio"
+	tt["fonte"] = 48.0
+	tt["texto"] = "Fim do combate!"
+	tf["elementos"] = [tt]
+	p.telas["fim_combate"] = tf
+
+
+## Depois do dano: se a vida acabou, a coisa sai (e a fila pula ela). Devolve a última caixinha (um
+## "Esperar": siga pela porta "depois").
+static func _cair_se_acabou(g: CowGrafo, depois: String, alvo: String, pos: Vector2) -> String:
+	var vida := g.novo_no("dado.ler", {"propriedade": "vida"}, pos + Vector2(0, 120))
+	var acabou := g.novo_no("log.comparar", {"comparação": "≤", "b": 0.0}, pos + Vector2(220, 120))
+	var se := g.novo_no("ctl.se", {}, pos)
+	var some := g.novo_no("ent.destruir", {}, pos + Vector2(220, -80))
+	var junta := g.novo_no("ctl.esperar", {"segundos": 0.3}, pos + Vector2(220, 0))
+	g.ligar(alvo, "valor", vida, "entidade")
+	g.ligar(vida, "valor", acabou, "a")
+	g.ligar(acabou, "sim", se, "condição")
+	g.ligar(depois, "então", se, ">")
+	g.ligar(se, "sim", some, ">")
+	g.ligar(alvo, "valor", some, "entidade")
+	g.ligar(some, "então", junta, ">")
+	g.ligar(se, "não", junta, ">")
+	return junta
