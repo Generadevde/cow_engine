@@ -20,6 +20,9 @@ var _entra := 0.0  ## quando a música atual começou a entrar
 var _entra_dur := 1.0
 var _rng := RandomNumberGenerator.new()
 var _t_abafar := 0.0
+## Som de fundo do bioma de quem a câmera segue: [tocador, nome do som]; o que sai some aos poucos.
+var _ambiente: Array = []
+var _ambiente_saindo: Array = []
 const BUS_ABAFADO := "Cow abafado"
 
 
@@ -52,6 +55,12 @@ func parar_tudo() -> void:
 		(s[0] as AudioStreamPlayer).queue_free()
 	_saindo.clear()
 	_musica_id = ""
+	if not _ambiente.is_empty():
+		(_ambiente[0] as AudioStreamPlayer).queue_free()
+	_ambiente = []
+	for pl: AudioStreamPlayer in _ambiente_saindo:
+		pl.queue_free()
+	_ambiente_saindo.clear()
 
 
 func _process(_delta: float) -> void:
@@ -77,6 +86,40 @@ func _process(_delta: float) -> void:
 	if _t_abafar <= 0.0:
 		_t_abafar = 0.15
 		_abafar()
+	_som_do_bioma(_delta)
+
+
+## O som de fundo do bioma onde quem a câmera segue está (vento, grilos, ondas), trocando devagar.
+func _som_do_bioma(dt: float) -> void:
+	var quer := ""
+	var s: Variant = sim.camera.get("seguir")
+	if sim.terreno and s is CowEntidade and (s as CowEntidade).viva and s.props.get("posicao") is Vector3:
+		var b := sim.terreno.bioma_em(s.props["posicao"].x, s.props["posicao"].z)
+		quer = str(sim.projeto.biomas.get(b, {}).get("som", ""))
+	var atual := str(_ambiente[1]) if not _ambiente.is_empty() else ""
+	if quer != atual:
+		if not _ambiente.is_empty():
+			_ambiente_saindo.append(_ambiente[0])
+		_ambiente = []
+		var som := CowSom.achar(sim.projeto.sons, quer)
+		if not som.is_empty():
+			var cop: Dictionary = som.duplicate()
+			cop["repetir"] = true
+			var pl := AudioStreamPlayer.new()
+			pl.stream = CowSom.stream(cop)
+			pl.volume_db = -60.0
+			add_child(pl)
+			pl.play()
+			_ambiente = [pl, quer]
+	if not _ambiente.is_empty():
+		var pl2: AudioStreamPlayer = _ambiente[0]
+		pl2.volume_db = move_toward(pl2.volume_db, linear_to_db(0.45), dt * 30.0)
+	for i in range(_ambiente_saindo.size() - 1, -1, -1):
+		var pl3: AudioStreamPlayer = _ambiente_saindo[i]
+		pl3.volume_db -= dt * 30.0
+		if pl3.volume_db < -59.0:
+			pl3.queue_free()
+			_ambiente_saindo.remove_at(i)
 
 
 ## O que tem parede no meio soa abafado (filtro que corta o agudo) e mais baixo.

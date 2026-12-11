@@ -37,7 +37,7 @@ Material escolhe **quais letras** o cubinho vira. Tinta escolhe **a cor**.
 
 Em `modelos/exemplo_guerreiro.cow.json` há um guerreiro pronto para abrir e ver.
 
-## Cow Studio (0.32.0)
+## Cow Studio (0.33.0)
 
 Abra o projeto no Godot 4.7 e rode (F5): abre o Cow Studio, com os espaços **Peças** (cubinhos),
 **Materiais** (quais letras e como reagem à luz, e as cores), **Efeitos** (fogo, fumaça, magia em camadas de letras), **Animação** (esqueleto das peças e animações com linha do tempo), **Som** (sons por síntese e músicas num sequenciador), **Mundo** (chão, construção, pincéis, carimbos, regiões e geração), **Lógica** (regras com caixinhas e laboratório), **IA** (mentes: o que cada um precisa, sente, percebe e como decide) e **Telas** (HUD, menus, inventários, conversas, cenas e missões). **▶ Testar**
@@ -120,6 +120,10 @@ uma parede sai abafado.
 
 A caixinha **Ir para o mundo** leva o jogador para outro mundo do projeto (uma casa por dentro, uma
 masmorra, outra dimensão); o mundo que fica é guardado como está.
+
+No espaço Mundo, **Biomas** são os seus tipos de lugar: chão, clima, relevo, vegetação, criaturas que
+aparecem perto do jogador (de dia ou de noite), som de fundo e propriedades suas. "Gerar o mundo com os
+biomas" faz o mundo todo.
 
 No espaço Mundo, **Fazer este mundo aberto** divide o mundo em regiões. Só as que estão perto do jogador
 ficam na memória; as outras dormem no disco com o que mudou, e as que ninguém fez nascem das regras

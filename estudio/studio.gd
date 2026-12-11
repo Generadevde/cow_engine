@@ -766,6 +766,9 @@ func _rodar_teste() -> void:
 		"camadas":
 			if _quadro == 10:
 				_teste_camadas()
+		"biomas":
+			if _quadro == 10:
+				_teste_biomas()
 		"materiais":
 			match _quadro:
 				10:
@@ -2172,6 +2175,45 @@ func _teste_camadas() -> void:
 	for i in 12:
 		await get_tree().process_frame
 	_foto("camadas_editor")
+	get_tree().quit()
+
+
+## Fotos dos biomas (COW_ESTUDIO_TESTE=biomas): um mundo novo gerado com os 5 biomas de exemplo, com
+## vegetação, e o painel de um bioma. Não salva nada.
+func _teste_biomas() -> void:
+	ir_para("Mundo")
+	for i in 6:
+		await get_tree().process_frame
+	mundo._novo_mundo()
+	var w: Dictionary = projeto.mundos[mundo.mundo_id]
+	w["terreno"] = CowTerreno.novo(240, 1.0).para_json()
+	mundo.abrir_mundo(mundo.mundo_id)
+	for b: Dictionary in CowBioma.exemplos():
+		projeto.biomas[b["id"]] = b
+	projeto.biomas["floresta"]["vegetacao"] = [{"modelo": "Pinheiro", "por_100m2": 5.0, "chao": -1}, {"modelo": "Árvore", "por_100m2": 2.0, "chao": -1}]
+	projeto.biomas["campo"]["vegetacao"] = [{"modelo": "Árvore", "por_100m2": 0.4, "chao": -1}]
+	projeto.biomas["deserto"]["vegetacao"] = [{"modelo": "Pedra", "por_100m2": 0.6, "chao": -1}]
+	projeto.biomas["montanha"]["vegetacao"] = [{"modelo": "Pedra", "por_100m2": 2.0, "chao": -1}]
+	projeto.biomas["neve"]["vegetacao"] = [{"modelo": "Pinheiro", "por_100m2": 0.8, "chao": -1}]
+	mundo.bioma_id = "floresta"
+	mundo.escolher_ferramenta(mundo.F.BIOMA)
+	mundo.semente_gerar = 4
+	mundo._regra_biomas()
+	var t0 := Time.get_ticks_msec()
+	mundo._gerar(Rect2())
+	while not mundo._geracao.is_empty():
+		await get_tree().process_frame
+	print("CHECAGEM gerar 240 x 240 com biomas: %d ms, %d coisas, biomas no chão: %s" % [Time.get_ticks_msec() - t0, (w["entidades"] as Array).size(), str(mundo._terreno.biomas)])
+	mundo.vista.zoom = 150.0
+	mundo.vista.zoom_alvo = 150.0
+	for i in 20:
+		await get_tree().process_frame
+	_foto("biomas_mundo")
+	mundo.vista.zoom = 40.0
+	mundo.vista.zoom_alvo = 40.0
+	for i in 20:
+		await get_tree().process_frame
+	_foto("biomas_perto")
 	get_tree().quit()
 
 

@@ -60,6 +60,7 @@ var aberto: CowMundoAberto = null
 var mundos_guardados := {}
 ## Pedido de "Ir para o mundo" (feito no começo do próximo passo): {"mundo", "viajantes", "chegada", "ponto"}.
 var pedido_mundo := {}
+var _t_povoar := 0.0
 ## As regiões do mundo (veja CowRegiao) e em quais cada entidade está.
 var regioes: Array = []
 var _dentro := {}  ## id -> {nome: true}
@@ -540,6 +541,12 @@ func mudar(e: CowEntidade, nome: String, valor: Variant) -> void:
 		_espaco_por(e)
 		if not regioes.is_empty():
 			_checar_regioes(e, valor)
+		if e.ouvintes.has("_bioma") and terreno != null:
+			var bio := terreno.bioma_em(valor.x, valor.z)
+			var bio_antes := str(e.get_meta("_bioma", ""))
+			if bio != bio_antes:
+				e.set_meta("_bioma", bio)
+				_fila.append(["_bioma", {"bioma": str(projeto.biomas.get(bio, {}).get("nome", bio)), "antes": str(projeto.biomas.get(bio_antes, {}).get("nome", bio_antes))}, e, _geracao + 1])
 	var k := "mud:" + nome
 	if e.ouvintes.has(k):
 		_fila.append([k, {"antes": antes, "depois": valor}, e, _geracao + 1])
@@ -571,6 +578,8 @@ func _chave(no: Dictionary) -> String:
 			return "_nascer"
 		"ev.chegar_mundo":
 			return "_chegar_mundo"
+		"ev.bioma":
+			return "_bioma"
 		"ev.acordar":
 			return "_acordar"
 		"ev.morrer":
@@ -1098,7 +1107,7 @@ func _ver_evento(chave: String, alvo: Variant) -> void:
 	else:
 		nome = {"_nascer": "nasceu", "_morrer": "foi destruída", "_hora": "nova hora", "_dia": "novo dia", "_estacao": "nova estação",
 			"_interagir": "interagiram", "_acertou": "acertou", "_atingido": "foi atingida", "_bateu": "bateu", "_encostou": "encostou",
-			"_perceber": "percebeu alguém", "_perder": "perdeu de vista", "_saber": "ficou sabendo", "_carregou": "carregou o jogo", "_acordar": "acordou (a região voltou)", "_chegar_mundo": "chegou noutro mundo",
+			"_perceber": "percebeu alguém", "_perder": "perdeu de vista", "_saber": "ficou sabendo", "_carregou": "carregou o jogo", "_acordar": "acordou (a região voltou)", "_chegar_mundo": "chegou noutro mundo", "_bioma": "entrou noutro bioma",
 			"_fim_cena": "fim da cena", "_fim_anim": "fim da animação", "_quadro": ""}.get(chave, chave)
 	if nome == "":
 		return  # "A cada quadro" encheria a lista
@@ -1143,6 +1152,11 @@ func avancar(dt: float) -> void:
 		ir_para_mundo(str(pm["mundo"]), pm.get("viajantes", []), pm.get("chegada", ""), pm.get("ponto"))
 	if aberto != null:
 		aberto.passo(dt)
+	if not projeto.biomas.is_empty() and not gerando:
+		_t_povoar -= dt
+		if _t_povoar <= 0.0:
+			_t_povoar = 2.0
+			CowBioma.povoar(self)
 	_despachar()  # o que ficou na fila acontece agora, antes de o tempo andar
 	var fim := tempo + maxf(dt, 0.0)
 	var sph := float(projeto.calendario["segundos_por_hora"])

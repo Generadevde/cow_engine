@@ -21,6 +21,9 @@ var chao := PackedByteArray()  ## n x n casas
 ## Onde fica o canto da grade (casa 0, 0) no mundo, em x e z. Num mundo comum o chão fica no meio
 ## (canto = -meio); num mundo aberto o chão é uma janela que anda com o jogador.
 var canto := Vector2.ZERO
+## O bioma de cada casa (n x n): 0 = nenhum; k = o bioma biomas[k - 1] (ids do projeto).
+var bioma := PackedByteArray()
+var biomas: Array = []
 
 
 static func novo(casas := 48, tamanho := 1.0) -> CowTerreno:
@@ -32,7 +35,36 @@ static func novo(casas := 48, tamanho := 1.0) -> CowTerreno:
 	t.chao.resize(casas * casas)
 	t.chao.fill(0)
 	t.canto = Vector2(-t.meio(), -t.meio())
+	t.bioma.resize(casas * casas)
+	t.bioma.fill(0)
 	return t
+
+
+## O bioma (id) numa casa, ou "".
+func bioma_em(x: float, z: float) -> String:
+	if not dentro(x, z):
+		return ""
+	var c := casa_de(x, z)
+	var b := bioma[clampi(c.y, 0, n - 1) * n + clampi(c.x, 0, n - 1)]
+	return str(biomas[b - 1]) if b > 0 and b <= biomas.size() else ""
+
+
+## O número de um bioma neste chão (põe na lista se ainda não está).
+func codigo_bioma(id: String) -> int:
+	if id == "":
+		return 0
+	var i := biomas.find(id)
+	if i < 0:
+		if biomas.size() >= 255:
+			return 0
+		biomas.append(id)
+		i = biomas.size() - 1
+	return i + 1
+
+
+func por_bioma(i: int, j: int, id: String) -> void:
+	if i >= 0 and j >= 0 and i < n and j < n:
+		bioma[j * n + i] = codigo_bioma(id)
 
 
 ## Metade do tamanho (num mundo comum o chão vai de -meio a +meio em x e z).
@@ -510,12 +542,22 @@ func fatia(i0: int, j0: int, tam: int) -> Dictionary:
 			k += 1
 	var ch := PackedByteArray()
 	ch.resize(tam * tam)
+	var bi := PackedByteArray()
+	bi.resize(tam * tam)
+	var tem_bioma := false
 	k = 0
 	for j in range(j0, j0 + tam):
 		for i in range(i0, i0 + tam):
-			ch[k] = chao[clampi(j, 0, n - 1) * n + clampi(i, 0, n - 1)]
+			var kk := clampi(j, 0, n - 1) * n + clampi(i, 0, n - 1)
+			ch[k] = chao[kk]
+			bi[k] = bioma[kk] if kk < bioma.size() else 0
+			tem_bioma = tem_bioma or bi[k] > 0
 			k += 1
-	return {"alturas": hs, "chao": Marshalls.raw_to_base64(ch)}
+	var d := {"alturas": hs, "chao": Marshalls.raw_to_base64(ch)}
+	if tem_bioma:
+		d["bioma"] = Marshalls.raw_to_base64(bi)
+		d["biomas"] = biomas.duplicate()
+	return d
 
 
 ## Põe um pedaço (de fatia()) a partir da casa (i0, j0). Sem alturas, fica plano; sem chão, grama.
@@ -524,6 +566,14 @@ func por_fatia(d: Dictionary, i0: int, j0: int, tam: int) -> void:
 	var ch := Marshalls.base64_to_raw(str(d.get("chao", "")))
 	var tem_h := hs.size() == (tam + 1) * (tam + 1)
 	var tem_c := ch.size() == tam * tam
+	var bi := Marshalls.base64_to_raw(str(d.get("bioma", "")))
+	var nomes: Array = d.get("biomas", [])
+	var cod := PackedByteArray()  # o número do bioma do pedaço -> o número dele aqui
+	cod.resize(256)
+	cod.fill(0)
+	for q in nomes.size():
+		cod[q + 1] = codigo_bioma(str(nomes[q]))
+	var tem_b := bi.size() == tam * tam
 	for j in tam + 1:
 		var jj := j0 + j
 		if jj < 0 or jj > n:
@@ -542,6 +592,7 @@ func por_fatia(d: Dictionary, i0: int, j0: int, tam: int) -> void:
 			if ii < 0 or ii >= n:
 				continue
 			chao[jj * n + ii] = ch[j * tam + i] if tem_c else 0
+			bioma[jj * n + ii] = cod[bi[j * tam + i]] if tem_b else 0
 
 
 ## Anda a janela do chão para outro canto (em casas inteiras). O que continua dentro fica; o resto
@@ -586,6 +637,20 @@ func deslocar(novo_canto: Vector2) -> void:
 		c2.append_array(zeros_c.slice(0, n - esq2 - (b2 - a2)))
 	alturas = h2
 	chao = c2
+	if bioma.size() == n * n:
+		var b2 := PackedByteArray()
+		for j in n:
+			var jv3 := j + dj
+			if jv3 < 0 or jv3 >= n:
+				b2.append_array(zeros_c)
+				continue
+			var a3 := clampi(di, 0, n)
+			var b3 := clampi(n + di, 0, n)
+			var esq3 := clampi(-di, 0, n)
+			b2.append_array(zeros_c.slice(0, esq3))
+			b2.append_array(bioma.slice(jv3 * n + a3, jv3 * n + b3))
+			b2.append_array(zeros_c.slice(0, n - esq3 - (b3 - a3)))
+		bioma = b2
 	canto = Vector2(canto.x + di * cel, canto.y + dj * cel)
 
 
@@ -594,6 +659,9 @@ func para_json() -> Dictionary:
 	for h in alturas:
 		hs.append(snappedf(h, 0.01))
 	var d := {"casas": n, "cel": cel, "alturas": hs, "chao": Marshalls.raw_to_base64(chao)}
+	if not biomas.is_empty() and bioma.size() == n * n:
+		d["bioma"] = Marshalls.raw_to_base64(bioma)
+		d["biomas"] = biomas.duplicate()
 	if not canto.is_equal_approx(Vector2(-meio(), -meio())):
 		d["canto"] = [canto.x, canto.y]
 	return d
@@ -610,6 +678,10 @@ static func de_json(d: Variant) -> CowTerreno:
 	var c := Marshalls.base64_to_raw(str(d.get("chao", "")))
 	if c.size() == t.chao.size():
 		t.chao = c
+	var bi := Marshalls.base64_to_raw(str(d.get("bioma", "")))
+	if bi.size() == t.n * t.n:
+		t.bioma = bi
+		t.biomas = (d.get("biomas", []) as Array).duplicate()
 	var ca: Variant = d.get("canto")
 	if ca is Array and (ca as Array).size() == 2:
 		t.canto = Vector2(float(ca[0]), float(ca[1]))

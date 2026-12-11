@@ -440,6 +440,10 @@ func _sugestoes(dica: String) -> Array:
 			for k in projeto.modelos:
 				if k != CowProjeto.MUNDO:
 					r.append([projeto.modelos[k]["nome"], k])
+		"bioma":
+			for k: String in projeto.biomas:
+				var nbi: String = projeto.biomas[k].get("nome", k)
+				r.append([nbi, nbi])
 		"camada_ui":
 			for c: Dictionary in projeto.camadas_ui:
 				r.append([str(c.get("nome", "")), str(c.get("nome", ""))])

@@ -6,8 +6,8 @@ extends HBoxContainer
 signal mudou
 signal recado(texto: String)
 
-enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO, CONSTRUIR, REGIAO, GERAR }
-const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos", "Construir", "Regiões", "Gerar"]
+enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO, CONSTRUIR, REGIAO, GERAR, BIOMA }
+const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos", "Construir", "Regiões", "Gerar", "Biomas"]
 const DICAS := [
 	"Clique numa coisa para escolher. Arraste para mudar de lugar. Delete apaga. R gira.",
 	"Clique e arraste para pintar o chão do tipo escolhido.",
@@ -20,9 +20,10 @@ const DICAS := [
 	"Sala, piso e telhado: arraste um retângulo. Parede: arraste de uma ponta à outra. Porta e janela: clique numa parede. Escada: clique (R gira).",
 	"Arraste para desenhar uma região (cidade, reino, zona perigosa). Clique numa região para escolher e dar valores a ela.",
 	"Gera o mundo (ou a área marcada) com as suas regras \"Ao gerar o mundo\". As áreas protegidas não mudam.",
+	"Os seus biomas (à direita). Arraste para pintar o bioma escolhido; \"Gerar com os biomas\" faz o mundo todo.",
 ]
 ## As ferramentas agrupadas pelo que se quer fazer.
-const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR, F.PINCEL, F.CARIMBO]], ["Construir", [F.CONSTRUIR]], ["Regiões e geração", [F.REGIAO, F.GERAR]], ["Apagar", [F.APAGAR]]]
+const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR, F.PINCEL, F.CARIMBO]], ["Construir", [F.CONSTRUIR]], ["Regiões e geração", [F.REGIAO, F.GERAR, F.BIOMA]], ["Apagar", [F.APAGAR]]]
 const MODOS_CONSTRUIR := [["sala", "Sala", "Piso com quatro paredes (arraste)"], ["parede", "Parede", "Uma parede (arraste de uma ponta à outra)"],
 	["piso", "Piso", "Só o piso (arraste)"], ["telhado", "Telhado", "Telhado de duas águas em cima das paredes deste andar (arraste)"],
 	["porta", "Porta", "Clique numa parede: abre um buraco e põe uma porta que abre com E"], ["janela", "Janela", "Clique numa parede: abre um buraco com janela"],
@@ -318,6 +319,8 @@ func escolher_ferramenta(f: int) -> void:
 					tipo_chao = i
 					escolher_ferramenta(F.PINTAR))
 				g.add_child(b)
+			_controle_pincel()
+		F.BIOMA:
 			_controle_pincel()
 		F.TERRENO:
 			_esq_extra.add_child(CowTema.titulo("Modo"))
@@ -639,6 +642,10 @@ func _continuar(pos: Vector2) -> void:
 		F.PINTAR:
 			_terreno.pintar_pincel(p, pincel, tipo_chao, formato, suave_pintar, _semente)
 			_malha_suja = true
+		F.BIOMA:
+			if projeto.biomas.has(bioma_id):
+				CowBioma.pintar(projeto, _terreno, p, pincel, bioma_id)
+				_malha_suja = true
 		F.PINCEL:
 			_passar_pincel(p)
 		F.TERRENO:
@@ -753,6 +760,9 @@ func _mostrar_dir() -> void:
 		return
 	if ferramenta == F.GERAR:
 		_painel_gerar()
+		return
+	if ferramenta == F.BIOMA:
+		_painel_biomas()
 		return
 	if ferramenta == F.CARIMBO:
 		_painel_carimbo()
@@ -1163,7 +1173,7 @@ func _desenhar_sobre() -> void:
 	if _terreno == null:
 		return
 	var cor := Color(CowTema.AMBAR, 0.9)
-	if (ferramenta == F.TERRENO or ferramenta == F.PINTAR) and _mouse_chao is Vector3:
+	if (ferramenta == F.TERRENO or ferramenta == F.PINTAR or ferramenta == F.BIOMA) and _mouse_chao is Vector3:
 		var c: Vector3 = _mouse_chao
 		var pts := PackedVector2Array()
 		for k in 49:
@@ -1928,6 +1938,252 @@ func _painel_gerar() -> void:
 		_dir.add_child(CowTema.explica("Para gerar só um pedaço: marque uma área com \"Selecionar área\" e volte aqui."))
 	var prot := _regioes().filter(func(r: Dictionary) -> bool: return r.get("protegida", false)).size()
 	_dir.add_child(CowTema.explica("Regiões protegidas: %d (desenhe em Regiões e marque \"Protegida\" para guardar o que você fez à mão)." % prot))
+
+
+## Biomas: a lista, o bioma escolhido (chão, clima, relevo, vegetação, criaturas, som, propriedades),
+## pintar e gerar.
+var bioma_id := ""
+
+
+func _painel_biomas() -> void:
+	_dir.add_child(CowTema.titulo("Biomas"))
+	if projeto.biomas.is_empty():
+		_dir.add_child(CowTema.explica("Um bioma é um tipo de lugar seu: chão, relevo, clima (onde ele nasce), vegetação, criaturas que aparecem perto do jogador (de dia ou de noite), som de fundo e propriedades suas (a Floresta Temporal com o tempo mais lento). Comece com alguns e mude tudo."))
+		_botao_dir("Começar com 5 biomas de exemplo", "Floresta, Campo, Deserto, Montanha e Neve (você muda tudo depois)", func() -> void:
+			for b: Dictionary in CowBioma.exemplos():
+				projeto.biomas[b["id"]] = b
+			bioma_id = "floresta"
+			mudou.emit()
+			_mostrar_dir())
+	var hl := HFlowContainer.new()
+	for k: String in projeto.biomas:
+		var b2: Dictionary = projeto.biomas[k]
+		var cor := Color.from_string(str(b2.get("cor", "#4f8a4b")), Color.GRAY)
+		var bt := CowTema.botao(("● " if k == bioma_id else "") + str(b2.get("nome", k)), "Escolher para pintar e mudar", cor)
+		if cor.get_luminance() < 0.45:
+			bt.add_theme_color_override("font_color", Color.WHITE)
+		bt.pressed.connect(func() -> void:
+			bioma_id = k
+			_mostrar_dir())
+		hl.add_child(bt)
+	var bn := CowTema.botao("+ Bioma", "")
+	bn.pressed.connect(func() -> void:
+		var id := CowProjeto.id_de("Bioma", projeto.biomas)
+		projeto.biomas[id] = CowBioma.novo(id, "Bioma %d" % (projeto.biomas.size() + 1))
+		bioma_id = id
+		mudou.emit()
+		_mostrar_dir())
+	hl.add_child(bn)
+	_dir.add_child(hl)
+	if _mouse_chao is Vector3:
+		var aqui := _terreno.bioma_em(_mouse_chao.x, _mouse_chao.z)
+		_dir.add_child(CowTema.rotulo("Aqui: " + (str(projeto.biomas.get(aqui, {}).get("nome", aqui)) if aqui != "" else "sem bioma"), 12, CowTema.APAGADO))
+	if not projeto.biomas.is_empty():
+		_botao_dir("Gerar o mundo com os biomas", "Cria (se falta) a regra \"Gerar biomas\" no Mundo e gera: clima, chão, relevo e vegetação de cada bioma. Ctrl+Z desfaz.", func() -> void:
+			_regra_biomas()
+			_gerar(Rect2()))
+	if not projeto.biomas.has(bioma_id):
+		return
+	var b: Dictionary = projeto.biomas[bioma_id]
+	_dir.add_child(HSeparator.new())
+	_dir.add_child(CowPainelModelo._campo_texto(str(b.get("nome", "")), func(t: String) -> void:
+		if t.strip_edges() != "":
+			b["nome"] = t.strip_edges()
+			mudou.emit(), 200, "O nome do bioma (as regras usam: \"Bioma em\", \"Ao entrar num bioma\")"))
+	var hc := HBoxContainer.new()
+	hc.add_child(CowTema.rotulo("Cor no mapa", 13, CowTema.APAGADO))
+	var cp := ColorPickerButton.new()
+	cp.color = Color.from_string(str(b.get("cor", "#4f8a4b")), Color.GRAY)
+	cp.custom_minimum_size = Vector2(60, 28)
+	cp.color_changed.connect(func(c: Color) -> void:
+		b["cor"] = "#" + c.to_html(false)
+		mudou.emit())
+	hc.add_child(cp)
+	var oc := OptionButton.new()
+	for i in CowTerreno.TIPOS.size():
+		oc.add_item(str(CowTerreno.TIPOS[i]["nome"]))
+	oc.select(clampi(int(b.get("chao", 0)), 0, CowTerreno.TIPOS.size() - 1))
+	oc.tooltip_text = "O chão do bioma"
+	oc.item_selected.connect(func(i: int) -> void:
+		b["chao"] = i
+		mudou.emit())
+	hc.add_child(oc)
+	_dir.add_child(hc)
+	_deslizante(_dir, "Temperatura", "Onde ele nasce no clima: 0 = frio, 1 = quente", float(b.get("temperatura", 0.5)), 0.0, 1.0, 0.05, func(v: float) -> void:
+		b["temperatura"] = v
+		mudou.emit())
+	_deslizante(_dir, "Umidade", "0 = seco, 1 = úmido", float(b.get("umidade", 0.5)), 0.0, 1.0, 0.05, func(v: float) -> void:
+		b["umidade"] = v
+		mudou.emit())
+	var rel: Dictionary = b.get("relevo", {})
+	b["relevo"] = rel
+	_deslizante(_dir, "Altura", "A altura do chão no meio do bioma (m)", float(rel.get("altura", 0.0)), -5.0, 15.0, 0.5, func(v: float) -> void:
+		rel["altura"] = v
+		mudou.emit())
+	_deslizante(_dir, "Morros", "Quanto o chão sobe e desce (m)", float(rel.get("variacao", 1.5)), 0.0, 15.0, 0.5, func(v: float) -> void:
+		rel["variacao"] = v
+		mudou.emit())
+	_deslizante(_dir, "Largura", "De quantos em quantos metros os morros mudam", float(rel.get("escala", 30.0)), 4.0, 120.0, 2.0, func(v: float) -> void:
+		rel["escala"] = v
+		mudou.emit())
+	var mods: Array = projeto.modelos.keys().filter(func(k2: String) -> bool: return k2 != CowProjeto.MUNDO)
+	var nomes_mod: Array = mods.map(func(k2: String) -> String: return str(projeto.modelos[k2]["nome"]))
+	_dir.add_child(CowTema.rotulo("Vegetação e coisas", 13, CowTema.AMBAR))
+	var veg: Array = b.get("vegetacao", [])
+	b["vegetacao"] = veg
+	for i2 in veg.size():
+		var v: Dictionary = veg[i2]
+		var h := HBoxContainer.new()
+		var om := OptionButton.new()
+		for n2: String in nomes_mod:
+			om.add_item(n2)
+		om.select(maxi(nomes_mod.find(str(v.get("modelo", ""))), 0))
+		om.item_selected.connect(func(j: int) -> void:
+			v["modelo"] = nomes_mod[j]
+			mudou.emit())
+		om.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(om)
+		var sp := SpinBox.new()
+		sp.min_value = 0.0
+		sp.max_value = 100.0
+		sp.step = 0.1
+		sp.value = float(v.get("por_100m2", 1.0))
+		sp.tooltip_text = "Quantas a cada 100 m² (um quadrado de 10 por 10)"
+		sp.value_changed.connect(func(x: float) -> void:
+			v["por_100m2"] = x
+			mudou.emit())
+		h.add_child(sp)
+		var bx := CowTema.botao("×", "")
+		bx.pressed.connect(func() -> void:
+			veg.remove_at(i2)
+			mudou.emit()
+			_mostrar_dir())
+		h.add_child(bx)
+		_dir.add_child(h)
+	if not nomes_mod.is_empty():
+		_botao_dir("+ Vegetação", "Árvores, pedras, flores: o que nasce espalhado neste bioma", func() -> void:
+			veg.append({"modelo": nomes_mod[0], "por_100m2": 2.0, "chao": -1})
+			mudou.emit()
+			_mostrar_dir())
+	_dir.add_child(CowTema.rotulo("Criaturas (aparecem perto do jogador)", 13, CowTema.AMBAR))
+	var cri: Array = b.get("criaturas", [])
+	b["criaturas"] = cri
+	for i3 in cri.size():
+		var c3: Dictionary = cri[i3]
+		var h3 := HBoxContainer.new()
+		var om3 := OptionButton.new()
+		for n3: String in nomes_mod:
+			om3.add_item(n3)
+		om3.select(maxi(nomes_mod.find(str(c3.get("modelo", ""))), 0))
+		om3.item_selected.connect(func(j: int) -> void:
+			c3["modelo"] = nomes_mod[j]
+			mudou.emit())
+		om3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h3.add_child(om3)
+		var sq := SpinBox.new()
+		sq.min_value = 0
+		sq.max_value = 50
+		sq.value = int(c3.get("quantas", 2))
+		sq.tooltip_text = "Quantas ficam por perto ao mesmo tempo"
+		sq.value_changed.connect(func(x: float) -> void:
+			c3["quantas"] = int(x)
+			mudou.emit())
+		h3.add_child(sq)
+		var oq := OptionButton.new()
+		for q: String in CowBioma.QUANDO:
+			oq.add_item(q)
+		oq.select(maxi(CowBioma.QUANDO.find(str(c3.get("quando", "sempre"))), 0))
+		oq.item_selected.connect(func(j: int) -> void:
+			c3["quando"] = CowBioma.QUANDO[j]
+			mudou.emit())
+		h3.add_child(oq)
+		var bx3 := CowTema.botao("×", "")
+		bx3.pressed.connect(func() -> void:
+			cri.remove_at(i3)
+			mudou.emit()
+			_mostrar_dir())
+		h3.add_child(bx3)
+		_dir.add_child(h3)
+	if not nomes_mod.is_empty():
+		_botao_dir("+ Criatura", "Aparecem perto de quem a câmera segue, neste bioma, longe da vista (e somem quando ficam longe ou fora da hora)", func() -> void:
+			cri.append({"modelo": nomes_mod[0], "quantas": 2, "quando": "sempre"})
+			mudou.emit()
+			_mostrar_dir())
+	var hs := HBoxContainer.new()
+	hs.add_child(CowTema.rotulo("Som de fundo", 13, CowTema.APAGADO))
+	var nomes_som: Array = [""] + projeto.sons.keys().map(func(k3: String) -> String: return str(projeto.sons[k3].get("nome", k3)))
+	var osm := OptionButton.new()
+	for n4: String in nomes_som:
+		osm.add_item(n4 if n4 != "" else "(nenhum)")
+	osm.select(maxi(nomes_som.find(str(b.get("som", ""))), 0))
+	osm.tooltip_text = "Toca repetindo enquanto quem a câmera segue está neste bioma (vento, grilos, ondas)"
+	osm.item_selected.connect(func(j: int) -> void:
+		b["som"] = nomes_som[j]
+		mudou.emit())
+	hs.add_child(osm)
+	_dir.add_child(hs)
+	_dir.add_child(CowTema.rotulo("Propriedades suas", 13, CowTema.AMBAR))
+	var props: Dictionary = b.get("propriedades", {})
+	b["propriedades"] = props
+	for pk: String in props.keys():
+		var hp := HBoxContainer.new()
+		hp.add_child(CowTema.rotulo(pk, 13))
+		var lv := LineEdit.new()
+		lv.text = CowTipos.texto(props[pk])
+		lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lv.text_changed.connect(func(x: String) -> void:
+			props[pk] = x.replace(",", ".").to_float() if x.replace(",", ".").is_valid_float() else x
+			mudou.emit())
+		hp.add_child(lv)
+		var bxp := CowTema.botao("×", "")
+		bxp.pressed.connect(func() -> void:
+			props.erase(pk)
+			mudou.emit()
+			_mostrar_dir())
+		hp.add_child(bxp)
+		_dir.add_child(hp)
+	var hnp := HBoxContainer.new()
+	var ln := LineEdit.new()
+	ln.placeholder_text = "nome da propriedade (frio, perigo, tempo...)"
+	ln.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hnp.add_child(ln)
+	var bnp := CowTema.botao("+", "As regras leem com \"Valor do bioma\"")
+	bnp.pressed.connect(func() -> void:
+		if ln.text.strip_edges() != "":
+			props[ln.text.strip_edges()] = 0.0
+			mudou.emit()
+			_mostrar_dir())
+	hnp.add_child(bnp)
+	_dir.add_child(hnp)
+	_botao_dir("Apagar este bioma", "", func() -> void:
+		projeto.biomas.erase(bioma_id)
+		bioma_id = ""
+		mudou.emit()
+		_mostrar_dir())
+
+
+## A regra do Mundo que gera com os biomas (Ao gerar o mundo -> Gerar biomas), criada se falta.
+func _regra_biomas() -> void:
+	for g0: CowGrafo in _regras_de_gerar():
+		for no: Dictionary in g0.nos.values():
+			if str(no.get("op", "")) == "ter.gerar_biomas":
+				return
+	var g := CowGrafo.new()
+	g.id = CowProjeto.id_de("Gerar biomas", projeto.regras)
+	g.nome = "Gerar biomas"
+	g.descricao = "Gera clima, chão, relevo e vegetação com os biomas do espaço Mundo › Biomas. Ponha mais coisas depois (rios, vilas)."
+	var ev := g.novo_no("ev.gerar", {}, Vector2(0, 0))
+	var gb := g.novo_no("ter.gerar_biomas", {}, Vector2(280, 0))
+	g.ligar(ev, "então", gb, ">")
+	g.ligar(ev, "canto_a", gb, "canto_a")
+	g.ligar(ev, "canto_b", gb, "canto_b")
+	g.ligar(ev, "semente", gb, "semente")
+	projeto.regras[g.id] = g
+	var m: Dictionary = projeto.modelos[CowProjeto.MUNDO]
+	if not (m["regras"] as Array).has(g.id):
+		m["regras"].append(g.id)
+	mudou.emit()
+	recado.emit("Regra \"Gerar biomas\" criada no Mundo (espaço Lógica). Gerando...")
 
 
 ## Mundo aberto: ligar, andar a janela do editor, onde o jogo começa.

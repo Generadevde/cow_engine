@@ -32,7 +32,7 @@ Os shaders dependem do código de cores do passo de dados (material e tinta escr
 | Animação | Esqueleto por peça, linha do tempo, camadas, marcas e movimentos automáticos (0.10.0); faixas que calculam (fórmula ou caixinha) (0.30.0) |
 | Som e música | Síntese por camadas, sequenciador, trilha dinâmica e som no jogo (0.11.0); sons e músicas gravados, som abafado atrás de paredes, notas e pistas pelas regras (0.28.0) |
 | Efeitos visuais | Emissores de letras em camadas (0.5.1) |
-| Mundos | Edição manual, pincéis, carimbos, construção, geração por caixinhas e regiões, mundos grandes (0.5.2–0.12.0); mundo aberto maior que a memória (0.27.0); viajar entre mundos (0.31.0) |
+| Mundos | Edição manual, pincéis, carimbos, construção, geração por caixinhas e regiões, mundos grandes (0.5.2–0.12.0); mundo aberto maior que a memória (0.27.0); viajar entre mundos (0.31.0); biomas (0.33.0) |
 | Entidades | Modelos com propriedades, herança, estados e regras (0.2.0) |
 | Interfaces | HUD, menus, inventários, telas no mundo e arrastar itens (0.8.0, 0.13.0); componentes reutilizáveis (0.26.0); camadas e problemas da tela (0.32.0) |
 | Inteligência artificial | Mentes: necessidades, traços, emoções, percepção, decisão por pontuação, memória, relações, grupos, bando, aprendizado (0.16.0) |
@@ -910,6 +910,33 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   receber um item).
 - Falta da diretriz de Interfaces: máscaras e recortes (elementos cortados pela caixa de outro), efeitos
   de partículas dentro das telas.
+
+### Biomas (0.33.0)
+
+- Mundo › Biomas: os seus tipos de lugar. Cada bioma tem chão, cor no mapa, clima (temperatura e
+  umidade: onde ele nasce), relevo (altura, morros, largura), vegetação e coisas (quantas a cada 100 m²),
+  criaturas, som de fundo e propriedades suas. "Começar com 5 biomas de exemplo" (Floresta, Campo,
+  Deserto, Montanha, Neve).
+- Arrastar pinta o bioma escolhido (e o chão dele). "Gerar o mundo com os biomas" cria a regra
+  "Gerar biomas" no Mundo (se falta) e gera:
+  - o clima muda devagar pelo mundo (dois ruídos, a cada ~160 m); cada casa fica com o bioma de clima mais
+    parecido;
+  - o relevo mistura o dos dois biomas mais perto (sem degrau na borda);
+  - a vegetação nasce pela chance de cada uma, sorteada pelo lugar no mundo.
+  - Num mundo aberto, as regiões geradas separadas se encaixam (mesma borda, mesmas árvores).
+  - Medido: 64 × 64 casas em 48 ms (o gerador de exemplo, interpretado, leva ~550 ms); 240 × 240 com
+    1783 coisas em 1,5 s.
+- Caixinhas: "Gerar biomas" (para pôr nas suas regras de gerar, junto com rios, vilas...), "Bioma em"
+  (nome, temperatura, umidade), "Valor do bioma" (uma propriedade sua), "Pintar bioma"; evento
+  "Ao entrar num bioma" (bioma e antes).
+- No jogo:
+  - criaturas do bioma aparecem perto de quem a câmera segue (entre 18 e 35 m, onde o bioma é o mesmo),
+    até "quantas", sempre, só de dia ou só de noite; somem quando ficam longe (mais de 70 m) ou fora da
+    hora, sem ninguém ver (a mais de 25 m);
+  - o som de fundo do bioma toca repetindo e troca devagar quando o jogador muda de bioma.
+- O bioma de cada casa vai no chão (arquivo do mundo, regiões do mundo aberto, saves).
+- Falta: luz e efeitos de ar por bioma (a cor da luz da Floresta Temporal); dá para fazer com regras e
+  "Ao entrar num bioma" por enquanto.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026
 

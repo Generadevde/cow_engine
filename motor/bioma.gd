@@ -1,0 +1,263 @@
+class_name CowBioma
+## Biomas: tipos de lugar que você inventa (floresta, deserto, pântano, Floresta Temporal...). Cada um tem
+## chão, relevo, clima (temperatura e umidade), vegetação, criaturas que aparecem perto do jogador (de dia,
+## de noite ou sempre), som de fundo e propriedades suas. Nada é fixo: as regras leem o bioma de um lugar
+## ("Bioma em") e as propriedades dele ("Valor do bioma"), e "Ao entrar num bioma" avisa quem anda.
+##
+## Um bioma: {"id", "nome", "cor" (no mapa), "chao" (tipo de chão), "temperatura", "umidade" (0 a 1: onde ele
+## nasce no clima), "relevo": {"altura", "variacao", "escala"}, "vegetacao": [{"modelo", "por_100m2", "chao"}],
+## "criaturas": [{"modelo", "quantas", "quando": "sempre"|"dia"|"noite"}], "som", "propriedades": {nome: valor}}
+##
+## Gerar com biomas ("Gerar biomas", caixinha de Terreno): o clima muda devagar pelo mundo (dois ruídos);
+## cada casa fica com o bioma de clima mais parecido; o relevo mistura o dos dois biomas mais perto (sem
+## degrau na borda); a vegetação nasce pela chance de cada uma. Tudo pelo lugar no mundo: regiões de um
+## mundo aberto geradas separadas se encaixam.
+
+const QUANDO := ["sempre", "dia", "noite"]
+const ESCALA_CLIMA := 160.0  ## de quantos em quantos metros o clima muda
+
+
+static func novo(id: String, nome: String) -> Dictionary:
+	return {"id": id, "nome": nome, "cor": "#4f8a4b", "chao": 0, "temperatura": 0.5, "umidade": 0.5,
+		"relevo": {"altura": 0.0, "variacao": 1.5, "escala": 30.0}, "vegetacao": [], "criaturas": [], "som": "", "propriedades": {}}
+
+
+## Biomas prontos para começar (você muda tudo depois).
+static func exemplos() -> Array:
+	var f := novo("floresta", "Floresta")
+	f["temperatura"] = 0.55
+	f["umidade"] = 0.7
+	f["chao"] = 5
+	f["cor"] = "#2f6b3a"
+	f["relevo"] = {"altura": 0.5, "variacao": 2.5, "escala": 28.0}
+	var c := novo("campo", "Campo")
+	c["temperatura"] = 0.5
+	c["umidade"] = 0.4
+	c["chao"] = 0
+	c["cor"] = "#7fb05a"
+	c["relevo"] = {"altura": 0.0, "variacao": 1.0, "escala": 40.0}
+	var d := novo("deserto", "Deserto")
+	d["temperatura"] = 0.9
+	d["umidade"] = 0.1
+	d["chao"] = 2
+	d["cor"] = "#d9c58c"
+	d["relevo"] = {"altura": 0.3, "variacao": 1.8, "escala": 22.0}
+	var m := novo("montanha", "Montanha")
+	m["temperatura"] = 0.15
+	m["umidade"] = 0.45
+	m["chao"] = 3
+	m["cor"] = "#7a8089"
+	m["relevo"] = {"altura": 4.0, "variacao": 6.0, "escala": 24.0}
+	var n := novo("neve", "Neve")
+	n["temperatura"] = 0.0
+	n["umidade"] = 0.6
+	n["chao"] = 6
+	n["cor"] = "#e6ecf0"
+	n["relevo"] = {"altura": 2.0, "variacao": 3.0, "escala": 30.0}
+	return [f, c, d, m, n]
+
+
+static func achar(projeto: CowProjeto, texto: String) -> String:
+	if texto == "":
+		return ""
+	if projeto.biomas.has(texto):
+		return texto
+	for k: String in projeto.biomas:
+		if Catalogo.simples(str(projeto.biomas[k].get("nome", ""))) == Catalogo.simples(texto):
+			return k
+	return ""
+
+
+# --- clima e escolha ------------------------------------------------------------------------------
+
+static var _ruidos := {}
+static var _trava := Mutex.new()
+
+
+static func _ruido(semente: int, escala: float) -> FastNoiseLite:
+	var k := Vector2i(semente, int(escala * 10.0))
+	_trava.lock()
+	var r: FastNoiseLite = _ruidos.get(k)
+	if r == null:
+		r = FastNoiseLite.new()
+		r.seed = semente
+		r.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		r.fractal_octaves = 3
+		r.frequency = 1.0 / maxf(escala, 0.01)
+		_ruidos[k] = r
+	_trava.unlock()
+	return r
+
+
+## O clima num ponto: (temperatura, umidade), de 0 a 1.
+static func clima(semente: int, x: float, z: float) -> Vector2:
+	var t := _ruido(semente + 101, ESCALA_CLIMA).get_noise_2d(x, z) * 0.75 + 0.5
+	var u := _ruido(semente + 202, ESCALA_CLIMA).get_noise_2d(x, z) * 0.75 + 0.5
+	return Vector2(clampf(t, 0.0, 1.0), clampf(u, 0.0, 1.0))
+
+
+## Os dois biomas de clima mais parecido: [id1, peso1, id2, peso2] (pesos somam 1).
+static func escolher(lista: Array, c: Vector2) -> Array:
+	var melhor := ""
+	var d1 := INF
+	var segundo := ""
+	var d2 := INF
+	for b: Dictionary in lista:
+		var d := c.distance_squared_to(Vector2(float(b.get("temperatura", 0.5)), float(b.get("umidade", 0.5))))
+		if d < d1:
+			segundo = melhor
+			d2 = d1
+			melhor = str(b["id"])
+			d1 = d
+		elif d < d2:
+			segundo = str(b["id"])
+			d2 = d
+	if segundo == "":
+		return [melhor, 1.0, melhor, 0.0]
+	var a := sqrt(d1)
+	var b2 := sqrt(d2)
+	# perto da borda (as duas distâncias parecidas) os dois pesam quase igual
+	var w := clampf(0.5 + (b2 - a) / maxf(b2 + a, 0.0001) * 2.0, 0.5, 1.0)
+	return [melhor, w, segundo, 1.0 - w]
+
+
+# --- gerar ----------------------------------------------------------------------------------------
+
+## Pinta o chão, o relevo e o bioma de cada casa da área e põe a vegetação. Devolve quantas coisas nasceram.
+static func gerar(sim: CowSim, area: Rect2, semente: int) -> int:
+	var t := sim.terreno
+	var projeto := sim.projeto
+	if t == null or projeto.biomas.is_empty():
+		return 0
+	var lista: Array = projeto.biomas.values()
+	var por_id := projeto.biomas
+	var ret := Rect2(t.canto, Vector2(t.lado(), t.lado()))
+	if area.size != Vector2.ZERO:
+		ret = ret.intersection(area)
+	var i0 := clampi(floori((ret.position.x - t.canto.x) / t.cel), 0, t.n)
+	var j0 := clampi(floori((ret.position.y - t.canto.y) / t.cel), 0, t.n)
+	var i1 := clampi(ceili((ret.end.x - t.canto.x) / t.cel), 0, t.n)
+	var j1 := clampi(ceili((ret.end.y - t.canto.y) / t.cel), 0, t.n)
+	# relevo nos cantos (mistura dos dois biomas mais perto)
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var p := t.ponto_de(i, j)
+			var e := escolher(lista, clima(semente, p.x, p.y))
+			t.alturas[j * (t.n + 1) + i] = _altura(por_id[e[0]], semente, p) * float(e[1]) + (_altura(por_id[e[2]], semente, p) * float(e[3]) if float(e[3]) > 0.0 else 0.0)
+	# chão, bioma e vegetação nas casas
+	var nasceram := 0
+	for j in range(j0, j1):
+		for i in range(i0, i1):
+			if sim.cancelar:
+				sim.abortado = true
+				return nasceram
+			var p2 := t.ponto_de(i + 0.5, j + 0.5)
+			var e2 := escolher(lista, clima(semente, p2.x, p2.y))
+			var b: Dictionary = por_id[e2[0]]
+			var k := j * t.n + i
+			t.chao[k] = clampi(int(b.get("chao", 0)), 0, CowTerreno.TIPOS.size() - 1)
+			t.bioma[k] = t.codigo_bioma(str(b["id"]))
+			if t.chao[k] == CowTerreno.AGUA:
+				continue
+			var veg: Array = b.get("vegetacao", [])
+			for q in veg.size():
+				var v: Dictionary = veg[q]
+				var so := int(v.get("chao", -1))
+				if so >= 0 and so != t.chao[k]:
+					continue
+				# sorteio preso ao lugar no mundo (regiões geradas separadas dão o mesmo)
+				var cw := Vector2i(floori(p2.x / t.cel), floori(p2.y / t.cel))
+				var rng := RandomNumberGenerator.new()
+				rng.seed = hash([semente, cw.x, cw.y, q])
+				if rng.randf() < float(v.get("por_100m2", 1.0)) / 100.0 * t.cel * t.cel:
+					var mid := projeto.resolver_modelo(str(v.get("modelo", "")))
+					if mid != "":
+						var jit := Vector2(rng.randf_range(-0.4, 0.4), rng.randf_range(-0.4, 0.4)) * t.cel
+						sim.criar(mid, {"posicao": Vector3(p2.x + jit.x, 0, p2.y + jit.y), "giro": rng.randf_range(0.0, 360.0)})
+						nasceram += 1
+	sim.terreno_versao += 1
+	return nasceram
+
+
+static func _altura(b: Dictionary, semente: int, p: Vector2) -> float:
+	var r: Dictionary = b.get("relevo", {})
+	var esc := maxf(float(r.get("escala", 30.0)), 1.0)
+	return float(r.get("altura", 0.0)) + _ruido(semente + 303, esc).get_noise_2d(p.x, p.y) * float(r.get("variacao", 1.5))
+
+
+## Pinta um bioma num círculo (o chão dele junto).
+static func pintar(projeto: CowProjeto, t: CowTerreno, centro: Vector3, raio: float, id: String) -> void:
+	var b: Dictionary = projeto.biomas.get(id, {})
+	for j in t.n:
+		for i in t.n:
+			var p := t.ponto_de(i + 0.5, j + 0.5)
+			if p.distance_to(Vector2(centro.x, centro.z)) <= raio:
+				t.bioma[j * t.n + i] = t.codigo_bioma(id) if not b.is_empty() else 0
+				if not b.is_empty():
+					t.chao[j * t.n + i] = clampi(int(b.get("chao", 0)), 0, CowTerreno.TIPOS.size() - 1)
+
+
+# --- no jogo: criaturas que aparecem perto do jogador ----------------------------------------------
+
+## A cada poucos segundos: no bioma de quem a câmera segue, faz aparecer as criaturas que faltam (longe o
+## bastante para não brotar na frente dele) e tira as que não são da hora (as da noite, de dia) ou que
+## ficaram muito longe.
+static func povoar(sim: CowSim) -> void:
+	var t := sim.terreno
+	var s: Variant = sim.camera.get("seguir")
+	if t == null or sim.projeto.biomas.is_empty() or not (s is CowEntidade) or not (s.props.get("posicao") is Vector3):
+		return
+	var pos: Vector3 = s.props["posicao"]
+	var aqui := t.bioma_em(pos.x, pos.z)
+	var hora := sim.hora()
+	var noite := hora < 6 or hora >= 19
+	# quem já apareceu: tira o que não é da hora ou ficou longe
+	var contagem := {}
+	var tirar: Array = []
+	for e: CowEntidade in sim.entidades.values():
+		var de: Variant = e.props.get("do_bioma")
+		if not (de is String) or de == "":
+			continue
+		var p: Variant = e.props.get("posicao")
+		var longe: bool = p is Vector3 and (p as Vector3).distance_to(pos) > 70.0
+		var b: Dictionary = sim.projeto.biomas.get(de, {})
+		var hora_certa := true
+		for c: Dictionary in b.get("criaturas", []):
+			if sim.projeto.resolver_modelo(str(c.get("modelo", ""))) == e.modelo:
+				hora_certa = _na_hora(str(c.get("quando", "sempre")), noite)
+		if longe or not hora_certa:
+			if not (p is Vector3) or (p as Vector3).distance_to(pos) > 25.0:  # some longe da vista
+				tirar.append(e)
+			continue
+		var ch := str(de) + "|" + e.modelo
+		contagem[ch] = int(contagem.get(ch, 0)) + 1
+	if not tirar.is_empty():
+		sim.adormecer_lista(tirar)
+	if aqui == "":
+		return
+	var bio: Dictionary = sim.projeto.biomas.get(aqui, {})
+	for c2: Dictionary in bio.get("criaturas", []):
+		if not _na_hora(str(c2.get("quando", "sempre")), noite):
+			continue
+		var mid := sim.projeto.resolver_modelo(str(c2.get("modelo", "")))
+		if mid == "":
+			continue
+		if int(contagem.get(aqui + "|" + mid, 0)) >= int(c2.get("quantas", 2)):
+			continue
+		# um lugar do mesmo bioma, entre 18 e 35 m (uma por vez)
+		for tentativa in 8:
+			var ang := sim.rng.randf() * TAU
+			var dist := sim.rng.randf_range(18.0, 35.0)
+			var pt := pos + Vector3(cos(ang), 0, sin(ang)) * dist
+			if t.dentro(pt.x, pt.z) and t.bioma_em(pt.x, pt.z) == aqui and t.tipo_em(pt.x, pt.z) != CowTerreno.AGUA and sim.livre(null, pt):
+				sim.criar(mid, {"posicao": Vector3(pt.x, 0, pt.z), "do_bioma": aqui, "giro": sim.rng.randf_range(0.0, 360.0)})
+				break
+
+
+static func _na_hora(quando: String, noite: bool) -> bool:
+	match quando:
+		"dia":
+			return not noite
+		"noite":
+			return noite
+	return true

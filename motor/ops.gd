@@ -123,6 +123,7 @@ func _montar() -> void:
 	_op("dado.saves", "Dados", "Lista de saves", "Os espaços que têm save, o mais novo primeiro.", [], [["lista", "lista"]], "", func(p: CowPasso) -> Variant: return CowSalvar.lista(p.sim.projeto).map(func(x: Dictionary) -> String: return str(x["espaco"])))
 	_op("dado.apagar_save", "Dados", "Apagar save", "Apaga o save deste espaço.", [["espaço", "texto", "1", {"dica": "save"}]], [], ">então", func(p: CowPasso) -> String: CowSalvar.apagar(p.sim.projeto, p.t("espaço")); return "então")
 	_op("ev.acordar", "Eventos", "Ao acordar", "Mundo aberto: quando a região desta entidade volta a ser carregada (o jogador chegou perto). \"dormiu\": quantos segundos ela ficou dormindo, para pôr em dia o que andaria (crescer, juntar, envelhecer).", [], [["dormiu", "num"]], "*então")
+	_op("ev.bioma", "Eventos", "Ao entrar num bioma", "Quando quem tem esta regra anda de um bioma para outro (\"bioma\": o novo; \"antes\": o de onde veio).", [], [["bioma", "texto"], ["antes", "texto"]], "*então")
 	_op("ev.chegar_mundo", "Eventos", "Ao chegar no mundo", "Quando quem tem esta regra chega noutro mundo (\"Ir para o mundo\"): a casa por dentro, a masmorra, outra dimensão. No Mundo, toda vez que o jogo troca de mundo. \"de\": o mundo de onde veio.", [], [["de", "texto"], ["mundo", "texto"]], "*então")
 	_op("ev.carregar", "Eventos", "Ao carregar o jogo", "Logo depois que um save é carregado (no Mundo e em todas as entidades que tiverem esta regra). Bom para abrir as telas certas ou tocar a música do lugar.", [], [["espaço", "texto"]], "*então")
 	_op("dado.configurar", "Dados", "Gravar configuração", "Guarda uma configuração que vale para todos os saves e continua depois de fechar o jogo (volume, dificuldade, idioma, teclas).", [["nome", "texto", "volume"], ["valor", "qualquer", 1.0]], [], ">então", func(p: CowPasso) -> String: CowSalvar.gravar_configuracao(p.sim.projeto, p.t("nome"), p.v("valor")); return "então")
@@ -261,6 +262,10 @@ func _montar() -> void:
 	_op("ter.tamanho", "Terreno", "Tamanho do mundo", "Quantos metros o chão tem de lado.", [], [["metros", "num"]], "", func(p: CowPasso) -> Variant: return p.sim.terreno.n * p.sim.terreno.cel if p.sim.terreno else 0.0)
 	_op("ter.mudar_altura", "Terreno", "Mudar altura do chão", "Muda a altura do chão em volta do ponto. \"modo\": definir, somar, no mínimo (só sobe) ou no máximo (só desce).", [["ponto", "ponto", null], ["altura", "num", 0.0], ["raio", "num", 0.0], ["modo", "opcao", "definir", {"opcoes": ["definir", "somar", "no mínimo", "no máximo"]}]], [], ">então", f_mudar_altura)
 	_op("ter.pintar", "Terreno", "Pintar o chão", "Pinta o chão em volta do ponto (raio 0 = só a casa do ponto).", [["ponto", "ponto", null], ["chão", "opcao", "Grama", CHAOS], ["raio", "num", 0.0]], [], ">então", f_pintar_chao)
+	_op("ter.gerar_biomas", "Terreno", "Gerar biomas", "Pinta o chão, o relevo e o bioma de cada casa da área com os seus biomas (espaço Mundo › Biomas) e põe a vegetação deles. Ligue em \"Ao gerar o mundo\" (canto_a, canto_b e semente). Sem cantos: o chão todo.", [["canto_a", "ponto", null], ["canto_b", "ponto", null], ["semente", "num", 1.0]], [["nasceram", "num"]], ">então", f_gerar_biomas)
+	_op("ter.bioma", "Terreno", "Bioma em", "O bioma num ponto (o nome), e o clima de lá (temperatura e umidade, 0 a 1).", [["ponto", "ponto", null]], [["bioma", "texto"], ["temperatura", "num"], ["umidade", "num"]], "", f_bioma_em)
+	_op("ter.valor_bioma", "Terreno", "Valor do bioma", "Uma propriedade sua do bioma num ponto (Mundo › Biomas › Propriedades): o tempo mais lento da Floresta Temporal, o frio da neve.", [["ponto", "ponto", null], ["propriedade", "texto", ""]], [["valor", "qualquer"]], "", f_valor_bioma)
+	_op("ter.pintar_bioma", "Terreno", "Pintar bioma", "Muda o bioma (e o chão dele) em volta de um ponto.", [["ponto", "ponto", null], ["raio", "num", 3.0], ["bioma", "texto", "", {"dica": "bioma"}]], [], ">então", f_pintar_bioma)
 	_op("ter.cada_casa", "Terreno", "Para cada casa do chão", "Passa por todo o chão de \"passo\" em \"passo\" metros e faz o que está em \"cada casa\" com o ponto de cada uma.", [["passo", "num", 1.0]], [["ponto", "ponto"]], ">cada casa,fim", f_cada_casa)
 	_op("ter.pincel", "Terreno", "Usar pincel", "Passa um pincel de coisas do espaço Mundo neste ponto (para gerar florestas, vilas...).", [["ponto", "ponto", null], ["pincel", "texto", "", {"dica": "pincel"}], ["raio", "num", 6.0]], [["quantas", "num"]], ">então", f_usar_pincel)
 	_op("ter.carimbo", "Terreno", "Usar carimbo", "Põe um carimbo do espaço Mundo neste ponto.", [["ponto", "ponto", null], ["carimbo", "texto", "", {"dica": "carimbo"}], ["giro", "num", 0.0]], [], ">então", f_usar_carimbo)
@@ -437,6 +442,48 @@ func f_desequipar(p: CowPasso) -> String:
 	else:
 		d.erase(p.t("encaixe"))
 	p.sim.mudar(e, "equipar", d)
+	return "então"
+
+
+func f_gerar_biomas(p: CowPasso) -> String:
+	var t := p.sim.terreno
+	if t == null:
+		return "então"
+	var area := Rect2()
+	if p.ligada("canto_a") and p.ligada("canto_b"):
+		var a := p.p("canto_a")
+		var b := p.p("canto_b")
+		area = Rect2(Vector2(minf(a.x, b.x), minf(a.z, b.z)), Vector2(absf(a.x - b.x), absf(a.z - b.z)))
+	if p.sim.projeto.biomas.is_empty():
+		p.avisar("Gerar biomas: o projeto ainda não tem biomas (espaço Mundo › Biomas).")
+	p.sai("nasceram", float(CowBioma.gerar(p.sim, area, int(p.n("semente")))))
+	return "então"
+
+
+func f_bioma_em(p: CowPasso) -> Variant:
+	var pt := p.p("ponto")
+	var id := p.sim.terreno.bioma_em(pt.x, pt.z) if p.sim.terreno else ""
+	var c := CowBioma.clima(int(p.sim.projeto.mundos.get(p.sim.mundo_id, {}).get("aberto", {}).get("semente", 1)), pt.x, pt.z)
+	return {"bioma": str(p.sim.projeto.biomas.get(id, {}).get("nome", "")), "temperatura": c.x, "umidade": c.y}
+
+
+func f_valor_bioma(p: CowPasso) -> Variant:
+	var pt := p.p("ponto")
+	var id := p.sim.terreno.bioma_em(pt.x, pt.z) if p.sim.terreno else ""
+	var b: Dictionary = p.sim.projeto.biomas.get(id, {})
+	var props: Dictionary = b.get("propriedades", {})
+	var alvo := Catalogo.simples(p.t("propriedade"))
+	for k: String in props:
+		if Catalogo.simples(k) == alvo:
+			return props[k]
+	return null
+
+
+func f_pintar_bioma(p: CowPasso) -> String:
+	if p.sim.terreno == null:
+		return "então"
+	CowBioma.pintar(p.sim.projeto, p.sim.terreno, p.p("ponto"), maxf(p.n("raio"), 0.1), CowBioma.achar(p.sim.projeto, p.t("bioma")))
+	p.sim.terreno_versao += 1
 	return "então"
 
 

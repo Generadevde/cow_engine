@@ -55,6 +55,7 @@ func _init() -> void:
 	_teste_anim_procedural()
 	_teste_viajar_mundos()
 	_teste_camadas_ui()
+	_teste_biomas()
 	_teste_scripts_do_studio()
 	if OS.get_environment("COW_GRAVAR_EXEMPLO") == "1":
 		var p := CowExemplos.projeto()
@@ -3048,4 +3049,107 @@ func _teste_camadas_ui() -> void:
 	p.telas["hud"] = hud
 	fora["pos"] = [40.0, 40.0]
 	_ok(CowTela.problemas(p, t).is_empty(), "corrigidos, não sobra nenhum")
+
+## Biomas: gerar (clima, chão, relevo, vegetação), regiões geradas separadas se encaixam, o bioma de um
+## lugar, "Ao entrar num bioma", criaturas que aparecem de noite e somem de dia, e salvar.
+func _teste_biomas() -> void:
+	var p := CowProjeto.new()
+	p.modelos["arvore"] = CowProjeto.novo_modelo_vazio("arvore", "Árvore")
+	p.modelos["lobo"] = CowProjeto.novo_modelo_vazio("lobo", "Lobo")
+	p.modelos["heroi"] = CowProjeto.novo_modelo_vazio("heroi", "Herói")
+	for b: Dictionary in CowBioma.exemplos():
+		p.biomas[b["id"]] = b
+	p.biomas["floresta"]["vegetacao"] = [{"modelo": "Árvore", "por_100m2": 8.0, "chao": -1}]
+	p.biomas["campo"]["criaturas"] = [{"modelo": "Lobo", "quantas": 2, "quando": "noite"}]
+	p.biomas["campo"]["propriedades"] = {"perigo": 3.0}
+	var s := CowSim.new(p, 1)
+	s.terreno = CowTerreno.novo(240, 1.0)
+	var t0 := Time.get_ticks_msec()
+	var nasc := CowBioma.gerar(s, Rect2(), 7)
+	var ms := Time.get_ticks_msec() - t0
+	var vistos := {}
+	for j in range(0, 240, 6):
+		for i in range(0, 240, 6):
+			var pt := s.terreno.ponto_de(i + 0.5, j + 0.5)
+			vistos[s.terreno.bioma_em(pt.x, pt.y)] = true
+	_ok(vistos.size() >= 2 and not vistos.has(""), "gerar com biomas: cada casa tem bioma, e há vários (%s) em %d ms" % [", ".join(vistos.keys()), ms])
+	var ok_chao := true
+	for j in range(0, 240, 7):
+		for i in range(0, 240, 7):
+			var pt2 := s.terreno.ponto_de(i + 0.5, j + 0.5)
+			var bid := s.terreno.bioma_em(pt2.x, pt2.y)
+			if s.terreno.tipo_em(pt2.x, pt2.y) != int(p.biomas[bid]["chao"]):
+				ok_chao = false
+	_ok(ok_chao, "o chão de cada casa é o do bioma dela")
+	var arv := s.todas("arvore")
+	var na_floresta := arv.filter(func(e: CowEntidade) -> bool: return s.terreno.bioma_em(e.props["posicao"].x, e.props["posicao"].z) == "floresta")
+	_ok(nasc == arv.size() and (vistos.has("floresta") == (arv.size() > 0)) and na_floresta.size() == arv.size(), "a vegetação nasce só no bioma dela (%d árvores)" % arv.size())
+	# duas regiões geradas separadas se encaixam e dão as mesmas árvores
+	var sa := CowSim.new(p, 1)
+	sa.terreno = CowTerreno.novo(32, 1.0)
+	sa.terreno.canto = Vector2(0, 0)
+	CowBioma.gerar(sa, Rect2(), 7)
+	var sb := CowSim.new(p, 1)
+	sb.terreno = CowTerreno.novo(32, 1.0)
+	sb.terreno.canto = Vector2(32, 0)
+	CowBioma.gerar(sb, Rect2(), 7)
+	var sab := CowSim.new(p, 1)
+	sab.terreno = CowTerreno.novo(64, 1.0)
+	sab.terreno.canto = Vector2(0, 0)
+	CowBioma.gerar(sab, Rect2(0, 0, 64, 32), 7)
+	var pior := 0.0
+	for z in 33:
+		pior = maxf(pior, absf(sa.terreno.altura_em(32.0, z) - sb.terreno.altura_em(32.0, z)))
+	var junta := sa.entidades.size() + sb.entidades.size()
+	_ok(pior < 0.01 and junta == sab.entidades.size(), "regiões geradas separadas se encaixam (borda %.3f m) e têm as mesmas árvores (%d)" % [pior, junta])
+	# o bioma de um lugar
+	var g := CowGrafo.new()
+	var pc := s.terreno.ponto_de(120.5, 120.5)
+	var nb := g.novo_no("ter.bioma", {"ponto": Vector3(pc.x, 0, pc.y)})
+	var r: Dictionary = s._calcular(CowQuadro.new(g, s.mundo), nb, s.meta(g, nb))
+	_ok(str(r["bioma"]) == str(p.biomas[s.terreno.bioma_em(pc.x, pc.y)]["nome"]), "\"Bioma em\" diz o nome (%s)" % r["bioma"])
+	# fatia leva o bioma
+	var f := s.terreno.fatia(0, 0, 32)
+	var t2 := CowTerreno.novo(32, 1.0)
+	t2.por_fatia(f, 0, 0, 32)
+	t2.canto = s.terreno.canto
+	_ok(t2.bioma_em(s.terreno.canto.x + 5.5, s.terreno.canto.y + 5.5) == s.terreno.bioma_em(s.terreno.canto.x + 5.5, s.terreno.canto.y + 5.5), "um pedaço do chão leva o bioma junto")
+	var tj := CowTerreno.de_json(s.terreno.para_json())
+	_ok(tj.bioma_em(pc.x, pc.y) == s.terreno.bioma_em(pc.x, pc.y), "o bioma vai no arquivo do chão")
+	# criaturas de noite, no bioma de quem a câmera segue
+	var ss := CowSim.new(p, 3)
+	ss.terreno = CowTerreno.novo(120, 1.0)
+	CowBioma.pintar(p, ss.terreno, Vector3(0, 0, 0), 200.0, "campo")
+	var h := ss.criar("heroi", {"posicao": Vector3(0, 0, 0)})
+	ss.camera["seguir"] = h
+	ss.tempo = 22.0 * 25.0  # 22 h
+	for i in 6:
+		CowBioma.povoar(ss)
+	var lobos := ss.todas("lobo")
+	_ok(lobos.size() == 2 and lobos.all(func(e: CowEntidade) -> bool: return (e.props["posicao"] as Vector3).length() >= 17.9 and e.props.get("do_bioma") == "campo"), "de noite, no campo, aparecem 2 lobos, longe da vista")
+	ss.tempo += 10.0 * 25.0  # 8 h da manhã
+	CowBioma.povoar(ss)
+	_ok(ss.todas("lobo").is_empty(), "de dia os lobos da noite somem (estavam longe)")
+	var nv := g.novo_no("ter.valor_bioma", {"ponto": Vector3(3, 0, 3), "propriedade": "perigo"})
+	_ok(ss._calcular(CowQuadro.new(g, ss.mundo), nv, ss.meta(g, nv)).get("valor") == 3.0, "\"Valor do bioma\" lê uma propriedade sua do bioma")
+	# Ao entrar num bioma
+	CowBioma.pintar(p, ss.terreno, Vector3(30, 0, 0), 10.0, "deserto")
+	var ge := CowGrafo.new()
+	ge.id = "bioma_ev"
+	var ne := ge.novo_no("ev.bioma")
+	var nm := ge.novo_no("dado.mudar", {"propriedade": "onde"})
+	ge.ligar(ne, "então", nm, ">")
+	ge.ligar(ne, "bioma", nm, "valor")
+	p.regras["bioma_ev"] = ge
+	p.modelos["heroi"]["regras"] = ["bioma_ev"]
+	var h2 := ss.criar("heroi", {"posicao": Vector3(0, 0, 0)})
+	ss.avancar(0.0)
+	ss.mudar(h2, "posicao", Vector3(30, 0, 0))
+	ss.avancar(0.0)
+	_ok(h2.props.get("onde") == "Deserto", "\"Ao entrar num bioma\" avisa quando anda para o deserto")
+	# projeto salva os biomas
+	var pasta := ProjectSettings.globalize_path("user://teste_biomas")
+	p.salvar(pasta)
+	var p2 := CowProjeto.abrir(pasta)
+	_ok(p2.biomas.size() == 5 and (p2.biomas["campo"]["criaturas"] as Array).size() == 1, "os biomas vão junto com o projeto")
 
