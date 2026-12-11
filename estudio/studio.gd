@@ -787,6 +787,9 @@ func _rodar_teste() -> void:
 		"liquidos":
 			if _quadro == 10:
 				_teste_liquidos()
+		"favoritos":
+			if _quadro == 10:
+				_teste_favoritos()
 		"materiais":
 			match _quadro:
 				10:
@@ -2322,6 +2325,26 @@ func _teste_conexoes() -> void:
 	for i in 20:
 		await get_tree().process_frame
 	_foto("conexoes")
+	get_tree().quit()
+
+
+## Favoritos, usados há pouco e busca na lista de carimbar (COW_ESTUDIO_TESTE=favoritos). Não salva nada.
+func _teste_favoritos() -> void:
+	ir_para("Mundo")
+	for i in 6:
+		await get_tree().process_frame
+	var ids: Array = projeto.modelos.keys().filter(func(k: String) -> bool: return k != CowProjeto.MUNDO)
+	projeto.favoritos = [ids[-1]]
+	mundo._recentes_carimbar = [ids[0]]
+	mundo.escolher_ferramenta(mundo.F.CARIMBAR)
+	for i in 8:
+		await get_tree().process_frame
+	_foto("favoritos")
+	mundo._busca_carimbar = "pin"
+	mundo._mostrar_dir()
+	for i in 8:
+		await get_tree().process_frame
+	_foto("favoritos_busca")
 	get_tree().quit()
 
 

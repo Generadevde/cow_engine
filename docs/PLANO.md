@@ -1073,6 +1073,11 @@ Espaço novo **Som**, sem precisar de arquivo nenhum:
   muda; peças com o material Água usam os parâmetros da cor delas.
 - Quem anda na água faz anéis que se abrem em volta (até 16 ao mesmo tempo, 2,5 s cada) (0.45.1).
 
+### Favoritos, usados há pouco e busca (0.45.2)
+
+- Mundo › Pôr uma coisa: "Procurar…" filtra os modelos; ☆ marca favorito (fica em cima, salvo no
+  projeto); os usados há pouco vêm logo depois; o resto embaixo.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

@@ -105,6 +105,8 @@ var ver_bloqueios := false
 var ver_ar_bioma := false
 var clima_previa := ""  ## o clima que aparece na vista (só no editor)
 var liquido_id := ""  ## o líquido que "Pintar o chão" põe na água ("" = água comum)
+var _busca_carimbar := ""
+var _recentes_carimbar: Array = []
 
 
 func _ready() -> void:
@@ -774,6 +776,54 @@ func _luz_e_ar_bioma(b: Dictionary) -> void:
 	_lista_climas(b, "climas", "Climas aqui", "Quais climas acontecem neste bioma e com que chance (\"limpo\" = sem nenhum). Com a lista vazia vale a do Mundo.")
 
 
+## A lista de modelos para carimbar: favoritos, depois os usados há pouco, depois o resto (filtrada pela busca).
+func _lista_carimbar(lista: VBoxContainer) -> void:
+	for c in lista.get_children():
+		c.queue_free()
+	var filtro := Catalogo.simples(_busca_carimbar)
+	var ids: Array = projeto.modelos.keys().filter(func(k: String) -> bool:
+		return k != CowProjeto.MUNDO and (filtro == "" or Catalogo.simples(str(projeto.modelos[k]["nome"])).contains(filtro)))
+	var grupos: Array = [["Favoritos", ids.filter(func(k: String) -> bool: return projeto.favoritos.has(k))],
+		["Usados há pouco", _recentes_carimbar.filter(func(k: String) -> bool: return ids.has(k) and not projeto.favoritos.has(k))]]
+	var ja := {}
+	for g: Array in grupos:
+		for k2: String in g[1]:
+			ja[k2] = true
+	grupos.append(["Todos" if ja.is_empty() else "Os outros", ids.filter(func(k: String) -> bool: return not ja.has(k))])
+	for g2: Array in grupos:
+		if (g2[1] as Array).is_empty():
+			continue
+		lista.add_child(CowTema.rotulo(g2[0], 13, CowTema.AMBAR))
+		for k3: String in g2[1]:
+			var m: Dictionary = projeto.modelos[k3]
+			var tem: bool = str(vista._herdado(k3, "aparencia")) != ""
+			var h := HBoxContainer.new()
+			var b := CowTema.botao(("● " if k3 == modelo_carimbo else "") + m["nome"] + ("" if tem else "   (sem aparência)"), "Carimbar " + m["nome"])
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if not tem:
+				b.add_theme_color_override("font_color", CowTema.APAGADO)
+			b.pressed.connect(func() -> void:
+				modelo_carimbo = k3
+				_recentes_carimbar.erase(k3)
+				_recentes_carimbar.push_front(k3)
+				if _recentes_carimbar.size() > 6:
+					_recentes_carimbar.resize(6)
+				_mostrar_dir())
+			h.add_child(b)
+			var fav := projeto.favoritos.has(k3)
+			var bs := CowTema.botao("★" if fav else "☆", "Tirar dos favoritos" if fav else "Marcar como favorito")
+			bs.pressed.connect(func() -> void:
+				if projeto.favoritos.has(k3):
+					projeto.favoritos.erase(k3)
+				else:
+					projeto.favoritos.append(k3)
+				mudou.emit()
+				_lista_carimbar(lista))
+			h.add_child(bs)
+			lista.add_child(h)
+
+
 ## Os líquidos: qual pintar (com "Água") e o editor deles (cor, ondas, correnteza, reflexo, brilho, espuma).
 func _painel_liquidos() -> void:
 	_dir.add_child(CowTema.titulo("Água e líquidos"))
@@ -1250,20 +1300,18 @@ func _mostrar_dir() -> void:
 		return
 	if ferramenta == F.CARIMBAR:
 		_dir.add_child(CowTema.titulo("O que carimbar"))
-		_dir.add_child(CowTema.explica("Os modelos do projeto. A aparência é a peça de cubinhos escolhida no modelo (espaço Lógica, clique no modelo)."))
-		for k in projeto.modelos:
-			if k == CowProjeto.MUNDO:
-				continue
-			var m: Dictionary = projeto.modelos[k]
-			var tem: bool = str(vista._herdado(k, "aparencia")) != ""
-			var b := CowTema.botao(("● " if k == modelo_carimbo else "") + m["nome"] + ("" if tem else "   (sem aparência)"), "Carimbar " + m["nome"])
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			if not tem:
-				b.add_theme_color_override("font_color", CowTema.APAGADO)
-			b.pressed.connect(func() -> void:
-				modelo_carimbo = k
-				_mostrar_dir())
-			_dir.add_child(b)
+		_dir.add_child(CowTema.explica("Os modelos do projeto. A aparência é a peça de cubinhos escolhida no modelo (espaço Lógica, clique no modelo). ☆ marca como favorito (fica em cima)."))
+		var busca := LineEdit.new()
+		busca.placeholder_text = "Procurar…"
+		busca.text = _busca_carimbar
+		busca.clear_button_enabled = true
+		_dir.add_child(busca)
+		var lista := VBoxContainer.new()
+		_dir.add_child(lista)
+		busca.text_changed.connect(func(t: String) -> void:
+			_busca_carimbar = t
+			_lista_carimbar(lista))
+		_lista_carimbar(lista)
 		return
 	if _escolhido >= 0 and _escolhido < _entidades().size():
 		var e: Dictionary = _entidades()[_escolhido]

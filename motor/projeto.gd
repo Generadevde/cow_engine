@@ -40,6 +40,7 @@ var componentes := {}
 var biomas := {}
 var climas := {}  ## CowClima: chuva, neve, neblina...
 var liquidos := {}  ## CowLiquido: rio, pântano, lava...
+var favoritos: Array = []  ## modelos marcados com estrela no Mundo (aparecem primeiro)
 ## Camadas de interface (veja CowTela): [{"nome", "comeca_visivel", "alfa"}], a de baixo primeiro.
 var camadas_ui: Array = []
 ## Poderes rápidos (Lógica › Poder): id -> o que foi preenchido no formulário (veja CowPoder).
@@ -430,7 +431,7 @@ func salvar(destino := "") -> bool:
 	for sub in ["modelos", "regras", "caixinhas", "mundos", "pecas"]:
 		DirAccess.make_dir_recursive_absolute(pasta.path_join(sub))
 	var cab := {"formato": 1, "nome": nome, "calendario": calendario, "mundo_inicial": mundo_inicial, "letras": letras,
-		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas, "componentes": componentes, "som_opcoes": som_opcoes, "poderes": poderes, "camadas_ui": camadas_ui, "biomas": biomas, "climas": climas, "liquidos": liquidos,
+		"materiais": _materiais_json(), "cores": _cores_json(), "efeitos": efeitos, "pinceis": pinceis, "carimbos": CowTipos.para_json(carimbos), "telas": telas, "conversas": conversas, "componentes": componentes, "som_opcoes": som_opcoes, "poderes": poderes, "camadas_ui": camadas_ui, "biomas": biomas, "climas": climas, "liquidos": liquidos, "favoritos": favoritos,
 		"animacoes": animacoes, "esqueletos": esqueletos, "sons": sons, "musicas": musicas, "cenas": cenas, "mentes": mentes, "controles": controles, "fisica": fisica, "bancos": bancos, "missoes": missoes, "conversa_tela": conversa_tela,
 		"mundo": CowTipos.para_json(modelos[MUNDO])}
 	if not _gravar(pasta.path_join("projeto.cow.json"), cab):
@@ -501,6 +502,7 @@ static func abrir(origem: String) -> CowProjeto:
 		p.climas[k] = cab["climas"][k]
 	for k: String in cab.get("liquidos", {}):
 		p.liquidos[k] = cab["liquidos"][k]
+	p.favoritos = (cab.get("favoritos", []) as Array).duplicate()
 	CowLiquido.publicar(p)
 	for k: String in cab.get("poderes", {}):
 		p.poderes[k] = cab["poderes"][k]
