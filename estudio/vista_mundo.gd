@@ -33,6 +33,8 @@ const FOV := 45.0
 var fov := FOV  ## campo de visão da câmera com perspectiva, em graus
 var distancia_cam := 0.0  ## perspectiva: metros da câmera até o alvo (0 = o que o zoom pede)
 var primeira_pessoa := false  ## perspectiva: a câmera fica no alvo e olha para a frente
+## Prévia (Animação, Efeitos, Materiais): a câmera gira livre em volta, até por baixo (veja mouse_orbita).
+var orbita_livre := false
 var ocultar_chave: Variant = null  ## quem não é desenhado (na primeira pessoa, o próprio personagem)
 ## O que fica entre a câmera e o alvo: {"modo": "transparente" | "contorno", "alvo": Vector3, "raio": metros}
 ## (vazio = nada some). Só a aparência: colisão, chuva e o resto continuam iguais.
@@ -332,6 +334,35 @@ func limitar(z: float) -> float:
 
 
 ## Aproxima (fator < 1) ou afasta (fator > 1), suave. "ponto" (da tela) fica parado.
+## O mouse das prévias: botão direito gira em volta (para os lados e por cima ou por baixo), botão do
+## meio ou Shift + direito arrasta a vista, a roda aproxima onde o mouse está. Devolve se usou o evento.
+func mouse_orbita(ev: InputEvent) -> bool:
+	if ev is InputEventMouseMotion:
+		var mv := ev as InputEventMouseMotion
+		var arrastar := (mv.button_mask & MOUSE_BUTTON_MASK_MIDDLE) != 0 or ((mv.button_mask & MOUSE_BUTTON_MASK_RIGHT) != 0 and mv.shift_pressed)
+		if arrastar and _camera:
+			var k := zoom / maxf(size.y, 1.0)
+			var b := _camera.global_transform.basis
+			alvo += (-b.x * mv.relative.x + b.y * mv.relative.y) * k
+			ancora_zoom = null
+			return true
+		if mv.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+			orbita_livre = true
+			giro = fposmod(giro - mv.relative.x * 0.4, 360.0)
+			inclinacao = clampf(inclinacao + mv.relative.y * 0.35, -80.0, 89.0)
+			return true
+		return false
+	if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+		var mb := ev as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			aproximar(0.88, mb.position)
+			return true
+		if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			aproximar(1.0 / 0.88, mb.position)
+			return true
+	return false
+
+
 func aproximar(fator: float, ponto: Variant = null) -> void:
 	zoom_alvo = limitar(zoom_alvo * fator)
 	ancora_zoom = ponto
@@ -1355,7 +1386,7 @@ func _process(delta: float) -> void:
 				var m := _malha_lod(str(l["peca"]), _lod)
 				if m:
 					(l["mm"] as MultiMesh).mesh = m
-	var inc := deg_to_rad(clampf(inclinacao, -85.0, 85.0) if (perspectiva and primeira_pessoa) else clampf(inclinacao, 1.0, 89.9))
+	var inc := deg_to_rad(clampf(inclinacao, -85.0, 85.0) if (perspectiva and primeira_pessoa) else (clampf(inclinacao, -80.0, 89.9) if orbita_livre else clampf(inclinacao, 1.0, 89.9)))
 	var dir := Vector3(sin(g) * cos(inc), sin(inc), cos(g) * cos(inc))
 	_camera.size = zoom
 	if perspectiva:

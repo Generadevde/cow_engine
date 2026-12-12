@@ -131,7 +131,13 @@ func _ready() -> void:
 	cl.tooltip_text = "Desligado: mostra as cores sem letras (mais fácil para pintar as partes)"
 	cl.toggled.connect(func(on: bool) -> void: vista.letras = on)
 	topo.add_child(cl)
+	var bq := CowTema.botao("⟲ Câmera", "Volta a ver a peça inteira, de frente (F)")
+	bq.focus_mode = Control.FOCUS_NONE
+	bq.pressed.connect(func() -> void: _enquadrar())
+	topo.add_child(bq)
 	vista = CowVistaMundo.new()
+	vista.orbita_livre = true
+	vista.tooltip_text = "Botão direito: gira em volta (para os lados e por cima ou por baixo) · Botão do meio ou Shift + direito: arrasta · Roda: aproxima · F: volta"
 	vista.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vista.gui_input.connect(_mouse_vista)
 	vista.mouse_exited.connect(func() -> void: _mouse = Vector2(-1, -1))
@@ -233,6 +239,19 @@ func entrar() -> void:
 	escolher_peca(peca)
 
 
+## Volta a câmera da prévia para o jeito de começo: a peça inteira, de frente e um pouco de cima.
+func _enquadrar(m: Modelo = null) -> void:
+	if m == null:
+		var caminho: String = projeto.pecas.get(peca, "") if projeto else ""
+		m = Modelo.abrir(caminho) if caminho != "" else null
+	vista.giro = 45.0
+	vista.inclinacao = -CowVistaMundo.INCLINACAO
+	if m:
+		var cx := m.caixa()
+		vista.alvo = Vector3(0, cx.size.y * 0.5, 0)
+		vista.pular_zoom(maxf(cx.size.y * 1.7, 1.2))
+
+
 func escolher_peca(id: String) -> void:
 	peca = id
 	for i in _o_pecas.item_count:
@@ -244,9 +263,7 @@ func escolher_peca(id: String) -> void:
 	if m:
 		_cubos = m.cubos
 		_vox = m.vox
-		var cx := m.caixa()
-		vista.alvo = Vector3(0, cx.size.y * 0.5, 0)
-		vista.pular_zoom(maxf(cx.size.y * 1.7, 1.2))
+		_enquadrar(m)
 	if CowEsqueleto.parte(_esq(), parte).is_empty():
 		parte = CowEsqueleto.RAIZ
 	CowMalhas.esquecer()
@@ -1462,9 +1479,7 @@ func _pose_agora() -> Dictionary:
 func _mouse_vista(ev: InputEvent) -> void:
 	if ev is InputEventMouseMotion:
 		_mouse = ev.position
-		if ev.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE):
-			vista.giro = fposmod(vista.giro - ev.relative.x * 0.4, 360.0)
-			vista.alvo.y = clampf(vista.alvo.y + ev.relative.y * vista.zoom / maxf(vista.size.y, 1.0), -2.0, 8.0)
+		if vista.mouse_orbita(ev):
 			return
 		if _arrasto.get("tipo", "") == "pintar":
 			_pintar(_pegar(ev.position))
@@ -1477,11 +1492,7 @@ func _mouse_vista(ev: InputEvent) -> void:
 	if not (ev is InputEventMouseButton):
 		return
 	var mb: InputEventMouseButton = ev
-	if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-		vista.aproximar(0.88, mb.position)
-		return
-	if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-		vista.aproximar(1.0 / 0.88, mb.position)
+	if vista.mouse_orbita(mb):
 		return
 	if mb.button_index != MOUSE_BUTTON_LEFT:
 		return
@@ -2054,6 +2065,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif k.keycode == KEY_DELETE and modo == "movimento":
 		_apagar_escolhido()
+		get_viewport().set_input_as_handled()
+	elif k.keycode == KEY_F and not k.ctrl_pressed:
+		_enquadrar()
 		get_viewport().set_input_as_handled()
 
 

@@ -1554,6 +1554,9 @@ func _rodar_teste() -> void:
 		"ia_editor":
 			if _quadro == 10:
 				_teste_ia_editor()
+		"orbita":
+			if _quadro == 10:
+				_teste_orbita()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -3565,6 +3568,45 @@ func _teste_demo_turnos() -> void:
 		await get_tree().process_frame
 	print("CHECAGEM turnos: rodada %s, acabou %s" % [str(s.filas.get("Combate", {}).get("rodada")), str(not bool(s.filas.get("Combate", {}).get("ativa", true)))])
 	_foto("turnos_fim")
+	get_tree().quit()
+
+
+## A câmera livre das prévias: Animação vista de baixo e na diagonal, arrastada; Efeitos girado (COW_ESTUDIO_TESTE=orbita).
+func _teste_orbita() -> void:
+	_projeto_temporario("cow_teste_orbita")
+	var espera := func(n: int) -> void:
+		for i in n:
+			await get_tree().process_frame
+	var arrastar := func(v: CowVistaMundo, dx: float, dy: float, mascara: int, shift := false) -> void:
+		for i in 10:
+			var ev := InputEventMouseMotion.new()
+			ev.button_mask = mascara
+			ev.relative = Vector2(dx, dy) / 10.0
+			ev.shift_pressed = shift
+			ev.position = v.size * 0.5
+			v.gui_input.emit(ev)
+	ir_para("Animação")
+	await espera.call(15)
+	var va: CowVistaMundo = animacao.vista
+	_foto("orbita_anim_comeco")
+	arrastar.call(va, 120.0, -260.0, MOUSE_BUTTON_MASK_RIGHT)
+	await espera.call(10)
+	print("CHECAGEM órbita: giro %.0f, inclinação %.0f (negativa = por baixo)" % [va.giro, va.inclinacao])
+	_foto("orbita_anim_baixo")
+	arrastar.call(va, -60.0, 330.0, MOUSE_BUTTON_MASK_RIGHT)
+	var antes := va.alvo
+	arrastar.call(va, 80.0, 0.0, MOUSE_BUTTON_MASK_RIGHT, true)
+	await espera.call(10)
+	print("CHECAGEM arrastar: o alvo andou %.2f m; inclinação %.0f" % [va.alvo.distance_to(antes), va.inclinacao])
+	_foto("orbita_anim_diagonal")
+	animacao._enquadrar()
+	await espera.call(5)
+	print("CHECAGEM voltar: giro %.0f, inclinação %.1f" % [va.giro, va.inclinacao])
+	ir_para("Efeitos")
+	await espera.call(15)
+	arrastar.call(efeitos.vista, 200.0, -150.0, MOUSE_BUTTON_MASK_RIGHT)
+	await espera.call(20)
+	_foto("orbita_efeitos")
 	get_tree().quit()
 
 

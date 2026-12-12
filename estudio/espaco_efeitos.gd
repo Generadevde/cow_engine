@@ -48,6 +48,8 @@ func _ready() -> void:
 	add_child(meio)
 	vista = CowVistaMundo.new()
 	vista.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vista.orbita_livre = true
+	vista.tooltip_text = "Botão direito: gira em volta (para os lados e por cima ou por baixo) · Botão do meio ou Shift + direito: arrasta · Roda: aproxima"
 	vista.gui_input.connect(_mouse)
 	meio.add_child(vista)
 	_barra = Control.new()
@@ -103,11 +105,7 @@ func usar_projeto(p: CowProjeto) -> void:
 
 
 func _mouse(ev: InputEvent) -> void:
-	if ev is InputEventMouseButton and ev.pressed:
-		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
-			vista.aproximar(0.88)
-		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			vista.aproximar(1.0 / 0.88)
+	vista.mouse_orbita(ev)
 
 
 func _process(_d: float) -> void:

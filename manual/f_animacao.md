@@ -23,3 +23,5 @@
 Escolha um modelo e diga quando cada animação toca (andando, parado, no ar, no chão, uma propriedade compara). Vale a primeira regra que bater; uma animação pedida pela lógica na mesma camada tem a vez até acabar.
 
 Caixinhas: {caixinha:anim.tocar}, {caixinha:anim.parar}, {caixinha:anim.tocando}, {caixinha:anim.velocidade}, {caixinha:anim.tempo}, {caixinha:anim.mexer}, {caixinha:anim.soltar}, {caixinha:ev.fim_animacao}. Veja [[personagem]].
+
+**Câmera da prévia** (Animação, Efeitos e Materiais): botão direito gira em volta, para os lados e por cima ou por baixo; botão do meio ou Shift + direito arrasta; a roda aproxima. Na Animação, **⟲ Câmera** (ou F) volta a ver a peça inteira.
