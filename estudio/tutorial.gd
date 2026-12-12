@@ -389,7 +389,7 @@ func _montar_desafios() -> void:
 			"passos": [
 				["Uma peça de ovo", "Em Arte › Peças, desenhe um ovo (uns cubinhos brancos, redondo) e salve com o nome ovo.", func() -> bool: return _peca_com("ovo") != ""],
 				["O Ovo usa a peça", "Clique no modelo Ovo no explorador e escolha a peça ovo em \"Aparência\".", func() -> bool: return _aparencia("ovo")],
-				["O ícone do seu jeito", "Em Peças, com o ovo aberto, aperte \"Ícone no inventário…\" e escolha \"Foto do meu jeito\" (arraste na foto para girar) ou \"Desenho meu\" (\"Começar da foto\" ajuda). Salve a peça.", func() -> bool:
+				["O ícone do seu jeito", "Em Peças, com o ovo aberto, no Inspetor (à direita), em Peça, aperte \"Ícone no inventário…\" e escolha \"Foto do meu jeito\" (arraste na foto para girar) ou \"Desenho meu\" (\"Começar da foto\" ajuda). Salve a peça.", func() -> bool:
 					var cam := str(logica.projeto.pecas.get(_peca_com("ovo"), ""))
 					var m := Modelo.abrir(cam) if cam != "" else null
 					return m != null and str(CowIcones.ajustes(m.icone)["modo"]) != "auto"],

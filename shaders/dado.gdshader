@@ -5,10 +5,10 @@ shader_type spatial;
 //   G = luz (0 a 1)
 //   B = tinta * 4 + fogo             (tinta 0 a 63; fogo 0 a 3 = quanto da luz é de fogo)
 // A tela de dados é de 16 bits (use_hdr_2d), sem conversão de cor: os números chegam exatos.
-// Materiais reservados: 61 = plano de trabalho, 62 = chão, 63 = cursor.
+// Materiais reservados: 60 = a pessoa de comparação, 61 = plano de trabalho, 62 = chão, 63 = cursor.
 render_mode unshaded;
 
-uniform int tipo = 0;  // 0 modelo, 1 chão, 2 plano de trabalho, 3 cursor
+uniform int tipo = 0;  // 0 modelo, 1 chão, 2 plano de trabalho, 3 cursor, 4 a pessoa de comparação
 uniform float vox = 0.04;
 uniform bool palco = false;
 uniform bool espelho = true;
@@ -65,8 +65,14 @@ void fragment() {
 				vec2 fr = abs(fract(q + 0.5) - 0.5);
 				vec2 gr = abs(fract(q / 8.0 + 0.5) - 0.5) * 8.0;
 				if (min(fr.x, fr.y) < 0.06) g *= 0.8;
-				if (min(gr.x, gr.y) < 0.10) g = 0.42;
+				if (min(gr.x, gr.y) < 0.10) g = 0.36;
 			}
+			// uma linha a cada metro (para ter noção do tamanho)
+			// nas formas, uma linha a cada metro; nas letras, só um ponto em cada cruzamento (o chão fica
+			// limpo, sem cara de mapa)
+			vec2 fm = abs(fract(pm.xz + 0.5) - 0.5);
+			float px = max(fwidth(pm.x), fwidth(pm.z));
+			if (quadricula ? min(fm.x, fm.y) < px * 1.2 : max(fm.x, fm.y) < px * 6.0) g = 0.55;
 			if (max(abs(q.x), abs(q.y)) > limite) g = 0.07;
 			else if (espelho && abs(q.x) < 0.5) g = 0.95;
 			ALBEDO = sai(62.0, 2.0, g, 0.0);
@@ -78,6 +84,9 @@ void fragment() {
 		if (mod(floor(q.x), 2.0) > 0.5 || mod(floor(q.y), 2.0) > 0.5 || fr.x < 0.34 || fr.x > 0.66 || fr.y < 0.34 || fr.y > 0.66) discard;
 		if (max(abs(q.x), abs(q.y)) > limite) discard;
 		ALBEDO = sai(61.0, 24.0, 0.8, 0.0);
+	} else if (tipo == 4) {
+		float l = 0.35 + 0.45 * max(dot(normalize(nm), normalize(vec3(-0.45, 0.80, 0.50))), 0.0);
+		ALBEDO = sai(60.0, 2.0, l, 0.0);
 	} else if (tipo == 3) {
 		// cursor: só as arestas da caixa
 		vec3 falta = meia - abs(pl);

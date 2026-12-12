@@ -16,7 +16,7 @@ Os atalhos daqui dá para trocar: **Ajustes** (embaixo, na barra da esquerda) �
 - A roda do mouse aproxima e afasta; o botão do meio arrasta a vista.
 
 ## Peças
-- **1** Pôr, **2** Tirar, **3** Pintar, **4** Pegar (o material e a tinta de um cubinho; ou Alt + clique), **5** Balde.
+- **1** Lápis, **2** Borracha, **3** Pintar, **4** Conta-gotas (o material e a cor de um cubinho; ou Alt + clique), **5** Balde (troca a cor de um grupo de cubinhos iguais e encostados).
 - **[** e **]**: tamanho do pincel. **M**: espelho. **Tab**: letras ou formas. **P**: palco.
 - **PgUp / PgDn**: sobem e descem o chão de trabalho.
 - Botão direito arrastando gira a vista; roda aproxima; botão do meio arrasta.

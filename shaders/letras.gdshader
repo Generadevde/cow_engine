@@ -57,6 +57,7 @@ void fragment() {
 		if (m == 63) cor = vec3(1.0, 0.85, 0.3);
 		else if (m == 62) cor = palco ? pintar(t, luz, fogo) * 1.35 : (luz > 0.9 ? vec3(0.95, 0.70, 0.29) * 0.8 : vec3(0.60, 0.61, 0.66) * luz);
 		else if (m == 61) cor = vec3(0.25, 0.55, 0.68);
+		else if (m == 60) cor = vec3(0.30, 0.33, 0.40) * (0.6 + 0.6 * luz);
 		else if (m > 0) cor = pintar(t, luz, fogo) * 1.35;
 		COLOR = vec4(cor, 1.0);
 	} else {
@@ -88,15 +89,19 @@ void fragment() {
 				cor = pintar(t, luz, fogo) * (0.7 + 0.6 * rnd);
 				cheio = 0.04;
 			} else {
-				// chão de trabalho: pontos fracos; a faixa clara é o eixo do espelho
-				g = luz > 0.8 ? 19 : (luz > 0.25 ? 6 : 1);
-				if (luz < 0.8 && rnd < 0.62) g = 0;
-				cor = luz > 0.8 ? vec3(0.95, 0.70, 0.29) * 0.8 : vec3(0.5, 0.5, 0.55) * (0.25 + luz);
+				// chão de trabalho limpo: só uma linha a cada metro; a faixa clara é o eixo do espelho
+				g = luz > 0.8 ? 19 : (luz > 0.5 ? 6 : 0);
+				cor = luz > 0.8 ? vec3(0.95, 0.70, 0.29) * 0.42 : vec3(0.42, 0.44, 0.50);
 				if (plano) { g = 10; cor = vec3(0.2, 0.45, 0.55); }
 			}
 		} else if (plano) {
 			g = 10;
 			cor = vec3(0.3, 0.7, 0.85);
+		} else if (m == 60) {
+			// a pessoa de comparação: um vulto cinza-azulado, com as letras da pedra
+			int ip = int(clamp(pow(luz, 0.7) * 1.2, 0.0, 0.999) * 7.0);
+			g = rampas[9 * 7 + ip];
+			cor = vec3(0.40, 0.45, 0.56) * (0.45 + 0.7 * luz);
 		} else if (m >= 1) {
 			int i = int(clamp(pow(luz, 0.7) * 1.2 + (rnd - 0.5) * 0.10, 0.0, 0.999) * 7.0);
 			g = rampas[m * 7 + i];
@@ -106,10 +111,10 @@ void fragment() {
 			int me = mat((cel + vec2(-0.5, 0.5)) * grade / tam);
 			int mb = mat((cel + vec2(0.5, 1.5)) * grade / tam);
 			int mc = mat((cel + vec2(0.5, -0.5)) * grade / tam);
-			bool d_ = md == 0 || md >= 61;
-			bool e_ = me == 0 || me >= 61;
-			bool b_ = mb == 0 || mb >= 61;
-			bool c_ = mc == 0 || mc >= 61;
+			bool d_ = md == 0 || md >= 60;
+			bool e_ = me == 0 || me >= 60;
+			bool b_ = mb == 0 || mb >= 60;
+			bool c_ = mc == 0 || mc >= 60;
 			bool lado = d_ || e_;
 			bool vert = b_ || c_;
 			if (lado || vert) {

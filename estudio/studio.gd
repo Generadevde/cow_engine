@@ -692,12 +692,18 @@ func ir_para(nome: String) -> void:
 			pecas.embutido = true
 			pecas.pasta_pecas = projeto.pasta.path_join("pecas") if projeto else ""
 			pecas.projeto = projeto
+			pecas.salvou.connect(func(_c: String) -> void:
+				if explorador:
+					explorador.atualizar_depois())
 			pecas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		if pecas.get_parent() == null:
 			_conteudo.add_child(pecas)
 			if pecas.is_node_ready():
 				pecas.atualizar_materiais()
 	elif pecas and pecas.get_parent():
+		# saindo do editor de peças: a peça se salva (para o Mundo e a Animação já verem como ficou)
+		if pecas.has_method("salvar_se_mudou"):
+			pecas.salvar_se_mudou()
 		_conteudo.remove_child(pecas)
 	var a := _area_atual()
 	if a and not a.mudou.is_connected(_atualizar_botoes_paineis):
@@ -758,6 +764,9 @@ func _materiais_mudaram() -> void:
 func salvar() -> void:
 	if projeto == null:
 		return
+	# a peça aberta no editor de peças vai junto (sem nome, ganha um)
+	if pecas and pecas.has_method("salvar_se_mudou"):
+		pecas.salvar_se_mudou()
 	logica._guardar_posicoes()
 	if projeto.salvar():
 		_sujo = false
@@ -1087,8 +1096,13 @@ func _process(delta: float) -> void:
 			explorador.conferir_marca()
 	_t_salvar += delta
 	_t_copia += delta
-	if _sujo and _t_salvar >= INTERVALO_SALVAR:
-		salvar()
+	if _t_salvar >= INTERVALO_SALVAR:
+		if _sujo:
+			salvar()
+		else:
+			_t_salvar = 0.0
+			if pecas and pecas.has_method("salvar_se_mudou"):
+				pecas.salvar_se_mudou()
 	if _t_copia >= INTERVALO_COPIA and projeto:
 		_t_copia = 0.0
 		_copia_de_seguranca()
@@ -1211,6 +1225,8 @@ func _depois_de_desfazer(ch: String) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if pecas and pecas.has_method("salvar_se_mudou"):
+			pecas.salvar_se_mudou()
 		if _sujo:
 			salvar()
 		DirAccess.remove_absolute(MARCA_ABERTO)
@@ -1643,6 +1659,9 @@ func _rodar_teste() -> void:
 		"borda_organica":
 			if _quadro == 10:
 				_teste_borda_organica()
+		"editor_pecas":
+			if _quadro == 10:
+				_teste_editor_pecas()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -4403,6 +4422,62 @@ func _teste_borda_organica() -> void:
 		_foto("borda_" + str(fase[2]))
 	mundo.vista.bordas_organicas = true
 	mundo.vista.letras = true
+	get_tree().quit()
+
+
+## O editor de peças novo (COW_ESTUDIO_TESTE=editor_pecas), num projeto temporário: barra de ícones, a
+## pessoa de 1,8 m do lado, o chão limpo, o tamanho em metros; a peça sem nome ganha um e se salva
+## com o Studio; trocar o nome troca o arquivo; o balde avisa quando não faz nada.
+func _teste_editor_pecas() -> void:
+	_projeto_temporario("cow_teste_editor_pecas")
+	ir_para("Peças")
+	for i in 8:
+		await get_tree().process_frame
+	pecas._novo(0.1)
+	pecas._nome.text = ""
+	var vp: Vista = pecas.vista
+	vp.olhar(0.7, 0.35)
+	# a árvore: um tronco e uma copa, com o lápis de verdade (o primeiro cubinho) e o resto por forma
+	pecas._escolher_ferramenta(0)
+	pecas._escolher_material(5)
+	pecas._escolher_tinta(19)
+	for i in 4:
+		await get_tree().process_frame
+	vp.comecar_traco(vp.size * 0.5 + Vector2(0, 40))
+	vp.soltar_traco()
+	var m: Modelo = vp.modelo
+	m.forma("caixa", Vector3i(0, 0, 0), Vector3i(3, 18, 3), Modelo.valor(4, 19))
+	m.forma("bola", Vector3i(0, 14, 0), Vector3i(15, 13, 15), Modelo.valor(10, 22))
+	m.mudou = true
+	vp._suja = true
+	pecas._atualizar()
+	vp.enquadrar()
+	vp.alterou.emit()
+	var nome_auto: String = pecas._nome.text
+	for i in 15:
+		await get_tree().process_frame
+	_foto("pecas_letras")
+	pecas._ver_letras(false)
+	for i in 10:
+		await get_tree().process_frame
+	_foto("pecas_formas")
+	# o balde no vazio avisa
+	var avisos: Array = []
+	vp.aviso.connect(func(t: String) -> void: avisos.append(t))
+	pecas._escolher_ferramenta(4)
+	vp.comecar_traco(Vector2(8, vp.size.y - 8))
+	# o Studio salva a peça junto
+	salvar()
+	var arq := projeto.pasta.path_join("pecas").path_join(nome_auto + ".cow.json")
+	var salvou_auto := FileAccess.file_exists(arq)
+	# trocar o nome troca o arquivo
+	pecas._nome.text = "arvore"
+	pecas._salvar()
+	var trocou := FileAccess.file_exists(projeto.pasta.path_join("pecas/arvore.cow.json")) and not FileAccess.file_exists(arq)
+	for i in 8:
+		await get_tree().process_frame
+	_foto("pecas_salva")
+	print("CHECAGEM editor_pecas: nome automático = %s; salvou com o Studio = %s; trocar o nome troca o arquivo = %s; o balde no vazio avisou = %s; tamanho: %s" % [nome_auto, str(salvou_auto), str(trocou), str(not avisos.is_empty()), pecas._conta.text])
 	get_tree().quit()
 
 

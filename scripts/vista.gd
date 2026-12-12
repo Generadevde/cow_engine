@@ -8,6 +8,7 @@ extends Control
 signal pegou(material: int, tinta: int)  ## o conta-gotas leu um cubinho
 signal alterou  ## o modelo mudou
 signal apontou(texto: String)  ## onde o mouse está, para a barra de baixo
+signal aviso(texto: String)  ## a ferramenta não fez nada, e por quê
 
 enum F { POR, TIRAR, PINTAR, PEGAR, BALDE }
 
@@ -27,6 +28,7 @@ var mat := 1  ## material escolhido (1 = o primeiro do catálogo)
 var tinta := 5
 var letras := true
 var palco := false
+var mostrar_pessoa := true  ## uma pessoa de 1,8 m do lado da peça, para comparar o tamanho
 
 var _tela: SubViewport
 var _camera: Camera3D
@@ -34,6 +36,8 @@ var _no_modelo: MeshInstance3D
 var _chao: MeshInstance3D
 var _plano: MeshInstance3D
 var _cursores: Array[MeshInstance3D] = []
+var _pessoa: Node3D
+var _m_pessoa: ShaderMaterial
 var _m_modelo: ShaderMaterial
 var _m_chao: ShaderMaterial
 var _m_plano: ShaderMaterial
@@ -101,6 +105,20 @@ func _ready() -> void:
 		c.visible = false
 		_tela.add_child(c)
 		_cursores.append(c)
+	# a pessoa de 1,8 m (de pé no chão, olhando para a frente): só para comparar o tamanho
+	_m_pessoa = _mat_dado(4)
+	_pessoa = Node3D.new()
+	for parte: Array in [[Vector3(-0.09, 0.42, 0), Vector3(0.13, 0.84, 0.16)], [Vector3(0.09, 0.42, 0), Vector3(0.13, 0.84, 0.16)],
+			[Vector3(0, 1.17, 0), Vector3(0.40, 0.66, 0.22)], [Vector3(-0.26, 1.13, 0), Vector3(0.10, 0.62, 0.12)],
+			[Vector3(0.26, 1.13, 0), Vector3(0.10, 0.62, 0.12)], [Vector3(0, 1.66, 0), Vector3(0.22, 0.28, 0.24)]]:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = parte[1]
+		mi.mesh = bm
+		mi.position = parte[0]
+		mi.material_override = _m_pessoa
+		_pessoa.add_child(mi)
+	_tela.add_child(_pessoa)
 
 	var quadro := ColorRect.new()
 	quadro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -221,6 +239,11 @@ func _process(delta: float) -> void:
 	_m_chao.set_shader_parameter("espelho", espelho)
 	_plano.visible = camada > 0 and not palco
 	_plano.position.y = camada * modelo.vox
+	_pessoa.visible = mostrar_pessoa and not palco
+	if _pessoa.visible:
+		var cxp := modelo.caixa()
+		var esq := minf(cxp.position.x, 0.0) if not modelo.cubos.is_empty() else 0.0
+		_pessoa.position = Vector3(esq - 0.45, 0.0, cxp.get_center().z if not modelo.cubos.is_empty() else 0.0)
 	if palco:
 		var cx := modelo.caixa()
 		var raio := maxf(maxf(cx.size.x, cx.size.z) * 0.9, modelo.vox * 6.0)
@@ -284,8 +307,20 @@ func comecar_traco(p: Vector2, pegar := false) -> void:
 			var v: int = modelo.cubos[r["cel"]]
 			@warning_ignore("integer_division")
 			pegou.emit(v / 64, v % 64)
+		else:
+			aviso.emit("O conta-gotas pega a cor de um cubinho: clique em cima de um.")
 		return
 	if f != F.POR and r["plano"]:
+		match f:
+			F.PINTAR:
+				aviso.emit("Pintar só muda a cor de cubinhos que já existem. Para pôr cubinhos, use o Lápis (1).")
+			F.BALDE:
+				aviso.emit("O balde troca a cor de um grupo de cubinhos iguais e encostados: clique em cima de um cubinho.")
+			F.TIRAR:
+				aviso.emit("A borracha tira cubinhos: clique em cima de um.")
+		return
+	if f == F.BALDE and int(modelo.cubos.get(r["cel"], -1)) == Modelo.valor(mat, tinta):
+		aviso.emit("Esses cubinhos já são desse material e dessa cor. Escolha outra cor à direita e clique de novo.")
 		return
 	modelo.comecar_traco()
 	_tracando = true
