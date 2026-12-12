@@ -1572,6 +1572,9 @@ func _rodar_teste() -> void:
 		"lista_mundo":
 			if _quadro == 10:
 				_teste_lista_mundo()
+		"carimbo_ligado":
+			if _quadro == 10:
+				_teste_carimbo_ligado()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -3894,6 +3897,80 @@ func _teste_lista_mundo() -> void:
 	for e: Dictionary in ents:
 		grupos[projeto.resolver_modelo(str(e.get("modelo", "")))] = true
 	print("CHECAGEM lista do mundo: %d coisas em %d modelos; escolhida %d; a vista foi até ela = %s" % [ents.size(), grupos.size(), int(mundo.get("_escolhido")), str(Vector2(mundo.vista.alvo.x, mundo.vista.alvo.z).distance_to(Vector2((ents[alvo]["props"]["posicao"] as Vector3).x, (ents[alvo]["props"]["posicao"] as Vector3).z)) < 0.5)])
+	get_tree().quit()
+
+
+## Mundo (COW_ESTUDIO_TESTE=carimbo_ligado): duas cópias de um acampamento; mexe numa, aperta
+## "Mandar esta cópia para o carimbo" e a outra (girada) muda junto.
+func _teste_carimbo_ligado() -> void:
+	_projeto_temporario("cow_teste_carimbo")
+	ir_para("Mundo")
+	for i in 15:
+		await get_tree().process_frame
+	var casa := projeto.resolver_modelo("Casa")
+	var fog := projeto.resolver_modelo("Fogueira")
+	var pedra := projeto.resolver_modelo("Pedra")
+	var pinheiro := projeto.resolver_modelo("Pinheiro")
+	var c := CowCarimbo.novo("acamp", "Acampamento", [
+		{"modelo": casa, "nome": "", "props": {"posicao": Vector3(3, 0, 3), "giro": 0.0}},
+		{"modelo": fog, "nome": "", "props": {"posicao": Vector3(7, 0, 4), "giro": 0.0}},
+		{"modelo": pedra, "nome": "", "props": {"posicao": Vector3(6, 0, 7), "giro": 0.0}}], Vector2(9, 9))
+	projeto.carimbos["acamp"] = c
+	var t: CowTerreno = mundo.get("_terreno")
+	var meio := t.centro()
+	mundo.vista.alvo = Vector3(meio.x, 0, meio.y)
+	mundo.vista.pular_zoom(34.0)
+	# limpa em volta (cópia temporária) para as duas cópias aparecerem sozinhas
+	var todas: Array = mundo.call("_entidades")
+	for k in range(todas.size() - 1, -1, -1):
+		var pk: Variant = todas[k]["props"].get("posicao")
+		if pk is Vector3 and Vector2(pk.x, pk.z).distance_to(meio) < 20.0:
+			todas.remove_at(k)
+	mundo.escolher_ferramenta(7)
+	mundo.carimbo_id = "acamp"
+	mundo.carimbo_giro = 0.0
+	mundo.call("_por_carimbo", Vector3(meio.x - 8, 0, meio.y))
+	mundo.carimbo_giro = 90.0
+	mundo.call("_por_carimbo", Vector3(meio.x + 8, 0, meio.y))
+	for i in 20:
+		await get_tree().process_frame
+	_foto("carimbo_antes")
+	# mexe na primeira cópia: a fogueira anda e entra um pinheiro dentro do contorno
+	var ents: Array = mundo.call("_entidades")
+	var w: Dictionary = projeto.mundos[mundo.mundo_id]
+	var primeira := ""
+	var fogueira := -1
+	for i in ents.size():
+		var cid := CowCarimbo.copia_de(ents[i])
+		if cid != "" and primeira == "":
+			primeira = cid
+		if cid == primeira and str(ents[i]["modelo"]) == fog:
+			fogueira = i
+	var pf: Vector3 = ents[fogueira]["props"]["posicao"]
+	ents[fogueira]["props"]["posicao"] = pf + Vector3(-2.5, 0, 2.5)
+	var pin := {"modelo": pinheiro, "nome": "", "props": {"posicao": Vector3(meio.x - 10, 0, meio.y + 3), "giro": 0.0}}
+	CowCarimbo.juntar(w, pin, primeira)  # como "Pôr uma coisa" faz dentro do contorno
+	ents.append(pin)
+	mundo.escolher_ferramenta(0)
+	mundo.call("ir_ate_entidade", fogueira)
+	mundo.vista.alvo = Vector3(meio.x, 0, meio.y)
+	mundo.vista.pular_zoom(34.0)
+	await get_tree().process_frame
+	var botao: Button = null
+	for b in mundo.get("_dir").find_children("*", "Button", true, false):
+		if (b as Button).text == "Mandar esta cópia para o carimbo":
+			botao = b
+	var achou := botao != null
+	if botao:
+		botao.pressed.emit()
+	for i in 20:
+		await get_tree().process_frame
+	_foto("carimbo_depois")
+	var outra := 0
+	for e: Dictionary in mundo.call("_entidades"):
+		if CowCarimbo.copia_de(e) != "" and CowCarimbo.copia_de(e) != primeira:
+			outra += 1
+	print("CHECAGEM carimbo ligado: botão %s; o carimbo tem %d coisas; a outra cópia tem %d; cópias = %d" % ["achado" if achou else "NÃO ACHADO", (c["entidades"] as Array).size(), outra, CowCarimbo.quantas_copias(w, "acamp")])
 	get_tree().quit()
 
 

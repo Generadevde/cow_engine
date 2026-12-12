@@ -3,7 +3,7 @@
 @grupo Ferramentas
 @ordem 6
 @espaco Mundo
-@palavras o que tem no mundo, lista do mundo, hierarquia, procurar entidade, mundo, editor de mundo, mapa, terreno, ferramentas, camadas, vista, regras do chão, máscaras, estilo, cor da cena, vento, molhado, qualidade
+@palavras prefab, carimbo ligado, cópias, o que tem no mundo, lista do mundo, hierarquia, procurar entidade, mundo, editor de mundo, mapa, terreno, ferramentas, camadas, vista, regras do chão, máscaras, estilo, cor da cena, vento, molhado, qualidade
 
 ## Mundos
 O seletor em cima à esquerda escolhe o mundo; **+ Mundo** cria outro; **Começa aqui** marca o do começo. Com nada escolhido, à direita: o nome, quantas coisas há, **TAMANHO DO CHÃO** e **Fazer este mundo aberto**.
@@ -14,7 +14,7 @@ O seletor em cima à esquerda escolhe o mundo; **+ Mundo** cria outro; **Começa
 - **Pintar o chão**: os tipos de chão (grama, terra, areia, pedra, água, grama escura, neve, lama, cinzas, musgo e chão mágico) e, com Água, os líquidos (ondas, correnteza, reflexo, brilho, **Fundo**: o raso claro e o meio escuro). À direita, **Pintar por regras**: cada regra pinta um chão onde a altura, a inclinação, a distância até a água, as **manchas**, o bioma e "só sobre" batem, com a borda sorteada; conjuntos prontos (Natural, Seco, Encostas de pedra) e **Aplicar no mundo todo**. Na geração, a caixinha {caixinha:ter.pintar_regras} faz o mesmo.
 - **Pôr uma coisa**: o modelo escolhido à direita (☆ favoritos, usados há pouco, Procurar…); em cima de pontes e pisos, fica lá em cima. **Encaixar** para construção modular. "Girar ao acaso".
 - **Pincel de coisas**: os seus pincéis (o que espalha, densidade, distância, onde pode, **em grupos** — bosques e clareiras —, **perto ou longe da água**, semente).
-- **Carimbos**: põe um carimbo, com giro, tamanho, chão junto e variações.
+- **Carimbos**: põe um carimbo, com giro, tamanho, chão junto e variações. As cópias ficam **ligadas** ao carimbo (como o prefab de outros motores), veja abaixo.
 - **Construir**: sala, parede, piso, telhado, porta, janela, escada, andares. Veja [[casa]].
 - **Regiões**, **Gerar**, **Biomas**. Veja [[geracao]].
 - **Apagar**.
@@ -29,6 +29,16 @@ O seletor em cima à esquerda escolhe o mundo; **+ Mundo** cria outro; **Começa
 
 ## Biomas e climas
 Cada bioma e cada clima têm luz, névoa, efeito no ar, **vento** e **Cor da cena** (exposição, temperatura, saturação, contraste, vinheta, névoa baixa). O clima tem também **Molhado**: o chão escurece e a água ganha os anéis das gotas.
+
+## Carimbo ligado (prefab)
+Cada cópia posta com **Carimbos** lembra de que carimbo veio. Para mudar todas de uma vez:
+1. Mexa numa cópia: mova, gire, apague coisas. O que você põe com **Pôr uma coisa** dentro do contorno dela passa a fazer parte dela.
+2. Escolha uma coisa dessa cópia: no inspetor, **Carimbo ligado** › **Mandar esta cópia para o carimbo**. O carimbo fica igual a ela e as outras cópias do mundo se refazem (cada uma no lugar, giro e tamanho dela).
+- **Desfazer o que mudei nesta cópia**: volta esta cópia ao carimbo.
+- **Soltar só esta coisa** ou **Soltar a cópia toda**: fica como está e não muda mais com o carimbo.
+- Uma coisa que já estava ali (solta) dentro do contorno: **Fazer parte desta cópia**.
+- No painel do carimbo: quantas cópias há e **Refazer todas as cópias** (depois de mudar as variações).
+- O que faltou numa cópia por "Faltar" continua no carimbo. O chão levado junto não se refaz. Ctrl + Z desfaz no mundo; o carimbo guardado não volta junto.
 
 ## O que tem no mundo
 Na coluna das ferramentas, embaixo: **O que tem no mundo** lista tudo o que está neste mundo, por modelo, com quantos ("Pinheiro (21)"). **Procurar** acha pelo nome ou pelo modelo. Clique numa coisa: ela fica escolhida (o inspetor abre à direita) e a vista vai até ela. No mundo aberto, a lista mostra as regiões carregadas no editor.

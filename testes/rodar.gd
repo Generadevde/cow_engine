@@ -27,6 +27,7 @@ func _init() -> void:
 	_teste_efeitos()
 	_teste_terreno()
 	_teste_pincel_e_carimbo()
+	_teste_carimbo_ligado()
 	_teste_construcao()
 	_teste_volumes()
 	_teste_desfazer_geral()
@@ -728,6 +729,57 @@ func _teste_pincel_e_carimbo() -> void:
 	p.salvar(pasta)
 	var p2 := CowProjeto.abrir(pasta)
 	_ok(p2 != null and p2.pinceis.has("floresta") and p2.carimbos["cabana"]["entidades"][0]["props"]["posicao"] is Vector3, "pincéis e carimbos salvos e reabertos")
+
+
+## Carimbo ligado: duas cópias (uma girada e maior); mexer numa e mandar para o carimbo muda a outra;
+## o que foi solto não muda; o que faltou pelo acaso continua no carimbo.
+func _teste_carimbo_ligado() -> void:
+	var c := CowCarimbo.novo("casa", "Casa", [
+		{"modelo": "mesa", "nome": "", "props": {"posicao": Vector3(2, 0, 2), "giro": 0.0}},
+		{"modelo": "cadeira", "nome": "", "props": {"posicao": Vector3(3, 0, 2), "giro": 90.0}}], Vector2(4, 4))
+	var w := {"entidades": []}
+	(w["entidades"] as Array).append_array(CowCarimbo.por_ligado(w, c, Vector2(10, 10), 0.0, 1.0, 5))
+	(w["entidades"] as Array).append_array(CowCarimbo.por_ligado(w, c, Vector2(-20, 0), 90.0, 2.0, 6))
+	var ents: Array = w["entidades"]
+	_ok(ents.size() == 4 and CowCarimbo.quantas_copias(w, "casa") == 2 and CowCarimbo.copia_de(ents[0]) != CowCarimbo.copia_de(ents[2]), "carimbo ligado: duas cópias, cada coisa sabe de qual é")
+	# na cópia 1: a cadeira anda 1 m e um baú posto dentro do contorno entra nela; uma árvore que já estava
+	# ali (solta) e um vaso fora não entram
+	var c1 := CowCarimbo.copia_de(ents[0])
+	(ents[1]["props"] as Dictionary)["posicao"] = Vector3(11, 0, 11)
+	ents.append({"modelo": "arvore", "nome": "", "props": {"posicao": Vector3(8.5, 0, 9.5), "giro": 0.0}})
+	var bau := {"modelo": "bau", "nome": "", "props": {"posicao": Vector3(9, 0, 9), "giro": 0.0}}
+	_ok(CowCarimbo.copia_em(w, {"casa": c}, Vector2(9, 9)) == c1 and CowCarimbo.copia_em(w, {"casa": c}, Vector2(30, 30)) == "", "o ponto dentro do contorno de uma cópia acha a cópia")
+	CowCarimbo.juntar(w, bau, c1)
+	ents.append(bau)
+	ents.append({"modelo": "vaso", "nome": "", "props": {"posicao": Vector3(30, 0, 30), "giro": 0.0}})
+	_ok(CowCarimbo.guardar_copia(w, c, c1) == 3, "mandar a cópia: o carimbo fica com mesa, cadeira mexida e o baú juntado (a árvore solta não)")
+	var cad: Dictionary = (c["entidades"] as Array).filter(func(e: Dictionary) -> bool: return e["modelo"] == "cadeira")[0]
+	_ok((cad["props"]["posicao"] as Vector3).is_equal_approx(Vector3(3, 0, 3)) and not cad.has("carimbo"), "a cadeira ficou no carimbo onde foi posta na cópia (%s)" % cad["props"]["posicao"])
+	# a outra cópia (girada 90 e com o dobro do tamanho) se refaz com o baú
+	var c2 := CowCarimbo.copia_de(ents[2])
+	_ok(CowCarimbo.atualizar_copias(w, c, c1) == 1, "as outras cópias se refazem")
+	var da2: Array = (w["entidades"] as Array).filter(func(e: Dictionary) -> bool: return CowCarimbo.copia_de(e) == c2)
+	var bau2: Array = da2.filter(func(e: Dictionary) -> bool: return e["modelo"] == "bau")
+	var esperado: Vector3 = CowCarimbo.planejar(c, Vector2(-20, 0), 90.0, 2.0, 6).filter(func(e: Dictionary) -> bool: return e["modelo"] == "bau")[0]["props"]["posicao"]
+	_ok(da2.size() == 3 and bau2.size() == 1 and (bau2[0]["props"]["posicao"] as Vector3).is_equal_approx(esperado) and is_equal_approx(float(bau2[0]["props"]["tamanho"]), 2.0), "a cópia girada e maior ganhou o baú no lugar certo")
+	# soltar: a coisa solta não muda mais
+	var mesa2: Dictionary = da2.filter(func(e: Dictionary) -> bool: return e["modelo"] == "mesa")[0]
+	mesa2.erase("carimbo")
+	(mesa2["props"] as Dictionary)["posicao"] = Vector3(-50, 0, -50)
+	CowCarimbo.atualizar_copias(w, c)
+	_ok((w["entidades"] as Array).has(mesa2) and (mesa2["props"]["posicao"] as Vector3).is_equal_approx(Vector3(-50, 0, -50)), "o que foi solto fica onde está")
+	# faltar: a coisa que não saiu numa cópia pelo acaso não some do carimbo ao mandar a cópia
+	var c3 := CowCarimbo.novo("vila", "Vila", [], Vector2(10, 10))
+	for i in 12:
+		(c3["entidades"] as Array).append({"modelo": "casa%d" % i, "nome": "", "props": {"posicao": Vector3(i % 4 * 2 + 1, 0, i / 4 * 3 + 1), "giro": 0.0}})
+	c3["variar"]["faltar"] = 0.5
+	var w3 := {"entidades": []}
+	(w3["entidades"] as Array).append_array(CowCarimbo.por_ligado(w3, c3, Vector2.ZERO, 0.0, 1.0, 11))
+	var saiu := (w3["entidades"] as Array).size()
+	var cid3 := CowCarimbo.copia_de(w3["entidades"][0])
+	_ok(saiu < 12 and CowCarimbo.guardar_copia(w3, c3, cid3) == 12, "faltar: a vila tinha %d de 12 casas e o carimbo continua com as 12" % saiu)
+	CowCarimbo.soltar_copia(w3, cid3)
+	_ok(CowCarimbo.quantas_copias(w3, "vila") == 0 and (w3["entidades"] as Array).all(func(e: Dictionary) -> bool: return not e.has("carimbo")), "soltar a cópia toda")
 
 
 func _teste_construcao() -> void:

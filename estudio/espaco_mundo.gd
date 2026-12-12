@@ -817,7 +817,12 @@ func _comecar(pos: Vector2) -> void:
 			elif _girar_ao_acaso and _girar_ao_acaso.button_pressed:
 				props["giro"] = randf() * 360.0
 				props["tamanho"] = randf_range(0.9, 1.1)
-			_entidades().append({"modelo": modelo_carimbo, "nome": "", "props": props})
+			var nova := {"modelo": modelo_carimbo, "nome": "", "props": props}
+			# posta dentro de uma cópia de carimbo ligado: faz parte dela (vai para o carimbo ao mandar)
+			var cid := CowCarimbo.copia_em(projeto.mundos[mundo_id], projeto.carimbos, Vector2(p.x, p.z))
+			if cid != "":
+				CowCarimbo.juntar(projeto.mundos[mundo_id], nova, cid)
+			_entidades().append(nova)
 			_sincronizar()
 			mudou.emit()
 		_:
@@ -1516,6 +1521,7 @@ func _mostrar_dir() -> void:
 		_dir.add_child(CowTema.titulo("Escolhido"))
 		_dir.add_child(CowTema.rotulo(projeto.modelos[mid]["nome"] if projeto.modelos.has(mid) else str(e.get("modelo")), 19))
 		_botoes_teste({"tipo": "coisa", "def": _escolhido, "margem": 8.0}, "▶ Testar só isto (e o que está a 8 m)", "Joga só com esta coisa e o que está perto dela (a margem muda em Condições do teste)")
+		_painel_copia_carimbo(e)
 		_painel_ligacoes(_escolhido)
 		_dir.add_child(CowTema.rotulo("Nome (opcional)", 13, CowTema.APAGADO))
 		_dir.add_child(CowPainelModelo._campo_texto(str(e.get("nome", "")), func(t: String) -> void:
@@ -1832,6 +1838,7 @@ func _copiar_area(com_terreno: bool) -> void:
 	var ents := []
 	for i: int in _na_area():
 		var e: Dictionary = (CowTipos.de_json(CowTipos.para_json(_entidades()[i])) as Dictionary)
+		e.erase("carimbo")  # a cópia colada não é a mesma cópia do carimbo
 		var p: Vector3 = e["props"]["posicao"]
 		e["props"]["posicao"] = Vector3(p.x - ret.position.x, p.y, p.z - ret.position.y)
 		ents.append(e)
@@ -2344,7 +2351,8 @@ func _por_carimbo(p: Vector3) -> void:
 			_malha_suja = true
 		else:
 			recado.emit("O chão só vai junto sem giro e no tamanho 1. As coisas foram postas.")
-	for e: Dictionary in CowCarimbo.planejar(c, centro, carimbo_giro, carimbo_escala, _semente_carimbo):
+	# ligado: as coisas lembram de que cópia são, e mudar o carimbo muda todas (veja CowCarimbo)
+	for e: Dictionary in CowCarimbo.por_ligado(projeto.mundos[mundo_id], c, centro, carimbo_giro, carimbo_escala, _semente_carimbo):
 		_entidades().append(e)
 	_semente_carimbo = randi()
 	_previa_onde = Vector3(INF, 0, INF)
@@ -2551,12 +2559,86 @@ func _painel_carimbo() -> void:
 		var_["tamanho"] = v
 		_previa_onde = Vector3(INF, 0, INF)
 		mudou.emit())
+	_dir.add_child(CowTema.secao("Cópias ligadas"))
+	var w: Dictionary = projeto.mundos[mundo_id]
+	CowCarimbo.limpar_copias(w)
+	var nc := CowCarimbo.quantas_copias(w, carimbo_id)
+	_dir.add_child(CowTema.explica("%d neste mundo. Cada cópia posta acompanha o carimbo: mexa numa delas, escolha uma coisa dela e aperte \"Mandar esta cópia para o carimbo\"; as outras mudam juntas." % nc))
+	_botao_dir("Refazer todas as cópias", "Põe de novo todas as cópias deste mundo do jeito que o carimbo está (o que foi solto fica)", func() -> void:
+		_lembrar()
+		var n := CowCarimbo.atualizar_copias(w, c)
+		_escolhido = -1
+		_sincronizar()
+		mudou.emit()
+		recado.emit("%d cópias refeitas." % n))
 	_botao_dir("Apagar carimbo", "", func() -> void:
 		projeto.carimbos.erase(carimbo_id)
 		carimbo_id = ""
 		mudou.emit()
 		escolher_ferramenta(F.CARIMBO))
 
+
+
+## No inspector de uma coisa posta por um carimbo ligado: mandar a cópia para o carimbo (as outras
+## acompanham), desfazer o que mudou nesta cópia, ou soltar.
+func _painel_copia_carimbo(e: Dictionary) -> void:
+	var cid := CowCarimbo.copia_de(e)
+	var w: Dictionary = projeto.mundos[mundo_id]
+	if cid == "":
+		# solta, mas dentro do contorno de uma cópia: pode passar a fazer parte dela
+		var p0: Variant = e.get("props", {}).get("posicao")
+		var dentro := CowCarimbo.copia_em(w, projeto.carimbos, Vector2(p0.x, p0.z)) if p0 is Vector3 else ""
+		if dentro != "":
+			var nome_c := str(projeto.carimbos.get(str(CowCarimbo.copias_de(w)[dentro].get("carimbo", "")), {}).get("nome", ""))
+			_dir.add_child(CowTema.secao("Carimbo ligado"))
+			_dir.add_child(CowTema.explica("Está dentro de uma cópia de \"%s\", mas não faz parte dela." % nome_c))
+			_botao_dir("Fazer parte desta cópia", "Ela vai para o carimbo quando esta cópia for mandada para ele", func() -> void:
+				_lembrar()
+				CowCarimbo.juntar(w, e, dentro)
+				mudou.emit()
+				_mostrar_dir())
+		return
+	var info: Dictionary = CowCarimbo.copias_de(w).get(cid, {})
+	var id := str(info.get("carimbo", ""))
+	if info.is_empty() or not projeto.carimbos.has(id):
+		return
+	var c: Dictionary = projeto.carimbos[id]
+	_dir.add_child(CowTema.secao("Carimbo ligado"))
+	var outras := CowCarimbo.quantas_copias(w, id) - 1
+	_dir.add_child(CowTema.explica("Faz parte de uma cópia de \"%s\" (mais %d neste mundo). Mexa nesta cópia (mova, apague, ponha coisas dentro do contorno) e mande para o carimbo: as outras mudam juntas." % [str(c.get("nome", id)), outras]))
+	_botao_dir("Mandar esta cópia para o carimbo", "O carimbo fica igual a esta cópia, e todas as outras cópias se refazem", func() -> void:
+		_lembrar()
+		var n := CowCarimbo.guardar_copia(w, c, cid)
+		var r := CowCarimbo.atualizar_copias(w, c, cid)
+		_escolhido = -1
+		_sincronizar()
+		mudou.emit()
+		_mostrar_dir()
+		recado.emit("Carimbo \"%s\" agora tem %d coisas; %d outras cópias mudaram junto." % [str(c.get("nome", id)), n, r]))
+	_botao_dir("Desfazer o que mudei nesta cópia", "Põe esta cópia de novo do jeito que o carimbo está", func() -> void:
+		_lembrar()
+		var guarda: Dictionary = CowCarimbo.copias_de(w).duplicate()
+		# refaz só esta: as outras saem da conta por um instante
+		for k: String in guarda:
+			if k != cid:
+				CowCarimbo.copias_de(w).erase(k)
+		CowCarimbo.atualizar_copias(w, c)
+		for k: String in guarda:
+			CowCarimbo.copias_de(w)[k] = guarda[k]
+		_escolhido = -1
+		_sincronizar()
+		mudou.emit()
+		_mostrar_dir())
+	_botao_dir("Soltar só esta coisa", "Ela fica como está e não muda mais com o carimbo", func() -> void:
+		_lembrar()
+		e.erase("carimbo")
+		mudou.emit()
+		_mostrar_dir())
+	_botao_dir("Soltar a cópia toda", "As coisas desta cópia ficam como estão e não acompanham mais o carimbo", func() -> void:
+		_lembrar()
+		CowCarimbo.soltar_copia(w, cid)
+		mudou.emit()
+		_mostrar_dir())
 
 
 # --- construir -----------------------------------------------------------------------

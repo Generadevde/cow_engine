@@ -26,5 +26,5 @@ Uma casa também pode ser feita de peças de cubinhos (muros, torres, cantos). E
 Para um modo construção no seu jogo: {caixinha:con.previa} (o fantasma verde ou vermelho), {caixinha:con.grade}, {caixinha:con.conectar}, {caixinha:con.livre}, e para gastar material, {caixinha:it.gastar}. As paredes também se fazem por regra: {caixinha:con.parede}, {caixinha:con.piso}, {caixinha:con.telhado}, {caixinha:con.abertura}.
 
 ## Avançado: cada parte é uma coisa
-Cada parte é uma entidade comum com a aparência especial `@parede`, `@piso`, `@telhado`, `@porta`, `@janela` ou `@escada`; a forma vem das propriedades (comprimento, altura, espessura, aberturas). Dá para copiar, virar carimbo e pôr regras: parede que quebra com {caixinha:ev.ser_acertado}, porta trancada.
+Cada parte é uma entidade comum com a aparência especial `@parede`, `@piso`, `@telhado`, `@porta`, `@janela` ou `@escada`; a forma vem das propriedades (comprimento, altura, espessura, aberturas). Dá para copiar, virar carimbo (as cópias ficam ligadas: mudou uma e mandou para o carimbo, todas mudam; veja [[f_mundo]]) e pôr regras: parede que quebra com {caixinha:ev.ser_acertado}, porta trancada.
 Para porões: cave o chão (Esculpir) e cubra com um piso no nível do chão. Veja [[cavernas_pontes]].
