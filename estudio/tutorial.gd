@@ -449,6 +449,18 @@ func _montar_desafios() -> void:
 					var j := _jogando()
 					return j != null and j.limites.has_area()],
 			]},
+		{"nome": "Capim alto", "conceitos": "capim de traços (folhas em pé, não letras) e capim vivo: a altura em cada lugar, no editor e pelas regras.",
+			"fim": "O capim é seu: alto, cortado, crescendo. Com \"Altura do capim aqui\", um bicho pode se esconder no capim alto.",
+			"passos": [
+				["Ligue os traços", "Materiais › Chão de grama › Capim de traços: suba \"Capim de traços\" (ou o jeito pronto \"Capim de traços\"). No Mundo, a ferramenta Capim tem um botão que faz o mesmo.", func() -> bool: return float(Catalogo.representacao(62, "tracos")) > 0.001],
+				["Corte um caminho", "Mundo › Capim › Cortar: arraste por cima da grama.", func() -> bool:
+					for w: Dictionary in logica.projeto.mundos.values():
+						if str((w.get("terreno", {}) as Dictionary).get("capim", "")) != "":
+							return true
+					return false],
+				["Capim que cresce", "Lógica, regra do Mundo: \"A cada novo dia\" → \"Mudar o capim\" (Crescer, quanto 0,1, raio 999).", func() -> bool: return _fio_em_alguma("ev.novo_dia", "ter.mudar_capim", ">")],
+				["Veja", "Testar: o vento balança o capim; ande no meio dele.", func() -> bool: return _jogando() != null],
+			]},
 		{"nome": "Uma vila de carimbo", "conceitos": "carimbo ligado (o prefab de outros motores): as cópias acompanham o carimbo.",
 			"fim": "Você mudou uma casa e as outras mudaram juntas. Para uma ser diferente, \"Soltar a cópia toda\" (ou só uma coisa).",
 			"passos": [

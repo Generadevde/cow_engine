@@ -70,6 +70,7 @@ func _init() -> void:
 	_teste_mundo_aberto()
 	_teste_mundo_com_fim()
 	_teste_instrumentos()
+	_teste_capim_vivo()
 	_teste_sons_gravados()
 	_teste_poderes()
 	_teste_anim_procedural()
@@ -4688,6 +4689,55 @@ func _teste_componentes() -> void:
 ## Mundo aberto: janela do chão, regiões que dormem no disco e acordam, referências, save, editor e geração.
 ## Mundo aberto com fim: as regiões de fora são a borda (mar com praia, montanhas), não nascem das
 ## regras nem vão para o disco; ninguém passa da beira; no editor, o que ficou fora volta guardado.
+## O capim vivo: a altura em cada casa (crescer, encurtar, cortar, altura, queimar, normal), no json, nos
+## pedaços do mundo aberto, na janela que anda, e pelas caixinhas no jogo.
+func _teste_capim_vivo() -> void:
+	var t := CowTerreno.novo(16, 1.0)
+	_ok(_perto(t.capim_em(0.5, 0.5), 1.0) and t.capim.is_empty(), "capim: sem mexer, a altura é a normal e não ocupa memória")
+	t.mudar_capim(Vector3(0, 0, 0), 2.0, "cortar")
+	_ok(_perto(t.capim_em(0.5, 0.5), 0.0) and _perto(t.capim_em(6.5, 6.5), 1.0), "cortar: só dentro do círculo")
+	t.mudar_capim(Vector3(0, 0, 0), 2.0, "crescer", 0.3)
+	t.mudar_capim(Vector3(6, 0, 6), 1.0, "altura", 2.0)
+	_ok(_perto(t.capim_em(0.5, 0.5), 0.3) and _perto(t.capim_em(6.5, 6.5), 2.0), "crescer soma; altura exata põe (%.2f e %.2f)" % [t.capim_em(0.5, 0.5), t.capim_em(6.5, 6.5)])
+	var t2 := CowTerreno.de_json(t.para_json())
+	_ok(_perto(t2.capim_em(0.5, 0.5), 0.3) and _perto(t2.capim_em(6.5, 6.5), 2.0), "capim: vai e volta no json (o mundo e o save)")
+	var f := t.fatia(8, 8, 4)
+	var t3 := CowTerreno.novo(8, 1.0)
+	t3.por_fatia(f, 0, 0, 4)
+	_ok(_perto(t3.capim_em(-3.5, -3.5), 0.3), "capim: um pedaço do chão leva a altura junto (mundo aberto)")
+	t.deslocar(t.canto + Vector2(2, 0))
+	_ok(_perto(t.capim_em(0.5, 0.5), 0.3), "capim: a janela anda e o capim fica no mesmo lugar do mundo")
+	t.mudar_capim(Vector3(0, 0, 0), 2.0, "normal")
+	_ok(_perto(t.capim_em(0.5, 0.5), 1.0), "voltar ao normal")
+	t.mudar_capim(Vector3(0, 0, 0), 1.0, "queimar")
+	_ok(t.tipo_em(0.5, 0.5) == 8 and _perto(t.capim_em(0.5, 0.5), 0.0), "queimar: corta e a grama vira cinzas")
+	# no jogo, pela caixinha
+	var p := CowProjeto.new()
+	p.mundos["w"] = {"id": "w", "nome": "W", "entidades": [], "terreno": CowTerreno.novo(16, 1.0).para_json()}
+	p.mundo_inicial = "w"
+	var s := CowSim.new(p, 1)
+	s.iniciar("w")
+	var v0 := s.terreno_versao
+	var m := CowProjeto.novo_modelo_vazio("jardineiro", "Jardineiro")
+	m["regras"] = ["jardim"]
+	p.modelos["jardineiro"] = m
+	var g := CowGrafo.new()
+	g.id = "jardim"
+	var nasce := g.novo_no("ev.nascer")
+	var muda := g.novo_no("ter.mudar_capim", {"ponto": Vector3(0, 0, 0), "raio": 99.0, "modo": "Crescer", "quanto": 0.5})
+	var le := g.novo_no("ter.capim", {"ponto": Vector3(3.5, 0, 3.5)})
+	var guarda := g.novo_no("dado.mudar", {"propriedade": "vi"})
+	g.ligar(nasce, "então", muda, ">")
+	g.ligar(muda, "então", guarda, ">")
+	g.ligar(le, "altura", guarda, "valor")
+	p.regras["jardim"] = g
+	var jd := s.criar("jardineiro", {"posicao": Vector3(0, 0, 0)})
+	s.avancar(0.1)
+	_ok(_perto(s.terreno.capim_em(3.5, 3.5), 1.5) and _perto(float(jd.props.get("vi", 0.0)), 1.5) and s.terreno_versao > v0, "caixinhas: o mundo todo cresceu (raio grande) e \"Altura do capim aqui\" lê 1,5")
+	var sv := CowSalvar.foto(s)
+	_ok(sv.get("terreno") is Dictionary and str((sv["terreno"] as Dictionary).get("capim", "")) != "", "o save guarda o capim")
+
+
 ## Os instrumentos prontos: entram uma vez só, tocam (não ficam mudos) e o tom deles é Dó.
 func _teste_instrumentos() -> void:
 	var p := CowProjeto.new()

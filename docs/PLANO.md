@@ -1578,9 +1578,10 @@ Depois de usar o Studio para começar um jogo, pedidos e dúvidas viraram ferram
 | Cavar a rocha durante o jogo | "Cavar a rocha", "Pôr pedra" e "Tem rocha?": mexem só na partida (o projeto não muda), o save guarda; veios pintados (ouro, ferro, carvão, cristal) dizem o que saiu; quem está de pé desce junto |
 | Mapa grande, mas com fim | Limite do mundo aberto: largura × comprimento em regiões; depois da beira, mar com praia, montanhas ou chão vazio; ninguém passa (parede que não se vê); o que fica fora é guardado |
 | Capim como no vídeo (traços, não letras) | Capim de traços no Chão de grama: folhas 3D em pé, traço fino com ponta, cobre o pé, vento e pisadas; liga em Materiais |
+| Capim que cresce e se corta | Capim vivo: altura por casa (no json, no save, nos pedaços do mundo aberto); ferramenta Capim no Mundo; caixinhas Mudar o capim e Altura do capim aqui |
 
-Os tutoriais ganharam seis desafios: o ícone do ovo, a caverna no morro, a picareta, o mapa grande com
-fim, a vila de carimbo e a capa que balança (faixa com fórmula). O manual ganhou "Cavar cavernas e túneis", projéteis e coisas que não
+Os tutoriais ganharam sete desafios: o ícone do ovo, a caverna no morro, a picareta, o mapa grande com
+fim, o capim alto, a vila de carimbo e a capa que balança (faixa com fórmula). O manual ganhou "Cavar cavernas e túneis", projéteis e coisas que não
 estão no mundo no começo, cabelo e capa que balançam, e o que corresponde a cena, prefab e chunk.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026

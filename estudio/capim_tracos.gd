@@ -147,8 +147,11 @@ func _chave_pedaco(terreno: CowTerreno, k: Vector2i, dens: float) -> int:
 	if b.x < 0 or b.y < 0 or a.x >= terreno.n or a.y >= terreno.n:
 		return h
 	var n := terreno.n
+	var com_capim := terreno.capim.size() == n * n
 	for j in range(clampi(a.y, 0, n - 1), clampi(b.y, 0, n - 1) + 1):
 		h = (h * 31 + hash(terreno.chao.slice(j * n + clampi(a.x, 0, n - 1), j * n + clampi(b.x, 0, n - 1) + 1))) & 0x3fffffffffffffff
+		if com_capim:
+			h = (h * 31 + hash(terreno.capim.slice(j * n + clampi(a.x, 0, n - 1), j * n + clampi(b.x, 0, n - 1) + 1))) & 0x3fffffffffffffff
 		h = (h * 31 + hash(terreno.alturas.slice(j * (n + 1) + clampi(a.x, 0, n), j * (n + 1) + clampi(b.x + 1, 0, n) + 1))) & 0x3fffffffffffffff
 	return h
 
@@ -201,7 +204,10 @@ func _fazer(terreno: CowTerreno, k: Vector2i, dens: float, j: Dictionary, chave:
 		if fora:
 			continue
 		var cfg: Array = CHAOS[tipo]
-		var h := alt * float(cfg[0]) * lerpf(0.45, 1.0, r1)
+		var cresce := terreno.capim_em(x, z)
+		if cresce < 0.04:
+			continue
+		var h := alt * float(cfg[0]) * lerpf(0.45, 1.0, r1) * cresce
 		var ang := r2 * TAU
 		var incl := Vector2(cos(ang), sin(ang)) * h * lerpf(0.05, 0.35, r3)
 		var tinta: int = int(cfg[1]) if r3 > 0.3 else int(cfg[2])

@@ -7,8 +7,10 @@ signal mudou
 signal recado(texto: String)
 signal testar_regiao(regiao: Dictionary)
 
-enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO, CONSTRUIR, REGIAO, GERAR, BIOMA, CAMERA, CAMINHO, ROCHA }
-const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos", "Construir", "Regiões", "Gerar", "Biomas", "Câmeras", "Caminhos", "Rocha escavável"]
+enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO, CONSTRUIR, REGIAO, GERAR, BIOMA, CAMERA, CAMINHO, ROCHA, CAPIM }
+const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos", "Construir", "Regiões", "Gerar", "Biomas", "Câmeras", "Caminhos", "Rocha escavável", "Capim"]
+const MODOS_CAPIM := [["crescer", "Mais alto", "Cada passada deixa o capim mais alto"], ["encurtar", "Mais baixo", "Cada passada deixa o capim mais baixo"],
+	["cortar", "Cortar", "Tira o capim (caminho, clareira, gramado aparado)"], ["altura", "Altura certa", "Deixa o capim na altura escolhida"], ["normal", "Normal", "Volta à altura normal do Chão de grama"]]
 const DICAS := [
 	"Clique numa coisa para escolher. Arraste para mudar de lugar. Delete apaga. R gira.",
 	"Clique e arraste para pintar o chão do tipo escolhido.",
@@ -24,9 +26,10 @@ const DICAS := [
 	"Os seus biomas (à direita). Arraste para pintar o bioma escolhido; \"Gerar com os biomas\" faz o mundo todo.",
 	"As câmeras do jogo: crie, ajuste e veja por elas. Arraste no mapa para marcar até onde a câmera vai; com a câmera fixa, clique para pôr onde ela olha.",
 	"Caminhos (trajetórias): clique no mapa para pôr pontos, arraste um ponto para mover, Delete apaga o escolhido. Arcos, espirais e órbitas: clique para pôr o meio.",
-	"Cave, encha ou pinte a rocha: cavernas, túneis, arcos. Botão direito faz o contrário (cavar ↔ encher). Para começar: Selecionar área › Virar rocha escavável."]
+	"Cave, encha ou pinte a rocha: cavernas, túneis, arcos. Botão direito faz o contrário (cavar ↔ encher). Para começar: Selecionar área › Virar rocha escavável.",
+	"Arraste para mudar a altura do capim de traços (mais alto, mais baixo, cortar). Botão direito faz o contrário."]
 ## As ferramentas agrupadas pelo que se quer fazer.
-const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO, F.ROCHA]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR, F.PINCEL, F.CARIMBO]], ["Construir", [F.CONSTRUIR]], ["Regiões e geração", [F.REGIAO, F.GERAR, F.BIOMA]], ["Câmeras e caminhos", [F.CAMERA, F.CAMINHO]], ["Apagar", [F.APAGAR]]]
+const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO, F.ROCHA]], ["Pintar", [F.PINTAR, F.CAPIM]], ["Pôr coisas", [F.CARIMBAR, F.PINCEL, F.CARIMBO]], ["Construir", [F.CONSTRUIR]], ["Regiões e geração", [F.REGIAO, F.GERAR, F.BIOMA]], ["Câmeras e caminhos", [F.CAMERA, F.CAMINHO]], ["Apagar", [F.APAGAR]]]
 const MODOS_CONSTRUIR := [["sala", "Sala", "Piso com quatro paredes (arraste)"], ["parede", "Parede", "Uma parede (arraste de uma ponta à outra)"],
 	["piso", "Piso", "Só o piso (arraste)"], ["telhado", "Telhado", "Telhado de duas águas em cima das paredes deste andar (arraste)"],
 	["porta", "Porta", "Clique numa parede: abre um buraco e põe uma porta que abre com E"], ["janela", "Janela", "Clique numa parede: abre um buraco com janela"],
@@ -100,6 +103,8 @@ var _con_a: Variant = null
 var _con_b: Variant = null
 var _semente := 1
 var suave_pintar := 0.0
+var capim_modo := "crescer"
+var capim_altura := 1.0  ## a "Altura certa", em relação à normal
 
 var _terreno: CowTerreno
 var _b_ferr := {}  ## ferramenta -> botão
@@ -500,6 +505,37 @@ func escolher_ferramenta(f: int) -> void:
 			_controle_pincel()
 		F.BIOMA:
 			_controle_pincel()
+		F.CAPIM:
+			if float(Catalogo.representacao(62, "tracos")) <= 0.001:
+				_esq_extra.add_child(CowTema.explica("O capim de traços está desligado: o pincel muda a altura, mas só dá para ver com ele ligado."))
+				var bl := CowTema.botao("Ligar o capim de traços", "Liga no Chão de grama (Materiais) com o jeito pronto \"Capim de traços\"")
+				bl.pressed.connect(func() -> void:
+					var mg: Dictionary = projeto.materiais.get(62, {})
+					for par: Array in Catalogo.JEITOS_PRONTOS:
+						if str(par[0]) == "Capim de traços":
+							for k: String in par[2]:
+								mg[k] = par[2][k]
+					projeto.materiais[62] = mg
+					projeto.aplicar_catalogo()
+					vista.atualizar_materiais()
+					mudou.emit()
+					escolher_ferramenta(F.CAPIM))
+				_esq_extra.add_child(bl)
+			var gc := GridContainer.new()
+			gc.columns = 3
+			_esq_extra.add_child(gc)
+			for mdc: Array in MODOS_CAPIM:
+				var b := CowTema.botao(mdc[1], mdc[2])
+				b.toggle_mode = true
+				b.button_pressed = mdc[0] == capim_modo
+				b.pressed.connect(func() -> void:
+					capim_modo = mdc[0]
+					escolher_ferramenta(F.CAPIM))
+				gc.add_child(b)
+			if capim_modo == "altura":
+				var alt_m := float(Catalogo.representacao(62, "tracos_altura"))
+				_deslizante(_esq_extra, "Altura", "A altura do capim em relação à normal do Chão de grama (1 = normal, %.2f m)" % alt_m, capim_altura, 0.0, 2.5, 0.05, func(v: float) -> void: capim_altura = v)
+			_controle_pincel()
 		F.TERRENO:
 			_esq_extra.add_child(CowTema.titulo("Modo"))
 			var gm := GridContainer.new()
@@ -658,7 +694,7 @@ func _mouse(ev: InputEvent) -> void:
 		if ev.button_index == MOUSE_BUTTON_MIDDLE:
 			_panando = ev.pressed
 			return
-		if ev.pressed and (ev.button_index == MOUSE_BUTTON_LEFT or (ev.button_index == MOUSE_BUTTON_RIGHT and (ferramenta == F.TERRENO or ferramenta == F.PINCEL or ferramenta == F.ROCHA))):
+		if ev.pressed and (ev.button_index == MOUSE_BUTTON_LEFT or (ev.button_index == MOUSE_BUTTON_RIGHT and (ferramenta == F.TERRENO or ferramenta == F.PINCEL or ferramenta == F.ROCHA or ferramenta == F.CAPIM))):
 			_botao = ev.button_index
 			_arrastando = true
 			_comecar(ev.position)
@@ -779,7 +815,7 @@ func _comecar(pos: Vector2) -> void:
 	var no_chao: Variant = vista.chao_em(pos)
 	if no_chao != null:
 		_alvo_nivelar = _terreno.altura_em(no_chao.x, no_chao.z)
-	if (ferramenta == F.TERRENO or ferramenta == F.PINTAR) and _camada_info("Terreno").get("travada", false):
+	if (ferramenta == F.TERRENO or ferramenta == F.PINTAR or ferramenta == F.CAPIM) and _camada_info("Terreno").get("travada", false):
 		recado.emit("A camada Terreno está travada. Destrave em Camadas, à esquerda.")
 		_arrastando = false
 		return
@@ -921,6 +957,11 @@ func _continuar(pos: Vector2) -> void:
 			if projeto.biomas.has(bioma_id):
 				CowBioma.pintar(projeto, _terreno, p, pincel, bioma_id)
 				_malha_suja = true
+		F.CAPIM:
+			var mc := capim_modo
+			if _botao == MOUSE_BUTTON_RIGHT:
+				mc = {"crescer": "encurtar", "encurtar": "crescer", "cortar": "normal", "altura": "normal", "normal": "cortar"}.get(mc, mc)
+			_terreno.mudar_capim(p, pincel, mc, capim_altura if mc == "altura" else 0.06, formato)
 		F.PINCEL:
 			_passar_pincel(p)
 		F.TERRENO:
@@ -2401,7 +2442,7 @@ func _desenhar_sobre() -> void:
 		var cor_r := Color(0.95, 0.45, 0.35, 0.9) if rocha_modo == "cavar" else (Color(0.5, 0.85, 0.5, 0.9) if rocha_modo == "encher" else cor)
 		_sobre.draw_arc(meio_t, rr, 0.0, TAU, 48, cor_r, 1.5, true)
 		_sobre.draw_circle(meio_t, 2.0, cor_r)
-	if (ferramenta == F.TERRENO or ferramenta == F.PINTAR or ferramenta == F.BIOMA) and _mouse_chao is Vector3:
+	if (ferramenta == F.TERRENO or ferramenta == F.PINTAR or ferramenta == F.BIOMA or ferramenta == F.CAPIM) and _mouse_chao is Vector3:
 		var c: Vector3 = _mouse_chao
 		var pts := PackedVector2Array()
 		for k in 49:

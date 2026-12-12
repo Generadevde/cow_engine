@@ -29,6 +29,16 @@ O inspetor tem seções (as que você fechar ficam fechadas):
 
 ![Capim de traços no mundo de exemplo](img/capim_tracos.png)
 
+**Capim vivo**: cada pedaço do chão tem a sua altura de capim.
+- No Mundo, a ferramenta **Capim** (em Pintar): **Mais alto**, **Mais baixo**, **Cortar** (caminho, clareira, gramado aparado), **Altura certa** (1 = a normal; 2 = o dobro) e **Normal**. Botão direito faz o contrário. Se o capim de traços estiver desligado, ela tem um botão para ligar.
+- No jogo, as caixinhas {caixinha:ter.mudar_capim} (crescer, encurtar, cortar, altura exata, queimar, voltar ao normal; com raio grande, o mundo todo) e {caixinha:ter.capim} (a altura num ponto, em metros, e se tem capim). Exemplos:
+  - **A cada novo dia** → **Mudar o capim** (Crescer, 0,1, raio 999): o capim cresce sozinho.
+  - **Ao apertar tecla** (F, a foice) → **Mudar o capim** (Cortar, em volta do herói, raio 1,5) → **Guardar item** Palha.
+  - Fogo: **Mudar o capim** (Queimar) corta e deixa cinzas no lugar da grama.
+- O que mudou fica no save.
+
+![Um caminho cortado no capim com a ferramenta Capim](img/capim_vivo.png)
+
 A grade da cena inteira (letras por metro, menor e maior letra, **Chão em volta** e **Contorno da letra**) fica em Mundo › **Letras e zoom…**.
 
 ## Cores

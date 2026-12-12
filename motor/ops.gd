@@ -549,6 +549,8 @@ func _montar() -> void:
 	_op("ter.cavar_rocha", "Terreno", "Cavar a rocha", "Tira a rocha escavável numa bola em volta do ponto, durante o jogo (minerar, abrir um túnel, buraco de explosão). Diz quantos cubinhos saíram e o que saiu: se acertou um veio pintado (Veio de ouro, Carvão...), o nome dele e quantos cubinhos dele; se não, a pedra mais comum (Pedra, Terra, Grama). O ponto é como \"posicao\": y acima do chão. Só vale na partida: o projeto não muda.", [["ponto", "ponto", null], ["raio", "num", 1.0]], [["cubinhos", "num"], ["material", "texto"], ["cor", "texto"], ["quantos desse", "num"]], ">então", f_cavar_rocha)
 	_op("ter.por_rocha", "Terreno", "Pôr pedra", "Enche de rocha escavável uma bola em volta do ponto, durante o jogo (muro de pedra, tapar um buraco, magia de terra). No chão liso, nasce pedra nova. Só vale na partida.", [["ponto", "ponto", null], ["raio", "num", 1.0], ["pedra", "opcao", "Pedra", {"opcoes": ["Pedra", "Pedra escura", "Pedra clara", "Terra", "Areia", "Neve", "Grama", "Musgo", "Lama", "Cinzas", "Veio de ouro", "Veio de ferro", "Carvão", "Cristal"]}]], [["cubinhos", "num"]], ">então", f_por_rocha)
 	_op("ter.tem_rocha", "Terreno", "Tem rocha?", "Se há rocha escavável neste ponto agora, e qual (Pedra, Veio de ouro...) e de que cor (para saber se a picareta vai acertar minério).", [["ponto", "ponto", null]], [["tem", "sim_nao"], ["material", "texto"], ["cor", "texto"]], "", f_tem_rocha)
+	_op("ter.mudar_capim", "Terreno", "Mudar o capim", "Muda a altura do capim de traços num círculo: crescer, encurtar, cortar, altura exata (1 = a normal do Chão de grama, 0,5 = metade), queimar (corta e a grama vira cinzas) ou voltar ao normal. Com raio grande, o mundo todo (o capim que cresce a cada dia). Fica no save. \"casas\": quantas mudaram.", [["ponto", "ponto", null], ["raio", "num", 2.0], ["modo", "opcao", "Crescer", {"opcoes": ["Crescer", "Encurtar", "Cortar", "Altura exata", "Queimar", "Voltar ao normal"]}], ["quanto", "num", 0.2]], [["casas", "num"]], ">então", f_mudar_capim)
+	_op("ter.capim", "Terreno", "Altura do capim aqui", "Como está o capim neste ponto: \"altura\" em relação à normal (1 = normal, 0 = cortado), em metros, e se tem capim (chão de grama, grama escura ou musgo, e não cortado).", [["ponto", "ponto", null]], [["altura", "num"], ["metros", "num"], ["tem", "sim_nao"]], "", f_capim)
 	_op("reg.em", "Regiões", "Regiões no ponto", "As regiões que têm este ponto (a de maior prioridade primeiro).", [["ponto", "ponto", null]], [["regiões", "lista"], ["principal", "texto"]], "", f_regioes_em)
 	_op("reg.dentro", "Regiões", "Está na região?", "Se a entidade está dentro da região.", [["entidade", "entidade", null], ["região", "texto", "", REG]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.e("entidade") != null and p.sim.regioes_de(p.e("entidade")).has(Catalogo.simples(p.t("região"))))
 	_op("reg.quantos", "Regiões", "Quantos na região", "Quantas entidades estão dentro da região agora (só deste modelo, se escrever um; vale também o modelo de que ele herda). Sai também a lista.", [["região", "texto", "", REG], ["modelo", "texto", "", {"dica": "modelo"}]], [["quantos", "num"], ["quem", "lista"]], "", func(p: CowPasso) -> Variant:
@@ -971,6 +973,28 @@ func f_por_rocha(p: CowPasso) -> String:
 	var r := CowRocha.mexer_jogo(p.sim, _no_mundo(p.sim, p.p("ponto")), maxf(p.n("raio"), 0.1), "encher", v)
 	p.sai("cubinhos", float(r["cubinhos"]))
 	return "então"
+
+
+func f_mudar_capim(p: CowPasso) -> String:
+	if p.sim.terreno == null:
+		p.sai("casas", 0.0)
+		return "então"
+	var modo := {"Crescer": "crescer", "Encurtar": "encurtar", "Cortar": "cortar", "Altura exata": "altura", "Queimar": "queimar", "Voltar ao normal": "normal"}.get(str(p.t("modo")), "crescer") as String
+	var n := p.sim.terreno.mudar_capim(p.p("ponto"), maxf(p.n("raio"), 0.1), modo, p.n("quanto"))
+	if n > 0:
+		p.sim.terreno_versao += 1
+	p.sai("casas", float(n))
+	return "então"
+
+
+func f_capim(p: CowPasso) -> Variant:
+	var t := p.sim.terreno
+	if t == null:
+		return {"altura": 0.0, "metros": 0.0, "tem": false}
+	var pt := p.p("ponto")
+	var a := t.capim_em(pt.x, pt.z)
+	var na_grama := CowTerreno.CAPIM_TIPOS.has(t.tipo_em(pt.x, pt.z))
+	return {"altura": a, "metros": a * float(Catalogo.representacao(62, "tracos_altura")), "tem": na_grama and a > 0.04}
 
 
 func f_tem_rocha(p: CowPasso) -> Variant:

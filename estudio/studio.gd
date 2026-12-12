@@ -1665,6 +1665,9 @@ func _rodar_teste() -> void:
 		"capim_tracos":
 			if _quadro == 10:
 				_teste_capim_tracos()
+		"capim_vivo":
+			if _quadro == 10:
+				_teste_capim_vivo()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -4546,6 +4549,75 @@ func _teste_capim_tracos() -> void:
 	_foto("capim_longe")
 	print("CHECAGEM capim_tracos: de longe, folhas = %d" % cap.folhas)
 	parar_jogo()
+	get_tree().quit()
+
+
+## Capim vivo (COW_ESTUDIO_TESTE=capim_vivo), numa cópia temporária do exemplo: a ferramenta Capim liga o
+## capim de traços, o pincel corta um caminho e faz uma moita alta; no jogo, uma regra corta em volta do
+## herói com a tecla C (a foice).
+func _teste_capim_vivo() -> void:
+	_projeto_temporario("cow_teste_capim_vivo")
+	ir_para("Mundo")
+	for i in 12:
+		await get_tree().process_frame
+	mundo.escolher_ferramenta(mundo.F.CAPIM)
+	for i in 3:
+		await get_tree().process_frame
+	# o botão "Ligar o capim de traços" do inspetor
+	var ligou := false
+	for c in mundo.get("_esq_extra").get_children():
+		if c is Button and (c as Button).text == "Ligar o capim de traços":
+			(c as Button).pressed.emit()
+			ligou = true
+	for i in 3:
+		await get_tree().process_frame
+	var t: CowTerreno = mundo.get("_terreno")
+	var c0 := t.centro() + Vector2(-6, 6)
+	var todas: Array = mundo.call("_entidades")
+	for k in range(todas.size() - 1, -1, -1):
+		var pk: Variant = todas[k]["props"].get("posicao")
+		if pk is Vector3 and Vector2(pk.x, pk.z).distance_to(c0) < 9.0 and str(projeto.resolver_modelo(str(todas[k]["modelo"]))) != str(projeto.resolver_modelo("Herói")):
+			todas.remove_at(k)
+	mundo.call("_sincronizar")
+	t.pintar_pincel(Vector3(c0.x, 0, c0.y), 8.0, 0, "redondo")
+	mundo.vista.usar_terreno(t)
+	mundo.vista.alvo = Vector3(c0.x, 0, c0.y)
+	mundo.vista.giro = 45.0
+	mundo.vista.pular_zoom(16.0)
+	for i in 10:
+		await get_tree().process_frame
+	# o pincel: corta um caminho em diagonal e faz uma moita alta
+	mundo.pincel = 0.8
+	mundo.capim_modo = "cortar"
+	var a := mundo.vista.posicao_na_tela(Vector3(c0.x - 6, 0, c0.y - 1))
+	var b := mundo.vista.posicao_na_tela(Vector3(c0.x + 6, 0, c0.y + 1))
+	mundo.set("_botao", MOUSE_BUTTON_LEFT)
+	mundo.set("_arrastando", true)
+	mundo.call("_comecar", a)
+	for k in 30:
+		mundo.call("_continuar", a.lerp(b, k / 29.0))
+	mundo.set("_arrastando", false)
+	mundo.call("_terminar")
+	mundo.pincel = 1.6
+	mundo.capim_modo = "altura"
+	mundo.capim_altura = 2.2
+	var mt := mundo.vista.posicao_na_tela(Vector3(c0.x + 2, 0, c0.y - 4))
+	mundo.set("_arrastando", true)
+	mundo.call("_comecar", mt)
+	mundo.call("_continuar", mt + Vector2(3, 1))
+	mundo.set("_arrastando", false)
+	mundo.call("_terminar")
+	for i in 30:
+		await get_tree().process_frame
+	_foto("capim_vivo_editor")
+	mundo.vista.letras = false
+	for i in 12:
+		await get_tree().process_frame
+	_foto("capim_vivo_editor_formas")
+	mundo.vista.letras = true
+	var corte := t.capim_em(c0.x, c0.y)
+	var moita := t.capim_em(c0.x + 2, c0.y - 4)
+	print("CHECAGEM capim_vivo: ligou = %s; caminho cortado = %.2f; moita = %.2f; no mundo salvo = %s" % [str(ligou), corte, moita, str(str((projeto.mundos[mundo.mundo_id]["terreno"] as Dictionary).get("capim", "")) != "")])
 	get_tree().quit()
 
 

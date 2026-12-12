@@ -32,6 +32,10 @@ var biomas: Array = []
 ## O líquido de cada casa de água (n x n): 0 = a água comum; k = o líquido liquidos[k - 1] (ids do projeto).
 var liquido := PackedByteArray()
 var liquidos: Array = []
+## A altura do capim de cada casa (n x n), para o capim de traços: 0 = a normal (do material); k > 0 = (k - 1)%
+## da normal (1 = cortado, 101 = normal, até 255 = 2,5 vezes). Vazio = tudo normal.
+var capim := PackedByteArray()
+const CAPIM_TIPOS := [0, 5, 9]  ## grama, grama escura e musgo: onde nasce capim
 ## A cor de cada líquido do projeto (id -> tinta), para desenhar (CowLiquido.publicar).
 static var tintas_liquidos := {}
 
@@ -158,6 +162,62 @@ func tipo_em(x: float, z: float) -> int:
 	var i := clampi(floori((x - canto.x) / cel), 0, n - 1)
 	var j := clampi(floori((z - canto.y) / cel), 0, n - 1)
 	return chao[j * n + i]
+
+
+## A altura do capim num ponto, em relação à normal do material (1 = normal, 0 = cortado).
+func capim_em(x: float, z: float) -> float:
+	if capim.size() != n * n:
+		return 1.0
+	var i := clampi(floori((x - canto.x) / cel), 0, n - 1)
+	var j := clampi(floori((z - canto.y) / cel), 0, n - 1)
+	var v := capim[j * n + i]
+	return 1.0 if v == 0 else (v - 1) / 100.0
+
+
+## Muda o capim num círculo: "crescer" e "encurtar" (quanto = parte da altura normal), "cortar", "altura"
+## (quanto = a altura, 1 = normal), "queimar" (corta e a grama vira cinzas) e "normal" (volta ao do
+## material). Devolve quantas casas mudaram.
+func mudar_capim(centro: Vector3, raio: float, modo: String, quanto := 0.2, formato := "redondo") -> int:
+	if capim.size() != n * n:
+		capim.resize(n * n)
+		capim.fill(0)
+	var c := Vector2(centro.x, centro.z)
+	var feitas := 0
+	var a := casa_de(centro.x - raio, centro.z - raio)
+	var b := casa_de(centro.x + raio, centro.z + raio)
+	for j in range(clampi(a.y, 0, n - 1), clampi(b.y, 0, n - 1) + 1):
+		for i in range(clampi(a.x, 0, n - 1), clampi(b.x, 0, n - 1) + 1):
+			var p := Vector2(canto.x + (i + 0.5) * cel, canto.y + (j + 0.5) * cel)
+			var d := p - c
+			if (maxf(absf(d.x), absf(d.y)) if formato == "quadrado" else d.length()) > raio:
+				continue
+			var k := j * n + i
+			var v := capim[k]
+			var atual := 1.0 if v == 0 else (v - 1) / 100.0
+			var novo := atual
+			match modo:
+				"crescer":
+					novo = atual + quanto
+				"encurtar":
+					novo = atual - quanto
+				"cortar":
+					novo = 0.0
+				"altura":
+					novo = quanto
+				"queimar":
+					novo = 0.0
+					if CAPIM_TIPOS.has(chao[k]):
+						chao[k] = 8
+				"normal":
+					if v != 0:
+						capim[k] = 0
+						feitas += 1
+					continue
+			var nv := clampi(roundi(clampf(novo, 0.0, 2.54) * 100.0) + 1, 1, 255)
+			if nv != v:
+				capim[k] = nv
+				feitas += 1
+	return feitas
 
 
 ## Pinta o chão num círculo.
@@ -797,6 +857,18 @@ func fatia(i0: int, j0: int, tam: int) -> Dictionary:
 			tem_liq = tem_liq or li[k] > 0
 			k += 1
 	var d := {"alturas": hs, "chao": Marshalls.raw_to_base64(ch)}
+	if capim.size() == n * n:
+		var cp := PackedByteArray()
+		cp.resize(tam * tam)
+		var tem_cp := false
+		var kc := 0
+		for j in range(j0, j0 + tam):
+			for i in range(i0, i0 + tam):
+				cp[kc] = capim[clampi(j, 0, n - 1) * n + clampi(i, 0, n - 1)]
+				tem_cp = tem_cp or cp[kc] != 0
+				kc += 1
+		if tem_cp:
+			d["capim"] = Marshalls.raw_to_base64(cp)
 	if tem_bioma:
 		d["bioma"] = Marshalls.raw_to_base64(bi)
 		d["biomas"] = biomas.duplicate()
@@ -831,6 +903,11 @@ func por_fatia(d: Dictionary, i0: int, j0: int, tam: int) -> void:
 	if liquido.size() != n * n:
 		liquido.resize(n * n)
 		liquido.fill(0)
+	var cp := Marshalls.base64_to_raw(str(d.get("capim", "")))
+	var tem_cp := cp.size() == tam * tam
+	if tem_cp and capim.size() != n * n:
+		capim.resize(n * n)
+		capim.fill(0)
 	for j in tam + 1:
 		var jj := j0 + j
 		if jj < 0 or jj > n:
@@ -851,6 +928,8 @@ func por_fatia(d: Dictionary, i0: int, j0: int, tam: int) -> void:
 			chao[jj * n + ii] = ch[j * tam + i] if tem_c else 0
 			bioma[jj * n + ii] = cod[bi[j * tam + i]] if tem_b else 0
 			liquido[jj * n + ii] = cod_l[li[j * tam + i]] if tem_l else 0
+			if capim.size() == n * n:
+				capim[jj * n + ii] = cp[j * tam + i] if tem_cp else 0
 
 
 ## Anda a janela do chão para outro canto (em casas inteiras). O que continua dentro fica; o resto
@@ -923,6 +1002,20 @@ func deslocar(novo_canto: Vector2) -> void:
 			l2.append_array(liquido.slice(jv4 * n + a4, jv4 * n + b4))
 			l2.append_array(zeros_c.slice(0, n - esq4 - (b4 - a4)))
 		liquido = l2
+	if capim.size() == n * n:
+		var k2 := PackedByteArray()
+		for j in n:
+			var jv5 := j + dj
+			if jv5 < 0 or jv5 >= n:
+				k2.append_array(zeros_c)
+				continue
+			var a5 := clampi(di, 0, n)
+			var b5 := clampi(n + di, 0, n)
+			var esq5 := clampi(-di, 0, n)
+			k2.append_array(zeros_c.slice(0, esq5))
+			k2.append_array(capim.slice(jv5 * n + a5, jv5 * n + b5))
+			k2.append_array(zeros_c.slice(0, n - esq5 - (b5 - a5)))
+		capim = k2
 	canto = Vector2(canto.x + di * cel, canto.y + dj * cel)
 
 
@@ -934,6 +1027,8 @@ func para_json() -> Dictionary:
 	if not biomas.is_empty() and bioma.size() == n * n:
 		d["bioma"] = Marshalls.raw_to_base64(bioma)
 		d["biomas"] = biomas.duplicate()
+	if capim.size() == n * n and capim.count(0) < capim.size():
+		d["capim"] = Marshalls.raw_to_base64(capim)
 	if not liquidos.is_empty() and liquido.size() == n * n:
 		d["liquido"] = Marshalls.raw_to_base64(liquido)
 		d["liquidos"] = liquidos.duplicate()
@@ -957,6 +1052,9 @@ static func de_json(d: Variant) -> CowTerreno:
 	if bi.size() == t.n * t.n:
 		t.bioma = bi
 		t.biomas = (d.get("biomas", []) as Array).duplicate()
+	var cpj := Marshalls.base64_to_raw(str(d.get("capim", "")))
+	if cpj.size() == t.n * t.n:
+		t.capim = cpj
 	var li := Marshalls.base64_to_raw(str(d.get("liquido", "")))
 	if li.size() == t.n * t.n:
 		t.liquido = li
