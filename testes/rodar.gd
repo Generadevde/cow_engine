@@ -1401,6 +1401,7 @@ func _teste_representacao() -> void:
 	_teste_criacao()
 	_teste_decisao()
 	_teste_lisa()
+	_teste_icones()
 
 
 ## O que faltava da revisão (2.3.0): região sozinha, fontes, caminhos, ligações, turnos, criação de
@@ -1684,6 +1685,67 @@ func _teste_decisao() -> void:
 		_ok(vistos.has("coelho:comer") and vistos.has("coelho:fugir") and vistos.has("lobo:cacar") and vistos.has("comerciante:Vender") and din >= 10.0
 			and vistos.has("goblin:roubar") and vistos.has("guarda:ir_marco_a") and si.avisos.is_empty(),
 			"demonstração das mentes: coelho come e foge, lobo caça, comerciante vende, fazendeiro ganha %s, goblin rouba, guarda patrulha; avisos %s" % [str(din), str(si.avisos)])
+
+
+## Ícones de inventário: o jeito guardado na peça, o desenho à mão, o enquadramento e a peça dos itens.
+func _teste_icones() -> void:
+	var aj := CowIcones.ajustes({})
+	_ok(aj["modo"] == "auto" and not bool(aj["letras"]), "ícone: sem nada, a foto é automática e em formas")
+	_ok(CowIcones.ajustes({"modo": "qualquer"})["modo"] == "auto" and is_equal_approx(float(CowIcones.ajustes({"perto": 99})["perto"]), 4.0), "ícone: modo errado vira automático; aproximar tem limite")
+	# o desenho à mão: lápis, balde, borracha, desfazer, e volta igual do arquivo
+	var d := CowDesenhoIcone.new()
+	d.limpar(false)
+	d.cor = Color(1, 0, 0)
+	d._usar("lapis", Vector2i(3, 4))
+	_ok(d.imagem.get_pixel(3, 4).is_equal_approx(Color(1, 0, 0, 1)) and not d.vazio(), "desenho do ícone: o lápis pinta um pontinho")
+	d.cor = Color(0, 0, 1)
+	d._guardar()
+	d._usar("balde", Vector2i(0, 0))
+	_ok(d.imagem.get_pixel(31, 31).is_equal_approx(Color(0, 0, 1, 1)) and d.imagem.get_pixel(3, 4).is_equal_approx(Color(1, 0, 0, 1)), "desenho do ícone: o balde enche o vazio e não passa por cima do vermelho")
+	_ok(d.desfazer() and d.imagem.get_pixel(31, 31).a < 0.01, "desenho do ícone: desfazer volta o balde")
+	var txt := CowIcones.desenho_para_texto(d.imagem)
+	var volta := CowIcones.desenho_de({"desenho": txt})
+	_ok(volta != null and volta.get_size() == Vector2i(32, 32) and volta.get_pixel(3, 4).is_equal_approx(Color(1, 0, 0, 1)), "desenho do ícone: guarda em texto e volta igual")
+	d.free()
+	# a peça guarda o jeito do ícone
+	var m := Modelo.new()
+	m.cubos[Vector3i(0, 0, 0)] = Modelo.valor(0, 1)
+	m.icone = {"modo": "manual", "giro": 60.0, "inclinacao": 10.0, "perto": 1.5, "rolar": -30.0, "desenho": txt}
+	var arq := OS.get_temp_dir().path_join("cow_teste_icone.cow.json")
+	m.salvar(arq)
+	var m2 := Modelo.abrir(arq)
+	_ok(m2 != null and str(m2.icone.get("modo", "")) == "manual" and is_equal_approx(float(m2.icone.get("rolar", 0.0)), -30.0) and CowIcones.desenho_de(m2.icone) != null, "a peça guarda o ícone (modo, ângulo, deitar e desenho)")
+	var m3 := Modelo.new()
+	m3.salvar(arq)
+	_ok(not FileAccess.get_file_as_string(arq).contains("icone"), "peça sem ícone escolhido não grava o campo")
+	# enquadrar: uma caixa de 1 × 2 × 1 vista de frente cabe com uma margem
+	var enq := CowIcones.enquadrar(AABB(Vector3(-0.5, 0, -0.5), Vector3(1, 2, 1)), 0.0, 0.0)
+	_ok(absf(float(enq[1]) - 2.0 * 1.14) < 0.01 and (enq[0] as Vector3).distance_to(Vector3(0, 1, 0)) < 0.01, "ícone: a foto enquadra a peça (%.2f m)" % float(enq[1]))
+	_ok(CowIcones.rolar_auto(AABB(Vector3(-0.05, 0, -0.02), Vector3(0.1, 0.9, 0.04))) != 0.0 and CowIcones.rolar_auto(AABB(Vector3(-0.5, 0, -0.5), Vector3(1, 1, 1))) == 0.0, "ícone: a espada comprida deita na diagonal; a pedra não")
+	# o desenho vira a foto sem placa de vídeo (não precisa fotografar)
+	var ic := CowIcones.new()
+	var recebeu: Array = [null]
+	ic.foto_de(m.cubos, m.vox, 0, {"modo": "desenho", "desenho": txt}, func(t: Texture2D) -> void: recebeu[0] = t)
+	ic._process(0.0)
+	_ok(recebeu[0] is Texture2D and (recebeu[0] as Texture2D).get_width() == CowIcones.LADO, "ícone desenhado: sai do tamanho da casinha")
+	ic.free()
+	# a peça de cada item da mochila: o campo "peca", o "modelo" (pela aparência dele) e a entidade
+	var s := CowSim.new(CowExemplos.projeto())
+	var mod := ""
+	for k: String in s.projeto.modelos:
+		if CowConstrucao.peca_de(s.projeto, k) != "" and not CowConstrucao.peca_de(s.projeto, k).begins_with("@"):
+			mod = k
+			break
+	var e := s.criar(mod, {"posicao": Vector3.ZERO}) if mod != "" else null
+	if e:
+		var dono := s.criar(mod, {"posicao": Vector3(2, 0, 0)}, "dono_mochila")
+		dono.props["mochila"] = [{"nome": "Espada", "peca": "espada"}, {"nome": "Coisa", "modelo": mod}, e]
+		var el := CowTela.elemento("grade", "g")
+		el["liga"] = {"quem": "nome", "nome": "dono_mochila", "propriedade": "mochila"}
+		var its := CowTela.itens(el, s)
+		_ok(its.size() == 3 and str(its[0]["peca"]) == "espada" and str(its[1]["peca"]) == CowConstrucao.peca_de(s.projeto, mod) and str(its[2]["peca"]) == s.aparencia_de(e), "a casinha sabe a peça de cada item (campo, modelo e entidade)")
+	else:
+		_ok(false, "exemplo sem modelo com peça para testar os ícones")
 
 
 ## Superfície lisa das peças: a casca passa entre os cubinhos, mantém o tamanho, guarda no arquivo.

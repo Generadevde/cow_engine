@@ -690,6 +690,7 @@ func ir_para(nome: String) -> void:
 			pecas = PECAS.instantiate()
 			pecas.embutido = true
 			pecas.pasta_pecas = projeto.pasta.path_join("pecas") if projeto else ""
+			pecas.projeto = projeto
 			pecas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		if pecas.get_parent() == null:
 			_conteudo.add_child(pecas)
@@ -737,6 +738,8 @@ func abrir(pasta: String) -> void:
 		explorador.atualizar_depois()
 	if pecas:
 		pecas.pasta_pecas = p.pasta.path_join("pecas")
+		pecas.projeto = p
+	CowIcones.esquecer()
 	_sujo = false
 	avisar("Projeto aberto: " + p.pasta)
 
@@ -1560,6 +1563,9 @@ func _rodar_teste() -> void:
 		"lisa":
 			if _quadro == 10:
 				_teste_lisa()
+		"icones":
+			if _quadro == 10:
+				_teste_icones()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -3575,6 +3581,129 @@ func _teste_demo_turnos() -> void:
 
 
 ## Cubinhos × superfície lisa × bem lisa, lado a lado: bola, cone, árvore e o guerreiro (COW_ESTUDIO_TESTE=lisa). Não salva.
+## Itens de teste (numa cópia temporária): espada, maçã e escudo de cubinhos.
+static func _itens_teste(p: CowProjeto) -> void:
+	var esp := Modelo.new()
+	for y in range(0, 7):
+		for x in range(-1, 1):
+			esp.cubos[Vector3i(x, y, 0)] = Modelo.valor(4, 19)
+	for x in range(-4, 4):
+		esp.cubos[Vector3i(x, 7, 0)] = Modelo.valor(11, 6)
+		esp.cubos[Vector3i(x, 7, 1)] = Modelo.valor(11, 6)
+	for y in range(8, 30):
+		var w := 2 if y < 27 else 1
+		for x in range(-w, w):
+			esp.cubos[Vector3i(x, y, 0)] = Modelo.valor(0, 1 if x == -w else 5)
+	esp.vox = 0.03
+	CowDemos._peca(p, "espada_teste", esp)
+	var maca := Modelo.new()
+	for x in range(-6, 6):
+		for y in range(0, 11):
+			for z in range(-6, 6):
+				if Vector3(x + 0.5, (y - 5.0) * 1.1, z + 0.5).length() < 6.0:
+					maca.cubos[Vector3i(x, y, z)] = Modelo.valor(2, 14 if (x + y) % 5 != 0 else 15)
+	for y in range(11, 14):
+		maca.cubos[Vector3i(0, y, 0)] = Modelo.valor(4, 19)
+	for x in range(1, 4):
+		maca.cubos[Vector3i(x, 12, 0)] = Modelo.valor(10, 21)
+	maca.vox = 0.02
+	maca.lisa = 1
+	CowDemos._peca(p, "maca_teste", maca)
+	var esc := Modelo.new()
+	for x in range(-8, 8):
+		for y in range(0, 18):
+			var dx := x + 0.5
+			var meio := y - 9.0
+			if absf(dx) / 8.0 + maxf(meio, 0.0) * 0.0 + (maxf(-meio, 0.0) / 9.0) * (maxf(-meio, 0.0) / 9.0) <= 1.0 and absf(dx) < 8.0:
+				var borda := absf(dx) > 6.5 or y == 17 or (meio < 0 and absf(dx) / 8.0 + (meio / 9.0) * (meio / 9.0) > 0.8)
+				esc.cubos[Vector3i(x, y, 0)] = Modelo.valor(1, 6) if borda else Modelo.valor(2, 27 if (x < 0) == (y < 9) else 7)
+				esc.cubos[Vector3i(x, y, -1)] = Modelo.valor(4, 19)
+	esc.vox = 0.03
+	CowDemos._peca(p, "escudo_teste", esc)
+	CowDemos._peca(p, "coroa_teste", CowDemos._chapeu("coroa"))
+
+
+## Ícones (COW_ESTUDIO_TESTE=icones): as fotos automáticas de várias peças, lado a lado, numa folha.
+func _teste_icones() -> void:
+	_projeto_temporario("cow_teste_icones")
+	_itens_teste(projeto)
+	var ic := CowIcones.new()
+	ic.projeto = projeto
+	add_child(ic)
+	var nomes := ["espada_teste", "maca_teste", "escudo_teste", "coroa_teste", "guerreiro", "carvalho", "pinheiro", "casa", "pedra", "fogueira", "toco"]
+	var t0 := Time.get_ticks_msec()
+	for n: String in nomes:
+		ic.foto(n)
+	for i in 400:
+		await get_tree().process_frame
+		if ic.esperando() == 0:
+			break
+	var ms := Time.get_ticks_msec() - t0
+	var folha := Image.create(len(nomes) * 104 + 8, 120, false, Image.FORMAT_RGBA8)
+	folha.fill(Color(0.16, 0.17, 0.2))
+	var feitas := 0
+	for i in nomes.size():
+		var t := ic.foto(str(nomes[i]))
+		if t:
+			feitas += 1
+			var im := t.get_image()
+			im.convert(Image.FORMAT_RGBA8)
+			folha.blend_rect(im, Rect2i(0, 0, im.get_width(), im.get_height()), Vector2i(8 + i * 104, 12))
+	var saida := OS.get_environment("COW_FOTOS")
+	folha.save_png((saida if saida != "" else OS.get_temp_dir()).path_join("icones_folha.png"))
+	print("CHECAGEM icones: %d de %d fotos em %d ms" % [feitas, nomes.size(), ms])
+	ic.queue_free()
+	# no jogo: uma mochila com itens de peça (campo "peca", "icone" com o nome da peça, "modelo"), uma
+	# letra comum e um componente com "[icone]"
+	var tela := CowTela.nova("mochila_teste", "Mochila")
+	var gr := CowTela.elemento("grade", "grade")
+	gr["pos"] = [480.0, 300.0]
+	gr["tam"] = [640.0, 150.0]
+	gr["slot"] = 64.0
+	gr["colunas"] = 8.0
+	gr["fundo"] = "#14161bcc"
+	gr["borda"] = "#ffffff44"
+	gr["liga"]["propriedade"] = "mochila"
+	tela["elementos"].append(gr)
+	projeto.telas["mochila_teste"] = tela
+	testar()
+	for i in 20:
+		await get_tree().process_frame
+	var s := jogar.sim
+	var h: CowEntidade = s.camera.get("seguir")
+	h.props["mochila"] = [{"nome": "Espada", "peca": "espada_teste"}, {"nome": "Maçã", "icone": "maca_teste", "quantidade": 5.0},
+		{"nome": "Escudo", "peca": "escudo_teste"}, {"nome": "Coroa", "peca": "coroa_teste"}, {"nome": "Pedra", "peca": "pedra", "quantidade": 12.0},
+		{"nome": "Lenha", "peca": "toco", "quantidade": 3.0}, {"nome": "Poção", "icone": "ó"}]
+	for i in 120:
+		await get_tree().process_frame
+		if jogar.telas._icones and jogar.telas._icones.esperando() == 0 and i > 30:
+			break
+	await get_tree().process_frame
+	_foto("icones_jogo")
+	print("CHECAGEM icones no jogo: fotos prontas = %s" % str(jogar.telas._icones != null and jogar.telas._icones.esperando() == 0))
+	parar_jogo()
+	# a janela do editor de peças: o desenho começando da foto
+	ir_para("Peças")
+	for i in 10:
+		await get_tree().process_frame
+	pecas.call("_abrir", str(projeto.pecas["espada_teste"]))
+	pecas.call("abrir_icone")
+	var jan: JanelaIcone = pecas.get("_janela_icone")
+	jan.size = Vector2i(520, 880)
+	jan.position = Vector2i(560, 10)
+	for i in 20:
+		await get_tree().process_frame
+	_foto("icones_janela_auto")
+	jan._modo.select(2)
+	jan._mudou()
+	jan._da_foto()
+	for i in 30:
+		await get_tree().process_frame
+	_foto("icones_janela_desenho")
+	print("CHECAGEM icones desenho: %s" % ("tem pontinhos" if not jan._desenho.vazio() else "vazio"))
+	get_tree().quit()
+
+
 func _teste_lisa() -> void:
 	_projeto_temporario("cow_teste_lisa")
 	ir_para("Materiais")

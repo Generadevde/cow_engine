@@ -47,6 +47,8 @@ var _tab := {}  ## chave da tabela -> {"ordem": campo, "desc": sim/não, "inicio
 var _mapas := {}  ## chave do mapa -> {"chave", "tex", "quando"}
 var _campo_foco := ""  ## o campo de texto que recebe as letras (chave do elemento)
 var _vistas_cam := {}  ## chave do elemento "Visão de câmera" -> {"no": CowVistaMundo, "visto", "sync", "ter"}
+var _icones: CowIcones = null  ## faz as fotos das peças para as casinhas (uma vez cada, fora da tela)
+var _ctx_foto: Texture2D = null  ## a foto do item da casinha sendo desenhada (para "[icone]" num componente)
 const MAX_VISOES := 4
 
 
@@ -163,7 +165,11 @@ func _desenhar_tudo() -> void:
 		if ic == "":
 			ic = str(it.get("texto", "?")).left(1).to_upper() if it is Dictionary else "?"
 		_g.draw_rect(Rect2(_mouse - Vector2(22, 22), Vector2(44, 44)), Color(0.1, 0.1, 0.1, 0.7))
-		_g.draw_string(fonte, _mouse + Vector2(-22, 10), ic, HORIZONTAL_ALIGNMENT_CENTER, 44, 26, CowTema.AMBAR)
+		var foto_a := _foto_item(it)
+		if foto_a:
+			_g.draw_texture_rect(foto_a, Rect2(_mouse - Vector2(20, 20), Vector2(40, 40)), false)
+		else:
+			_g.draw_string(fonte, _mouse + Vector2(-22, 10), ic, HORIZONTAL_ALIGNMENT_CENTER, 44, 26, CowTema.AMBAR)
 	if previa:
 		return
 	if sim.depurar and not sim._mentes.is_empty():
@@ -330,6 +336,11 @@ func _componente(inst: Dictionary, r: Rect2, k: float, fonte: Font, tela: Dictio
 			continue
 		var r2 := Rect2(r.position + CowTela.posicao(e2, dentro) * kk, Vector2(float(e2["tam"][0]), float(e2["tam"][1])) * kk)
 		_alfa = alfa_fora
+		if _ctx_foto and str(e.get("texto", "")).strip_edges() == "[icone]" and str(e.get("tipo", "texto")) in ["texto", "letras"]:
+			# "[icone]" sozinho num texto: na casinha de um item com peça, aparece a foto dela
+			var lado2 := minf(r2.size.x, r2.size.y)
+			_g.draw_texture_rect(_ctx_foto, Rect2(r2.get_center() - Vector2(lado2, lado2) * 0.5, Vector2(lado2, lado2)), false, Color(1, 1, 1, _alfa))
+			continue
 		_desenhar(e2, r2, kk, fonte, tela)
 	if corte_aberto != null:
 		_g.fim_corte()
@@ -454,16 +465,22 @@ func _desenhar_el(el: Dictionary, r: Rect2, k: float, fonte: Font, tela: Diction
 					var q0: Variant = it0.get("qtd", 1.0)
 					var ext := {"item": str(it0.get("texto", "")), "icone": (str(it0.get("icone", "")) if str(it0.get("icone", "")) != "" else str(it0.get("texto", "")).left(1).to_upper()) if tem else "",
 						"qtd": str(int(q0)) if (tem and q0 is float and q0 > 1.0) else "", "posição": str(i + 1), "vazio": "" if tem else "sim"}
-					var antes_slot := [_ctx_slot, _ctx_item]
+					var antes_slot := [_ctx_slot, _ctx_item, _ctx_foto]
 					_ctx_slot = i
 					_ctx_item = itens[i] if i < itens.size() else null
+					_ctx_foto = _foto_item(it0) if tem else null
 					_componente({"id": "%s#%d" % [str(el.get("id", "")), i + 1], "componente": casa, "liga": el.get("liga", {})}, sr, k, fonte, tela, ext)
 					_ctx_slot = antes_slot[0]
 					_ctx_item = antes_slot[1]
+					_ctx_foto = antes_slot[2]
 				elif i < itens.size() and not sendo:
 					var it: Dictionary = itens[i]
-					var ic := str(it["icone"]) if str(it["icone"]) != "" else str(it["texto"]).left(1).to_upper()
-					_g.draw_string(fonte, Vector2(sr.position.x, sr.get_center().y + lado * 0.18), ic, HORIZONTAL_ALIGNMENT_CENTER, lado, int(lado * 0.55), cor)
+					var foto := _foto_item(it)
+					if foto:
+						_g.draw_texture_rect(foto, sr.grow(-lado * 0.06), false, Color(1, 1, 1, _alfa))
+					else:
+						var ic := str(it["icone"]) if str(it["icone"]) != "" else str(it["texto"]).left(1).to_upper()
+						_g.draw_string(fonte, Vector2(sr.position.x, sr.get_center().y + lado * 0.18), ic, HORIZONTAL_ALIGNMENT_CENTER, lado, int(lado * 0.55), cor)
 					var q: Variant = it["qtd"]
 					if q is float and q > 1.0:
 						_g.draw_string(fonte, sr.end - Vector2(lado, 4 * k), str(int(q)), HORIZONTAL_ALIGNMENT_RIGHT, lado - 3 * k, int(lado * 0.28), branco)
@@ -1298,9 +1315,33 @@ func _acao(clique: Dictionary, el: Dictionary, tela: Dictionary, slot: int, item
 				sim.telas_abertas[id] = true
 
 
+## A foto da peça de um item para a casinha: o "icone" com o nome de uma peça, ou (sem ícone) a peça
+## do item (a aparência da entidade, o campo "peca" ou a do "modelo"). Null com um ícone de letra, sem
+## peça, ou enquanto a foto não fica pronta (alguns quadros: aí aparece a letra).
+func _foto_item(it: Variant) -> Texture2D:
+	if not (it is Dictionary) or sim == null:
+		return null
+	var ic := str(it.get("icone", ""))
+	var p := str(it.get("peca", ""))
+	if p == "":
+		p = CowTela.peca_do_item(it, sim)
+	if ic != "":
+		if not sim.projeto.pecas.has(ic):
+			return null
+		p = ic
+	if p == "" or not sim.projeto.pecas.has(p):
+		return null
+	if _icones == null:
+		_icones = CowIcones.new()
+		add_child(_icones)
+	_icones.projeto = sim.projeto
+	return _icones.foto(p)
+
+
 func _item_de(x: Variant) -> Variant:
 	if x is CowEntidade:
-		return {"texto": (x as CowEntidade).nome if (x as CowEntidade).nome != "" else (x as CowEntidade).modelo, "icone": str((x as CowEntidade).props.get("icone", ""))}
+		return {"texto": (x as CowEntidade).nome if (x as CowEntidade).nome != "" else (x as CowEntidade).modelo, "icone": str((x as CowEntidade).props.get("icone", "")),
+			"peca": sim.aparencia_de(x) if sim else ""}
 	return x
 
 

@@ -48,6 +48,8 @@ var _o_cubinho: OptionButton
 var _teste := ""
 var _quadro := 0
 var pasta_pecas := ""  ## quando roda dentro do Cow Studio: a pasta "pecas" do projeto
+var projeto: CowProjeto  ## dentro do Cow Studio: o projeto aberto (para a foto do ícone)
+var _janela_icone: JanelaIcone
 var embutido := false  ## dentro do Cow Studio (sem o nome grande na barra)
 var area: CowArea  ## dentro do Studio: as regiões (o explorador à esquerda, o material à direita)
 
@@ -351,6 +353,9 @@ func _painel_esquerdo() -> Control:
 		if i > 0 and not vista.palco:
 			_avisar("Superfície lisa: veja no Palco (P). Para editar, continua em cubinhos."))
 	v.add_child(_o_lisa)
+	var bic := _botao("Ícone no inventário…", "Como a peça aparece na casinha do inventário: foto automática, foto do seu jeito ou um desenho seu")
+	bic.pressed.connect(abrir_icone)
+	v.add_child(bic)
 
 	v.add_child(_titulo("FOTO DE REFERÊNCIA"))
 	var f1 := _botao("Carregar foto", "Uma imagem por cima da vista, para montar olhando para ela")
@@ -381,6 +386,14 @@ func _painel_esquerdo() -> Control:
 	r.pressed.connect(_refazer)
 	h.add_child(r)
 	return pv[0]
+
+
+func abrir_icone() -> void:
+	if _janela_icone == null:
+		_janela_icone = JanelaIcone.new()
+		_janela_icone.editor = self
+		add_child(_janela_icone)
+	_janela_icone.abrir()
 
 
 func _painel_direito() -> Control:

@@ -419,12 +419,20 @@ static func itens(el: Dictionary, sim: CowSim) -> Array:
 			if x is CowEntidade:
 				var ent := x as CowEntidade
 				r.append({"texto": ent.nome if ent.nome != "" else str(sim.projeto.modelos.get(ent.modelo, {}).get("nome", ent.modelo)),
-					"qtd": ent.props.get("quantidade", 1.0), "icone": str(ent.props.get("icone", ""))})
+					"qtd": ent.props.get("quantidade", 1.0), "icone": str(ent.props.get("icone", "")), "peca": sim.aparencia_de(ent)})
 			elif x is Dictionary:
-				r.append({"texto": str(x.get("nome", "")), "qtd": x.get("quantidade", x.get("qtd", 1.0)), "icone": str(x.get("icone", ""))})
+				r.append({"texto": str(x.get("nome", "")), "qtd": x.get("quantidade", x.get("qtd", 1.0)), "icone": str(x.get("icone", "")), "peca": peca_do_item(x, sim)})
 			else:
 				r.append({"texto": CowTipos.texto(x), "qtd": 1.0, "icone": ""})
 	return r
+
+
+## A peça de um item-tabela, para a foto na casinha: o campo "peca" (ou "peça"), ou a do "modelo".
+static func peca_do_item(x: Dictionary, sim: CowSim) -> String:
+	var p := str(x.get("peca", x.get("peça", "")))
+	if p == "" and str(x.get("modelo", "")) != "" and sim:
+		p = CowConstrucao.peca_de(sim.projeto, sim.projeto.resolver_modelo(str(x["modelo"])))
+	return p
 
 
 # --- componentes -------------------------------------------------------------------------------
