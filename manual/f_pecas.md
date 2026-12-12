@@ -3,7 +3,7 @@
 @grupo Ferramentas
 @ordem 1
 @espaco Peças
-@palavras árvore, arvore, pinheiro, palmeira, arbusto, chorão, gerador de árvores, peças, pecas, cubinhos, voxel, modelar, desenhar, escultura, editor de cubinhos
+@palavras liso, lisa, superfície lisa, arredondado, sem blocos, minecraft, árvore, arvore, pinheiro, palmeira, arbusto, chorão, gerador de árvores, peças, pecas, cubinhos, voxel, modelar, desenhar, escultura, editor de cubinhos
 
 Uma peça é um desenho de cubinhos. Ela é a **aparência** de um modelo (Lógica) e pode ter um esqueleto (Animação).
 
@@ -34,6 +34,8 @@ Uma peça é um desenho de cubinhos. Ela é a **aparência** de um modelo (Lógi
 
 ## Ver
 **VER DE** (frente, lado, cima), **Enquadrar o modelo**, **Letras** ou **Formas**, **▶ Palco** (a peça com luz de cena). **FOTO DE REFERÊNCIA**: um desenho seu atrás, com quanto ele aparece.
+
+**SUPERFÍCIE**: **Cubinhos**, **Lisa** ou **Bem lisa**. Lisa: no jogo a peça vira uma casca que passa entre os cubinhos (bola redonda, rampa, tronco e copa arredondados), com as letras e as cores por cima, e partes finas não somem. Você continua editando em cubinhos; o **Palco (P)** mostra como fica. Bom para fugir do jeito "de blocos".
 
 ## Desfazer
 **Desfazer** e **Refazer** (Ctrl + Z, Ctrl + Y), uma mudança de cada vez.

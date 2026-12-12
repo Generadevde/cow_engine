@@ -1400,6 +1400,7 @@ func _teste_representacao() -> void:
 	_teste_o_que_faltava()
 	_teste_criacao()
 	_teste_decisao()
+	_teste_lisa()
 
 
 ## O que faltava da revisão (2.3.0): região sozinha, fontes, caminhos, ligações, turnos, criação de
@@ -1683,6 +1684,45 @@ func _teste_decisao() -> void:
 		_ok(vistos.has("coelho:comer") and vistos.has("coelho:fugir") and vistos.has("lobo:cacar") and vistos.has("comerciante:Vender") and din >= 10.0
 			and vistos.has("goblin:roubar") and vistos.has("guarda:ir_marco_a") and si.avisos.is_empty(),
 			"demonstração das mentes: coelho come e foge, lobo caça, comerciante vende, fazendeiro ganha %s, goblin rouba, guarda patrulha; avisos %s" % [str(din), str(si.avisos)])
+
+
+## Superfície lisa das peças: a casca passa entre os cubinhos, mantém o tamanho, guarda no arquivo.
+func _teste_lisa() -> void:
+	var bola := {}
+	for x in range(-6, 7):
+		for y in range(0, 13):
+			for z in range(-6, 7):
+				if Vector3(x, y - 6, z).length() <= 6.2:
+					bola[Vector3i(x, y, z)] = Modelo.valor(3, 15)
+	var cub := CowMalhas.de_cubos(bola, 0.1)
+	var lis := CowMalhas.de_cubos(bola, 0.1, 0.75, null, 1)
+	var bem := CowMalhas.de_cubos(bola, 0.1, 0.75, null, 2)
+	var ac := cub.get_aabb()
+	var al := lis.get_aabb()
+	_ok(lis.get_surface_count() == 1 and bem.get_surface_count() == 1, "superfície lisa: faz a malha (lisa e bem lisa)")
+	_ok(absf(al.size.y - ac.size.y) < 0.2 and absf(al.size.x - ac.size.x) < 0.2, "a peça lisa fica do mesmo tamanho (%.2f × %.2f m)" % [al.size.y, ac.size.y])
+	# a normal de cima aponta para cima (a casca está virada para fora)
+	var arr := lis.surface_get_arrays(0)
+	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var topo := 0
+	for i in vs.size():
+		if vs[i].y > vs[topo].y:
+			topo = i
+	_ok(ns[topo].y > 0.8, "a casca está virada para fora (normal do topo %.2f)" % ns[topo].y)
+	# partes finas não somem (uma bandeira de 1 cubinho)
+	var fina := {}
+	for x in 6:
+		for y in 4:
+			fina[Vector3i(x, y, 0)] = Modelo.valor(2, 15)
+	_ok(not (CowMalhas.de_cubos(fina, 0.1, 0.75, null, 2).get_faces() as PackedVector3Array).is_empty(), "parte fina (1 cubinho) continua aparecendo bem lisa")
+	var m := Modelo.new()
+	m.cubos = bola
+	m.lisa = 2
+	var arq := OS.get_temp_dir().path_join("cow_teste_lisa.cow.json")
+	m.salvar(arq)
+	var m2 := Modelo.abrir(arq)
+	_ok(m2 != null and m2.lisa == 2, "a peça guarda a superfície no arquivo")
 
 
 ## Criação de personagem: seletor (cada jeito de mudar), atributos com pontos, campo de texto, a tela

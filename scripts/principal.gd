@@ -36,6 +36,7 @@ var _l_pincel: Label
 var _s_camada: SpinBox
 var _s_foto: HSlider
 var _conta: Label
+var _o_lisa: OptionButton
 var _pe: Label
 var _onde := ""
 var _recado := ""
@@ -337,6 +338,20 @@ func _painel_esquerdo() -> Control:
 	enq.pressed.connect(func() -> void: vista.enquadrar())
 	v.add_child(enq)
 
+	v.add_child(_titulo("SUPERFÍCIE"))
+	_o_lisa = OptionButton.new()
+	for t: String in ["Cubinhos", "Lisa", "Bem lisa"]:
+		_o_lisa.add_item(t)
+	_o_lisa.tooltip_text = "Lisa: no jogo, a peça é uma casca que passa entre os cubinhos (bola redonda, rampa, curva), com as letras por cima. Você continua editando em cubinhos; o Palco (P) mostra como fica."
+	_o_lisa.item_selected.connect(func(i: int) -> void:
+		vista.modelo.lisa = i
+		vista.modelo.mudou = true
+		vista.redesenhar()
+		_atualizar()
+		if i > 0 and not vista.palco:
+			_avisar("Superfície lisa: veja no Palco (P). Para editar, continua em cubinhos."))
+	v.add_child(_o_lisa)
+
 	v.add_child(_titulo("FOTO DE REFERÊNCIA"))
 	var f1 := _botao("Carregar foto", "Uma imagem por cima da vista, para montar olhando para ela")
 	f1.pressed.connect(func() -> void: _d_foto.popup_centered_ratio(0.6))
@@ -488,6 +503,8 @@ func _avisar(texto: String) -> void:
 
 func _atualizar() -> void:
 	_conta.text = "%d cubinhos de %s cm%s" % [vista.modelo.cubos.size(), str(snappedf(vista.modelo.vox * 100.0, 0.1)).trim_suffix(".0"), "  •  não salvo" if vista.modelo.mudou else ""]
+	if _o_lisa:
+		_o_lisa.select(clampi(vista.modelo.lisa, 0, 2))
 	_l_pincel.text = "Tamanho: %d" % vista.pincel
 	_s_pincel.set_value_no_signal(vista.pincel)
 
@@ -523,6 +540,7 @@ func _ver_letras(sim: bool) -> void:
 func _ver_palco(sim: bool) -> void:
 	vista.palco = sim
 	_b_palco.button_pressed = sim
+	vista.redesenhar()
 
 
 func _novo(vox: float) -> void:

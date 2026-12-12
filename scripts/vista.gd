@@ -210,7 +210,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	if _suja:
 		_suja = false
-		_no_modelo.mesh = modelo.malha()
+		# no Palco, a peça lisa aparece como fica no jogo (para editar, sempre os cubinhos)
+		_no_modelo.mesh = CowMalhas.de_cubos(modelo.cubos, modelo.vox, 0.75, Vector3.ZERO, modelo.lisa) if (palco and modelo.lisa > 0 and not modelo.cubos.is_empty()) else modelo.malha()
 	var formas := not letras
 	_m_letras.set_shader_parameter("modo", 1 if letras else 0)
 	_m_letras.set_shader_parameter("palco", palco)

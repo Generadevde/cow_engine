@@ -10,6 +10,7 @@ const LADOS := [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector
 
 var nome := "sem_nome"
 var vox := 0.04  ## tamanho do cubinho, em metros
+var lisa := 0  ## 0 = cubinhos; 1 = superfície lisa; 2 = bem lisa (veja CowMalhas._lisa)
 var cubos := {}  ## Vector3i -> int
 var mudou := false  ## tem mudança ainda não salva
 
@@ -520,6 +521,8 @@ func salvar(caminho: String) -> bool:
 		@warning_ignore("integer_division")
 		lista.append_array([c.x, c.y, c.z, v / 64, v % 64])
 	var dados := {"formato": 1, "nome": nome, "cubinho_cm": snappedf(vox * 100.0, 0.01), "cubos": lista}
+	if lisa > 0:
+		dados["lisa"] = lisa
 	if not CowArquivo.gravar(caminho, JSON.stringify(dados)):
 		return false
 	mudou = false
@@ -537,6 +540,7 @@ static func abrir(caminho: String) -> Modelo:
 	var m := Modelo.new()
 	m.nome = str(dados.get("nome", caminho.get_file().get_basename()))
 	m.vox = clampf(float(dados.get("cubinho_cm", 4.0)) / 100.0, 0.01, 0.5)
+	m.lisa = clampi(int(float(dados.get("lisa", 0))), 0, 2)
 	var lista: Array = dados["cubos"]
 	@warning_ignore("integer_division")
 	for i in lista.size() / 5:

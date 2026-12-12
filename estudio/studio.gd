@@ -1557,6 +1557,9 @@ func _rodar_teste() -> void:
 		"orbita":
 			if _quadro == 10:
 				_teste_orbita()
+		"lisa":
+			if _quadro == 10:
+				_teste_lisa()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -3568,6 +3571,74 @@ func _teste_demo_turnos() -> void:
 		await get_tree().process_frame
 	print("CHECAGEM turnos: rodada %s, acabou %s" % [str(s.filas.get("Combate", {}).get("rodada")), str(not bool(s.filas.get("Combate", {}).get("ativa", true)))])
 	_foto("turnos_fim")
+	get_tree().quit()
+
+
+## Cubinhos × superfície lisa × bem lisa, lado a lado: bola, cone, árvore e o guerreiro (COW_ESTUDIO_TESTE=lisa). Não salva.
+func _teste_lisa() -> void:
+	_projeto_temporario("cow_teste_lisa")
+	ir_para("Materiais")
+	for i in 10:
+		await get_tree().process_frame
+	var v: CowVistaMundo = materiais.vista
+	v.usar_terreno(CowTerreno.novo(30, 1.0))
+	var bola := {}
+	for x in range(-9, 10):
+		for y in range(0, 19):
+			for z in range(-9, 10):
+				if Vector3(x, y - 9, z).length() <= 9.2:
+					bola[Vector3i(x, y, z)] = Modelo.valor(3, 15)
+	var cone := {}
+	for y in 22:
+		var r := 8.0 * (1.0 - y / 22.0)
+		for x in range(-8, 9):
+			for z in range(-8, 9):
+				if Vector2(x, z).length() <= r:
+					cone[Vector3i(x, y, z)] = Modelo.valor(2, 7)
+	var arv := CowArvore.gerar({"forma": "redonda", "semente": 3})
+	var g := Modelo.abrir(str(projeto.pecas.get("guerreiro", "")))
+	var lista := []
+	var t0 := Time.get_ticks_msec()
+	var grupos: Array = [["bola", bola, 0.06], ["cone", cone, 0.06], ["arvore", arv, 0.07]]
+	if g:
+		grupos.append(["guerreiro", g.cubos, g.vox])
+	for gi in grupos.size():
+		for nivel in 3:
+			lista.append({"chave": "%s%d" % [grupos[gi][0], nivel], "modelo": "", "malha": CowMalhas.de_cubos(grupos[gi][1], float(grupos[gi][2]), 0.75, null, nivel),
+				"props": {"posicao": Vector3(-2.6 + nivel * 2.6, 0, -9.0 + gi * 6.0)}})
+	print("CHECAGEM lisa: %d malhas em %d ms" % [lista.size(), Time.get_ticks_msec() - t0])
+	v.sincronizar(lista)
+	v.luz_de_estudio = false
+	v.hora = 10.0
+	v.giro = 0.0
+	v.orbita_livre = true
+	v.inclinacao = 22.0
+	for gi2 in grupos.size():
+		var nome: String = grupos[gi2][0]
+		v.alvo = Vector3(0, 0.55 if nome != "arvore" else 1.3, -9.0 + gi2 * 6.0)
+		v.pular_zoom(2.6 if nome != "arvore" else 4.2)
+		v.letras = true
+		for i in 14:
+			await get_tree().process_frame
+		_foto("lisa_" + nome)
+		v.letras = false
+		for i2 in 8:
+			await get_tree().process_frame
+		_foto("lisa_" + nome + "_formas")
+	# no editor de cubinhos: Bem lisa no Palco
+	ir_para("Peças")
+	for i3 in 10:
+		await get_tree().process_frame
+	if pecas and g:
+		pecas.call("_abrir", str(projeto.pecas["guerreiro"]))
+		await get_tree().process_frame
+		var o: OptionButton = pecas.get("_o_lisa")
+		o.select(2)
+		o.item_selected.emit(2)
+		pecas.call("_ver_palco", true)
+		for i4 in 30:
+			await get_tree().process_frame
+		_foto("lisa_editor_palco")
 	get_tree().quit()
 
 
