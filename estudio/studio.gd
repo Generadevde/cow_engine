@@ -186,6 +186,7 @@ func _ready() -> void:
 	jogar.com_painel_teste = true
 	jogar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	jogar.parou.connect(parar_jogo)
+	jogar.recomecar.connect(func() -> void: jogar.comecar(projeto, jogar.mundo_id))
 	_conteudo.add_child(jogar)
 	jogar.painel.abrir_regra.connect(func(gid: String, nid: String) -> void:
 		parar_jogo()
@@ -1585,6 +1586,9 @@ func _rodar_teste() -> void:
 		"relogio":
 			if _quadro == 10:
 				_teste_relogio()
+		"menus":
+			if _quadro == 10:
+				_teste_menus()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -4128,6 +4132,50 @@ func _teste_relogio() -> void:
 		await get_tree().process_frame
 	_foto("relogio_manha")
 	print("CHECAGEM relógio: começou às %d h, dormiu até as %d h do dia %d" % [antes, s.hora(), s.dia()])
+	parar_jogo()
+	get_tree().quit()
+
+
+## Menus prontos (COW_ESTUDIO_TESTE=menus): põe o menu inicial e o de pausa; no jogo, o inicial abre e o
+## tempo espera; fechando, anda; P abre a pausa e o tempo para de novo.
+func _teste_menus() -> void:
+	_projeto_temporario("cow_teste_menus")
+	ir_para("Telas")
+	for i in 10:
+		await get_tree().process_frame
+	telas.menu_pronto("inicio")
+	telas.menu_pronto("pausa")
+	testar()
+	for i in 30:
+		await get_tree().process_frame
+	var s := jogar.sim
+	var t0 := s.tempo
+	for i in 20:
+		await get_tree().process_frame
+	_foto("menu_inicial")
+	var parado := is_equal_approx(s.tempo, t0)
+	s.telas_abertas.clear()
+	for i in 20:
+		await get_tree().process_frame
+	var andou := s.tempo > t0 + 0.1
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_P
+	ev.physical_keycode = KEY_P
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	for i in 3:
+		await get_tree().process_frame
+	var solta := InputEventKey.new()
+	solta.keycode = KEY_P
+	solta.physical_keycode = KEY_P
+	Input.parse_input_event(solta)
+	for i in 20:
+		await get_tree().process_frame
+	_foto("menu_pausa")
+	var t1 := s.tempo
+	for i in 15:
+		await get_tree().process_frame
+	print("CHECAGEM menus: inicial segura o tempo = %s; fechou e andou = %s; pausa aberta = %s; pausa segura o tempo = %s" % [str(parado), str(andou), str(not s.telas_abertas.is_empty()), str(is_equal_approx(s.tempo, t1))])
 	parar_jogo()
 	get_tree().quit()
 

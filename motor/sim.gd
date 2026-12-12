@@ -74,6 +74,9 @@ var caminhos: Array = []  ## os caminhos do mundo (CowCaminho)
 var ligacoes: Array = []  ## as ligações físicas (CowLigacoes)
 var filas := {}  ## nome -> fila de turnos (CowTurnos)
 var pausados := {}  ## id -> true: parados (sem "A cada", "A cada quadro", mente, física, caminho)
+var jogo_pausado := false  ## "Pausar o jogo": o tempo não anda (menu de pausa, inventário); as telas continuam
+var velocidade_jogo := 1.0  ## "Velocidade do jogo": 0,3 = câmera lenta; 2 = rápido
+var pedido := ""  ## "sair" ou "recomecar": quem roda o jogo (Studio ou o jogo exportado) atende e limpa
 var _prox_ligacao := 1
 var _em_caminho := {}  ## id -> o estado de quem anda num caminho
 var origem_def := {}  ## id -> a posição em "Quem existe no começo" do mundo (para testar só uma parte)

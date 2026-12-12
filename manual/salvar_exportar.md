@@ -14,6 +14,9 @@ Salva sozinho a cada 20 s; Ctrl + S salva na hora; **Cópias** volta para como e
 - **Configurações** (volume, dificuldade) valem para todos os saves: {caixinha:dado.configurar} e {caixinha:dado.configuracao}.
 - Na Lógica › DADOS › "Saves deste projeto": ver e apagar os saves feitos testando.
 
+## Começar de novo e sair
+{caixinha:jog.novo_jogo} começa do zero (o mundo inicial, como na primeira vez); {caixinha:jog.sair} fecha o jogo (no Studio, para o teste). Os menus prontos de Telas já usam os dois ([[interface]]).
+
 ## Exportar
 1. **Exportar o jogo** (no menu do projeto, em cima à esquerda).
 2. Sai a pasta `Documentos/Cow Studio/exportados/<jogo>/`, com tudo o que precisa: o jogo, o motor, o programa do Godot e os atalhos `jogar.sh` (Linux) e `jogar.bat` (Windows).

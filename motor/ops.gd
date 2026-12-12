@@ -879,16 +879,48 @@ func _montar() -> void:
 		var ol: Variant = p.v("olhar para")
 		p.sim.camera["trilho"] = {"c": c, "t0": p.sim.tempo, "dur": maxf(p.n("segundos"), 0.1), "olhar": ol if ol is CowEntidade else (p.v("ponto") if p.v("ponto") is Vector3 else null), "repetir": p.v("repetir") == true}
 		return "então")
+	_op("ent.dar_nome", "Entidades", "Dar nome", "Muda o nome da entidade (o cavalo que o jogador batizou, o título que o herói ganhou). As caixinhas que acham pelo nome passam a achar pelo novo.", [["entidade", "entidade", null], ["nome", "texto", ""]], [], ">então", func(p: CowPasso) -> String:
+		var e := p.e("entidade")
+		if e:
+			e.nome = p.t("nome")
+			p.sim.mudados[e.id] = true
+		return "então")
+	_op("esp.virar_para", "Espaço", "Virar para", "Vira a entidade de frente para outra (o NPC olha para quem fala com ele, a torre mira o inimigo) ou para um ponto.", [["entidade", "entidade", null], ["para quem", "entidade", null], ["ponto", "ponto", null]], [["giro", "num"]], ">então", f_virar_para)
 	_op("esp.colocar", "Espaço", "Pôr em", "Põe a entidade neste lugar.", [["entidade", "entidade", null], ["ponto", "ponto", null]], [], ">então", func(p: CowPasso) -> String: p.sim.mudar(p.e("entidade"), "posicao", p.p("ponto")); return "então")
 
 	# --- Tempo ---------------------------------------------------------------------
 	_op("tmp.agora", "Tempo", "Tempo de jogo", "Quantos segundos de jogo passaram desde o começo.", [], [["segundos", "num"]], "", func(p: CowPasso) -> Variant: return p.sim.tempo)
 	_op("tmp.calendario", "Tempo", "Calendário", "Dia, hora, estação e ano de agora.", [], [["dia", "num"], ["hora", "num"], ["estação", "texto"], ["ano", "num"]], "", func(p: CowPasso) -> Variant: return {"dia": float(p.sim.dia()), "hora": float(p.sim.hora()), "estação": p.sim.estacao(), "ano": float(p.sim.ano())})
 	_op("tmp.ir_hora", "Tempo", "Ir até a hora", "Adianta o relógio até a próxima vez que der esta hora (dormir até as 6, esperar a noite): hoje, se ainda não passou; senão, amanhã. A luz muda na hora e as viradas de hora e de dia acontecem. As esperas e os \"A cada\" não pulam.", [["hora", "num", 6.0]], [["horas passadas", "num"]], ">então", f_ir_hora)
+	_op("tmp.pausar_jogo", "Tempo", "Pausar o jogo", "Para o tempo do jogo inteiro (menu de pausa, inventário aberto): nada anda, as mentes não pensam, as animações param; as telas e os botões continuam. Sim para pausar, não para continuar.", [["pausar", "sim_nao", true]], [], ">então", func(p: CowPasso) -> String: p.sim.jogo_pausado = p.b("pausar"); return "então")
+	_op("tmp.pausado", "Tempo", "Jogo pausado?", "Se o jogo está pausado por \"Pausar o jogo\" (para o botão de pausa alternar).", [], [["pausado", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.sim.jogo_pausado)
+	_op("tmp.velocidade", "Tempo", "Velocidade do jogo", "Deixa o jogo inteiro mais lento ou mais rápido: 0,3 = câmera lenta (o golpe final), 1 = normal, 2 = rápido. Vale até mudar de novo.", [["velocidade", "num", 1.0]], [], ">então", func(p: CowPasso) -> String: p.sim.velocidade_jogo = clampf(p.n("velocidade"), 0.0, 10.0); return "então")
+	_op("jog.sair", "Jogador", "Sair do jogo", "Fecha o jogo (no Studio, para o teste). Para o botão \"Sair\" do menu.", [], [], ">então", func(p: CowPasso) -> String: p.sim.pedido = "sair"; return "então")
+	_op("jog.novo_jogo", "Jogador", "Novo jogo", "Começa o jogo de novo do começo (o mundo inicial, como na primeira vez). Para o botão \"Novo jogo\" do menu; para continuar de onde parou, use \"Carregar o jogo\".", [], [], ">então", func(p: CowPasso) -> String: p.sim.pedido = "recomecar"; return "então")
 	_op("tmp.passar", "Tempo", "Passar horas", "Adianta o relógio tantas horas (descansar, viajar). Como \"Ir até a hora\", mas contando.", [["horas", "num", 1.0]], [], ">então", func(p: CowPasso) -> String: p.sim.adiantar_relogio(p.n("horas")); return "então")
 
 
 # --- implementações maiores --------------------------------------------------------
+
+func f_virar_para(p: CowPasso) -> String:
+	var e := p.e("entidade")
+	if e == null:
+		return "então"
+	var alvo: Variant = null
+	var quem: Variant = p.v("para quem")
+	if quem is CowEntidade and (quem as CowEntidade).viva:
+		alvo = (quem as CowEntidade).props.get("posicao")
+	elif p.ligada("ponto") or p.v("ponto") != null:
+		alvo = p.p("ponto")
+	var pe: Variant = e.props.get("posicao")
+	if alvo is Vector3 and pe is Vector3:
+		var d: Vector3 = (alvo as Vector3) - (pe as Vector3)
+		if Vector2(d.x, d.z).length() > 0.001:
+			var g := fposmod(rad_to_deg(atan2(d.x, d.z)), 360.0)
+			p.sim.mudar(e, "giro", g)
+			p.sai("giro", g)
+	return "então"
+
 
 func f_ir_hora(p: CowPasso) -> String:
 	var hpd := float(p.sim.projeto.calendario["horas_por_dia"])

@@ -1,7 +1,8 @@
 class_name CowClima
 ## Climas: chuva, neve, neblina, tempestade... Cada clima é luz e ar (cor da luz, névoa, efeito no ar), um
 ## som de fundo e quanto tempo dura (horas do jogo). Cada bioma diz quais acontecem nele e com que chance
-## ("climas": [{"clima", "chance"}], clima "" = tempo limpo); nos lugares sem bioma vale a lista do Mundo.
+## ("climas": [{"clima", "chance", "estacoes"}], clima "" = tempo limpo; "estacoes" = "Inverno, Outono": só
+## nessas estações, vazio = em todas); nos lugares sem bioma vale a lista do Mundo.
 ## O jogo sorteia o próximo quando o de agora acaba, ou quando quem a câmera segue vai para onde ele
 ## não acontece. As regras mandam com "Mudar clima" e ficam sabendo com "Ao mudar o clima".
 ##
@@ -58,15 +59,30 @@ static func chances_aqui(sim: CowSim) -> Array:
 	return sim.projeto.mundos.get(sim.mundo_id, {}).get("climas", [])
 
 
-## Um clima da lista, pela chance de cada um ("" = limpo).
+## Se esta linha da lista vale na estação de agora ("estacoes" vazio = todas).
+static func na_estacao(sim: CowSim, c: Dictionary) -> bool:
+	var est := str(c.get("estacoes", "")).strip_edges()
+	if est == "":
+		return true
+	var agora := Catalogo.simples(sim.estacao())
+	for e: String in est.split(","):
+		if Catalogo.simples(e.strip_edges()) == agora:
+			return true
+	return false
+
+
+## Um clima da lista, pela chance de cada um ("" = limpo), só os desta estação.
 static func sortear(sim: CowSim, lista: Array) -> String:
 	var total := 0.0
 	for c: Dictionary in lista:
-		total += maxf(float(c.get("chance", 1.0)), 0.0)
+		if na_estacao(sim, c):
+			total += maxf(float(c.get("chance", 1.0)), 0.0)
 	if total <= 0.0:
 		return ""
 	var x := sim.rng.randf() * total
 	for c2: Dictionary in lista:
+		if not na_estacao(sim, c2):
+			continue
 		x -= maxf(float(c2.get("chance", 1.0)), 0.0)
 		if x <= 0.0:
 			return achar(sim.projeto, str(c2.get("clima", "")))
@@ -78,7 +94,7 @@ static func pode(sim: CowSim, lista: Array, id: String) -> bool:
 	if id == "":
 		return true
 	for c: Dictionary in lista:
-		if achar(sim.projeto, str(c.get("clima", ""))) == id and float(c.get("chance", 1.0)) > 0.0:
+		if achar(sim.projeto, str(c.get("clima", ""))) == id and float(c.get("chance", 1.0)) > 0.0 and na_estacao(sim, c):
 			return true
 	return false
 

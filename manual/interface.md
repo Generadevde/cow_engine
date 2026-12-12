@@ -28,7 +28,9 @@ O elemento **Tabela** mostra uma lista em colunas: comércio, ranking, NPCs, est
 - No jogo, clicar no título ordena (de novo, ao contrário), a roda rola e clicar numa linha faz a interação **Ao clicar** (o evento traz o item e a posição).
 
 ## Menus
-"Segura os cliques" (o jogo não recebe o clique), "Começa aberta (HUD)", "Cancelar fecha esta tela". Setas e controle andam pelos botões. {caixinha:ui.abrir}, {caixinha:ui.fechar}, {caixinha:ui.alternar}, {caixinha:ui.aberta}.
+**Tela pronta: menu de pausa** (P abre e fecha, com Continuar, Salvar, Novo jogo e Sair) e **Tela pronta: menu inicial** (abre no começo, com Novo jogo, Continuar e Sair): a tela e as regras dela (no Mundo), para mudar à vontade.
+
+"Segura os cliques" (o jogo não recebe o clique), "Começa aberta (HUD)", "Cancelar fecha esta tela", **"Pausa o jogo enquanto aberta"** (menu, inventário, mapa: o tempo para). Um botão também pode **Pausar ou continuar o jogo**, **Novo jogo** e **Sair do jogo**; nas regras, {caixinha:tmp.pausar_jogo}, {caixinha:tmp.pausado}, {caixinha:jog.novo_jogo} e {caixinha:jog.sair}. Setas e controle andam pelos botões. {caixinha:ui.abrir}, {caixinha:ui.fechar}, {caixinha:ui.alternar}, {caixinha:ui.aberta}.
 
 ## Telas em cima das coisas
 **No mundo, em cima das entidades**: a vida em cima de cada inimigo, o nome dos NPCs, o ícone de missão.

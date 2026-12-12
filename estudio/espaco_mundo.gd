@@ -1206,6 +1206,11 @@ func _lista_climas(dono: Dictionary, chave: String, titulo: String, dica: String
 			c["chance"] = x
 			mudou.emit())
 		h.add_child(sp)
+		var le := CowPainelModelo._campo_texto(str(c.get("estacoes", "")), func(t: String) -> void:
+			c["estacoes"] = t.strip_edges()
+			mudou.emit(), 70, "Só nestas estações (\"Inverno\", ou \"Outono, Inverno\"); vazio = em todas. As estações ficam em Lógica › Mundo (o jogo todo) › Tempo do jogo.")
+		le.placeholder_text = "todas"
+		h.add_child(le)
 		var bx := CowTema.botao("×", "")
 		bx.pressed.connect(func() -> void:
 			lista.remove_at(i)

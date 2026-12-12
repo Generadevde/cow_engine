@@ -1313,6 +1313,12 @@ func _acao(clique: Dictionary, el: Dictionary, tela: Dictionary, slot: int, item
 				sim.telas_abertas.erase(id)
 			else:
 				sim.telas_abertas[id] = true
+		"pausar":
+			sim.jogo_pausado = not sim.jogo_pausado
+		"sair":
+			sim.pedido = "sair"
+		"novo_jogo":
+			sim.pedido = "recomecar"
 
 
 ## A foto da peça de um item para a casinha: o "icone" com o nome de uma peça, ou (sem ícone) a peça

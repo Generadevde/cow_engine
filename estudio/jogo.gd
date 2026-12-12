@@ -31,6 +31,7 @@ func _ready() -> void:
 	jogar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(jogar)
 	jogar.parou.connect(_esc)
+	jogar.recomecar.connect(func() -> void: jogar.comecar(p, p.mundo_inicial))
 	jogar.comecar(p, p.mundo_inicial)
 	_aviso = CowTema.rotulo("", 18, CowTema.AMBAR)
 	_aviso.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)

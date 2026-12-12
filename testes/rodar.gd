@@ -30,6 +30,7 @@ func _init() -> void:
 	_teste_carimbo_ligado()
 	_teste_rocha()
 	_teste_relogio()
+	_teste_varredura()
 	_teste_construcao()
 	_teste_volumes()
 	_teste_desfazer_geral()
@@ -879,6 +880,50 @@ func _teste_relogio() -> void:
 	_ok(float(c.props.get("esperou", 0.0)) == 1.0, "relógio: a espera terminou no tempo dela")
 	var sv := CowSalvar.foto(s)
 	_ok(sv.has("relogio") and float(sv["relogio"]) > 0.0, "relógio: o save guarda o adiantamento")
+
+
+## O que a varredura achou faltando: clima por estação, virar para alguém, pausar, câmera lenta, sair e
+## novo jogo.
+func _teste_varredura() -> void:
+	var p := CowProjeto.new()
+	p.calendario["segundos_por_hora"] = 1.0
+	p.calendario["dias_por_estacao"] = 1
+	p.climas["neve"] = CowClima.novo("neve", "Neve")
+	var wid := "w"
+	p.mundos[wid] = {"id": wid, "nome": "W", "entidades": [], "climas": [{"clima": "", "chance": 1.0}, {"clima": "neve", "chance": 1000.0, "estacoes": "Inverno"}]}
+	p.mundo_inicial = wid
+	var s := CowSim.new(p)
+	var neve_fora := 0
+	for i in 40:
+		if CowClima.sortear(s, p.mundos[wid]["climas"]) == "neve":
+			neve_fora += 1
+	s.adiantar_relogio(24.0 * 3.0)  # dia 4: inverno (1 dia por estação)
+	var neve_inverno := 0
+	for i in 40:
+		if CowClima.sortear(s, p.mundos[wid]["climas"]) == "neve":
+			neve_inverno += 1
+	_ok(s.estacao() == "Inverno" and neve_fora == 0 and neve_inverno > 30, "clima por estação: neve só no inverno (%d fora, %d no inverno)" % [neve_fora, neve_inverno])
+	# caixinhas: virar para, pausar, velocidade, sair, novo jogo
+	var m := CowProjeto.novo_modelo_vazio("npc", "NPC")
+	m["regras"] = ["r"]
+	p.modelos["npc"] = m
+	var g := CowGrafo.new()
+	g.id = "r"
+	var nasce := g.novo_no("ev.nascer")
+	var vira := g.novo_no("esp.virar_para", {"ponto": Vector3(10, 0, 0)})
+	var pausa := g.novo_no("tmp.pausar_jogo", {"pausar": true})
+	var lento := g.novo_no("tmp.velocidade", {"velocidade": 0.3})
+	var novo := g.novo_no("jog.novo_jogo")
+	g.ligar(nasce, "então", vira, ">")
+	g.ligar(vira, "então", pausa, ">")
+	g.ligar(pausa, "então", lento, ">")
+	g.ligar(lento, "então", novo, ">")
+	p.regras["r"] = g
+	var s2 := CowSim.new(p)
+	var n := s2.criar("npc", {"posicao": Vector3.ZERO})
+	s2.avancar(0.1)
+	_ok(absf(float(n.props.get("giro", 0.0)) - 90.0) < 0.5, "virar para: olha para o ponto (giro %.0f)" % float(n.props.get("giro", 0.0)))
+	_ok(s2.jogo_pausado and is_equal_approx(s2.velocidade_jogo, 0.3) and s2.pedido == "recomecar", "pausar o jogo, câmera lenta e novo jogo chegam em quem roda o jogo")
 
 
 func _teste_construcao() -> void:

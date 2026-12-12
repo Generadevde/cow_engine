@@ -10,7 +10,7 @@
 3. Arrastar pinta o bioma. **Gerar o mundo com os biomas** cria a regra e gera.
 
 ## Clima
-Em Biomas › **Climas do projeto**: "Começar com 4 climas de exemplo" (Chuva, Neve caindo, Neblina, Tempestade). Cada bioma tem "Climas aqui", cada um com uma chance. No jogo o clima muda sozinho; {caixinha:fx.clima}, {caixinha:fx.clima_agora} e {caixinha:ev.clima} nas regras.
+Em Biomas › **Climas do projeto**: "Começar com 4 climas de exemplo" (Chuva, Neve caindo, Neblina, Tempestade). Cada bioma tem "Climas aqui", cada um com uma chance e, se quiser, **só nestas estações** ("Inverno": neve só no inverno; vazio = em todas). No jogo o clima muda sozinho; {caixinha:fx.clima}, {caixinha:fx.clima_agora} e {caixinha:ev.clima} nas regras.
 
 ## Água, rios e lava
 Em **Pintar o chão**, com Água escolhida: "Água e líquidos". "Começar com 4 líquidos de exemplo" (Rio com correnteza, Pântano, Lava que brilha, Mar agitado). Cada um: cor, ondas, rapidez, correnteza, reflexo, brilho próprio, espuma e propriedades suas (a lava tem `dano`: {caixinha:ter.valor_liquido}).

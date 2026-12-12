@@ -4,6 +4,7 @@ extends Control
 ## espaço Lógica. Esc ou "Parar" volta para onde você estava.
 
 signal parou
+signal recomecar  ## o jogo pediu "Novo jogo" (caixinha ou botão de tela)
 
 var projeto: CowProjeto
 var sim: CowSim
@@ -433,8 +434,16 @@ func _process(delta: float) -> void:
 		sim.definir_teclas(_apertadas)
 	_controle_e_mouse(segura)
 	var t0 := Time.get_ticks_usec()
-	if not pausado:
-		sim.avancar(minf(delta, 0.1) * velocidade)
+	if not pausado and not sim.jogo_pausado and not _tela_que_pausa():
+		sim.avancar(minf(delta, 0.1) * velocidade * clampf(sim.velocidade_jogo, 0.0, 10.0))
+	if sim.pedido != "":
+		var ped := sim.pedido
+		sim.pedido = ""
+		if ped == "sair":
+			parou.emit()
+		elif ped == "recomecar":
+			recomecar.emit()
+		return
 	if painel:
 		painel.medir(delta, (Time.get_ticks_usec() - t0) / 1000.0)
 	# o chão mudou pelas regras (cavar, construir terreno...): refaz a malha, no máximo 10 vezes por segundo
@@ -876,3 +885,11 @@ func _desenhar_marcas() -> void:
 func _tela(p: Vector3) -> Vector2:
 	var y := vista.terreno.altura_em(p.x, p.z) if vista.terreno else 0.0
 	return vista.posicao_na_tela(Vector3(p.x, y + p.y, p.z))
+
+
+## Alguma tela aberta com "Pausa o jogo enquanto aberta" (menu, inventário)?
+func _tela_que_pausa() -> bool:
+	for id: String in sim.telas_abertas:
+		if bool(projeto.telas.get(id, {}).get("pausa", false)):
+			return true
+	return false

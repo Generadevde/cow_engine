@@ -28,6 +28,10 @@ O comportamento que ganha vira o **estado** da entidade. Faça uma regra com {ca
 - {caixinha:ev.interagir}: o jogador apertou E perto dele (começar uma conversa: [[dialogos]]).
 - {caixinha:ia.lembrar}, {caixinha:ia.relacao}, {caixinha:ia.mudar_relacao}: ele lembra de quem bateu nele e passa a não gostar.
 
+## Olhar para quem fala e ter nome
+- {caixinha:esp.virar_para}: o NPC vira de frente para o jogador (ou para um ponto). Bom antes de {caixinha:conv.iniciar}.
+- {caixinha:ent.dar_nome}: muda o nome (o cavalo que o jogador batizou, o título "Ferreiro da Vila").
+
 ## Testar
 No Testar, **F3** mostra em cima de cada um o que está fazendo e as três maiores notas. **F4** › Inspecionar mostra a mente de quem você clicar.
 

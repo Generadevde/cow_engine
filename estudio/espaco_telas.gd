@@ -851,6 +851,81 @@ func _botao_fontes() -> void:
 	var bc := CowTema.botao("Tela pronta: criação de personagem", "Uma tela nova com retrato que gira, nome, seletores (corpo, cores, cabeça, classe, origem, poder), atributos com pontos e botão de começar. Tudo nela se muda ou apaga.")
 	bc.pressed.connect(criacao_pronta)
 	_dir.add_child(bc)
+	var bp := CowTema.botao("Tela pronta: menu de pausa", "A tela \"Pausa\" (P abre e fecha; o jogo para enquanto ela está aberta) com Continuar, Salvar, Novo jogo e Sair")
+	bp.pressed.connect(func() -> void: menu_pronto("pausa"))
+	_dir.add_child(bp)
+	var bi := CowTema.botao("Tela pronta: menu inicial", "A tela que abre no começo (o jogo espera) com o nome do jogo, Novo jogo, Continuar (o último save) e Sair")
+	bi.pressed.connect(func() -> void: menu_pronto("inicio"))
+	_dir.add_child(bi)
+
+
+## Menus prontos ("pausa" ou "inicio"): a tela, os botões e as regras que ela precisa (no Mundo). Tudo
+## comum: dá para mudar ou apagar.
+func menu_pronto(qual: String) -> void:
+	var pausa := qual == "pausa"
+	var id := CowProjeto.id_de("Pausa" if pausa else "Menu inicial", projeto.telas)
+	var t := CowTela.nova(id, "Pausa" if pausa else "Menu inicial")
+	t["comeca_aberta"] = not pausa
+	t["bloqueia"] = true
+	t["pausa"] = true
+	t["fecha_ao_cancelar"] = pausa
+	t["camada"] = 50.0
+	var fundo := CowTela.elemento("painel", "fundo")
+	fundo["ancora"] = "meio"
+	fundo["pos"] = [0.0, 0.0]
+	fundo["tam"] = [2400.0, 1400.0]
+	fundo["fundo"] = "#000000b0" if pausa else "#0b0d10f2"
+	t["elementos"].append(fundo)
+	var titulo := CowTela.elemento("texto", "titulo")
+	titulo["ancora"] = "meio"
+	titulo["pos"] = [0.0, -170.0]
+	titulo["tam"] = [700.0, 80.0]
+	titulo["texto"] = "Pausado" if pausa else projeto.nome
+	titulo["fonte"] = 54.0
+	titulo["alinhar"] = "meio"
+	titulo["cor"] = "#f2b84b"
+	t["elementos"].append(titulo)
+	var botoes: Array = [["continuar", "Continuar", {"acao": "fechar", "alvo": ""}], ["salvar", "Salvar", {"acao": "evento", "alvo": "salvar_menu"}], ["novo", "Novo jogo", {"acao": "novo_jogo", "alvo": ""}], ["sair", "Sair", {"acao": "sair", "alvo": ""}]] if pausa \
+		else [["novo", "Novo jogo", {"acao": "fechar", "alvo": ""}], ["continuar", "Continuar", {"acao": "evento", "alvo": "continuar_menu"}], ["sair", "Sair", {"acao": "sair", "alvo": ""}]]
+	for i in botoes.size():
+		var b := CowTela.elemento("botao", str(botoes[i][0]))
+		b["ancora"] = "meio"
+		b["pos"] = [0.0, -60.0 + i * 70.0]
+		b["tam"] = [320.0, 56.0]
+		b["texto"] = str(botoes[i][1])
+		b["fonte"] = 24.0
+		b["alinhar"] = "meio"
+		b["clique"] = botoes[i][2]
+		t["elementos"].append(b)
+	projeto.telas[id] = t
+	# as regras, no Mundo: a tecla P (pausa); salvar e continuar pelo save "automático"
+	var mundo: Dictionary = projeto.modelos.get(CowProjeto.MUNDO, {})
+	var g := CowGrafo.new()
+	g.id = CowProjeto.id_de("menu_pausa" if pausa else "menu_inicial", projeto.regras)
+	g.nome = "Menu de pausa" if pausa else "Menu inicial"
+	if pausa:
+		g.descricao = "P abre e fecha a pausa; Salvar grava no save \"automático\"."
+		var tc := g.novo_no("ev.tecla", {"tecla": "P"}, Vector2(40, 40))
+		var alt := g.novo_no("ui.alternar", {"tela": str(t["nome"])}, Vector2(300, 40))
+		g.ligar(tc, "então", alt, ">")
+		var rs := g.novo_no("ev.receber", {"evento": "salvar_menu"}, Vector2(40, 200))
+		var sv := g.novo_no("dado.salvar_jogo", {"espaço": "automático"}, Vector2(300, 200))
+		var av := g.novo_no("ui.aviso", {"texto": "Jogo salvo"}, Vector2(560, 200))
+		g.ligar(rs, "então", sv, ">")
+		g.ligar(sv, "salvou", av, ">")
+	else:
+		g.descricao = "Continuar carrega o save \"automático\" (se não tem, começa do zero) e fecha o menu."
+		var rc := g.novo_no("ev.receber", {"evento": "continuar_menu"}, Vector2(40, 40))
+		var fe := g.novo_no("ui.fechar", {"tela": str(t["nome"])}, Vector2(300, 40))
+		var ca := g.novo_no("dado.carregar_jogo", {"espaço": "automático"}, Vector2(560, 40))
+		g.ligar(rc, "então", fe, ">")
+		g.ligar(fe, "então", ca, ">")
+	projeto.regras[g.id] = g
+	if not mundo.is_empty():
+		(mundo.get("regras", []) as Array).append(g.id)
+	mudou.emit()
+	escolher_recurso("telas", id)
+	recado.emit(("Menu de pausa posto: P abre e fecha, e o jogo para enquanto ele está aberto. A regra \"Menu de pausa\" fica no Mundo." if pausa else "Menu inicial posto: abre no começo e o jogo espera. A regra \"Menu inicial\" (Continuar) fica no Mundo.") + " Mude à vontade.")
 
 
 ## O modelo que a câmera segue (o do jogador): o que tem uma caixinha "Câmera seguir" nas regras.
@@ -958,6 +1033,14 @@ func _painel_tela_conteudo() -> void:
 			mudou.emit()
 			_painel_tela())
 		_dir.add_child(cb)
+		var cpz := CheckBox.new()
+		cpz.text = "Pausa o jogo enquanto aberta"
+		cpz.tooltip_text = "Menu de pausa, inventário, mapa: com ela aberta o tempo do jogo para (nada anda); fechou, continua"
+		cpz.button_pressed = bool(t.get("pausa", false))
+		cpz.toggled.connect(func(on: bool) -> void:
+			t["pausa"] = on
+			mudou.emit())
+		_dir.add_child(cpz)
 		if bool(t.get("bloqueia", false)):
 			var cc := CheckBox.new()
 			cc.text = "Cancelar fecha esta tela"
@@ -1203,13 +1286,13 @@ func _painel_tela_conteudo() -> void:
 		if not el.has(_interacao) or not (el[_interacao] is Dictionary):
 			el[_interacao] = {"acao": "", "alvo": ""}
 		var cl: Dictionary = el[_interacao]
-		_opcoes("Faz", ["Nada", "Avisa um evento", "Abre uma tela", "Fecha uma tela", "Abre ou fecha"], ["", "evento", "abrir", "fechar", "alternar"], str(cl.get("acao", "")), func(x: String) -> void:
+		_opcoes("Faz", ["Nada", "Avisa um evento", "Abre uma tela", "Fecha uma tela", "Abre ou fecha", "Pausa ou continua o jogo", "Novo jogo", "Sai do jogo"], ["", "evento", "abrir", "fechar", "alternar", "pausar", "novo_jogo", "sair"], str(cl.get("acao", "")), func(x: String) -> void:
 			cl["acao"] = x
 			mudou.emit()
 			_painel_tela())
 		if _interacao == "segurar" and str(cl.get("acao", "")) != "":
 			_campo("Segurar (s)", str(cl.get("segundos", 0.6)), func(x: String) -> void: cl["segundos"] = maxf(x.to_float(), 0.1), "Quanto tempo apertado até acontecer")
-		if str(cl.get("acao", "")) != "":
+		if str(cl.get("acao", "")) in ["evento", "abrir", "fechar", "alternar"]:
 			_campo("Qual", str(cl.get("alvo", "")), func(x: String) -> void: cl["alvo"] = x, "O nome do evento (as regras usam \"Ao receber evento\"; numa grade vem o item e a posição) ou da tela")
 		var nomes_sons := [""]
 		for ks: String in projeto.sons:
