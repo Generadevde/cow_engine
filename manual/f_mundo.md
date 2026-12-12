@@ -3,7 +3,7 @@
 @grupo Ferramentas
 @ordem 6
 @espaco Mundo
-@palavras mundo, editor de mundo, mapa, terreno, ferramentas, camadas, vista, regras do chão, máscaras, estilo, cor da cena, vento, molhado, qualidade
+@palavras o que tem no mundo, lista do mundo, hierarquia, procurar entidade, mundo, editor de mundo, mapa, terreno, ferramentas, camadas, vista, regras do chão, máscaras, estilo, cor da cena, vento, molhado, qualidade
 
 ## Mundos
 O seletor em cima à esquerda escolhe o mundo; **+ Mundo** cria outro; **Começa aqui** marca o do começo. Com nada escolhido, à direita: o nome, quantas coisas há, **TAMANHO DO CHÃO** e **Fazer este mundo aberto**.
@@ -29,6 +29,9 @@ O seletor em cima à esquerda escolhe o mundo; **+ Mundo** cria outro; **Começa
 
 ## Biomas e climas
 Cada bioma e cada clima têm luz, névoa, efeito no ar, **vento** e **Cor da cena** (exposição, temperatura, saturação, contraste, vinheta, névoa baixa). O clima tem também **Molhado**: o chão escurece e a água ganha os anéis das gotas.
+
+## O que tem no mundo
+Na coluna das ferramentas, embaixo: **O que tem no mundo** lista tudo o que está neste mundo, por modelo, com quantos ("Pinheiro (21)"). **Procurar** acha pelo nome ou pelo modelo. Clique numa coisa: ela fica escolhida (o inspetor abre à direita) e a vista vai até ela. No mundo aberto, a lista mostra as regiões carregadas no editor.
 
 ## Camadas
 Terreno, Vegetação, Construções, Objetos, Criaturas, Efeitos, Regiões e as suas: esconder ou travar.

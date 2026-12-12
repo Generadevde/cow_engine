@@ -1569,6 +1569,9 @@ func _rodar_teste() -> void:
 		"arrasto_anim":
 			if _quadro == 10:
 				_teste_arrasto_anim()
+		"lista_mundo":
+			if _quadro == 10:
+				_teste_lista_mundo()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -3853,6 +3856,44 @@ func _teste_arrasto_anim() -> void:
 		print("CHECAGEM arrasto giro %.0f: pegou %s; o mouse andou (%.0f, %.0f), o ponto andou (%.0f, %.0f) px; segue = %s; o jeito velho seguiria = %s" % [giro, str(hit.get("parte", "nada")), rumo.x * 40.0, rumo.y * 40.0, andou.x, andou.y, str(andou.dot(rumo) > 20.0), str(velho)])
 		_foto("arrasto_giro_%d" % int(giro))
 		animacao._por("giro", Vector3.ZERO)
+	get_tree().quit()
+
+
+## Mundo (COW_ESTUDIO_TESTE=lista_mundo): "O que tem no mundo" aberto, procurando e escolhendo uma coisa.
+func _teste_lista_mundo() -> void:
+	_projeto_temporario("cow_teste_lista")
+	ir_para("Mundo")
+	for i in 15:
+		await get_tree().process_frame
+	var caixa: VBoxContainer = mundo.get("_caixa_lista")
+	caixa.visible = true
+	mundo.call("_montar_lista")
+	for i in 5:
+		await get_tree().process_frame
+	var rol := caixa.get_parent()
+	while rol and not (rol is ScrollContainer):
+		rol = rol.get_parent()
+	if rol:
+		(rol as ScrollContainer).ensure_control_visible(caixa)
+	for i in 3:
+		await get_tree().process_frame
+	_foto("lista_mundo_aberta")
+	var ents: Array = mundo.call("_entidades")
+	var alvo := -1
+	for i in ents.size():
+		if str(projeto.resolver_modelo(str(ents[i].get("modelo", "")))).contains("pinheiro") or str(ents[i].get("modelo", "")).contains("pinheiro"):
+			alvo = i
+	if alvo < 0:
+		alvo = ents.size() - 1
+	mundo.set("_lista_busca", "pinh")
+	mundo.call("ir_ate_entidade", alvo)
+	for i in 30:
+		await get_tree().process_frame
+	_foto("lista_mundo_escolhida")
+	var grupos := {}
+	for e: Dictionary in ents:
+		grupos[projeto.resolver_modelo(str(e.get("modelo", "")))] = true
+	print("CHECAGEM lista do mundo: %d coisas em %d modelos; escolhida %d; a vista foi até ela = %s" % [ents.size(), grupos.size(), int(mundo.get("_escolhido")), str(Vector2(mundo.vista.alvo.x, mundo.vista.alvo.z).distance_to(Vector2((ents[alvo]["props"]["posicao"] as Vector3).x, (ents[alvo]["props"]["posicao"] as Vector3).z)) < 0.5)])
 	get_tree().quit()
 
 

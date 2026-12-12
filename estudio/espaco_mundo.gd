@@ -124,6 +124,11 @@ var ver_ar_bioma := false
 var clima_previa := ""  ## o clima que aparece na vista (só no editor)
 var liquido_id := ""  ## o líquido que "Pintar o chão" põe na água ("" = água comum)
 var _busca_carimbar := ""
+var _caixa_lista: VBoxContainer  ## "O que tem no mundo" (por modelo, com busca)
+var _lista_busca := ""
+var _lista_abertos := {}  ## modelo -> aberto na lista
+var _lista_marca := -1  ## quantas coisas havia quando a lista foi montada (mudou: monta de novo)
+var _lista_escolhido := -2
 var _recentes_carimbar: Array = []
 
 
@@ -165,6 +170,10 @@ func _ready() -> void:
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	ev.add_child(sp)
+	var dl := CowTema.dobravel("O que tem no mundo")
+	(dl[0] as Control).tooltip_text = "Tudo o que está neste mundo, por modelo: clique para escolher e ir até a coisa"
+	ev.add_child(dl[0])
+	_caixa_lista = dl[1]
 	var dc := CowTema.dobravel("Camadas")
 	ev.add_child(dc[0])
 	_caixa_camadas = dc[1]
@@ -1390,6 +1399,8 @@ func _process(delta: float) -> void:
 		_cmh_previa = fposmod(_cmh_previa + delta * _cmh_vel, maxf(L, 0.01)) if L > 0.0 else -1.0
 		_sobre.queue_redraw()
 	_sobre.queue_redraw()
+	if _caixa_lista and _caixa_lista.is_visible_in_tree() and (_entidades().size() != _lista_marca or _escolhido != _lista_escolhido):
+		_montar_lista()
 	_t_malha -= delta
 	if _malha_suja and _t_malha <= 0.0:
 		_t_malha = 0.08
@@ -1670,6 +1681,111 @@ func _montar_camadas(pai: VBoxContainer) -> void:
 			mudou.emit())
 	hn.add_child(b)
 	pai.add_child(hn)
+
+
+# --- o que tem no mundo ----------------------------------------------------------------------
+
+## A lista do que está no mundo, por modelo (com quantas), com busca pelo nome ou modelo. Clicar numa
+## coisa escolhe ela (ferramenta Escolher) e leva a vista até lá; clicar no modelo abre e fecha.
+func _montar_lista() -> void:
+	if _caixa_lista == null or projeto == null or not projeto.mundos.has(mundo_id):
+		return
+	var ents := _entidades()
+	_lista_marca = ents.size()
+	_lista_escolhido = _escolhido
+	for c in _caixa_lista.get_children():
+		_caixa_lista.remove_child(c)
+		c.queue_free()
+	var busca := LineEdit.new()
+	busca.placeholder_text = "Procurar (nome ou modelo)…"
+	busca.text = _lista_busca
+	busca.clear_button_enabled = true
+	busca.text_changed.connect(func(t: String) -> void:
+		_lista_busca = t
+		_montar_lista.call_deferred())
+	_caixa_lista.add_child(busca)
+	if _lista_busca != "":
+		busca.call_deferred("grab_focus")
+		busca.call_deferred("set_caret_column", _lista_busca.length())
+	var grupos := {}  ## modelo -> [índices]
+	var q := Catalogo.simples(_lista_busca) if _lista_busca != "" else ""
+	for i in ents.size():
+		var e: Dictionary = ents[i]
+		var mid := projeto.resolver_modelo(str(e.get("modelo", "")))
+		var nome_m := str(projeto.modelos.get(mid, {}).get("nome", mid))
+		if q != "" and not Catalogo.simples(nome_m).contains(q) and not Catalogo.simples(str(e.get("nome", ""))).contains(q) and not Catalogo.simples(mid).contains(q):
+			continue
+		if not grupos.has(mid):
+			grupos[mid] = []
+		(grupos[mid] as Array).append(i)
+	if grupos.is_empty():
+		_caixa_lista.add_child(CowTema.rotulo("nada" if q != "" else "o mundo está vazio", 12, CowTema.APAGADO))
+		return
+	var rolar := ScrollContainer.new()
+	rolar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rolar.custom_minimum_size.y = 240
+	_caixa_lista.add_child(rolar)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 0)
+	rolar.add_child(v)
+	var ids := grupos.keys()
+	ids.sort_custom(func(a: String, b: String) -> bool: return str(projeto.modelos.get(a, {}).get("nome", a)).naturalnocasecmp_to(str(projeto.modelos.get(b, {}).get("nome", b))) < 0)
+	var alvo_linha: Control = null
+	for mid: String in ids:
+		var idx: Array = grupos[mid]
+		var tem_escolhido := idx.has(_escolhido)
+		var aberto := bool(_lista_abertos.get(mid, false)) or q != "" or tem_escolhido
+		var nome_m := str(projeto.modelos.get(mid, {}).get("nome", mid))
+		var bg := Button.new()
+		bg.flat = true
+		bg.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		bg.text = ("▾ " if aberto else "▸ ") + "%s  (%d)" % [nome_m, idx.size()]
+		bg.add_theme_font_size_override("font_size", 13)
+		bg.pressed.connect(func() -> void:
+			_lista_abertos[mid] = not aberto
+			_montar_lista.call_deferred())
+		v.add_child(bg)
+		if not aberto:
+			continue
+		var n := 0
+		for i: int in idx:
+			n += 1
+			if n > 200:
+				v.add_child(CowTema.rotulo("    … e mais %d (procure pelo nome)" % (idx.size() - 200), 12, CowTema.APAGADO))
+				break
+			var e: Dictionary = ents[i]
+			var p: Variant = e.get("props", {}).get("posicao")
+			var onde := " · %d, %d" % [roundi((p as Vector3).x), roundi((p as Vector3).z)] if p is Vector3 else ""
+			var oculta := not bool(_camada_info(camada_de(e)).get("visivel", true))
+			var b := Button.new()
+			b.flat = i != _escolhido
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.text = "    %s%s%s" % [str(e.get("nome", "")) if str(e.get("nome", "")) != "" else "%s %d" % [nome_m, n], onde, "  (escondida)" if oculta else ""]
+			b.add_theme_font_size_override("font_size", 12)
+			b.tooltip_text = "Escolher e ir até ela (F também vai)"
+			var qual := i
+			b.pressed.connect(func() -> void: ir_ate_entidade(qual))
+			v.add_child(b)
+			if i == _escolhido:
+				alvo_linha = b
+	if alvo_linha:
+		rolar.ensure_control_visible.call_deferred(alvo_linha)
+
+
+## Escolhe uma coisa do mundo (pelo índice) e leva a vista até ela.
+func ir_ate_entidade(i: int) -> void:
+	if i < 0 or i >= _entidades().size():
+		return
+	if ferramenta != F.ESCOLHER:
+		escolher_ferramenta(F.ESCOLHER)
+	_escolhido = i
+	var p0: Variant = _entidades()[i].get("props", {}).get("posicao")
+	if p0 is Vector3:
+		vista.alvo = Vector3(p0.x, 0, p0.z)
+		vista.zoom_alvo = minf(vista.zoom_alvo, 20.0)
+	_sincronizar()
+	_mostrar_dir()
 
 
 # --- área marcada -------------------------------------------------------------------
