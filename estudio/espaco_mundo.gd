@@ -3578,11 +3578,76 @@ func _painel_aberto(w: Dictionary) -> void:
 		w["aberto"]["comeco"] = [ce.x, ce.y]
 		mudou.emit()
 		_mostrar_dir())
+	_painel_limite(w, c, co)
 	_dir.add_child(CowTema.explica("Andar a janela não tem Ctrl+Z (o que saiu fica guardado). Regiões novas usam a semente %d das regras de gerar. Modelos com \"Nunca dorme\" (no painel do modelo) ficam sempre carregados." % int(c.get("semente", 1))))
 	_botao_dir("Voltar a ser um mundo comum", "O chão fica só a parte que aparece aqui (as regiões guardadas não somem: ligar de novo as traz)", func() -> void:
 		CowMundoAberto.desligar(projeto, mundo_id)
 		mudou.emit()
 		_mostrar_dir())
+
+
+## O limite do mundo aberto: sem fim, ou largura × comprimento em regiões em volta do começo, com o
+## que se vê depois da beira (mar, montanhas, chão vazio). O jogador não passa da beira.
+func _painel_limite(w: Dictionary, c: Dictionary, co: Vector2i) -> void:
+	var tam := int(c["regiao"])
+	var lim := CowMundoAberto.limite_de(c)
+	_dir.add_child(CowTema.titulo("Limite do mundo"))
+	var ob := OptionButton.new()
+	ob.add_item("Sem fim (cresce para sempre)")
+	ob.add_item("Com fim (tamanho fixo)")
+	ob.select(1 if lim.has_area() else 0)
+	ob.tooltip_text = "Com fim: o mundo tem um tamanho, e ninguém passa da beira"
+	ob.item_selected.connect(func(i: int) -> void:
+		_aplicar_limite(CowMundoAberto.limite_em_volta(co, 5, 5) if i == 1 else [], str(c.get("borda", "mar"))))
+	_dir.add_child(ob)
+	if not lim.has_area():
+		return
+	var h := HBoxContainer.new()
+	var sl := SpinBox.new()
+	sl.min_value = 1
+	sl.max_value = 500
+	sl.value = lim.size.x
+	sl.tooltip_text = "Largura: quantas regiões de leste a oeste"
+	h.add_child(sl)
+	h.add_child(CowTema.rotulo("×", 13, CowTema.APAGADO))
+	var sc := SpinBox.new()
+	sc.min_value = 1
+	sc.max_value = 500
+	sc.value = lim.size.y
+	sc.tooltip_text = "Comprimento: quantas regiões de norte a sul"
+	h.add_child(sc)
+	h.add_child(CowTema.rotulo("regiões", 13, CowTema.APAGADO))
+	_dir.add_child(h)
+	_dir.add_child(CowTema.explica("= %d × %d m, das regiões %d, %d até %d, %d. O começo do jogo fica no meio." % [lim.size.x * tam, lim.size.y * tam, lim.position.x, lim.position.y, lim.end.x - 1, lim.end.y - 1]))
+	var hb := HBoxContainer.new()
+	hb.add_child(CowTema.rotulo("Depois da beira", 13, CowTema.APAGADO))
+	var obb := OptionButton.new()
+	for par: Array in CowMundoAberto.BORDAS:
+		obb.add_item(str(par[1]))
+		if str(par[0]) == str(c.get("borda", "mar")):
+			obb.select(obb.item_count - 1)
+	obb.tooltip_text = "O que se vê depois da beira: mar com praia, montanhas que sobem, ou chão vazio. Ninguém passa de qualquer jeito."
+	obb.item_selected.connect(func(i: int) -> void:
+		_aplicar_limite(w["aberto"]["limite"], str(CowMundoAberto.BORDAS[i][0])))
+	hb.add_child(obb)
+	_dir.add_child(hb)
+	_botao_dir("Mudar o tamanho", "Põe o limite em largura × comprimento regiões em volta do começo", func() -> void:
+		_aplicar_limite(CowMundoAberto.limite_em_volta(co, int(sl.value), int(sc.value)), str(c.get("borda", "mar"))))
+	_dir.add_child(CowTema.explica("O que ficar fora não se perde: fica guardado e volta se o limite crescer."))
+
+
+func _aplicar_limite(limite: Array, borda: String) -> void:
+	var w: Dictionary = projeto.mundos[mundo_id]
+	w["terreno"] = _terreno.para_json()
+	var velho: Array = (w["aberto"].get("limite", []) as Array).duplicate()
+	w["aberto"]["limite"] = limite
+	w["aberto"]["borda"] = borda
+	CowMundoAberto.editor_aplicar_limite(projeto, mundo_id, velho)
+	abrir_mundo(mundo_id)
+	mudou.emit()
+	var c := CowMundoAberto.config(w)
+	var l := CowMundoAberto.limite_de(c)
+	recado.emit("Mundo com fim: %d × %d m." % [l.size.x * int(c["regiao"]), l.size.y * int(c["regiao"])] if l.has_area() else "Mundo sem fim: cresce para todo lado.")
 
 
 func _mover_janela(para: Vector2i) -> void:
@@ -3685,6 +3750,12 @@ func _aplicar_geracao(r: Dictionary, area: Rect2, prot: Array) -> void:
 	vista.usar_terreno(_terreno)
 	_escolhido = -1
 	_terminar()
+	# mundo com fim: o que nasceu depois da beira vira a borda de novo
+	var wg: Dictionary = projeto.mundos[mundo_id]
+	if CowMundoAberto.ligado(wg) and CowMundoAberto.limite_de(CowMundoAberto.config(wg)).has_area():
+		wg["terreno"] = _terreno.para_json()
+		CowMundoAberto.editor_aplicar_limite(projeto, mundo_id, wg["aberto"]["limite"])
+		abrir_mundo(mundo_id)
 	var av: Array = r["avisos"]
 	recado.emit("Gerado em %d ms: %d coisas novas.%s" % [r["ms"], (r["entidades"] as Array).size(), "" if av.is_empty() else " Aviso: " + str(av[0]["texto"])])
 

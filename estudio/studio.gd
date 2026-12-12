@@ -1637,6 +1637,9 @@ func _rodar_teste() -> void:
 		"rocha_jogo":
 			if _quadro == 10:
 				_teste_rocha_jogo()
+		"mundo_com_fim":
+			if _quadro == 10:
+				_teste_mundo_com_fim()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -4291,6 +4294,78 @@ func _apertar_tecla(tecla: Key) -> void:
 	Input.parse_input_event(solta)
 	for i in 2:
 		await get_tree().process_frame
+
+
+## Mundo aberto com fim (COW_ESTUDIO_TESTE=mundo_com_fim), numa cópia temporária do exemplo: 3 × 3
+## regiões de 32 m com mar depois da beira; o herói anda até a beira e para; depois, montanhas.
+func _teste_mundo_com_fim() -> void:
+	_projeto_temporario("cow_teste_mundo_com_fim")
+	ir_para("Mundo")
+	for i in 15:
+		await get_tree().process_frame
+	var w: Dictionary = projeto.mundos[mundo.mundo_id]
+	w["terreno"] = (mundo.get("_terreno") as CowTerreno).para_json()
+	CowMundoAberto.ligar(projeto, mundo.mundo_id, 32, 2)
+	mundo.abrir_mundo(mundo.mundo_id)
+	for i in 5:
+		await get_tree().process_frame
+	mundo.call("_aplicar_limite", CowMundoAberto.limite_em_volta(Vector2i.ZERO, 3, 3), "mar")
+	mundo.call("_mostrar_dir")
+	mundo.vista.alvo = Vector3(0, 0, 0)
+	mundo.vista.giro = 45.0
+	mundo.vista.pular_zoom(120.0)
+	for i in 30:
+		await get_tree().process_frame
+	_foto("limite_editor")
+	testar()
+	for i in 25:
+		await get_tree().process_frame
+	var s := jogar.sim
+	var heroi: CowEntidade = s.camera.get("seguir")
+	s.mudar(heroi, "posicao", Vector3(30, 0, -30))
+	var lado := CowControles.para_o_mundo(Vector2(1, 0), float(s.camera.get("giro", 45.0)))
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_D
+	ev.physical_keycode = KEY_D
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	for i in 120:
+		await get_tree().process_frame
+	var solta := InputEventKey.new()
+	solta.keycode = KEY_D
+	solta.physical_keycode = KEY_D
+	Input.parse_input_event(solta)
+	s.camera["zoom"] = 30.0
+	for i in 30:
+		await get_tree().process_frame
+	_foto("limite_jogo_mar")
+	var p1: Vector3 = heroi.props["posicao"]
+	print("CHECAGEM mundo_com_fim: andando para %s o herói parou em x %.1f, z %.1f (beira em ±48); dentro = %s; mar do outro lado = %s" % [str(lado.snapped(Vector3.ONE * 0.01)), p1.x, p1.z, str(absf(p1.x) <= 48.0 and absf(p1.z) <= 48.0), str(s.terreno.tipo_em(60.0, p1.z) == CowTerreno.AGUA)])
+	parar_jogo()
+	for i in 10:
+		await get_tree().process_frame
+	mundo.call("_aplicar_limite", (w["aberto"]["limite"] as Array).duplicate(), "montanha")
+	testar()
+	for i in 25:
+		await get_tree().process_frame
+	s = jogar.sim
+	heroi = s.camera.get("seguir")
+	s.mudar(heroi, "posicao", Vector3(44, 0, -20))
+	s.camera["zoom"] = 40.0
+	for i in 40:
+		await get_tree().process_frame
+	_foto("limite_jogo_montanha")
+	print("CHECAGEM mundo_com_fim: montanha a 20 m da beira tem %.1f m" % s.terreno.altura_em(68.0, -20.0))
+	# de lado, olhando para a serra
+	s.mudar(heroi, "posicao", Vector3(36, 0, 0))
+	s.camera["giro"] = 270.0
+	s.camera["inclinacao"] = 18.0
+	s.camera["zoom"] = 34.0
+	for i in 40:
+		await get_tree().process_frame
+	_foto("limite_jogo_montanha_lado")
+	parar_jogo()
+	get_tree().quit()
 
 
 ## Tutoriais (COW_ESTUDIO_TESTE=tutoriais): roda a conferência de cada passo de cada desafio uma vez

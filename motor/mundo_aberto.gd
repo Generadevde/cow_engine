@@ -6,7 +6,8 @@ extends RefCounted
 ##
 ## No mundo (projeto.mundos[id]): "aberto": {"ligado", "regiao" (casas de lado, múltiplo de 32), "raio"
 ## (regiões carregadas para cada lado do meio), "centro" ([i, j]: a região do meio no editor), "comeco"
-## ([i, j]: onde o jogo começa), "semente"}. O chão do mundo ("terreno") e "entidades" são a janela que o
+## ([i, j]: onde o jogo começa), "semente", "limite" ([i0, j0, i1, j1]: as regiões de dentro, as duas
+## pontas incluídas; vazio = sem fim), "borda" ("mar", "montanha" ou "plano": o que se vê depois da beira)}. O chão do mundo ("terreno") e "entidades" são a janela que o
 ## editor está mostrando; as regiões feitas à mão fora dela ficam em "guardadas" ("i,j" -> {"terreno",
 ## "entidades"}), salvas como mundos/<id>/r_i_j.json.
 ##
@@ -18,7 +19,8 @@ extends RefCounted
 ## De onde vem uma região que entra na janela: 1) a que dormiu neste jogo; 2) a janela do editor;
 ## 3) as guardadas; 4) gerada (ou chão plano, sem regras de gerar).
 
-const PADRAO := {"ligado": false, "regiao": 64, "raio": 2, "centro": [0, 0], "comeco": [0, 0], "semente": 1}
+const PADRAO := {"ligado": false, "regiao": 64, "raio": 2, "centro": [0, 0], "comeco": [0, 0], "semente": 1, "limite": [], "borda": "mar"}
+const BORDAS := [["mar", "Mar"], ["montanha", "Montanhas"], ["plano", "Chão vazio"]]
 const TAMANHOS := [32, 64, 128]
 const MARGEM := 2  ## casas a mais em volta de uma região sendo gerada
 
@@ -85,6 +87,94 @@ static func config(w: Dictionary) -> Dictionary:
 
 static func ligado(w: Dictionary) -> bool:
 	return w.get("aberto") is Dictionary and bool(w["aberto"].get("ligado", false))
+
+
+## As regiões de dentro (o mundo com fim), ou um retângulo vazio (sem fim).
+static func limite_de(c: Dictionary) -> Rect2i:
+	var l: Variant = c.get("limite", [])
+	if not (l is Array) or (l as Array).size() < 4:
+		return Rect2i()
+	var a := Vector2i(mini(int(l[0]), int(l[2])), mini(int(l[1]), int(l[3])))
+	var b := Vector2i(maxi(int(l[0]), int(l[2])), maxi(int(l[1]), int(l[3])))
+	return Rect2i(a, b - a + Vector2i.ONE)
+
+
+## Se a região fica fora do mundo (só num mundo com fim).
+static func fora(c: Dictionary, k: Vector2i) -> bool:
+	var l := limite_de(c)
+	return l.has_area() and not l.has_point(k)
+
+
+## A área de dentro em metros (vazia = sem fim).
+static func area_de(c: Dictionary, ce: float) -> Rect2:
+	var l := limite_de(c)
+	if not l.has_area():
+		return Rect2()
+	var tam := int(c["regiao"])
+	return Rect2(canto_regiao(l.position, tam, ce), Vector2(l.size) * tam * ce)
+
+
+## Um limite de "largura" × "comprimento" regiões com a região do começo no meio.
+static func limite_em_volta(co: Vector2i, largura: int, comprimento: int) -> Array:
+	@warning_ignore("integer_division")
+	var i0 := co.x - (maxi(largura, 1) - 1) / 2
+	@warning_ignore("integer_division")
+	var j0 := co.y - (maxi(comprimento, 1) - 1) / 2
+	return [i0, j0, i0 + maxi(largura, 1) - 1, j0 + maxi(comprimento, 1) - 1]
+
+
+## O chão de uma região de fora (depois da beira), sem coisas: mar com praia, montanhas que sobem a
+## partir da beira, ou chão plano. Igual sempre (não é guardado nem gerado pelas regras).
+static func regiao_borda(projeto: CowProjeto, mid: String, k: Vector2i) -> Dictionary:
+	var w: Dictionary = projeto.mundos.get(mid, {})
+	var c := config(w)
+	var tam := int(c["regiao"])
+	var ce := float(w.get("terreno", {}).get("cel", 1.0)) if w.get("terreno") is Dictionary else 1.0
+	var area := area_de(c, ce)
+	var t := CowTerreno.novo(tam, ce)
+	t.canto = canto_regiao(k, tam, ce)
+	var tipo := str(c.get("borda", "mar"))
+	var ruido := FastNoiseLite.new()
+	ruido.seed = int(c.get("semente", 1))
+	ruido.frequency = 0.025
+	var mar := ""
+	for id: String in projeto.liquidos:
+		var lq: Variant = projeto.liquidos[id]
+		if id == "mar" or (lq is Dictionary and str(lq.get("nome", "")).to_lower().begins_with("mar")):
+			mar = id
+	for j in t.n + 1:
+		for i in t.n + 1:
+			var p := t.ponto_de(i, j)
+			var dist := _dist_fora(area, p)
+			var h := 0.0
+			if tipo == "montanha":
+				# a serra começa um pouco depois da beira (o pé não fica reto), sobe e tem picos pelo ruído
+				var pe := (ruido.get_noise_2d(p.x * 3.0 + 500.0, p.y * 3.0) * 0.5 + 0.5) * 12.0
+				var d2 := maxf(dist - pe, 0.0)
+				h = minf(d2 * 0.8, 26.0) + (ruido.get_noise_2d(p.x, p.y) * 0.5 + 0.5) * minf(d2 * 0.7, 30.0)
+			t.alturas[j * (t.n + 1) + i] = maxf(h, 0.0)
+	for j in t.n:
+		for i in t.n:
+			var p2 := t.ponto_de(i + 0.5, j + 0.5)
+			var dist2 := _dist_fora(area, p2)
+			match tipo:
+				"mar":
+					if dist2 < 2.5 * ce:
+						t.chao[j * t.n + i] = 2  # areia: a praia
+					else:
+						t.por_liquido(i, j, mar)
+				"montanha":
+					var hc := t.altura_em(p2.x, p2.y)
+					t.chao[j * t.n + i] = 6 if hc > 34.0 else (1 if hc < 2.0 else 3)  # neve no alto, pedra, terra no pé
+	return {"terreno": t.fatia(0, 0, tam), "entidades": []}
+
+
+static func _dist_fora(area: Rect2, p: Vector2) -> float:
+	if not area.has_area():
+		return 0.0
+	var dx := maxf(maxf(area.position.x - p.x, p.x - area.end.x), 0.0)
+	var dz := maxf(maxf(area.position.y - p.y, p.y - area.end.y), 0.0)
+	return Vector2(dx, dz).length()
 
 
 static func v2i(a: Variant) -> Vector2i:
@@ -191,6 +281,9 @@ func _init(s: CowSim, mid: String) -> void:
 	_of.mundo_id = mid
 	if w.get("terreno") is Dictionary:
 		_janela_editor = CowTerreno.de_json(w["terreno"])
+	# mundo com fim: ninguém passa da beira (uma parede que não se vê)
+	var area := area_de(conf, cel)
+	sim.limites = area.grow(-0.4) if area.has_area() else Rect2()
 
 
 func _notification(what: int) -> void:
@@ -285,7 +378,7 @@ func _pegar_gerada(k: Vector2i) -> Dictionary:
 
 
 func _precisa_gerar(k: Vector2i) -> bool:
-	return not _no_disco.has(k) and not tem_feita(_projeto, mundo_id, k)
+	return not _no_disco.has(k) and not tem_feita(_projeto, mundo_id, k) and not fora(conf, k)
 
 
 ## As regiões em volta da janela que vão precisar ser geradas: pede as mais perto do jogador primeiro, e
@@ -493,6 +586,12 @@ func _casa(k: Vector2i) -> Vector2i:
 
 ## A região sai da janela: o chão e as coisas dela vão para o disco, e as coisas saem da memória.
 func _dormir(k: Vector2i, ents: Array) -> void:
+	if fora(conf, k):
+		# depois da beira não tem nada para guardar: volta igual
+		sim.adormecer_lista(ents)
+		carregadas.erase(k)
+		_a_criar = _a_criar.filter(func(it: Array) -> bool: return it[0] != k)
+		return
 	var c := _casa(k)
 	var d := {"i": k.x, "j": k.y, "dormiu": sim.tempo, "terreno": sim.terreno.fatia(c.x, c.y, R), "vivas": ents.map(func(e: CowEntidade) -> Dictionary: return CowSalvar._ent_json(e))}
 	# o que ainda nem tinha entrado vai junto do jeito que estava
@@ -518,6 +617,10 @@ func _dormir(k: Vector2i, ents: Array) -> void:
 ## a região nova fica na beira da janela, longe do jogador.
 func _carregar(k: Vector2i) -> void:
 	var c := _casa(k)
+	if fora(conf, k):
+		sim.terreno.por_fatia(regiao_borda(sim.projeto, mundo_id, k).get("terreno", {}), c.x, c.y, R)
+		carregadas[k] = true
+		return
 	var d := _ler(arquivo(pasta_viva, k)) if _no_disco.has(k) else {}
 	if not d.is_empty():
 		sim.terreno.por_fatia(d.get("terreno", {}), c.x, c.y, R)
@@ -744,6 +847,14 @@ static func editor_mover(projeto: CowProjeto, mid: String, novo: Vector2i) -> in
 		else:
 			ficam.append(e)
 	for k: Vector2i in saindo:
+		if fora(c, k):
+			# fora do mundo: o chão é a borda (não guarda por cima do que já estava guardado); coisas
+			# que alguém pôs ali ficam guardadas, para voltar se o limite crescer
+			if not (saindo[k]["entidades"] as Array).is_empty():
+				var velha: Dictionary = g.get(chave(k), {"terreno": saindo[k]["terreno"], "entidades": []})
+				velha["entidades"] = (velha.get("entidades", []) as Array) + saindo[k]["entidades"]
+				g[chave(k)] = velha
+			continue
 		g[chave(k)] = saindo[k]
 	t.deslocar(canto_janela(novo, r, tam, t.cel))
 	w["aberto"]["centro"] = [novo.x, novo.y]
@@ -751,7 +862,14 @@ static func editor_mover(projeto: CowProjeto, mid: String, novo: Vector2i) -> in
 	for k: Vector2i in depois:
 		if antes.has(k):
 			continue
-		var d: Dictionary = g.get(chave(k), {})
+		var d: Dictionary = {}
+		if fora(c, k):
+			d = regiao_borda(projeto, mid, k)
+			var ret0 := ret_regiao(k, tam, t.cel)
+			var casa0 := t.casa_de(ret0.position.x + t.cel * 0.5, ret0.position.y + t.cel * 0.5)
+			t.por_fatia(d.get("terreno", {}), casa0.x, casa0.y, tam)
+			continue
+		d = g.get(chave(k), {})
 		if d.is_empty():
 			d = gerar_regiao(projeto, mid, k)
 			geradas += 1
@@ -764,3 +882,51 @@ static func editor_mover(projeto: CowProjeto, mid: String, novo: Vector2i) -> in
 	w["entidades"] = ficam
 	w["terreno"] = t.para_json()
 	return geradas
+
+
+## No editor, depois de mudar o limite (ou de gerar): as regiões da janela que ficaram fora mostram a
+## borda (o que havia nelas fica guardado, para voltar se o limite crescer); as que entraram voltam do
+## guardado (ou nascem das regras). "velho": o limite de antes ([] = sem fim).
+static func editor_aplicar_limite(projeto: CowProjeto, mid: String, velho: Array) -> void:
+	var w: Dictionary = projeto.mundos[mid]
+	var c := config(w)
+	var c_velho := c.duplicate()
+	c_velho["limite"] = velho
+	var tam := int(c["regiao"])
+	var r := int(c["raio"])
+	var ce := v2i(c.get("centro", [0, 0]))
+	var t := CowTerreno.de_json(w["terreno"])
+	if not (w.get("guardadas") is Dictionary):
+		w["guardadas"] = {}
+	var g: Dictionary = w["guardadas"]
+	var ents: Array = w.get("entidades", [])
+	for k: Vector2i in janela(ce, r):
+		var era := fora(c_velho, k)
+		var agora := fora(c, k)
+		var ret := ret_regiao(k, tam, t.cel)
+		var casa := t.casa_de(ret.position.x + t.cel * 0.5, ret.position.y + t.cel * 0.5)
+		var dela: Array = ents.filter(func(e: Dictionary) -> bool:
+			var p: Variant = e.get("props", {}).get("posicao")
+			return p is Vector3 and regiao_de(p.x, p.z, tam, t.cel) == k)
+		if agora and not era:
+			g[chave(k)] = {"terreno": t.fatia(casa.x, casa.y, tam), "entidades": dela}
+			ents = ents.filter(func(e: Dictionary) -> bool: return not dela.has(e))
+			t.por_fatia(regiao_borda(projeto, mid, k).get("terreno", {}), casa.x, casa.y, tam)
+		elif agora:
+			# já estava fora (a borda mudou, ou gerou por cima): o que nasceu ali fica guardado
+			if not dela.is_empty():
+				var velha: Dictionary = g.get(chave(k), {"terreno": t.fatia(casa.x, casa.y, tam), "entidades": []})
+				velha["entidades"] = (velha.get("entidades", []) as Array) + dela
+				g[chave(k)] = velha
+				ents = ents.filter(func(e: Dictionary) -> bool: return not dela.has(e))
+			t.por_fatia(regiao_borda(projeto, mid, k).get("terreno", {}), casa.x, casa.y, tam)
+		elif era:
+			var d: Dictionary = g.get(chave(k), {})
+			if d.is_empty():
+				d = gerar_regiao(projeto, mid, k)
+			else:
+				g.erase(chave(k))
+			t.por_fatia(d.get("terreno", {}), casa.x, casa.y, tam)
+			ents.append_array(d.get("entidades", []))
+	w["entidades"] = ents
+	w["terreno"] = t.para_json()

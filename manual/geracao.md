@@ -2,7 +2,7 @@
 > Mundos feitos por regras, biomas com vegetação e criaturas, clima que muda, rios e lava, mundos maiores que a memória.
 @grupo Objetivos
 @ordem 17
-@palavras gerar, geração, procedural, aleatório, bioma, floresta, deserto, neve, clima, chuva, tempestade, neblina, rio, lava, pântano, mar, mundo aberto, infinito, região, semente
+@palavras gerar, geração, procedural, aleatório, bioma, floresta, deserto, neve, clima, chuva, tempestade, neblina, rio, lava, pântano, mar, mundo aberto, infinito, região, semente, limite, borda, beira, tamanho do mundo, mapa grande, chunk, fim do mundo, ilha
 
 ## Biomas
 1. {abrir:Mundo} › **Biomas**. "Começar com 5 biomas de exemplo" (Floresta, Campo, Deserto, Montanha, Neve), ou **+ Bioma**.
@@ -22,6 +22,18 @@ Em **Pintar o chão**, com Água escolhida: "Água e líquidos". "Começar com 4
 
 ## Mundo aberto (maior que a memória)
 **Fazer este mundo aberto**: o mundo vira regiões (32, 64 ou 128 m) e só as de perto do jogador ficam carregadas: o **Raio** diz quantas para cada lado (2 = 5 × 5 regiões; mais vê mais longe, menos fica mais leve). É o "chunk" de outros motores; o chão também é desenhado em pedaços, sozinho. As de longe dormem no disco como estavam; as novas nascem das regras de gerar, sem o jogo esperar. {caixinha:ev.acordar} põe em dia o que cresceu enquanto dormia. Modelos com "Nunca dorme" ficam sempre.
+
+### Mundo grande com fim
+Sem limite, o mundo aberto cresce para sempre. Para um mapa grande **com tamanho certo**:
+1. No painel do mundo aberto, **Limite do mundo** › **Com fim (tamanho fixo)**.
+2. Largura × comprimento em regiões (ex.: 10 × 10 regiões de 128 m = 1280 × 1280 m) › **Mudar o tamanho**. A região do começo do jogo fica no meio.
+3. **Depois da beira**: **Mar** (com praia), **Montanhas** (uma serra que sobe a partir da beira, neve no alto) ou **Chão vazio**.
+
+![Um mundo de 3 × 3 regiões com mar depois da beira](img/mundo_com_fim.png)
+
+No jogo, ninguém passa da beira: o jogador, os NPCs e o que voa param nela (uma parede que não se vê). O que tem depois da beira é só para ver: não nasce das regras de gerar e não vai para o save.
+
+O que ficar fora quando o limite diminui não se perde: fica guardado e volta se o limite crescer. O tamanho de cada região (32, 64 ou 128 m) é escolhido ao fazer o mundo aberto.
 
 ## Regiões
 **Regiões**: retângulos e círculos com nome e valores seus (perigo, dono, temperatura). {caixinha:ev.entrar_regiao}, {caixinha:reg.dentro}, {caixinha:reg.valor}.

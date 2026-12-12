@@ -68,6 +68,7 @@ func _init() -> void:
 	_teste_biblioteca_renomear()
 	_teste_componentes()
 	_teste_mundo_aberto()
+	_teste_mundo_com_fim()
 	_teste_sons_gravados()
 	_teste_poderes()
 	_teste_anim_procedural()
@@ -4684,6 +4685,65 @@ func _teste_componentes() -> void:
 
 
 ## Mundo aberto: janela do chão, regiões que dormem no disco e acordam, referências, save, editor e geração.
+## Mundo aberto com fim: as regiões de fora são a borda (mar com praia, montanhas), não nascem das
+## regras nem vão para o disco; ninguém passa da beira; no editor, o que ficou fora volta guardado.
+func _teste_mundo_com_fim() -> void:
+	var p := CowProjeto.new()
+	p.modelos["heroi"] = CowProjeto.novo_modelo_vazio("heroi", "Herói")
+	p.mundos["w"] = {"id": "w", "nome": "Ilha", "entidades": [
+		{"modelo": "heroi", "nome": "Herói", "props": {"posicao": Vector3(0, 0, 0)}}], "terreno": CowTerreno.novo(32, 1.0).para_json()}
+	p.mundo_inicial = "w"
+	CowMundoAberto.ligar(p, "w", 32, 1)
+	var w: Dictionary = p.mundos["w"]
+	_ok(CowMundoAberto.limite_em_volta(Vector2i.ZERO, 3, 2) == [-1, 0, 1, 1] and CowMundoAberto.limite_em_volta(Vector2i(5, 5), 1, 1) == [5, 5, 5, 5], "limite em volta do começo: 3 × 2 regiões")
+	w["aberto"]["limite"] = [-1, -1, 1, 1]
+	var c := CowMundoAberto.config(w)
+	var area := CowMundoAberto.area_de(c, 1.0)
+	_ok(area == Rect2(-48, -48, 96, 96) and CowMundoAberto.fora(c, Vector2i(2, 0)) and not CowMundoAberto.fora(c, Vector2i(1, -1)), "3 × 3 regiões de 32 m = 96 × 96 m; a região 2,0 fica fora")
+	# a borda: mar com praia, montanha que sobe
+	var mar := CowTerreno.novo(32, 1.0)
+	mar.por_fatia(CowMundoAberto.regiao_borda(p, "w", Vector2i(2, 0)).get("terreno", {}), 0, 0, 32)
+	_ok(mar.chao[5 * 32 + 0] == 2 and mar.chao[5 * 32 + 20] == CowTerreno.AGUA, "borda de mar: praia de areia na beira, água depois")
+	w["aberto"]["borda"] = "montanha"
+	var mt := CowTerreno.novo(32, 1.0)
+	mt.por_fatia(CowMundoAberto.regiao_borda(p, "w", Vector2i(2, 0)).get("terreno", {}), 0, 0, 32)
+	_ok(mt.alturas[5 * 33 + 0] < 1.0 and mt.alturas[5 * 33 + 30] > 15.0, "borda de montanha: sobe a partir da beira (%.1f → %.1f m)" % [mt.alturas[5 * 33 + 0], mt.alturas[5 * 33 + 30]])
+	w["aberto"]["borda"] = "mar"
+	# jogando: a parede que não se vê, e as regiões de fora não vão para o disco
+	var s := CowSim.new(p, 1)
+	s.iniciar("w")
+	var heroi := s.achar_nome("Herói")
+	s.camera["seguir"] = heroi
+	_ok(s.limites.has_area() and s.aberto.n_geradas == 0, "o jogo sabe onde é a beira; nada fora foi gerado")
+	s.mudar(heroi, "posicao", Vector3(200, 0, -10))
+	var hp: Vector3 = heroi.props["posicao"]
+	_ok(hp.x < 48.0 and hp.x > 47.0 and _perto(hp.z, -10.0), "ninguém passa da beira: pediu x 200, ficou em %.1f" % hp.x)
+	for i in 3:
+		s.aberto._t_olhar = 0.0
+		s.avancar(0.1)
+	_ok(s.aberto.centro == Vector2i(1, 0) and s.terreno.tipo_em(70.0, -10.0) == CowTerreno.AGUA, "na beira, a janela mostra o mar do outro lado")
+	s.mudar(heroi, "posicao", Vector3(-40, 0, -10))
+	for i in 3:
+		s.aberto._t_olhar = 0.0
+		s.avancar(0.1)
+	_ok(not FileAccess.file_exists(CowMundoAberto.arquivo(s.aberto.pasta_viva, Vector2i(2, 0))), "as regiões de fora não vão para o disco")
+	# no editor: diminuir o limite guarda o que ficou fora; aumentar traz de volta
+	w["entidades"].append({"modelo": "heroi", "nome": "Fora", "props": {"posicao": Vector3(40, 0, 0)}})
+	var tj := CowTerreno.de_json(w["terreno"])
+	tj.alturas[tj.casa_de(40, 0).y * (tj.n + 1) + tj.casa_de(40, 0).x] = 4.0
+	w["terreno"] = tj.para_json()
+	var velho: Array = w["aberto"]["limite"]
+	w["aberto"]["limite"] = [-1, -1, 0, 1]
+	CowMundoAberto.editor_aplicar_limite(p, "w", velho)
+	var g: Dictionary = w["guardadas"]
+	_ok(g.has("1,0") and (g["1,0"]["entidades"] as Array).size() == 1 and (w["entidades"] as Array).size() == 1 and CowTerreno.de_json(w["terreno"]).tipo_em(40, 0) == CowTerreno.AGUA and CowTerreno.de_json(w["terreno"]).tipo_em(16.5, 0) == 2, "editor: o que ficou fora foi guardado e a janela mostra a borda")
+	w["aberto"]["limite"] = velho
+	CowMundoAberto.editor_aplicar_limite(p, "w", [-1, -1, 0, 1])
+	var tv := CowTerreno.de_json(w["terreno"])
+	_ok((w["entidades"] as Array).size() == 2 and not g.has("1,0") and _perto(tv.alturas[tv.casa_de(40, 0).y * (tv.n + 1) + tv.casa_de(40, 0).x], 4.0), "editor: aumentar o limite traz de volta o chão e as coisas")
+	s.aberto = null
+
+
 func _teste_mundo_aberto() -> void:
 	# o chão como janela
 	var t := CowTerreno.novo(8, 1.0)

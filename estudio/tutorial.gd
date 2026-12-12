@@ -427,6 +427,28 @@ func _montar_desafios() -> void:
 				["Mostre o que saiu", "Ligue o \"material\" do Cavar a rocha no texto de um \"Aviso na tela\".", func() -> bool: return _fio_em_alguma("ter.cavar_rocha", "ui.aviso", "texto")],
 				["Cave", "Testar: vá até o morro e aperte C de frente para ele. Quando acertar o veio, aparece \"Veio de ouro\".", func() -> bool: return _jogando() != null and CowRocha.jogo_mexeu()],
 			]},
+		{"nome": "Um mapa grande com fim", "conceitos": "mundo aberto (regiões, o \"chunk\") com limite: tamanho certo, borda de mar ou montanha, ninguém passa da beira.",
+			"fim": "Seu mundo tem tamanho. Para ficar maior, aumente o limite: o que já estava feito continua lá.",
+			"passos": [
+				["Vire mundo aberto", "No espaço Mundo, sem nada escolhido, à direita: escolha a Região (64 m) e aperte \"Fazer este mundo aberto\".", func() -> bool:
+					for w: Dictionary in logica.projeto.mundos.values():
+						if CowMundoAberto.ligado(w):
+							return true
+					return false],
+				["Ponha o limite", "Limite do mundo › \"Com fim (tamanho fixo)\". Mude para 6 × 6 regiões e aperte \"Mudar o tamanho\".", func() -> bool:
+					for w: Dictionary in logica.projeto.mundos.values():
+						if CowMundoAberto.ligado(w) and CowMundoAberto.limite_de(CowMundoAberto.config(w)).has_area():
+							return true
+					return false],
+				["Escolha a beira", "Depois da beira: Montanhas (ou Mar, com praia).", func() -> bool:
+					for w: Dictionary in logica.projeto.mundos.values():
+						if CowMundoAberto.ligado(w) and str(CowMundoAberto.config(w).get("borda", "mar")) == "montanha":
+							return true
+					return false],
+				["Ande até a beira", "Testar e ande sempre para um lado: você para na beira e vê as montanhas do outro lado.", func() -> bool:
+					var j := _jogando()
+					return j != null and j.limites.has_area()],
+			]},
 		{"nome": "Uma vila de carimbo", "conceitos": "carimbo ligado (o prefab de outros motores): as cópias acompanham o carimbo.",
 			"fim": "Você mudou uma casa e as outras mudaram juntas. Para uma ser diferente, \"Soltar a cópia toda\" (ou só uma coisa).",
 			"passos": [

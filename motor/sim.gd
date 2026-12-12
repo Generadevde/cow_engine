@@ -84,6 +84,8 @@ var _prox_na_regiao := 0.0
 ## Gerando o mundo (editor): as coisas criadas não rodam as regras delas. "progresso" (0 a 1) é
 ## posto pelas caixinhas que passam pelo mundo todo; "cancelar" (posto por quem espera) para tudo.
 var gerando := false
+## Mundo com fim: ninguém passa desta área (x e z, em metros); vazia = sem parede.
+var limites := Rect2()
 ## A parte do mundo sendo gerada agora (vazio = tudo): "Para cada casa do chão" só passa por ela.
 var area_gerando := Rect2()
 var progresso := 0.0
@@ -598,6 +600,8 @@ func mudar(e: CowEntidade, nome: String, valor: Variant) -> void:
 				valor = maxf(valor, float(pr["min"]))
 			if pr.has("max") and pr["max"] != null:
 				valor = minf(valor, float(pr["max"]))
+	if nome == "posicao" and valor is Vector3 and limites.has_area():
+		valor = Vector3(clampf(valor.x, limites.position.x, limites.end.x), valor.y, clampf(valor.z, limites.position.y, limites.end.y))
 	var antes: Variant = e.props.get(nome)
 	if typeof(antes) == typeof(valor) and antes == valor and not (valor is Array or valor is Dictionary):
 		return
