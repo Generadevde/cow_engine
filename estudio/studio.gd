@@ -639,6 +639,9 @@ func parar_jogo() -> void:
 
 
 func ir_para(nome: String) -> void:
+	# saindo do editor de peças: a peça se salva antes (a Animação, o Mundo e a Lógica já a encontram)
+	if nome != "Peças" and pecas and pecas.has_method("salvar_se_mudou"):
+		pecas.salvar_se_mudou()
 	if nome != "Jogar" and _espaco == "Jogar":
 		jogar.parar()
 		_b_testar.text = "Testar"
@@ -701,9 +704,6 @@ func ir_para(nome: String) -> void:
 			if pecas.is_node_ready():
 				pecas.atualizar_materiais()
 	elif pecas and pecas.get_parent():
-		# saindo do editor de peças: a peça se salva (para o Mundo e a Animação já verem como ficou)
-		if pecas.has_method("salvar_se_mudou"):
-			pecas.salvar_se_mudou()
 		_conteudo.remove_child(pecas)
 	var a := _area_atual()
 	if a and not a.mudou.is_connected(_atualizar_botoes_paineis):
@@ -4477,7 +4477,20 @@ func _teste_editor_pecas() -> void:
 	for i in 8:
 		await get_tree().process_frame
 	_foto("pecas_salva")
-	print("CHECAGEM editor_pecas: nome automático = %s; salvou com o Studio = %s; trocar o nome troca o arquivo = %s; o balde no vazio avisou = %s; tamanho: %s" % [nome_auto, str(salvou_auto), str(trocou), str(not avisos.is_empty()), pecas._conta.text])
+	# uma peça nova, sem salvar, e ir direto para a Animação: ela aparece lá para escolher
+	pecas._novo(0.1)
+	pecas._nome.text = ""
+	pecas.vista.modelo.forma("caixa", Vector3i(0, 0, 0), Vector3i(4, 8, 4), Modelo.valor(4, 19))
+	pecas.vista.modelo.mudou = true
+	pecas.vista.alterou.emit()
+	var nome2: String = pecas._nome.text
+	ir_para("Animação")
+	for i in 6:
+		await get_tree().process_frame
+	var na_lista := false
+	for i in animacao._o_pecas.item_count:
+		na_lista = na_lista or animacao._o_pecas.get_item_text(i) == nome2
+	print("CHECAGEM editor_pecas: nome automático = %s; salvou com o Studio = %s; trocar o nome troca o arquivo = %s; o balde no vazio avisou = %s; peça nova aparece na Animação = %s; tamanho: %s" % [nome_auto, str(salvou_auto), str(trocou), str(not avisos.is_empty()), str(na_lista), pecas._conta.text])
 	get_tree().quit()
 
 
