@@ -1566,6 +1566,9 @@ func _rodar_teste() -> void:
 		"icones":
 			if _quadro == 10:
 				_teste_icones()
+		"arrasto_anim":
+			if _quadro == 10:
+				_teste_arrasto_anim()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -3772,6 +3775,87 @@ func _teste_lisa() -> void:
 
 
 ## A câmera livre das prévias: Animação vista de baixo e na diagonal, arrastada; Efeitos girado (COW_ESTUDIO_TESTE=orbita).
+## Animação (COW_ESTUDIO_TESTE=arrasto_anim): o braço do guerreiro, arrastado para baixo com a câmera
+## na frente e atrás; o cubinho agarrado tem de andar para o lado do mouse nos dois casos.
+func _teste_arrasto_anim() -> void:
+	_projeto_temporario("cow_teste_arrasto")
+	var m := Modelo.abrir(str(projeto.pecas["guerreiro"]))
+	var esq := CowEsqueleto.novo(m.cubos)
+	var braco := CowEsqueleto.adicionar(esq, "braço", CowEsqueleto.RAIZ, Vector3(8.5, 35.0, 0.0))
+	var mapa := {}
+	for c: Vector3i in m.cubos:
+		if c.x >= 8 and c.y >= 18 and c.y <= 37:
+			mapa[c] = braco
+	CowEsqueleto.gravar_mapa(esq, mapa)
+	projeto.esqueletos["guerreiro"] = esq
+	projeto.esqueleto_mudou("guerreiro")
+	ir_para("Animação")
+	for i in 10:
+		await get_tree().process_frame
+	animacao.escolher_peca("guerreiro")
+	animacao.nova_animacao("teste do arrasto")
+	for i in 10:
+		await get_tree().process_frame
+	var va: CowVistaMundo = animacao.vista
+	var dados := CowMalhas.partes_da_peca(projeto, "guerreiro")
+	var pt: Dictionary = {}
+	for x: Dictionary in dados["partes"]:
+		if str(x["nome"]) == braco:
+			pt = x
+	var casa := Vector3i.ZERO
+	var no_mundo := func(c: Vector3i) -> Vector3:
+		var j: Node3D = va.juntas_de("prev").get(pt["chave"])
+		return j.global_transform * ((Vector3(c) + Vector3(0.5, 0.5, 0.5)) * float(dados["vox"]) - (pt["desloc"] as Vector3))
+	for giro: float in [45.0, 135.0, 90.0]:
+		va.giro = giro
+		for i in 8:
+			await get_tree().process_frame
+		# um cubinho de baixo do braço que dá para ver daqui
+		var hit := {}
+		var antes := Vector2.ZERO
+		var casas: Array = (pt["casas"] as Dictionary).keys()
+		casas.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return a.y < b.y)
+		for c: Vector3i in casas:
+			antes = va.posicao_na_tela(no_mundo.call(c))
+			hit = animacao._pegar(antes)
+			if str(hit.get("parte", "")) == braco and hit["casa"] == c:
+				casa = c
+				break
+		animacao.eixo = 0
+		var s0 := animacao._sentido_giro(braco, casa)
+		# puxa mais ou menos para onde o braço pode ir (o arco dele na tela), meio torto, como uma pessoa
+		var rumo := (s0.normalized() if s0.length() > 0.01 else Vector2.DOWN).rotated(0.35)
+		if rumo.y < 0.0:
+			rumo = -rumo
+		var velho := (s0 * (rumo.y * 40.0 * 0.6)).dot(rumo) > 0.0
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = true
+		ev.position = antes
+		animacao._mouse_vista(ev)
+		var p := antes
+		for k in 8:
+			p += rumo * 5.0
+			var mv := InputEventMouseMotion.new()
+			mv.position = p
+			mv.button_mask = MOUSE_BUTTON_MASK_LEFT
+			animacao._mouse_vista(mv)
+			for i in 2:
+				await get_tree().process_frame
+		var solta := InputEventMouseButton.new()
+		solta.button_index = MOUSE_BUTTON_LEFT
+		solta.position = p
+		animacao._mouse_vista(solta)
+		for i in 6:
+			await get_tree().process_frame
+		var depois := va.posicao_na_tela(no_mundo.call(casa))
+		var andou := depois - antes
+		print("CHECAGEM arrasto giro %.0f: pegou %s; o mouse andou (%.0f, %.0f), o ponto andou (%.0f, %.0f) px; segue = %s; o jeito velho seguiria = %s" % [giro, str(hit.get("parte", "nada")), rumo.x * 40.0, rumo.y * 40.0, andou.x, andou.y, str(andou.dot(rumo) > 20.0), str(velho)])
+		_foto("arrasto_giro_%d" % int(giro))
+		animacao._por("giro", Vector3.ZERO)
+	get_tree().quit()
+
+
 func _teste_orbita() -> void:
 	_projeto_temporario("cow_teste_orbita")
 	var espera := func(n: int) -> void:

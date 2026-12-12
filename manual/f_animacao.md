@@ -14,7 +14,10 @@
 ## Movimento
 - **+ Animação nova**, **Duplicar**, **Apagar**. Velocidade, camada e transição.
 - **Faixas** por parte e canal (giro, posição, tamanho, material, cor, visível) ou por **Propriedades da entidade** (luz, tamanho...). **+ Faixa**.
-- Quadros-chave (◆): mexer na parte marca no tempo atual. **Curva até a próxima** (suave, linear, entrada, saída, salto, elástico, quique). **Apagar chave**.
+- Quadros-chave (◆), passo a passo: clique na **régua** (em cima da linha do tempo) no tempo que quer; escolha o eixo (**X** frente e trás, **Y** virar, **Z** para os lados); **arraste a parte** na prévia. O ◆ aparece sozinho. Clique mais adiante na régua e mexa de novo para o próximo.
+- O arrasto **segue o mouse**: o cubinho que você agarrou vai para onde você puxa, de qualquer lado que a câmera olhe. Puxe para onde a parte pode ir (um braço pendurado vai para a frente e para trás, não para baixo).
+- Saiu torto, girando pelo meio? O **Ponto de giro** da parte está fora da junta: no Esqueleto, ferramenta "Ponto de giro", clique no ombro, no joelho.
+- **Curva até a próxima** (suave, linear, entrada, saída, salto, elástico, quique). **Apagar chave**.
 - Faixas em onda, **fórmula** ou **caixinha** (+ Caixinha de animação nova).
 - **+ Marca aqui**: vira o evento {caixinha:ev.marca}.
 - **Copiar pose**, **Colar pose**. **Junto com**: outra animação ao mesmo tempo na prévia. **Velocidade da prévia**.

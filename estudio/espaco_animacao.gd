@@ -441,7 +441,7 @@ func _montar_ferramentas() -> void:
 	else:
 		_ferr.add_child(CowTema.rotulo("Arrastar uma parte gira em", 13, CowTema.APAGADO))
 		for i in 3:
-			var b := CowTema.botao(["X (frente e trás)", "Y (virar)", "Z (para os lados)"][i], "Arrastando uma parte na prévia (para cima e para baixo), ela gira neste eixo e marca um quadro-chave no tempo atual", CowTema.AMBAR if eixo == i else Color.TRANSPARENT)
+			var b := CowTema.botao(["X (frente e trás)", "Y (virar)", "Z (para os lados)"][i], "Arrastando uma parte na prévia, ela gira neste eixo seguindo o mouse (de qualquer lado que a câmera olhe) e marca um quadro-chave no tempo atual", CowTema.AMBAR if eixo == i else Color.TRANSPARENT)
 			var qual := i
 			b.pressed.connect(func() -> void:
 				eixo = qual
@@ -1484,8 +1484,13 @@ func _mouse_vista(ev: InputEvent) -> void:
 		if _arrasto.get("tipo", "") == "pintar":
 			_pintar(_pegar(ev.position))
 		elif _arrasto.get("tipo", "") == "girar":
-			var v: Vector3 = _arrasto["inicio"]
-			v[eixo] = float(_arrasto["inicio"][eixo]) + (ev.position.y - float(_arrasto["y"])) * 0.6
+			# o ponto agarrado segue o mouse: quanto um grau leva ele na tela, de onde a câmera olha agora
+			var d: Vector2 = ev.position - (_arrasto["ultimo"] as Vector2)
+			_arrasto["ultimo"] = ev.position
+			var s := _sentido_giro(str(_arrasto["parte"]), _arrasto["casa"])
+			var graus := d.dot(s) / s.length_squared() if s.length() > 0.35 else d.y * 0.6
+			var v: Vector3 = _valor("giro")
+			v[eixo] = float(v[eixo]) + clampf(graus, -25.0, 25.0)
 			_por("giro", v)
 			_atualizar_campos()
 		return
@@ -1535,7 +1540,31 @@ func _mouse_vista(ev: InputEvent) -> void:
 	_montar_direita()
 	if not _anim().is_empty():
 		_guardar()
-		_arrasto = {"tipo": "girar", "y": mb.position.y, "inicio": _valor("giro")}
+		_arrasto = {"tipo": "girar", "ultimo": mb.position, "parte": parte, "casa": hit["casa"]}
+
+
+## Para onde um grau a mais no eixo escolhido leva, na tela, o cubinho agarrado da parte (pixels por
+## grau). Zero quando não dá para saber (o ponto em cima do eixo, a parte não montada).
+func _sentido_giro(nome_parte: String, casa: Vector3i) -> Vector2:
+	var dados := CowMalhas.partes_da_peca(projeto, peca)
+	if dados.is_empty():
+		return Vector2.ZERO
+	var juntas := vista.juntas_de("prev")
+	for pt: Dictionary in dados["partes"]:
+		if str(pt["nome"]) != nome_parte:
+			continue
+		var j: Node3D = juntas.get(pt["chave"])
+		if j == null or not j.is_inside_tree():
+			return Vector2.ZERO
+		var vox: float = dados["vox"]
+		var p := j.global_transform * ((Vector3(casa) + Vector3(0.5, 0.5, 0.5)) * vox - (pt["desloc"] as Vector3))
+		var o := j.global_position
+		var pai := j.get_parent_node_3d()
+		var base := pai.global_transform.basis if pai else Basis()
+		var ex := (base * ([Vector3.RIGHT, Vector3.UP, Vector3.BACK][eixo] as Vector3)).normalized()
+		var p2 := o + (p - o).rotated(ex, deg_to_rad(1.0))
+		return vista.posicao_na_tela(p2) - vista.posicao_na_tela(p)
+	return Vector2.ZERO
 
 
 func _pintar(hit: Dictionary) -> void:
