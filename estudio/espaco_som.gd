@@ -302,10 +302,16 @@ func nova_musica() -> void:
 		n += 1
 	var id := CowProjeto.id_de(nome, projeto.musicas)
 	var m := CowMusica.nova(id, nome)
+	# projeto sem nenhum som: a música já nasce com os instrumentos prontos (senão a pista fica muda)
+	if projeto.sons.is_empty():
+		CowSom.por_instrumentos(projeto)
 	var primeiro := ""
+	if not CowSom.achar(projeto.sons, "Piano").is_empty():
+		primeiro = "Piano"
 	for k: String in projeto.sons:
+		if primeiro != "":
+			break
 		primeiro = str(projeto.sons[k]["nome"])
-		break
 	(m["pistas"] as Array).append(CowMusica.pista("Pista 1", primeiro))
 	projeto.musicas[id] = m
 	musica_id = id
@@ -700,6 +706,19 @@ func _dir_musica() -> void:
 		p2["nome"] = x
 		mudou.emit())
 	hpn.add_child(lp)
+	if projeto.sons.is_empty():
+		_dir.add_child(CowTema.explica("O instrumento de uma pista é um som do projeto, e ainda não há nenhum. Ponha os prontos (piano, baixo, flauta, corda, sino, bumbo, caixa e chimbal) ou faça um em Sons."))
+	var bi := CowTema.botao("Pôr instrumentos prontos", "Cria os sons Piano, Baixo, Flauta, Corda, Sino, Bumbo, Caixa e Chimbal (os que faltam). Você muda cada um em Sons.")
+	bi.pressed.connect(func() -> void:
+		var nn := CowSom.por_instrumentos(projeto)
+		if str(p2.get("som", "")) == "" or CowSom.achar(projeto.sons, str(p2.get("som", ""))).is_empty():
+			p2["som"] = "Piano"
+		_montar_lista()
+		_montar_direita()
+		_mexeu()
+		mudou.emit()
+		recado.emit("%d instrumentos novos: escolha em Instrumento." % nn if nn > 0 else "Os instrumentos prontos já estão no projeto."))
+	_dir.add_child(bi)
 	var hs := HBoxContainer.new()
 	_dir.add_child(hs)
 	hs.add_child(CowTema.rotulo("Instrumento", 13))

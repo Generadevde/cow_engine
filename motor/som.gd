@@ -20,7 +20,11 @@ const TAXA := 22050
 const ONDAS := ["seno", "quadrada", "serra", "triângulo", "pulso", "ruído", "ruído grave", "ruído com tom"]
 const FILTROS := ["nenhum", "passa-baixa", "passa-alta", "passa-faixa"]
 const NOTAS := ["Dó", "Dó#", "Ré", "Ré#", "Mi", "Fá", "Fá#", "Sol", "Sol#", "Lá", "Lá#", "Si"]
-const PRONTOS := ["Vazio", "Impacto", "Explosão", "Tiro", "Magia", "Rugido", "Passo", "Moeda", "Motor", "Vento", "Nota"]
+const PRONTOS := ["Vazio", "Impacto", "Explosão", "Tiro", "Magia", "Rugido", "Passo", "Moeda", "Motor", "Vento", "Nota",
+	"Piano", "Baixo", "Flauta", "Corda", "Sino", "Bumbo", "Caixa", "Chimbal"]
+## Os instrumentos prontos para música (o tom do próprio som é Dó: o meio da grade).
+const INSTRUMENTOS := ["Piano", "Baixo", "Flauta", "Corda", "Sino", "Bumbo", "Caixa", "Chimbal"]
+const DO4 := 261.63
 
 static var _cache := {}  ## chave do som -> AudioStreamWAV
 ## A pasta do projeto aberto (os sons gravados ficam em <pasta>/sons/).
@@ -176,10 +180,124 @@ static func novo(id: String, nome: String, pronto := "Vazio") -> Dictionary:
 			b["volume"] = 0.25
 			b["envelope"] = {"ataque": 0.005, "decaimento": 0.1, "sustentacao": 0.2, "soltura": 0.2}
 			cs.append_array([a, b])
+		"Piano":
+			s["duracao"] = 1.4
+			var a := camada("triângulo", DO4)
+			a["duracao"] = 1.4
+			a["envelope"] = {"ataque": 0.002, "decaimento": 0.7, "sustentacao": 0.2, "soltura": 0.5}
+			var b := camada("seno", DO4 * 2.0)
+			b["duracao"] = 0.9
+			b["volume"] = 0.3
+			b["envelope"] = {"ataque": 0.002, "decaimento": 0.35, "sustentacao": 0.1, "soltura": 0.3}
+			var c := camada("quadrada", DO4)
+			c["duracao"] = 0.6
+			c["volume"] = 0.08
+			c["envelope"] = {"ataque": 0.002, "decaimento": 0.2, "sustentacao": 0.0, "soltura": 0.2}
+			c["filtro"] = {"tipo": "passa-baixa", "corte": 1800.0, "corte_fim": 500.0, "ressonancia": 0.3}
+			cs.append_array([a, b, c])
+			s["reverb"] = {"tamanho": 0.5, "mistura": 0.15}
+		"Baixo":
+			s["duracao"] = 0.7
+			var a := camada("serra", DO4 / 4.0)
+			a["duracao"] = 0.7
+			a["envelope"] = {"ataque": 0.004, "decaimento": 0.25, "sustentacao": 0.5, "soltura": 0.15}
+			a["filtro"] = {"tipo": "passa-baixa", "corte": 700.0, "corte_fim": 260.0, "ressonancia": 0.6}
+			var b := camada("seno", DO4 / 4.0)
+			b["duracao"] = 0.7
+			b["volume"] = 0.6
+			b["envelope"] = {"ataque": 0.004, "decaimento": 0.2, "sustentacao": 0.6, "soltura": 0.15}
+			cs.append_array([a, b])
+		"Flauta":
+			s["duracao"] = 0.9
+			var a := camada("seno", DO4 * 2.0)
+			a["duracao"] = 0.9
+			a["vibrato"] = {"freq": 5.5, "quanto": 0.25}
+			a["envelope"] = {"ataque": 0.07, "decaimento": 0.1, "sustentacao": 0.85, "soltura": 0.2}
+			var b := camada("ruído", 0.0)
+			b["duracao"] = 0.9
+			b["volume"] = 0.06
+			b["envelope"] = {"ataque": 0.05, "decaimento": 0.1, "sustentacao": 0.6, "soltura": 0.2}
+			b["filtro"] = {"tipo": "passa-faixa", "corte": 2600.0, "corte_fim": 2600.0, "ressonancia": 0.5}
+			cs.append_array([a, b])
+			s["reverb"] = {"tamanho": 0.6, "mistura": 0.2}
+		"Corda":
+			s["duracao"] = 1.1
+			var a := camada("serra", DO4)
+			a["duracao"] = 1.1
+			a["envelope"] = {"ataque": 0.001, "decaimento": 0.45, "sustentacao": 0.12, "soltura": 0.45}
+			a["filtro"] = {"tipo": "passa-baixa", "corte": 3800.0, "corte_fim": 450.0, "ressonancia": 0.35}
+			var b := camada("triângulo", DO4)
+			b["duracao"] = 0.8
+			b["volume"] = 0.3
+			b["envelope"] = {"ataque": 0.001, "decaimento": 0.3, "sustentacao": 0.1, "soltura": 0.3}
+			cs.append_array([a, b])
+			s["reverb"] = {"tamanho": 0.4, "mistura": 0.12}
+		"Sino":
+			s["duracao"] = 2.2
+			var a := camada("seno", DO4 * 2.0)
+			a["duracao"] = 2.2
+			a["envelope"] = {"ataque": 0.001, "decaimento": 1.3, "sustentacao": 0.15, "soltura": 0.9}
+			var b := camada("seno", DO4 * 2.0 * 2.76)
+			b["duracao"] = 1.2
+			b["volume"] = 0.35
+			b["envelope"] = {"ataque": 0.001, "decaimento": 0.6, "sustentacao": 0.05, "soltura": 0.5}
+			var c := camada("seno", DO4 * 2.0 * 5.4)
+			c["duracao"] = 0.6
+			c["volume"] = 0.15
+			c["envelope"] = {"ataque": 0.001, "decaimento": 0.25, "sustentacao": 0.0, "soltura": 0.3}
+			cs.append_array([a, b, c])
+			s["reverb"] = {"tamanho": 0.7, "mistura": 0.25}
+		"Bumbo":
+			s["duracao"] = 0.4
+			var a := camada("seno", 150.0)
+			a["freq_fim"] = 45.0
+			a["duracao"] = 0.4
+			a["envelope"] = {"ataque": 0.001, "decaimento": 0.18, "sustentacao": 0.2, "soltura": 0.15}
+			var b := camada("ruído", 0.0)
+			b["duracao"] = 0.03
+			b["volume"] = 0.25
+			b["envelope"] = {"ataque": 0.001, "decaimento": 0.02, "sustentacao": 0.0, "soltura": 0.01}
+			b["filtro"] = {"tipo": "passa-baixa", "corte": 2500.0, "corte_fim": 800.0, "ressonancia": 0.3}
+			cs.append_array([a, b])
+			s["variacao"] = {"tom": 0.5, "volume": 0.08}
+		"Caixa":
+			s["duracao"] = 0.25
+			var a := camada("ruído", 0.0)
+			a["duracao"] = 0.25
+			a["envelope"] = {"ataque": 0.001, "decaimento": 0.09, "sustentacao": 0.15, "soltura": 0.1}
+			a["filtro"] = {"tipo": "passa-alta", "corte": 1300.0, "corte_fim": 1300.0, "ressonancia": 0.3}
+			var b := camada("triângulo", 190.0)
+			b["freq_fim"] = 150.0
+			b["duracao"] = 0.12
+			b["volume"] = 0.5
+			b["envelope"] = {"ataque": 0.001, "decaimento": 0.06, "sustentacao": 0.0, "soltura": 0.05}
+			cs.append_array([a, b])
+			s["variacao"] = {"tom": 1.0, "volume": 0.12}
+		"Chimbal":
+			s["duracao"] = 0.1
+			var a := camada("ruído", 0.0)
+			a["duracao"] = 0.1
+			a["volume"] = 0.5
+			a["envelope"] = {"ataque": 0.001, "decaimento": 0.035, "sustentacao": 0.1, "soltura": 0.04}
+			a["filtro"] = {"tipo": "passa-alta", "corte": 7000.0, "corte_fim": 7000.0, "ressonancia": 0.3}
+			cs.append(a)
+			s["variacao"] = {"tom": 1.0, "volume": 0.15}
 		_:
 			var a := camada("seno", 440.0)
 			cs.append(a)
 	return s
+
+
+## Põe no projeto os instrumentos prontos que ainda não existem (pelo nome). Devolve quantos pôs.
+static func por_instrumentos(projeto: CowProjeto) -> int:
+	var n := 0
+	for nome: String in INSTRUMENTOS:
+		if not achar(projeto.sons, nome).is_empty():
+			continue
+		var id := CowProjeto.id_de(nome, projeto.sons)
+		projeto.sons[id] = novo(id, nome, nome)
+		n += 1
+	return n
 
 
 ## O nome da nota mais perto de uma frequência (Lá 4 = 440 Hz).

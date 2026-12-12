@@ -69,6 +69,7 @@ func _init() -> void:
 	_teste_componentes()
 	_teste_mundo_aberto()
 	_teste_mundo_com_fim()
+	_teste_instrumentos()
 	_teste_sons_gravados()
 	_teste_poderes()
 	_teste_anim_procedural()
@@ -4687,6 +4688,22 @@ func _teste_componentes() -> void:
 ## Mundo aberto: janela do chão, regiões que dormem no disco e acordam, referências, save, editor e geração.
 ## Mundo aberto com fim: as regiões de fora são a borda (mar com praia, montanhas), não nascem das
 ## regras nem vão para o disco; ninguém passa da beira; no editor, o que ficou fora volta guardado.
+## Os instrumentos prontos: entram uma vez só, tocam (não ficam mudos) e o tom deles é Dó.
+func _teste_instrumentos() -> void:
+	var p := CowProjeto.new()
+	_ok(CowSom.por_instrumentos(p) == 8 and CowSom.por_instrumentos(p) == 0, "instrumentos prontos: 8 entram; de novo, nenhum (não repete)")
+	var mudos: Array = []
+	for nome: String in CowSom.INSTRUMENTOS:
+		var a := CowSom.amostras(CowSom.achar(p.sons, nome))
+		var pico := 0.0
+		for x in a:
+			pico = maxf(pico, absf(x))
+		if pico < 0.05:
+			mudos.append(nome)
+	_ok(mudos.is_empty(), "todos os instrumentos tocam (mudos: %s)" % str(mudos))
+	_ok(CowSom.nota(float(CowSom.achar(p.sons, "Piano")["camadas"][0]["freq"])) == "Dó 4" and CowSom.nota(float(CowSom.achar(p.sons, "Baixo")["camadas"][0]["freq"])) == "Dó 2", "piano em Dó 4 e baixo em Dó 2 (o meio da grade)")
+
+
 func _teste_mundo_com_fim() -> void:
 	var p := CowProjeto.new()
 	p.modelos["heroi"] = CowProjeto.novo_modelo_vazio("heroi", "Herói")

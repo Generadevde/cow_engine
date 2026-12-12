@@ -2,7 +2,7 @@
 > Sons feitos do zero (sem arquivo) ou trazidos, música num sequenciador, som no lugar certo e trilha que muda com o jogo.
 @grupo Objetivos
 @ordem 15
-@palavras som, sons, música, musica, áudio, audio, trilha, efeito sonoro, passo, explosão, wav, mp3, ogg, instrumento, nota
+@palavras som, sons, música, musica, áudio, audio, trilha, efeito sonoro, passo, explosão, wav, mp3, ogg, instrumento, nota, piano, baixo, flauta, violão, sino, bateria, bumbo, caixa, chimbal, instrumentos prontos
 
 ## Um som
 1. {abrir:Som} › **+ Som novo**. Comece de um ponto de partida (Impacto, Explosão, Tiro, Magia, Rugido, Passo, Moeda, Motor, Vento, Nota) ou do zero.
@@ -14,6 +14,7 @@
 ## Uma música
 1. Modo **Músicas** › **+ Música nova**.
 2. **+ Pista**: cada pista toca um som do projeto como instrumento. Na grade, clique para pôr ou tirar uma nota (o meio é o tom do próprio som); botão direito tira.
+   - **Pôr instrumentos prontos** cria os sons **Piano, Baixo, Flauta, Corda** (tipo violão), **Sino, Bumbo, Caixa e Chimbal**. Os de tom ficam em Dó no meio da grade; a bateria toca no meio. Uma música nova num projeto sem nenhum som já nasce com eles. Cada um é um som comum: mude em **Sons** (camadas, envelope, filtro, eco).
 3. Compassos, batidas, passos e batidas por minuto.
 4. **Volume ligado a uma propriedade**: os tambores entram quando o perigo sobe (trilha dinâmica).
 
