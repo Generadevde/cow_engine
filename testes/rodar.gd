@@ -28,6 +28,7 @@ func _init() -> void:
 	_teste_terreno()
 	_teste_pincel_e_carimbo()
 	_teste_carimbo_ligado()
+	_teste_rocha()
 	_teste_construcao()
 	_teste_volumes()
 	_teste_desfazer_geral()
@@ -780,6 +781,65 @@ func _teste_carimbo_ligado() -> void:
 	_ok(saiu < 12 and CowCarimbo.guardar_copia(w3, c3, cid3) == 12, "faltar: a vila tinha %d de 12 casas e o carimbo continua com as 12" % saiu)
 	CowCarimbo.soltar_copia(w3, cid3)
 	_ok(CowCarimbo.quantas_copias(w3, "vila") == 0 and (w3["entidades"] as Array).all(func(e: Dictionary) -> bool: return not e.has("carimbo")), "soltar a cópia toda")
+
+
+## Rocha escavável: o morro vira rocha, cava uma caverna (chão e teto na colisão), enche em cima do chão
+## liso, a camada de baixo não se cava, desfazer volta, e o arquivo guarda o fundo.
+func _teste_rocha() -> void:
+	var p := CowProjeto.new()
+	p.pasta = OS.get_temp_dir().path_join("cow_teste_rocha")
+	DirAccess.make_dir_recursive_absolute(p.pasta.path_join("pecas"))
+	var t := CowTerreno.novo(48, 1.0)
+	t.esculpir("subir", Vector3(8, 0, 8), 6.0, 6.0, "redondo", 0.0)
+	var h0 := t.altura_em(8, 8)
+	var w := {"entidades": [{"modelo": "pedra", "nome": "", "props": {"posicao": Vector3(8, 0, 8)}}]}
+	var antes := {}
+	var r := CowRocha.do_chao(p, w, "ilha", t, Vector2(2, 2), Vector2(14, 14), 1, antes)
+	var peca := CowRocha.nome_pedaco("ilha", Vector2i(1, 1))
+	var m := CowRocha.modelo(p, peca)
+	_ok(int(r[0]) == 4 and int(r[1]) > 400 and m != null and p.modelos.has("rocha"), "rocha: o morro virou %d pedaços e %d colunas" % [int(r[0]), int(r[1])])
+	_ok(t.altura_em(8, 8) < h0 - 2.0, "rocha: o chão do mapa desceu para baixo da rocha (%.1f → %.1f)" % [h0, t.altura_em(8, 8)])
+	var pedra: Dictionary = w["entidades"][0]
+	_ok(absf(t.altura_em(8, 8) + (pedra["props"]["posicao"] as Vector3).y - h0) < 0.01, "rocha: a pedra que estava em cima ficou na mesma altura")
+	# a altura do topo da rocha bate com o morro (meio cubinho de erro)
+	var col := Vector2i(0, 0)  # o canto (8, 8) é o cubinho (0, 0) do pedaço (1, 1)
+	var topo := -1
+	for c: Vector3i in m.cubos:
+		if c.x == col.x and c.z == col.y:
+			topo = maxi(topo, c.y)
+	_ok(absf((CowRocha.base_de(m) + topo + 1) * CowRocha.VOX - h0) <= CowRocha.VOX * 0.75, "rocha: o topo bate com o morro (%.2f × %.2f)" % [(CowRocha.base_de(m) + topo + 1) * CowRocha.VOX, h0])
+	# o raio de cima acha a rocha no topo
+	var hit := CowRocha.raio(p, w, Vector3(8.2, 60, 8.2), Vector3.DOWN)
+	_ok(not hit.is_empty() and absf((hit["ponto"] as Vector3).y - h0) < 0.8 and (hit["normal"] as Vector3i) == Vector3i(0, 1, 0), "rocha: o raio acha o topo (y %.2f, normal %s)" % [float((hit.get("ponto", Vector3.ZERO) as Vector3).y), str(hit.get("normal"))])
+	# cava uma caverna no meio da rocha: a coluna fica com chão e teto
+	var meio := Vector3(8.25, (CowRocha.base_de(m) + 4) * CowRocha.VOX, 8.25)
+	var traco := {}
+	var mud := CowRocha.mexer(p, w, "ilha", t, meio, 1.2, "cavar", 0, 1, traco)
+	CowRocha.salvar(p)
+	var vol := CowVolume.de_cubos(m.cubos, CowRocha.VOX)
+	var fx: PackedFloat32Array = vol["col"][0 + 0 * int(vol["nx"])]
+	_ok(not mud.is_empty() and fx.size() >= 4, "rocha: a caverna tem chão e teto na colisão (%d faixas)" % (fx.size() / 2))
+	# a camada de baixo não se cava
+	CowRocha.mexer(p, w, "ilha", t, Vector3(8.25, CowRocha.base_de(m) * CowRocha.VOX, 8.25), 3.0, "cavar", 0, 1)
+	_ok(m.cubos.has(Vector3i(0, 0, 0)), "rocha: a camada de baixo segura o pedaço (não se cava)")
+	# encher em cima do chão liso cria um pedaço novo
+	var n0 := CowRocha.pedacos(w).size()
+	CowRocha.mexer(p, w, "ilha", t, Vector3(-12, 0.5, -12), 1.5, "encher", Modelo.valor(9, 2), 1)
+	_ok(CowRocha.pedacos(w).size() == n0 + 1, "rocha: encher no chão liso cria pedra nova")
+	# desfazer: o pedaço volta como estava antes do traço
+	_ok(str(antes.get(peca, "x")) == "", "rocha: desfazer o \"virar rocha\" apaga o pedaço novo")
+	var era: Array = traco[peca]
+	CowRocha.restaurar(p, peca, era)
+	_ok(m.cubos.size() == era.size() / 4, "rocha: desfazer volta os cubinhos")
+	# o arquivo guarda o fundo
+	CowRocha.salvar(p)
+	var m2 := Modelo.abrir(str(p.pecas[peca]))
+	_ok(m2 != null and CowRocha.base_de(m2) == CowRocha.base_de(m) and m2.cubos.size() == m.cubos.size(), "rocha: o arquivo guarda o fundo e os cubinhos")
+	# a casca olha o vizinho: a parede entre dois pedaços cheios não vira face
+	var so := CowMalhas.de_cubos(m.cubos, CowRocha.VOX)
+	var com := CowRocha.construir(p, peca, m)
+	_ok(com.get_surface_count() == 1 and so.surface_get_array_len(0) > com.surface_get_array_len(0), "rocha: sem emenda entre pedaços (%d → %d pontos)" % [so.surface_get_array_len(0), com.surface_get_array_len(0)])
+	CowRocha.esquecer()
 
 
 func _teste_construcao() -> void:

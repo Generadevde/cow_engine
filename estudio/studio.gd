@@ -740,6 +740,7 @@ func abrir(pasta: String) -> void:
 		pecas.pasta_pecas = p.pasta.path_join("pecas")
 		pecas.projeto = p
 	CowIcones.esquecer()
+	CowRocha.esquecer()
 	_sujo = false
 	avisar("Projeto aberto: " + p.pasta)
 
@@ -1575,6 +1576,9 @@ func _rodar_teste() -> void:
 		"carimbo_ligado":
 			if _quadro == 10:
 				_teste_carimbo_ligado()
+		"rocha":
+			if _quadro == 10:
+				_teste_rocha()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -3971,6 +3975,109 @@ func _teste_carimbo_ligado() -> void:
 		if CowCarimbo.copia_de(e) != "" and CowCarimbo.copia_de(e) != primeira:
 			outra += 1
 	print("CHECAGEM carimbo ligado: botão %s; o carimbo tem %d coisas; a outra cópia tem %d; cópias = %d" % ["achado" if achou else "NÃO ACHADO", (c["entidades"] as Array).size(), outra, CowCarimbo.quantas_copias(w, "acamp")])
+	get_tree().quit()
+
+
+## Rocha escavável (COW_ESTUDIO_TESTE=rocha): um morro vira rocha, ganha um túnel de lado a lado e um
+## arco; fotos no editor (formas e letras) e no jogo, com o herói dentro do túnel.
+func _teste_rocha() -> void:
+	_projeto_temporario("cow_teste_rocha")
+	ir_para("Mundo")
+	for i in 15:
+		await get_tree().process_frame
+	var t: CowTerreno = mundo.get("_terreno")
+	var spot := t.centro() + Vector2(10, -10)
+	var todas: Array = mundo.call("_entidades")
+	for k in range(todas.size() - 1, -1, -1):
+		var pk: Variant = todas[k]["props"].get("posicao")
+		if pk is Vector3 and Vector2(pk.x, pk.z).distance_to(spot) < 24.0 and str(projeto.resolver_modelo(str(todas[k]["modelo"]))) != str(projeto.resolver_modelo("Herói")):
+			todas.remove_at(k)
+	var h_fora := t.altura_em(spot.x - 12, spot.y)
+	for i in 14:
+		t.esculpir("subir", Vector3(spot.x, 0, spot.y), 8.5, 0.6, "redondo", 1.0)
+	mundo.vista.usar_terreno(t)
+	mundo.call("virar_rocha", spot - Vector2(9, 9), spot + Vector2(9, 9))
+	var w: Dictionary = projeto.mundos[mundo.mundo_id]
+	# um túnel de lado a lado (em x) e um arco perto da ponta
+	var x := spot.x - 11.0
+	while x < spot.x + 11.0:
+		CowRocha.mexer(projeto, w, mundo.mundo_id, t, Vector3(x, h_fora + 1.25, spot.y), 1.4, "cavar", 0, 1)
+		x += 0.5
+	for k in 9:
+		CowRocha.mexer(projeto, w, mundo.mundo_id, t, Vector3(spot.x + 4.0, h_fora + 1.0, spot.y + 2.0 + k * 0.8), 1.3, "cavar", 0, 1)
+	CowRocha.salvar(projeto)
+	mundo.vista.alvo = Vector3(spot.x, h_fora, spot.y)
+	mundo.vista.pular_zoom(30.0)
+	mundo.vista.giro = 20.0
+	mundo.call("_sincronizar")
+	for i in 30:
+		await get_tree().process_frame
+	_foto("rocha_editor_letras")
+	mundo.vista.letras = false
+	for i in 20:
+		await get_tree().process_frame
+	_foto("rocha_editor_formas")
+	mundo.vista.letras = true
+	# a boca do túnel de perto, olhando de fora
+	mundo.vista.giro = 290.0
+	mundo.vista.inclinacao = 22.0
+	mundo.vista.alvo = Vector3(spot.x - 8.0, h_fora + 1.0, spot.y)
+	mundo.vista.pular_zoom(16.0)
+	for i in 25:
+		await get_tree().process_frame
+	_foto("rocha_boca_tunel")
+	mundo.vista.letras = false
+	for i in 15:
+		await get_tree().process_frame
+	_foto("rocha_boca_tunel_formas")
+	mundo.vista.letras = true
+	# o pincel de verdade: cava arrastando no topo do morro e desfaz com Ctrl + Z
+	mundo.vista.giro = 20.0
+	mundo.vista.inclinacao = 35.26
+	mundo.vista.alvo = Vector3(spot.x, h_fora, spot.y)
+	mundo.vista.pular_zoom(30.0)
+	for i in 10:
+		await get_tree().process_frame
+	mundo.escolher_ferramenta(14)
+	var antes_n := 0
+	for pc: String in CowRocha.pedacos(w):
+		antes_n += CowRocha.modelo(projeto, pc).cubos.size()
+	var topo_t := mundo.vista.posicao_na_tela(Vector3(spot.x - 2.0, h_fora + 5.0, spot.y - 2.0))
+	mundo.set("_botao", MOUSE_BUTTON_LEFT)
+	mundo.set("_arrastando", true)
+	mundo.call("_comecar", topo_t)
+	for k in 12:
+		mundo.call("_continuar", topo_t + Vector2(k * 6.0, k * 2.0))
+		await get_tree().process_frame
+	mundo.set("_arrastando", false)
+	mundo.call("_terminar")
+	var depois_n := 0
+	for pc: String in CowRocha.pedacos(w):
+		depois_n += CowRocha.modelo(projeto, pc).cubos.size()
+	for i in 10:
+		await get_tree().process_frame
+	_foto("rocha_pincel")
+	mundo.desfazer()
+	var desfeito_n := 0
+	for pc: String in CowRocha.pedacos(w):
+		desfeito_n += CowRocha.modelo(projeto, pc).cubos.size()
+	print("CHECAGEM rocha pincel: %d cubinhos → cavou %d → desfazer volta para %d" % [antes_n, antes_n - depois_n, desfeito_n])
+	print("CHECAGEM rocha no editor: %d pedaços" % CowRocha.pedacos(w).size())
+	# no jogo: o herói no meio do túnel
+	testar()
+	for i in 20:
+		await get_tree().process_frame
+	var s := jogar.sim
+	var heroi: CowEntidade = s.camera.get("seguir")
+	var ter_j: CowTerreno = s.terreno
+	heroi.props["posicao"] = Vector3(spot.x + 1.0, h_fora + 0.3 - ter_j.altura_em(spot.x + 1.0, spot.y), spot.y)
+	for i in 90:
+		await get_tree().process_frame
+	var pj: Vector3 = heroi.props["posicao"]
+	var y_mundo := ter_j.altura_em(pj.x, pj.z) + pj.y
+	_foto("rocha_jogo_tunel")
+	print("CHECAGEM rocha no jogo: o herói está em y %.2f (o chão do túnel fica perto de %.2f); dentro = %s" % [y_mundo, h_fora, str(absf(y_mundo - h_fora) < 0.9)])
+	parar_jogo()
 	get_tree().quit()
 
 

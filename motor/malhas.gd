@@ -14,6 +14,14 @@ static func esquecer() -> void:
 	_cache_lod.clear()
 
 
+## Esquece uma peça só (o arquivo mudou duas vezes no mesmo segundo: a data não muda).
+static func esquecer_caminho(caminho: String) -> void:
+	_cache.erase(caminho)
+	for k: String in _cache_lod.keys():
+		if k.begins_with(caminho + "|"):
+			_cache_lod.erase(k)
+
+
 ## A peça com menos detalhe, para de longe: nível 1 junta cada 2x2x2 cubinhos num só, nível 2 cada 4x4x4.
 ## Um cubinho grande existe se uma boa parte dos pequenos existia, com o material e a tinta mais comuns.
 static func da_peca_lod(projeto: CowProjeto, peca: String, nivel: int) -> Array:
@@ -140,7 +148,8 @@ static func da_peca(projeto: CowProjeto, peca: String) -> Array:
 	var m := Modelo.abrir(caminho)
 	if m == null:
 		return []
-	var malha := de_cubos(m.cubos, m.vox, 0.75, null, m.lisa)
+	# rocha escavável: a casca olha a borda dos pedaços vizinhos (sem emenda)
+	var malha := CowRocha.construir(projeto, peca, m) if CowRocha.e_rocha(peca) else de_cubos(m.cubos, m.vox, 0.75, null, m.lisa)
 	var caixa := m.caixa()
 	_cache[caminho] = [quando, malha, caixa]
 	return [malha, caixa]
@@ -148,7 +157,9 @@ static func da_peca(projeto: CowProjeto, peca: String) -> Array:
 
 ## Os cubinhos viram uma malha só (faces de fora), centrada em x e z, com o pé em y = 0.
 ## Com "desloc", os cubinhos são deslocados por ele em vez de centrados (partes de um esqueleto).
-static func de_cubos(cubos: Dictionary, vox: float, suave := 0.75, desloc: Variant = null, lisa := 0) -> ArrayMesh:
+## "vizinhos": cubinhos de fora (a borda dos pedaços de rocha ao lado) que contam para saber o que é
+## face e para onde a casca lisa vai, mas não viram faces nem mudam o centro.
+static func de_cubos(cubos: Dictionary, vox: float, suave := 0.75, desloc: Variant = null, lisa := 0, vizinhos := {}) -> ArrayMesh:
 	var offs: Array[Vector3i] = []
 	for x in range(-2, 3):
 		for y in range(-2, 3):
@@ -175,20 +186,24 @@ static func de_cubos(cubos: Dictionary, vox: float, suave := 0.75, desloc: Varia
 			var k0 := Vector2i(c0.x, c0.z)
 			topo[k0] = maxi(int(topo.get(k0, c0.y)), c0.y)
 	var passos := clampi(int(4.0 / vox), 8, 64)
+	var todos := cubos
+	if not vizinhos.is_empty():
+		todos = cubos.duplicate()
+		todos.merge(vizinhos)
 	if lisa > 0:
-		return _lisa(cubos, vox, centro_xz, lisa, com_ceu, topo, passos, mx.y)
+		return _lisa(todos, vox, centro_xz, lisa, com_ceu, topo, passos, mx.y, cubos if not vizinhos.is_empty() else {})
 	var cs := PackedColorArray()
 	for c: Vector3i in cubos:
 		var livres: Array[Vector3i] = []
 		for l: Vector3i in Modelo.LADOS:
-			if not cubos.has(c + l):
+			if not todos.has(c + l):
 				livres.append(l)
 		if livres.is_empty():
 			continue
 		var g := Vector3.ZERO
 		if suave > 0.0:
 			for o: Vector3i in offs:
-				if cubos.has(c + o):
+				if todos.has(c + o):
 					g -= Vector3(o)
 			g = g.normalized() if g.length() > 1.5 else Vector3.ZERO
 		var v: int = cubos[c]
@@ -265,7 +280,7 @@ static func _ceu(cubos: Dictionary, c: Vector3i, l: Vector3i, topo: Dictionary, 
 ## eles (surface nets). Os cantos de dentro e de fora viram curva; partes finas (bandeira, espada) não
 ## somem, porque quem decide onde há casca são os próprios cubinhos. "lisa" 2 alisa mais. Cada pedaço
 ## da casca leva o material e a tinta do cubinho de onde ela sai, então as letras e as cores continuam.
-static func _lisa(cubos: Dictionary, vox: float, centro_xz: Vector3, lisa: int, com_ceu: bool, topo: Dictionary, passos: int, mx_y: int) -> ArrayMesh:
+static func _lisa(cubos: Dictionary, vox: float, centro_xz: Vector3, lisa: int, com_ceu: bool, topo: Dictionary, passos: int, mx_y: int, so: Dictionary = {}) -> ArrayMesh:
 	var cantos: Array[Vector3i] = []
 	for i in 8:
 		cantos.append(Vector3i(i & 1, (i >> 1) & 1, (i >> 2) & 1))
@@ -348,6 +363,8 @@ static func _lisa(cubos: Dictionary, vox: float, centro_xz: Vector3, lisa: int, 
 		var cel3: Array = qd2[0]
 		var c4: Vector3i = qd2[1]
 		var l4: Vector3i = qd2[2]
+		if not so.is_empty() and not so.has(c4):
+			continue  # a face é de um cubinho do vizinho: ele desenha
 		var v: int = cubos[c4]
 		@warning_ignore("integer_division")
 		var uv := Vector2(v / 64, v % 64)

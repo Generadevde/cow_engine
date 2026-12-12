@@ -51,6 +51,11 @@ static func esquecer() -> void:
 	_cache.clear()
 
 
+## Esquece uma peça só (o arquivo mudou duas vezes no mesmo segundo: a data não muda).
+static func esquecer_caminho(caminho: String) -> void:
+	_cache.erase(caminho)
+
+
 ## As colunas a partir dos cubinhos (o mesmo centro que CowMalhas.de_cubos usa para a malha).
 static func de_cubos(cubos: Dictionary, vox: float) -> Dictionary:
 	var mn := Vector3i(1 << 20, 1 << 20, 1 << 20)

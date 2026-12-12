@@ -12,6 +12,7 @@ var nome := "sem_nome"
 var vox := 0.04  ## tamanho do cubinho, em metros
 var lisa := 0  ## 0 = cubinhos; 1 = superfície lisa; 2 = bem lisa (veja CowMalhas._lisa)
 var icone := {}  ## o ícone da peça no inventário (veja CowIcones): modo, ângulo, desenho à mão
+var extra := {}  ## dados de quem usa a peça de um jeito especial (a rocha escavável guarda "base")
 var cubos := {}  ## Vector3i -> int
 var mudou := false  ## tem mudança ainda não salva
 
@@ -526,6 +527,8 @@ func salvar(caminho: String) -> bool:
 		dados["lisa"] = lisa
 	if not icone.is_empty():
 		dados["icone"] = icone
+	if not extra.is_empty():
+		dados["extra"] = extra
 	if not CowArquivo.gravar(caminho, JSON.stringify(dados)):
 		return false
 	mudou = false
@@ -545,6 +548,7 @@ static func abrir(caminho: String) -> Modelo:
 	m.vox = clampf(float(dados.get("cubinho_cm", 4.0)) / 100.0, 0.01, 0.5)
 	m.lisa = clampi(int(float(dados.get("lisa", 0))), 0, 2)
 	m.icone = (dados["icone"] as Dictionary).duplicate() if dados.get("icone") is Dictionary else {}
+	m.extra = (dados["extra"] as Dictionary).duplicate() if dados.get("extra") is Dictionary else {}
 	var lista: Array = dados["cubos"]
 	@warning_ignore("integer_division")
 	for i in lista.size() / 5:

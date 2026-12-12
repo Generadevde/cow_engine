@@ -118,6 +118,8 @@ func itens(cat: String) -> Array:
 				r.append({"id": str(i), "nome": str(t["nome"]), "dica": "", "cor": t["cor"]})
 		"pecas":
 			for k: String in p.pecas:
+				if CowRocha.e_rocha(k):
+					continue  # os pedaços da rocha escavável são do Mundo, não para editar aqui
 				r.append({"id": k, "nome": k, "dica": str(p.pecas[k]).get_file()})
 		"jogo":
 			r.append({"id": "comeco", "nome": "Quem existe no começo", "dica": "O que já existe quando o jogo começa"})

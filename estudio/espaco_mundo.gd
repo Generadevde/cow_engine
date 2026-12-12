@@ -7,8 +7,8 @@ signal mudou
 signal recado(texto: String)
 signal testar_regiao(regiao: Dictionary)
 
-enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO, CONSTRUIR, REGIAO, GERAR, BIOMA, CAMERA, CAMINHO }
-const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos", "Construir", "Regiões", "Gerar", "Biomas", "Câmeras", "Caminhos"]
+enum F { ESCOLHER, PINTAR, TERRENO, CARIMBAR, APAGAR, AREA, PINCEL, CARIMBO, CONSTRUIR, REGIAO, GERAR, BIOMA, CAMERA, CAMINHO, ROCHA }
+const NOMES := ["Escolher e mover", "Pintar o chão", "Esculpir", "Pôr uma coisa", "Apagar", "Selecionar área", "Pincel de coisas", "Carimbos", "Construir", "Regiões", "Gerar", "Biomas", "Câmeras", "Caminhos", "Rocha escavável"]
 const DICAS := [
 	"Clique numa coisa para escolher. Arraste para mudar de lugar. Delete apaga. R gira.",
 	"Clique e arraste para pintar o chão do tipo escolhido.",
@@ -24,9 +24,9 @@ const DICAS := [
 	"Os seus biomas (à direita). Arraste para pintar o bioma escolhido; \"Gerar com os biomas\" faz o mundo todo.",
 	"As câmeras do jogo: crie, ajuste e veja por elas. Arraste no mapa para marcar até onde a câmera vai; com a câmera fixa, clique para pôr onde ela olha.",
 	"Caminhos (trajetórias): clique no mapa para pôr pontos, arraste um ponto para mover, Delete apaga o escolhido. Arcos, espirais e órbitas: clique para pôr o meio.",
-]
+	"Cave, encha ou pinte a rocha: cavernas, túneis, arcos. Botão direito faz o contrário (cavar ↔ encher). Para começar: Selecionar área › Virar rocha escavável."]
 ## As ferramentas agrupadas pelo que se quer fazer.
-const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR, F.PINCEL, F.CARIMBO]], ["Construir", [F.CONSTRUIR]], ["Regiões e geração", [F.REGIAO, F.GERAR, F.BIOMA]], ["Câmeras e caminhos", [F.CAMERA, F.CAMINHO]], ["Apagar", [F.APAGAR]]]
+const GRUPOS := [["Escolher", [F.ESCOLHER, F.AREA]], ["Esculpir", [F.TERRENO, F.ROCHA]], ["Pintar", [F.PINTAR]], ["Pôr coisas", [F.CARIMBAR, F.PINCEL, F.CARIMBO]], ["Construir", [F.CONSTRUIR]], ["Regiões e geração", [F.REGIAO, F.GERAR, F.BIOMA]], ["Câmeras e caminhos", [F.CAMERA, F.CAMINHO]], ["Apagar", [F.APAGAR]]]
 const MODOS_CONSTRUIR := [["sala", "Sala", "Piso com quatro paredes (arraste)"], ["parede", "Parede", "Uma parede (arraste de uma ponta à outra)"],
 	["piso", "Piso", "Só o piso (arraste)"], ["telhado", "Telhado", "Telhado de duas águas em cima das paredes deste andar (arraste)"],
 	["porta", "Porta", "Clique numa parede: abre um buraco e põe uma porta que abre com E"], ["janela", "Janela", "Clique numa parede: abre um buraco com janela"],
@@ -124,6 +124,15 @@ var ver_ar_bioma := false
 var clima_previa := ""  ## o clima que aparece na vista (só no editor)
 var liquido_id := ""  ## o líquido que "Pintar o chão" põe na água ("" = água comum)
 var _busca_carimbar := ""
+var rocha_modo := "cavar"  ## "cavar", "encher" ou "pintar"
+var rocha_raio := 1.5
+var rocha_material := 0  ## índice em CowRocha.MATERIAIS
+var rocha_lisa := 1
+var _rocha_antes: Variant = null  ## o traço de agora: peça -> como estava (vai junto do desfazer)
+var _rocha_suja := false
+var _rocha_t := 0.0
+var _rocha_ultimo := Vector3(INF, 0, INF)
+var _rocha_mira: Variant = null  ## onde o pincel da rocha está (para desenhar)
 var _caixa_lista: VBoxContainer  ## "O que tem no mundo" (por modelo, com busca)
 var _lista_busca := ""
 var _lista_abertos := {}  ## modelo -> aberto na lista
@@ -380,7 +389,15 @@ func _sincronizar() -> void:
 		var e: Dictionary = ents[i]
 		if not _camada_info(camada_de(e)).get("visivel", true):
 			continue
-		lista.append({"chave": i, "modelo": projeto.resolver_modelo(str(e.get("modelo", ""))), "props": e.get("props", {})})
+		var ent := {"chave": i, "modelo": projeto.resolver_modelo(str(e.get("modelo", ""))), "props": e.get("props", {})}
+		if bool(e.get("props", {}).get("rocha", false)):
+			# a rocha escavável: a malha de agora (muda enquanto cava), com o fundo no lugar
+			var peca_r := str(e["props"].get("aparencia", ""))
+			var mr := CowRocha.modelo(projeto, peca_r)
+			if mr:
+				CowRocha.acertar_altura(e, mr, _terreno)
+				ent["malha"] = CowRocha.malha(projeto, peca_r)
+		lista.append(ent)
 	vista.escolhido = _escolhido
 	vista.cortar_acima = andar * altura_andar + 0.05 if (ferramenta == F.CONSTRUIR and ver_um_andar) else INF
 	vista.cortar_pecas = (andar + 1) * altura_andar - 0.05 if (ferramenta == F.CONSTRUIR and ver_um_andar) else INF
@@ -447,6 +464,8 @@ func escolher_ferramenta(f: int) -> void:
 	for c in _esq_extra.get_children():
 		c.queue_free()
 	match f:
+		F.ROCHA:
+			_painel_rocha_esq()
 		F.PINTAR:
 			_esq_extra.add_child(CowTema.titulo("Tipo de chão"))
 			var g := GridContainer.new()
@@ -616,7 +635,7 @@ func _mouse(ev: InputEvent) -> void:
 		if ev.button_index == MOUSE_BUTTON_MIDDLE:
 			_panando = ev.pressed
 			return
-		if ev.pressed and (ev.button_index == MOUSE_BUTTON_LEFT or (ev.button_index == MOUSE_BUTTON_RIGHT and (ferramenta == F.TERRENO or ferramenta == F.PINCEL))):
+		if ev.pressed and (ev.button_index == MOUSE_BUTTON_LEFT or (ev.button_index == MOUSE_BUTTON_RIGHT and (ferramenta == F.TERRENO or ferramenta == F.PINCEL or ferramenta == F.ROCHA))):
 			_botao = ev.button_index
 			_arrastando = true
 			_comecar(ev.position)
@@ -662,9 +681,17 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 			escolher_ferramenta(ev.keycode - KEY_1)
 		KEY_BRACKETLEFT:
-			pincel = maxf(pincel - 0.5, 1.0)
+			if ferramenta == F.ROCHA:
+				rocha_raio = maxf(rocha_raio - 0.25, 0.5)
+				escolher_ferramenta(F.ROCHA)
+			else:
+				pincel = maxf(pincel - 0.5, 1.0)
 		KEY_BRACKETRIGHT:
-			pincel = minf(pincel + 0.5, 10.0)
+			if ferramenta == F.ROCHA:
+				rocha_raio = minf(rocha_raio + 0.25, 6.0)
+				escolher_ferramenta(F.ROCHA)
+			else:
+				pincel = minf(pincel + 0.5, 10.0)
 		KEY_ESCAPE:
 			if _colando or _area_a != null:
 				_colando = false
@@ -720,6 +747,12 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 func _comecar(pos: Vector2) -> void:
 	_lembrar()
 	_semente = randi()
+	if ferramenta == F.ROCHA:
+		_rocha_antes = {}
+		_desfazer.back()["_rocha"] = _rocha_antes
+		_rocha_ultimo = Vector3(INF, 0, INF)
+		_rocha_aplicar(pos)
+		return
 	var no_chao: Variant = vista.chao_em(pos)
 	if no_chao != null:
 		_alvo_nivelar = _terreno.altura_em(no_chao.x, no_chao.z)
@@ -830,6 +863,9 @@ func _comecar(pos: Vector2) -> void:
 
 
 func _continuar(pos: Vector2) -> void:
+	if ferramenta == F.ROCHA:
+		_rocha_aplicar(pos)
+		return
 	var p: Variant = vista.chao_em(pos)
 	if p == null:
 		return
@@ -1374,6 +1410,10 @@ func _entidade_livre(pos: Vector2) -> Variant:
 
 
 func _terminar() -> void:
+	if ferramenta == F.ROCHA and _rocha_antes != null:
+		CowRocha.salvar(projeto)
+		_rocha_antes = null
+		_rocha_suja = false
 	if ferramenta == F.CONSTRUIR and _con_a != null:
 		_construir_arraste()
 	if ferramenta == F.REGIAO and _reg_a != null:
@@ -1404,6 +1444,13 @@ func _process(delta: float) -> void:
 		_cmh_previa = fposmod(_cmh_previa + delta * _cmh_vel, maxf(L, 0.01)) if L > 0.0 else -1.0
 		_sobre.queue_redraw()
 	_sobre.queue_redraw()
+	_rocha_t += delta
+	if _rocha_suja and _rocha_t > 0.1:
+		_rocha_suja = false
+		_rocha_t = 0.0
+		_sincronizar()
+	if ferramenta == F.ROCHA and not _arrastando:
+		_rocha_mira = _rocha_onde(get_viewport().get_mouse_position() - vista.get_global_rect().position) if vista.get_global_rect().has_point(get_viewport().get_mouse_position()) else null
 	if _caixa_lista and _caixa_lista.is_visible_in_tree() and (_entidades().size() != _lista_marca or _escolhido != _lista_escolhido):
 		_montar_lista()
 	_t_malha -= delta
@@ -1434,18 +1481,40 @@ func desfazer() -> void:
 	if _desfazer.is_empty():
 		recado.emit("Nada para desfazer.")
 		return
-	_refazer.append(CowTipos.para_json(projeto.mundos[mundo_id]).duplicate(true))
-	_restaurar(_desfazer.pop_back())
+	var d: Dictionary = _desfazer.pop_back()
+	_refazer.append(_agora_com_rocha(d))
+	_restaurar(d)
 
 
 func refazer() -> void:
 	if _refazer.is_empty():
 		return
-	_desfazer.append(CowTipos.para_json(projeto.mundos[mundo_id]).duplicate(true))
-	_restaurar(_refazer.pop_back())
+	var d: Dictionary = _refazer.pop_back()
+	_desfazer.append(_agora_com_rocha(d))
+	_restaurar(d)
+
+
+## O mundo de agora para desfazer ou refazer; se "d" mexe em pedaços de rocha, leva como eles estão agora.
+func _agora_com_rocha(d: Dictionary) -> Dictionary:
+	var atual: Dictionary = CowTipos.para_json(projeto.mundos[mundo_id]).duplicate(true)
+	if d.get("_rocha") is Dictionary:
+		var r := {}
+		for peca: String in d["_rocha"]:
+			var m := CowRocha.modelo(projeto, peca) if not CowRocha.entidade(projeto.mundos[mundo_id], peca).is_empty() else null
+			r[peca] = CowRocha.lista(m) if m else ""
+		atual["_rocha"] = r
+	return atual
 
 
 func _restaurar(d: Dictionary) -> void:
+	if d.get("_rocha") is Dictionary:
+		var rocha: Dictionary = d["_rocha"]
+		d = d.duplicate()
+		d.erase("_rocha")
+		projeto.mundos[mundo_id] = CowTipos.de_json(d)
+		for peca: String in rocha:
+			CowRocha.restaurar(projeto, peca, rocha[peca])
+		CowRocha.salvar(projeto)
 	projeto.mundos[mundo_id] = CowTipos.de_json(d)
 	_terreno = CowTerreno.de_json(projeto.mundos[mundo_id]["terreno"])
 	vista.usar_terreno(_terreno)
@@ -1499,6 +1568,9 @@ func _mostrar_dir() -> void:
 		return
 	if ferramenta == F.CARIMBO:
 		_painel_carimbo()
+		return
+	if ferramenta == F.ROCHA:
+		_painel_rocha_dir()
 		return
 	if ferramenta == F.CARIMBAR:
 		_dir.add_child(CowTema.titulo("O que carimbar"))
@@ -1779,6 +1851,118 @@ func _montar_lista() -> void:
 		rolar.ensure_control_visible.call_deferred(alvo_linha)
 
 
+# --- rocha escavável ----------------------------------------------------------------------------
+
+func _painel_rocha_esq() -> void:
+	_esq_extra.add_child(CowTema.titulo("Rocha"))
+	var g := GridContainer.new()
+	g.columns = 3
+	_esq_extra.add_child(g)
+	for par: Array in [["cavar", "Cavar", "Tira pedra: cavernas, túneis, buracos"], ["encher", "Encher", "Põe pedra: paredes, arcos, pontes de pedra (no chão, cria rocha nova)"], ["pintar", "Pintar", "Muda a cor da pedra que já existe"]]:
+		var b := CowTema.botao(("● " if rocha_modo == par[0] else "") + par[1], par[2])
+		var m: String = par[0]
+		b.pressed.connect(func() -> void:
+			rocha_modo = m
+			escolher_ferramenta(F.ROCHA))
+		g.add_child(b)
+	_esq_extra.add_child(CowTema.explica("Botão direito: o contrário (cavar ↔ encher)."))
+	_deslizante(_esq_extra, "Tamanho", "O raio da bola do pincel, em metros ([ e ] também)", rocha_raio, 0.5, 6.0, 0.25, func(v: float) -> void: rocha_raio = v)
+	var o := OptionButton.new()
+	o.tooltip_text = "Com que pedra enche e pinta"
+	for mt: Array in CowRocha.MATERIAIS:
+		o.add_item(str(mt[0]))
+	o.select(clampi(rocha_material, 0, CowRocha.MATERIAIS.size() - 1))
+	o.item_selected.connect(func(i: int) -> void: rocha_material = i)
+	_esq_extra.add_child(o)
+
+
+func _painel_rocha_dir() -> void:
+	_dir.add_child(CowTema.titulo("Rocha escavável"))
+	_dir.add_child(CowTema.explica("O chão do mundo tem uma altura em cada ponto (não tem \"dentro\"). A rocha escavável é pedra de cubinhos de 50 cm junto do chão: dá para cavar cavernas e túneis, fazer arcos e paredes que dobram por cima. Quem anda entra nela e sobe nela; o teto some quando o jogador entra."))
+	_dir.add_child(CowTema.secao("Começar"))
+	_dir.add_child(CowTema.explica("Um morro que já existe: Selecionar área › marque › Virar rocha escavável. Ou encha (botão direito) em cima do chão: nasce pedra ali."))
+	var w: Dictionary = projeto.mundos[mundo_id]
+	var n := CowRocha.pedacos(w).size()
+	_dir.add_child(CowTema.explica("%d pedaços de rocha neste mundo (cada um 8 × 8 m)." % n))
+	_dir.add_child(CowTema.secao("Superfície"))
+	var o := OptionButton.new()
+	for t: String in ["Cubinhos", "Lisa", "Bem lisa"]:
+		o.add_item(t)
+	o.select(clampi(rocha_lisa, 0, 2))
+	o.tooltip_text = "Lisa: a pedra fica arredondada, sem cara de blocos (vale para toda a rocha deste mundo)"
+	o.item_selected.connect(func(i: int) -> void:
+		rocha_lisa = i
+		_lembrar()
+		CowRocha.usar_lisa(projeto, w, i)
+		CowRocha.salvar(projeto)
+		_sincronizar()
+		mudou.emit())
+	_dir.add_child(o)
+
+
+## Onde o pincel da rocha pega na tela "pos": [centro (mundo), é rocha] ou null.
+func _rocha_onde(pos: Vector2) -> Variant:
+	var r := vista.raio_em(pos)
+	var w: Dictionary = projeto.mundos[mundo_id]
+	var hit := CowRocha.raio(projeto, w, r[0], r[1])
+	var chao: Variant = vista.chao_em(pos)
+	var t_chao := (chao as Vector3).distance_to(r[0]) if chao is Vector3 else INF
+	if not hit.is_empty() and float(hit["t"]) <= t_chao + 0.3:
+		return [hit["ponto"], true, Vector3(hit["normal"])]
+	if chao is Vector3:
+		return [chao, false, Vector3.UP]
+	return null
+
+
+func _rocha_aplicar(pos: Vector2) -> void:
+	var onde: Variant = _rocha_onde(pos)
+	_rocha_mira = onde
+	if onde == null:
+		return
+	var modo := rocha_modo
+	if _botao == MOUSE_BUTTON_RIGHT:
+		modo = {"cavar": "encher", "encher": "cavar"}.get(rocha_modo, "")
+		if modo == "":
+			return
+	var p: Vector3 = onde[0]
+	var nrm: Vector3 = onde[2]
+	if modo == "cavar" and not bool(onde[1]):
+		recado.emit("Aqui não tem rocha. Selecionar área › Virar rocha escavável, ou encha (botão direito) para criar.")
+		return
+	# cava um pouco para dentro, enche um pouco para fora
+	var centro := p - nrm * CowRocha.VOX * 0.5 if modo == "cavar" else (p + nrm * CowRocha.VOX * 0.5 if modo == "encher" else p)
+	if centro.distance_to(_rocha_ultimo) < rocha_raio * 0.35:
+		return
+	_rocha_ultimo = centro
+	var mt: Array = CowRocha.MATERIAIS[clampi(rocha_material, 0, CowRocha.MATERIAIS.size() - 1)]
+	var mud := CowRocha.mexer(projeto, projeto.mundos[mundo_id], mundo_id, _terreno, centro, rocha_raio, modo, Modelo.valor(int(mt[1]), int(mt[2])), rocha_lisa, _rocha_antes)
+	if not mud.is_empty():
+		_rocha_suja = true
+		mudou.emit()
+
+
+## O morro de uma área vira rocha escavável (Selecionar área › Virar rocha escavável).
+func virar_rocha(a: Variant, b: Variant) -> void:
+	if not (a is Vector2 and b is Vector2):
+		recado.emit("Marque a área primeiro (arraste no mundo).")
+		return
+	_lembrar()
+	var antes := {}
+	_desfazer.back()["_rocha"] = antes
+	var w: Dictionary = projeto.mundos[mundo_id]
+	var r := CowRocha.do_chao(projeto, w, mundo_id, _terreno, a, b, rocha_lisa, antes)
+	CowRocha.salvar(projeto)
+	w["terreno"] = _terreno.para_json()
+	vista.usar_terreno(_terreno)
+	_area_a = null
+	_area_b = null
+	escolher_ferramenta(F.ROCHA)
+	_sincronizar()
+	_mostrar_dir()
+	mudou.emit()
+	recado.emit("%d colunas viraram rocha (%d pedaços). Cave com o botão esquerdo; o direito enche." % [int(r[1]), int(r[0])])
+
+
 ## Escolhe uma coisa do mundo (pelo índice) e leva a vista até ela.
 func ir_ate_entidade(i: int) -> void:
 	if i < 0 or i >= _entidades().size():
@@ -1989,6 +2173,8 @@ func _painel_area() -> void:
 		_terminar())
 	hp.add_child(bp)
 	_dir.add_child(hp)
+	_botao_dir("Virar rocha escavável", "O morro da área vira rocha de cubinhos de 50 cm, que dá para cavar (cavernas, túneis, arcos) com Esculpir › Rocha escavável", func() -> void:
+		virar_rocha(_area_a, _area_b))
 	_botao_dir("Virar carimbo", "Guarda o que tem na área (e o chão) como um carimbo para pôr de novo em qualquer lugar", func() -> void:
 		_copiar_area(true)
 		var id := CowProjeto.id_de("Carimbo", projeto.carimbos)
@@ -2178,6 +2364,15 @@ func _desenhar_sobre() -> void:
 	if ver_bloqueios:
 		_desenhar_bloqueios()
 	var cor := Color(CowTema.AMBAR, 0.9)
+	if ferramenta == F.ROCHA and _rocha_mira is Array:
+		# a bola do pincel, vista de frente: um círculo em volta do ponto
+		var mc: Vector3 = _rocha_mira[0]
+		var lado_t := vista.posicao_na_tela(mc + Vector3(cos(deg_to_rad(vista.giro)), 0, -sin(deg_to_rad(vista.giro))) * rocha_raio)
+		var meio_t := vista.posicao_na_tela(mc)
+		var rr := maxf(meio_t.distance_to(lado_t), 3.0)
+		var cor_r := Color(0.95, 0.45, 0.35, 0.9) if rocha_modo == "cavar" else (Color(0.5, 0.85, 0.5, 0.9) if rocha_modo == "encher" else cor)
+		_sobre.draw_arc(meio_t, rr, 0.0, TAU, 48, cor_r, 1.5, true)
+		_sobre.draw_circle(meio_t, 2.0, cor_r)
 	if (ferramenta == F.TERRENO or ferramenta == F.PINTAR or ferramenta == F.BIOMA) and _mouse_chao is Vector3:
 		var c: Vector3 = _mouse_chao
 		var pts := PackedVector2Array()
