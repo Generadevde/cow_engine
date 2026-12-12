@@ -222,7 +222,7 @@ func entrar() -> void:
 	if projeto == null:
 		return
 	projeto.atualizar_pecas()
-	var ids: Array = projeto.pecas.keys()
+	var ids: Array = projeto.pecas.keys().filter(func(k: String) -> bool: return not CowRocha.e_rocha(k))
 	ids.sort()
 	_o_pecas.clear()
 	for k: String in ids:
@@ -670,7 +670,7 @@ func _dir_encaixes(esq: Dictionary) -> void:
 	var ids: Array = projeto.pecas.keys()
 	ids.sort()
 	for k: String in ids:
-		if k == peca:
+		if k == peca or CowRocha.e_rocha(k):
 			continue
 		op.add_item(k)
 		op.set_item_metadata(op.item_count - 1, k)

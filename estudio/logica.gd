@@ -785,7 +785,7 @@ func _sugestoes(dica: String) -> Array:
 				var nm: String = Catalogo.material(id)["nome"]
 				r.append([nm, nm])
 		"peca":
-			var ids := projeto.pecas.keys()
+			var ids := projeto.pecas.keys().filter(func(k: String) -> bool: return not CowRocha.e_rocha(k))
 			ids.sort()
 			for k in ids:
 				r.append([k, k])

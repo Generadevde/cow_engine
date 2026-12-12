@@ -761,7 +761,7 @@ func _montar_opcoes_previa() -> void:
 	_previa_op.set_item_metadata(0, "formas")
 	_previa_op.add_item("Prévia: o chão")
 	_previa_op.set_item_metadata(1, "chao")
-	var ids: Array = projeto.pecas.keys()
+	var ids: Array = projeto.pecas.keys().filter(func(k: String) -> bool: return not CowRocha.e_rocha(k))
 	ids.sort()
 	for pid: String in ids:
 		_previa_op.add_item("Prévia: peça \"%s\"" % pid)
