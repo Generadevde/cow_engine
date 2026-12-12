@@ -8,6 +8,8 @@ Este é o caminho completo, sem código e sem internet. Leva uns 30 minutos na p
 
 ## 1. Projeto novo
 1. Em cima, **Novo**. Dê um nome. O Studio cria a pasta e já salva sozinho daqui em diante.
+   - **Começar com o básico** (marcado): já vem um herói que anda com W A S D, a câmera seguindo, num chão com árvores e pedras. Aperte **Testar** e jogue; depois troque o que quiser (pule os passos 2 a 4 abaixo, ou faça para aprender).
+   - Desmarcado: o projeto vem vazio.
 2. Se quiser ver um jogo pronto antes, o projeto de exemplo continua em **Abrir** (pasta `exemplo`).
 
 ## 2. Uma peça

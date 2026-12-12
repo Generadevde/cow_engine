@@ -989,8 +989,10 @@ func _mostrar_copias() -> void:
 	d.popup_centered()
 
 
-## Cria um projeto vazio com esse nome (na pasta de projetos) e abre ele. Devolve a pasta.
-func criar_projeto(nome: String) -> String:
+## Cria um projeto com esse nome (na pasta de projetos) e abre ele. Devolve a pasta. Com "basico", ele já
+## nasce com o herói do exemplo andando com W A S D (a regra "Andar com o teclado", câmera seguindo) num
+## chão com árvores e pedras: dá para testar no primeiro minuto e trocar tudo depois.
+func criar_projeto(nome: String, basico := false) -> String:
 	nome = nome.strip_edges() if nome.strip_edges() != "" else "Meu jogo"
 	var existentes := {}
 	var dir := DirAccess.open(pasta_projetos())
@@ -1003,9 +1005,44 @@ func criar_projeto(nome: String) -> String:
 	p.calendario["hora_inicial"] = 8.0  # o primeiro teste é de manhã, não de madrugada
 	p.mundo_inicial = "inicio"
 	p.mundos["inicio"] = {"id": "inicio", "nome": "Início", "entidades": []}
+	if basico:
+		_comecar_basico(p, pasta_projetos().path_join(id))
 	p.salvar(pasta_projetos().path_join(id))
 	abrir(p.pasta)
 	return p.pasta
+
+
+func _comecar_basico(p: CowProjeto, pasta: String) -> void:
+	var ex := CowProjeto.abrir(ProjectSettings.globalize_path("res://projetos/exemplo"))
+	if ex == null:
+		return
+	DirAccess.make_dir_recursive_absolute(pasta.path_join("pecas"))
+	for pc: String in ["guerreiro", "carvalho", "pinheiro", "pedra"]:
+		var de := str(ex.pecas.get(pc, ""))
+		if de != "" and FileAccess.file_exists(de):
+			var para := pasta.path_join("pecas/%s.cow.json" % pc)
+			DirAccess.copy_absolute(de, para)
+			p.pecas[pc] = para
+	if ex.regras.has("andar"):
+		p.regras["andar"] = CowGrafo.de_json((ex.regras["andar"] as CowGrafo).para_json())
+	for mid: String in ["heroi", "arvore", "pinheiro", "pedra"]:
+		if ex.modelos.has(mid):
+			var m: Dictionary = CowTipos.de_json(CowTipos.para_json(ex.modelos[mid]))
+			m["regras"] = ["andar"] if mid == "heroi" else []
+			if mid == "arvore":
+				m["propriedades"] = []
+			p.modelos[mid] = m
+	var ents: Array = p.mundos["inicio"]["entidades"]
+	ents.append({"modelo": "heroi", "nome": "Herói", "props": {"posicao": Vector3.ZERO}})
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 14:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(6.0, 16.0)
+		ents.append({"modelo": "pinheiro" if i % 3 == 0 else "arvore", "nome": "", "props": {"posicao": Vector3(cos(a) * r, 0, sin(a) * r), "giro": rng.randf() * 360.0, "tamanho": snappedf(rng.randf_range(0.85, 1.15), 0.01)}})
+	for i in 5:
+		var a2 := rng.randf() * TAU
+		ents.append({"modelo": "pedra", "nome": "", "props": {"posicao": Vector3(cos(a2), 0, sin(a2)) * rng.randf_range(3.0, 10.0), "giro": rng.randf() * 360.0}})
 
 
 func _pedir_novo() -> void:
@@ -1019,14 +1056,19 @@ func _pedir_novo() -> void:
 	le.text = "Meu jogo"
 	le.select_all_on_focus = true
 	vb.add_child(le)
+	var cb := CheckBox.new()
+	cb.text = "Começar com o básico"
+	cb.tooltip_text = "Já vem com um herói que anda com W A S D (câmera seguindo) num chão com árvores e pedras: aperte Testar e jogue. Tudo pode ser trocado ou apagado."
+	cb.button_pressed = true
+	vb.add_child(cb)
 	vb.add_child(CowTema.explica("Ele fica em " + pasta_projetos()))
 	d.add_child(vb)
 	add_child(d)
 	d.confirmed.connect(func() -> void:
-		criar_projeto(le.text)
+		criar_projeto(le.text, cb.button_pressed)
 		d.queue_free())
 	d.canceled.connect(d.queue_free)
-	d.popup_centered(Vector2i(420, 180))
+	d.popup_centered(Vector2i(440, 220))
 	le.grab_focus()
 
 
@@ -1589,6 +1631,9 @@ func _rodar_teste() -> void:
 		"menus":
 			if _quadro == 10:
 				_teste_menus()
+		"basico":
+			if _quadro == 10:
+				_teste_basico()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -4176,6 +4221,47 @@ func _teste_menus() -> void:
 	for i in 15:
 		await get_tree().process_frame
 	print("CHECAGEM menus: inicial segura o tempo = %s; fechou e andou = %s; pausa aberta = %s; pausa segura o tempo = %s" % [str(parado), str(andou), str(not s.telas_abertas.is_empty()), str(is_equal_approx(s.tempo, t1))])
+	parar_jogo()
+	get_tree().quit()
+
+
+## Projeto novo com o básico (COW_ESTUDIO_TESTE=basico), numa pasta temporária: testa na hora e o herói
+## anda com D.
+func _teste_basico() -> void:
+	var tmp := OS.get_temp_dir().path_join("cow_teste_basico")
+	_apagar_pasta(tmp)
+	var p := CowProjeto.new()
+	p.nome = "Teste básico"
+	p.calendario["hora_inicial"] = 8.0
+	p.mundo_inicial = "inicio"
+	p.mundos["inicio"] = {"id": "inicio", "nome": "Início", "entidades": []}
+	_comecar_basico(p, tmp)
+	p.salvar(tmp)
+	var antes := _ler_ultimo()
+	abrir(tmp)
+	_gravar_ultimo(antes)
+	testar()
+	for i in 30:
+		await get_tree().process_frame
+	var s := jogar.sim
+	var h: CowEntidade = s.camera.get("seguir")
+	var p0: Vector3 = h.props.get("posicao", Vector3.ZERO) if h else Vector3.ZERO
+	Input.action_press("ui_right")
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_D
+	ev.physical_keycode = KEY_D
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	for i in 40:
+		await get_tree().process_frame
+	var solta := InputEventKey.new()
+	solta.keycode = KEY_D
+	solta.physical_keycode = KEY_D
+	Input.parse_input_event(solta)
+	Input.action_release("ui_right")
+	_foto("basico_jogo")
+	var p1: Vector3 = h.props.get("posicao", Vector3.ZERO) if h else Vector3.ZERO
+	print("CHECAGEM básico: %d coisas no mundo; herói = %s; andou %.1f m" % [s.entidades.size(), str(h != null), p0.distance_to(p1)])
 	parar_jogo()
 	get_tree().quit()
 
