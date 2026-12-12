@@ -247,6 +247,10 @@ const REPRESENTACAO := {
 	"cobertura": [-1.0, -1.0, 1.0, "Cobertura do chão", "Só nos chãos de terra e grama: quantas casas têm letra (-1 = automático). Menos = chão mais calmo"],
 	"vento": [0.3, 0.0, 1.0, "Balanço no vento", "Só no chão de grama: quanto os traços balançam com o vento (a força do vento vem do clima, do bioma e da caixinha \"Vento\")"],
 	"flores": [0.0, 0.0, 1.0, "Flores", "Só no chão de grama: flores no meio do capim, na segunda cor (ou amarelas)"],
+	"tracos": [0.0, 0.0, 1.0, "Capim de traços", "Só no chão de grama: 0 = desligado (o capim é de letras no chão); mais = folhas de capim em pé, em traços, com altura de verdade (quanto mais, mais folhas)"],
+	"tracos_altura": [0.5, 0.1, 1.5, "Altura do capim", "Em metros: cada folha sorteia entre metade disto e isto (a grama escura sai mais alta, o musgo baixinho)"],
+	"tracos_grossura": [2.0, 1.0, 6.0, "Grossura do traço", "Em pixels da tela (fica igual com qualquer zoom)"],
+	"tracos_ponta": [1.0, 0.0, 2.0, "Ponta da folha", "O quadradinho na ponta de cada folha (0 = sem ponta)"],
 	# cor
 	"cor2": ["", 0, 0, "Segunda cor", "Uma cor que aparece junto com a da tinta: musgo na pedra, folhas amarelas na copa, ferrugem no ferro"],
 	"cor2_quanto": [0.0, 0.0, 1.0, "Quanto da segunda cor", "0 = nada; 1 = muito"],
@@ -279,6 +283,7 @@ const JEITOS_PRONTOS := [
 	["Folhagem densa", "Copa fechada e escura por dentro, com a beira marcada", {"rampa": ".,;*&%@", "orientacao": "forma", "densidade": 1.6, "variacao": 0.35, "desvio": 0.15, "preenchimento": 0.25, "contraste": 1.3, "silhueta": 1.0, "ondulacao": 0.15, "cor2": "#2f5a2a", "cor2_jeito": "sombra", "cor2_quanto": 0.4}],
 	["Folhagem estilizada", "A copa em pontos e trevos (Unicode)", {"rampa": "˙∙◦•♣♠●", "orientacao": "fixa", "variacao": 0.25, "desvio": 0.15, "densidade": 1.3, "ondulacao": 0.15, "cor2": "#c9d65f", "cor2_jeito": "luz", "cor2_quanto": 0.3}],
 	["Grama natural", "Para o Chão de grama: capim em tufos, com manchas secas, poucas flores e vento", {"cobertura": 0.45, "vento": 0.45, "flores": 0.06, "grupos": 0.35, "destaque": 0.75, "cor2": "#9aa65a", "cor2_jeito": "manchas", "cor2_quanto": 0.25}],
+	["Capim de traços", "Para o Chão de grama: folhas de capim em pé, em traços, que balançam no vento e cobrem o pé de quem anda", {"tracos": 0.4, "tracos_altura": 0.55, "tracos_grossura": 1.8, "tracos_ponta": 1.0, "vento": 0.5, "cobertura": 0.3, "destaque": 0.6}],
 	["Tronco de árvore", "Casca em traços de pé, com manchas escuras", {"rampa": ".:¦|│┃H", "orientacao": "fixa", "densidade": 1.3, "contraste": 1.2, "silhueta": 0.9, "cor2": "#3d2a1a", "cor2_jeito": "manchas", "cor2_quanto": 0.2}],
 	["Madeira", "Tábuas e vigas, com veios", {"rampa": ".:i||!H", "silhueta": 0.7, "cor2": "#5a3a20", "cor2_jeito": "manchas", "cor2_quanto": 0.25}],
 	["Pedra", "Pedra comum, bem marcada", {"rampa": ".:oc08@", "silhueta": 0.8, "contraste": 1.2}],

@@ -1577,6 +1577,7 @@ Depois de usar o Studio para começar um jogo, pedidos e dúvidas viraram ferram
 | Cavar cavernas no morro | Rocha escavável: o morro vira pedaços de cubinhos de 50 cm com forma sólida; cavar, encher, pintar; sem emenda entre pedaços; desfazer por traço |
 | Cavar a rocha durante o jogo | "Cavar a rocha", "Pôr pedra" e "Tem rocha?": mexem só na partida (o projeto não muda), o save guarda; veios pintados (ouro, ferro, carvão, cristal) dizem o que saiu; quem está de pé desce junto |
 | Mapa grande, mas com fim | Limite do mundo aberto: largura × comprimento em regiões; depois da beira, mar com praia, montanhas ou chão vazio; ninguém passa (parede que não se vê); o que fica fora é guardado |
+| Capim como no vídeo (traços, não letras) | Capim de traços no Chão de grama: folhas 3D em pé, traço fino com ponta, cobre o pé, vento e pisadas; liga em Materiais |
 
 Os tutoriais ganharam seis desafios: o ícone do ovo, a caverna no morro, a picareta, o mapa grande com
 fim, a vila de carimbo e a capa que balança (faixa com fórmula). O manual ganhou "Cavar cavernas e túneis", projéteis e coisas que não

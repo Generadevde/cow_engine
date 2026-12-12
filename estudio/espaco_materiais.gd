@@ -423,6 +423,12 @@ func _painel_material() -> void:
 		if id == 62:
 			_slider_r(id, "vento", 0.05)
 			_slider_r(id, "flores", 0.05)
+			_dir.add_child(CowTema.secao("Capim de traços"))
+			_dir.add_child(CowTema.explica("Folhas de capim em pé, desenhadas em traços (não letras), com altura de verdade: cobrem o pé de quem anda, balançam no vento e deitam quando alguém passa. 0 desliga."))
+			_slider_r(id, "tracos", 0.05)
+			_slider_r(id, "tracos_altura", 0.05)
+			_slider_r(id, "tracos_grossura", 0.5)
+			_slider_r(id, "tracos_ponta", 0.1)
 	_slider_r(id, "desvio", 0.02)
 	_slider_r(id, "variacao", 0.05)
 	_slider_r(id, "preenchimento", 0.02)

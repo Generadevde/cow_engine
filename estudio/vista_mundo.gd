@@ -94,6 +94,7 @@ var _posados := {}  ## chaves com pose aplicada (para voltar ao descanso quando 
 var _dentro := false
 var _t_sombras := 0.0
 var _m_lote: ShaderMaterial
+var _capim: CowCapimTracos  ## o capim de traços (quando o Chão de grama pede)
 var _m_lote_luz: ShaderMaterial
 var _pedacos := {}  ## Vector2i -> [MeshInstance3D dados, MeshInstance3D luz, impressão]
 var _sim_visto: CowSim = null
@@ -145,6 +146,7 @@ func _ready() -> void:
 	_montar_luz()
 	_m_lote = _m_dado.duplicate() as ShaderMaterial
 	_m_lote_luz = _m_luz.duplicate() as ShaderMaterial
+	_capim = CowCapimTracos.new(self)
 	var quadro := ColorRect.new()
 	quadro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	quadro.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -244,6 +246,8 @@ func atualizar_materiais() -> void:
 	_m_lote.set_shader_parameter("transparencia", tr)
 	_materiais_em(_m_luz)
 	_materiais_em(_m_lote_luz)
+	if _capim:
+		_capim.atualizar_materiais()
 	for o: Dictionary in _objs.values():
 		for m: ShaderMaterial in o["mats"]:
 			m.set_shader_parameter("transparencia", tr)
@@ -1439,6 +1443,9 @@ func _process(delta: float) -> void:
 		m.set_shader_parameter("nevoa_ini", zoom * 1.6 * (1.0 - 0.55 * float(ar.get("nevoa", 0.0))))
 		m.set_shader_parameter("nevoa_fim", zoom * 3.2 * (1.0 - 0.5 * float(ar.get("nevoa", 0.0))))
 	_dentro_shaders(mats)
+	_capim.usar_luz(dir_sol, lerpf(0.32, 0.78, dia), lerpf(0.10, 0.30, dia), _completar(_todas_luzes(), 8), _todas_luzes().size(), alvo,
+		zoom * 1.6 * (1.0 - 0.55 * float(ar.get("nevoa", 0.0))), zoom * 3.2 * (1.0 - 0.5 * float(ar.get("nevoa", 0.0))), altura_no_g)
+	_capim.atualizar(delta, terreno, alvo, zoom, size.y / maxf(zoom_grade(), 0.01))
 	_m_letras.set_shader_parameter("dia", dia)
 	_usar_ar(dia)
 	_luz_de_verdade(dir_sol, dia, de_dia)
@@ -1551,6 +1558,18 @@ func _usar_pisadas() -> void:
 		arr.append(Vector4.ZERO)
 	_m_letras.set_shader_parameter("pisadas", arr)
 	_m_letras.set_shader_parameter("n_pisadas", n)
+	# o capim de traços deita em volta de quem anda (no mundo, não na tela)
+	if _capim:
+		var pm: Array[Vector4] = []
+		for k2: Variant in _pisou.keys():
+			if pm.size() >= 16:
+				break
+			var onde2: Vector3 = (_estado[k2] as Dictionary).get("onde", (_pisou[k2] as Array)[0]) if _estado.has(k2) else (_pisou[k2] as Array)[0]
+			pm.append(Vector4(onde2.x, onde2.z, 0.75, 0.0))
+		var npm := pm.size()
+		while pm.size() < 16:
+			pm.append(Vector4.ZERO)
+		_capim.usar_pisadas(pm, npm)
 	_usar_grades_obj(agora)
 
 
@@ -1609,6 +1628,8 @@ func _usar_ar(_dia: float) -> void:
 		sd = Vector2(1.0, 0.0)
 	sd = sd.normalized()
 	_m_letras.set_shader_parameter("vento", Vector3(sd.x, sd.y, float(a.get("vento", 0.3))))
+	if _capim:
+		_capim.usar_vento(Vector2(w.x, w.z), float(a.get("vento", 0.3)))
 	_m_letras.set_shader_parameter("chuva", float(a.get("chuva", 0.0)))
 	# a cor da cena: a do lugar (bioma, clima, regras) mais a cor da hora (quente no nascer e no pôr do sol,
 	# fria de noite), na força de "Cor da hora"

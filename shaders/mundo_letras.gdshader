@@ -216,6 +216,14 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 	if (mp == 0) {
 		return cor_ceu(uvp);
 	}
+	if (mp == 59) {
+		// capim de traços: a folha é o próprio traço (a cor, sem letra), por cima das letras do chão
+		int tf; float lf; float ff;
+		ler(uvp, mp, tf, lf, ff);
+		vec3 cf = com_luz ? texture(cor_luz, uvp).rgb * 1.05 + paleta[tf] * 0.04 : pintar(tf, lf, ff);
+		// um pouco menos saturado que a cor pura: o capim não grita mais que o resto da cena
+		return mix(cf, vec3(dot(cf, vec3(0.3, 0.55, 0.15))), 0.2);
+	}
 	vec4 r0 = rp(mp, 0);
 	vec4 r1 = rp(mp, 1);
 	vec4 r2 = rp(mp, 2);

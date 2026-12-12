@@ -1662,6 +1662,9 @@ func _rodar_teste() -> void:
 		"editor_pecas":
 			if _quadro == 10:
 				_teste_editor_pecas()
+		"capim_tracos":
+			if _quadro == 10:
+				_teste_capim_tracos()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -4495,6 +4498,54 @@ func _teste_editor_pecas() -> void:
 	for i in animacao._o_pecas.item_count:
 		na_lista = na_lista or animacao._o_pecas.get_item_text(i) == nome2
 	print("CHECAGEM editor_pecas: nome automático = %s; salvou com o Studio = %s; trocar o nome troca o arquivo = %s; o balde no vazio avisou = %s; peça nova aparece na Animação = %s; tamanho: %s" % [nome_auto, str(salvou_auto), str(trocou), str(not avisos.is_empty()), str(na_lista), pecas._conta.text])
+	get_tree().quit()
+
+
+## Capim de traços (COW_ESTUDIO_TESTE=capim_tracos), numa cópia temporária do exemplo: liga no Chão de
+## grama, joga e fotografa de perto (letras e formas), com o herói andando no meio.
+func _teste_capim_tracos() -> void:
+	_projeto_temporario("cow_teste_capim_tracos")
+	var mg: Dictionary = projeto.materiais.get(62, {})
+	for par: Array in Catalogo.JEITOS_PRONTOS:
+		if str(par[0]) == "Capim de traços":
+			for k: String in par[2]:
+				mg[k] = par[2][k]
+	projeto.materiais[62] = mg
+	projeto.aplicar_catalogo()
+	testar()
+	for i in 30:
+		await get_tree().process_frame
+	var s := jogar.sim
+	s.adiantar_relogio(fposmod(15.0 - s.hora_exata(), float(projeto.calendario["horas_por_dia"])))
+	s.camera["zoom"] = 11.0
+	for i in 60:
+		await get_tree().process_frame
+	_foto("capim_letras")
+	var cap: CowCapimTracos = jogar.vista.get("_capim")
+	print("CHECAGEM capim_tracos: folhas na vista = %d" % cap.folhas)
+	jogar.vista.letras = false
+	for i in 10:
+		await get_tree().process_frame
+	_foto("capim_formas")
+	jogar.vista.letras = true
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_D
+	ev.physical_keycode = KEY_D
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	for i in 25:
+		await get_tree().process_frame
+	_foto("capim_andando")
+	var solta := InputEventKey.new()
+	solta.keycode = KEY_D
+	solta.physical_keycode = KEY_D
+	Input.parse_input_event(solta)
+	s.camera["zoom"] = 24.0
+	for i in 40:
+		await get_tree().process_frame
+	_foto("capim_longe")
+	print("CHECAGEM capim_tracos: de longe, folhas = %d" % cap.folhas)
+	parar_jogo()
 	get_tree().quit()
 
 

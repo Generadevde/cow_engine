@@ -3,7 +3,7 @@
 @grupo Ferramentas
 @ordem 2
 @espaco Materiais
-@palavras materiais, material, letras, cor, cores, tinta, paleta, metal, brilho, transparente, unicode, híbrido, gráfico, densidade, saturação, contraste, silhueta, chão, grama, terra, jeitos, biblioteca, exportar, importar, segunda cor, musgo, ferrugem, ondulação, cintilar, agitação, correnteza, lava, laboratório, flores
+@palavras capim de traços, capim alto, folhas de capim, grama em pé, materiais, material, letras, cor, cores, tinta, paleta, metal, brilho, transparente, unicode, híbrido, gráfico, densidade, saturação, contraste, silhueta, chão, grama, terra, jeitos, biblioteca, exportar, importar, segunda cor, musgo, ferrugem, ondulação, cintilar, agitação, correnteza, lava, laboratório, flores
 
 **Material = quais letras e como reage à luz. A cor vem da tinta.**
 
@@ -24,6 +24,10 @@ O inspetor tem seções (as que você fechar ficam fechadas):
 - **Iluminação**: **influência da luz** (0 = chapado, sem sombra: placa, runa), liso ↔ áspero, metálico, **brilha sozinho**, transparente.
 
 **Chão de terra** e **Chão de grama** (no fim da lista de materiais) são as letras soltas do terreno: cobertura (quantas casas têm letra), **em grupos** (tufos e clareiras), balanço no vento, **flores** (no meio do capim), a segunda cor em manchas (grama seca), destaque e o resto. Chão calmo = o que está em cima dele aparece. Quem anda no capim amassa os traços em volta.
+
+**Capim de traços** (no Chão de grama): em vez de letras no chão, folhas de capim **em pé**, desenhadas como traços finos com um quadradinho na ponta, com altura de verdade. Elas cobrem o pé de quem anda no meio, balançam com o vento (rajadas que atravessam o campo) e deitam em volta de quem passa. Ajuste **Capim de traços** (0 desliga; mais = mais folhas), **Altura do capim** (em metros), **Grossura do traço** (em pixels) e **Ponta da folha**. O jeito pronto **Capim de traços** liga tudo de uma vez. A grama escura sai mais alta, o musgo baixinho; terra, areia, pedra, água e caminhos ficam sem capim, e embaixo de casas e pedras grandes ele não cresce. Só aparece perto do que a câmera olha (o resto não pesa).
+
+![Capim de traços no mundo de exemplo](img/capim_tracos.png)
 
 A grade da cena inteira (letras por metro, menor e maior letra, **Chão em volta** e **Contorno da letra**) fica em Mundo › **Letras e zoom…**.
 
