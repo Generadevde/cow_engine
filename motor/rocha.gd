@@ -18,9 +18,16 @@ const MODELO := "rocha"
 const BORDA := [0, 4, 8]  ## cubinhos dos vizinhos que a casca lisa olha (Cubinhos, Lisa, Bem lisa)
 ## [nome, material (índice), tinta] para encher e pintar
 const MATERIAIS := [["Pedra", 9, 2], ["Pedra escura", 9, 3], ["Pedra clara", 9, 1], ["Terra", 60, 19], ["Areia", 60, 8],
-	["Neve", 60, 0], ["Grama", 61, 22], ["Musgo", 61, 21], ["Lama", 60, 20], ["Cinzas", 60, 3]]
+	["Neve", 60, 0], ["Grama", 61, 22], ["Musgo", 61, 21], ["Lama", 60, 20], ["Cinzas", 60, 3],
+	# veios para minerar: pinte dentro do morro e o "Cavar a rocha" diz quando saiu um deles
+	["Veio de ouro", 9, 6], ["Veio de ferro", 9, 16], ["Carvão", 9, 4], ["Cristal", 9, 24]]
 
 static var _pedacos := {}  ## peça -> {"m": Modelo, "malha": ArrayMesh ou null, "salvar": bool, "caminho"}
+## Durante o jogo (cavar e encher pelas regras): o que mudou fica só na partida, nunca no projeto. A
+## entidade passa a mostrar "peça#versão"; cada mudança é uma versão nova (a vista e a colisão refazem).
+static var _jogo := {}  ## peça -> {"m": Modelo (cópia mexida) ou null (igual ao arquivo), "v": versão}
+static var _jogo_malha := {}  ## "peça#v" -> [ArrayMesh, AABB]
+static var _jogo_vol := {}  ## "peça#v" -> colunas (CowVolume)
 static var _bordas := {}  ## peças cuja casca precisa ser refeita no fim do traço (vizinhos mexidos)
 
 
@@ -466,3 +473,292 @@ static func usar_lisa(projeto: CowProjeto, w: Dictionary, lisa: int) -> void:
 		if m and m.lisa != lisa:
 			m.lisa = lisa
 			_sujar(peca)
+
+
+# --- durante o jogo --------------------------------------------------------------------------------
+
+## Começa uma partida sem nada cavado (ou antes de carregar um save).
+static func jogo_limpar() -> void:
+	_jogo.clear()
+	_jogo_malha.clear()
+	_jogo_vol.clear()
+
+
+## "rocha_x_1_2#3" (uma versão de partida)?
+static func e_versao(peca: String) -> bool:
+	return peca.begins_with("rocha_") and peca.contains("#")
+
+
+static func base_de_versao(peca: String) -> String:
+	return peca.get_slice("#", 0)
+
+
+## O pedaço como está na partida (o mexido, ou o do arquivo).
+static func modelo_jogo(projeto: CowProjeto, peca: String) -> Modelo:
+	var b := base_de_versao(peca)
+	var d: Dictionary = _jogo.get(b, {})
+	if d.get("m") is Modelo:
+		return d["m"]
+	return modelo(projeto, b)
+
+
+static func _editavel(projeto: CowProjeto, b: String) -> Modelo:
+	var d: Dictionary = _jogo.get(b, {})
+	if d.get("m") is Modelo:
+		return d["m"]
+	var orig := modelo(projeto, b)
+	if orig == null:
+		return null
+	var m := Modelo.new()
+	m.vox = orig.vox
+	m.lisa = orig.lisa
+	m.nome = orig.nome
+	m.extra = orig.extra.duplicate()
+	m.cubos = orig.cubos.duplicate()
+	_jogo[b] = {"m": m, "v": int(d.get("v", 0))}
+	return m
+
+
+static func _nova_versao(b: String) -> String:
+	var d: Dictionary = _jogo.get(b, {"m": null, "v": 0})
+	var velha := "%s#%d" % [b, int(d["v"])]
+	_jogo_malha.erase(velha)
+	_jogo_vol.erase(velha)
+	d["v"] = int(d["v"]) + 1
+	_jogo[b] = d
+	return "%s#%d" % [b, int(d["v"])]
+
+
+## A borda dos vizinhos como está na partida.
+static func _borda_jogo(projeto: CowProjeto, b: String, m: Modelo) -> Dictionary:
+	var p: int = BORDA[clampi(m.lisa, 0, 2)]
+	if p == 0:
+		return {}
+	var r := {}
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			if dx == 0 and dz == 0:
+				continue
+			var nm := modelo_jogo(projeto, vizinho(b, Vector2i(dx, dz)))
+			if nm == null:
+				continue
+			var off := Vector3i(dx * LADO, base_de(nm) - base_de(m), dz * LADO)
+			for c: Vector3i in nm.cubos:
+				var q := c + off
+				if q.x >= -p and q.x < LADO + p and q.z >= -p and q.z < LADO + p:
+					r[q] = nm.cubos[c]
+	return r
+
+
+## A malha de uma versão de partida: [ArrayMesh, AABB].
+static func malha_jogo(projeto: CowProjeto, peca: String) -> Array:
+	if _jogo_malha.has(peca):
+		return _jogo_malha[peca]
+	var m := modelo_jogo(projeto, peca)
+	if m == null:
+		return []
+	var r := [CowMalhas.de_cubos(m.cubos, VOX, 0.75, null, m.lisa, _borda_jogo(projeto, base_de_versao(peca), m)), m.caixa()]
+	_jogo_malha[peca] = r
+	return r
+
+
+## A colisão (colunas) de uma versão de partida.
+static func volume_jogo(projeto: CowProjeto, peca: String) -> Dictionary:
+	if _jogo_vol.has(peca):
+		return _jogo_vol[peca]
+	var m := modelo_jogo(projeto, peca)
+	var d := CowVolume.de_cubos(m.cubos, VOX) if m and not m.cubos.is_empty() else {}
+	_jogo_vol[peca] = d
+	return d
+
+
+## A entidade do jogo que mostra um pedaço (pela peça, com ou sem versão).
+static func _entidade_jogo(sim: CowSim, b: String) -> CowEntidade:
+	for e: CowEntidade in sim.entidades.values():
+		if bool(e.props.get("rocha", false)) and base_de_versao(str(e.props.get("aparencia", ""))) == b:
+			return e
+	return null
+
+
+## Cava, enche ou pinta a rocha durante o jogo, numa bola em "centro" (mundo). Devolve {"cubinhos": quantos
+## mudaram, "valor": o material e a tinta mais comuns do que saiu (cavar) ou -1}.
+static func mexer_jogo(sim: CowSim, centro: Vector3, raio: float, modo: String, valor: int) -> Dictionary:
+	var projeto := sim.projeto
+	var conta := {}
+	var n := 0
+	# quem está de pé ali perto (para descer junto se o chão sumir embaixo)
+	var em_pe := []
+	if modo == "cavar":
+		var cr := centro
+		if sim.terreno:
+			cr.y -= sim.terreno.altura_em(centro.x, centro.z)
+		for x0: CowEntidade in sim.perto(cr, raio + 1.0):
+			var xp0: Variant = x0.props.get("posicao")
+			if bool(x0.props.get("rocha", false)) or not (xp0 is Vector3):
+				continue
+			if absf(sim.apoio(xp0.x, xp0.z, xp0.y, x0) - float(xp0.y)) <= 0.06:
+				em_pe.append(x0)
+	var a := pedaco_de(centro.x - raio, centro.z - raio)
+	var bb := pedaco_de(centro.x + raio, centro.z + raio)
+	var mexidos := {}
+	for i in range(a.x, bb.x + 1):
+		for j in range(a.y, bb.y + 1):
+			var ij := Vector2i(i, j)
+			var b := nome_pedaco(sim.mundo_id, ij)
+			var e := _entidade_jogo(sim, b)
+			var m: Modelo = null
+			if e != null:
+				m = _editavel(projeto, b)
+			elif modo == "encher" and sim.terreno != null:
+				# pedra nova no chão liso: um pedaço só da partida
+				preparar(projeto)
+				var x0 := i * METROS
+				var z0 := j * METROS
+				var mn := INF
+				for s0 in 9:
+					for s1 in 9:
+						mn = minf(mn, sim.terreno.altura_em(x0 + s0 * METROS / 8.0, z0 + s1 * METROS / 8.0))
+				m = Modelo.new()
+				m.vox = VOX
+				m.lisa = 1
+				m.nome = b
+				m.extra = {"base": floori(mn / VOX) - 1}
+				for x in LADO:
+					for z in LADO:
+						m.cubos[Vector3i(x, 0, z)] = Modelo.valor(9, 3)
+				_jogo[b] = {"m": m, "v": 0}
+				var meio := Vector3(x0 + METROS * 0.5, 0.0, z0 + METROS * 0.5)
+				meio.y = base_de(m) * VOX - sim.terreno.altura_em(meio.x, meio.z)
+				e = sim.criar(MODELO, {"posicao": meio, "aparencia": b + "#0", "forma_solida": true, "rocha": true})
+			if m == null or e == null:
+				continue
+			var o := Vector3(i * METROS, base_de(m) * VOX, j * METROS)
+			var cl := (centro - o) / VOX
+			var r := raio / VOX
+			var lo := Vector3i((cl - Vector3.ONE * r).floor()).clamp(Vector3i(0, 1, 0), Vector3i(LADO - 1, ALTO - 1, LADO - 1))
+			var hi := Vector3i((cl + Vector3.ONE * r).ceil()).clamp(Vector3i(0, 1, 0), Vector3i(LADO - 1, ALTO - 1, LADO - 1))
+			var mexeu := false
+			for x in range(lo.x, hi.x + 1):
+				for y in range(lo.y, hi.y + 1):
+					for z in range(lo.z, hi.z + 1):
+						if (Vector3(x, y, z) + Vector3(0.5, 0.5, 0.5)).distance_to(cl) > r:
+							continue
+						var c := Vector3i(x, y, z)
+						match modo:
+							"cavar":
+								if m.cubos.has(c):
+									var v0: int = m.cubos[c]
+									conta[v0] = int(conta.get(v0, 0)) + 1
+									m.cubos.erase(c)
+									mexeu = true
+									n += 1
+							"encher":
+								if not m.cubos.has(c):
+									m.cubos[c] = valor
+									mexeu = true
+									n += 1
+							"pintar":
+								if m.cubos.has(c) and int(m.cubos[c]) != valor:
+									m.cubos[c] = valor
+									mexeu = true
+									n += 1
+			if mexeu:
+				mexidos[b] = e
+	# versões novas: os mexidos e (com a casca lisa) os vizinhos, que olham a borda deles
+	var refazer := mexidos.duplicate()
+	for b2: String in mexidos:
+		var m2 := modelo_jogo(projeto, b2)
+		if m2 and m2.lisa > 0:
+			for dx in [-1, 0, 1]:
+				for dz in [-1, 0, 1]:
+					var nb := vizinho(b2, Vector2i(dx, dz))
+					if not refazer.has(nb):
+						var en := _entidade_jogo(sim, nb)
+						if en:
+							refazer[nb] = en
+	for b3: String in refazer:
+		sim.mudar(refazer[b3], "aparencia", _nova_versao(b3))
+	# o chão sumiu embaixo de quem estava de pé: quem tem gravidade cai pela física, quem anda desce
+	for x1: CowEntidade in em_pe:
+		if not x1.viva:
+			continue
+		var xp1: Vector3 = x1.props["posicao"]
+		var s1 := sim.apoio(xp1.x, xp1.z, xp1.y, x1)
+		if s1 < xp1.y - 0.06:
+			if float(x1.props.get("gravidade", 0.0)) > 0.0:
+				sim.mudar(x1, "velocidade", Vector3(0, -0.01, 0))
+			else:
+				sim.mudar(x1, "posicao", Vector3(xp1.x, s1, xp1.z))
+	# o que saiu: o mais comum entre os pintados à mão (um veio), senão o mais comum de todos
+	var mais := -1
+	var vezes := 0
+	for so_veio in [true, false]:
+		for v1: int in conta:
+			if so_veio and comum(v1):
+				continue
+			if int(conta[v1]) > vezes:
+				vezes = int(conta[v1])
+				mais = v1
+		if mais >= 0:
+			break
+	return {"cubinhos": n, "valor": mais, "quantos": vezes}
+
+
+## Se o cubinho é da pedra que nasce sozinha (pedra, pontinhos escuros, terra de baixo, o chão do mapa
+## em cima); o resto foi pintado à mão (veios de minério, faixas de outra pedra).
+static func comum(v: int) -> bool:
+	if v == Modelo.valor(9, 2) or v == Modelo.valor(9, 3) or v == Modelo.valor(60, 19):
+		return true
+	for t: Dictionary in CowTerreno.TIPOS:
+		if v == Modelo.valor(int(t["mat"]) - 1, int(t["tinta"])):
+			return true
+	return false
+
+
+## Se a partida já mexeu em alguma rocha (cavou ou pôs pedra).
+static func jogo_mexeu() -> bool:
+	for b: String in _jogo:
+		if int((_jogo[b] as Dictionary).get("v", 0)) > 0 or (_jogo[b] as Dictionary).get("m") is Modelo:
+			return true
+	return false
+
+
+## Se tem rocha num ponto (mundo) durante o jogo: o valor do cubinho (material e tinta) ou -1.
+static func em_jogo(sim: CowSim, p: Vector3) -> int:
+	var ij := pedaco_de(p.x, p.z)
+	var b := nome_pedaco(sim.mundo_id, ij)
+	if _entidade_jogo(sim, b) == null:
+		return -1
+	var m := modelo_jogo(sim.projeto, b)
+	if m == null:
+		return -1
+	var c := Vector3i(floori((p.x - ij.x * METROS) / VOX), floori((p.y - base_de(m) * VOX) / VOX), floori((p.z - ij.y * METROS) / VOX))
+	return int(m.cubos.get(c, -1))
+
+
+## O que a partida mexeu, para o save: {peça: {"v", "cubos": lista ou null}}.
+static func jogo_para_save() -> Dictionary:
+	var r := {}
+	for b: String in _jogo:
+		var d: Dictionary = _jogo[b]
+		r[b] = {"v": int(d["v"]), "cubos": lista(d["m"]) if d.get("m") is Modelo else null, "base": base_de(d["m"]) if d.get("m") is Modelo else 0, "lisa": (d["m"] as Modelo).lisa if d.get("m") is Modelo else 1}
+	return r
+
+
+static func jogo_do_save(d: Variant) -> void:
+	jogo_limpar()
+	if not (d is Dictionary):
+		return
+	for b: String in d:
+		var x: Dictionary = d[b]
+		var m: Modelo = null
+		if x.get("cubos") is Array:
+			m = Modelo.new()
+			m.vox = VOX
+			m.lisa = int(x.get("lisa", 1))
+			m.nome = b
+			m.extra = {"base": int(x.get("base", 0))}
+			var a: Array = x["cubos"]
+			for i in range(0, a.size() - 3, 4):
+				m.cubos[Vector3i(int(a[i]), int(a[i + 1]), int(a[i + 2]))] = int(a[i + 3])
+		_jogo[b] = {"m": m, "v": int(x.get("v", 0))}

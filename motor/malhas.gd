@@ -133,6 +133,8 @@ static func separar(cubos: Dictionary, vox: float, esq: Dictionary, lisa := 0) -
 
 ## A malha da peça (ou null). "projeto" diz onde procurar a peça pelo id.
 static func da_peca(projeto: CowProjeto, peca: String) -> Array:
+	if CowRocha.e_versao(peca):
+		return CowRocha.malha_jogo(projeto, peca)  # rocha cavada durante o jogo
 	var caminho: String = projeto.pecas.get(peca, "")
 	if caminho == "":
 		var tentativa := projeto.pasta.path_join("pecas/%s.cow.json" % peca)

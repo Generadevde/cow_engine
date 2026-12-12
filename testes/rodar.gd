@@ -31,6 +31,7 @@ func _init() -> void:
 	_teste_rocha()
 	_teste_relogio()
 	_teste_varredura()
+	_teste_rocha_jogo()
 	_teste_construcao()
 	_teste_volumes()
 	_teste_desfazer_geral()
@@ -924,6 +925,84 @@ func _teste_varredura() -> void:
 	s2.avancar(0.1)
 	_ok(absf(float(n.props.get("giro", 0.0)) - 90.0) < 0.5, "virar para: olha para o ponto (giro %.0f)" % float(n.props.get("giro", 0.0)))
 	_ok(s2.jogo_pausado and is_equal_approx(s2.velocidade_jogo, 0.3) and s2.pedido == "recomecar", "pausar o jogo, câmera lenta e novo jogo chegam em quem roda o jogo")
+
+
+## Cavar a rocha durante o jogo: a picareta tira pedra (e diz de que era), a colisão abre, o projeto não
+## muda, o save guarda o buraco, "Pôr pedra" tapa e cria pedra no chão liso.
+func _teste_rocha_jogo() -> void:
+	var p := CowProjeto.new()
+	p.pasta = OS.get_temp_dir().path_join("cow_teste_rocha_jogo")
+	DirAccess.make_dir_recursive_absolute(p.pasta.path_join("pecas"))
+	var t := CowTerreno.novo(48, 1.0)
+	t.esculpir("subir", Vector3(8, 0, 8), 7.0, 6.0, "redondo", 0.0)
+	var w := {"id": "w", "nome": "W", "entidades": []}
+	CowRocha.do_chao(p, w, "w", t, Vector2(-4, -4), Vector2(12, 12), 1)
+	CowRocha.salvar(p)
+	w["terreno"] = t.para_json()
+	p.mundos["w"] = w
+	p.mundo_inicial = "w"
+	var peca := CowRocha.nome_pedaco("w", Vector2i(0, 0))
+	var antes_editor := CowRocha.modelo(p, peca).cubos.size()
+	# o ponto: no alto do morro, meio metro para dentro da rocha
+	var alto := Vector3i(-1, -1, -1)
+	for c: Vector3i in CowRocha.modelo(p, peca).cubos:
+		if c.y > alto.y:
+			alto = c
+	var ponto := Vector3((alto.x + 0.5) * CowRocha.VOX, (CowRocha.base_de(CowRocha.modelo(p, peca)) + alto.y) * CowRocha.VOX, (alto.z + 0.5) * CowRocha.VOX)
+	# um veio de ouro pequeno ali dentro (pintado no editor)
+	CowRocha.mexer(p, w, "w", t, ponto + Vector3(0, -0.3, 0), 0.5, "pintar", Modelo.valor(9, 6), 1)
+	CowRocha.salvar(p)
+	antes_editor = CowRocha.modelo(p, peca).cubos.size()
+	# nas regras o ponto é como "posicao": y acima do chão do terreno
+	var ponto_regra := ponto - Vector3(0, t.altura_em(ponto.x, ponto.z), 0)
+	var m := CowProjeto.novo_modelo_vazio("mineiro", "Mineiro")
+	m["regras"] = ["minerar"]
+	p.modelos["mineiro"] = m
+	var g := CowGrafo.new()
+	g.id = "minerar"
+	var nasce := g.novo_no("ev.nascer")
+	var cava := g.novo_no("ter.cavar_rocha", {"ponto": ponto_regra, "raio": 1.2})
+	var guarda := g.novo_no("dado.mudar", {"propriedade": "saiu"})
+	var guarda2 := g.novo_no("dado.mudar", {"propriedade": "material"})
+	var guarda3 := g.novo_no("dado.mudar", {"propriedade": "ouro"})
+	g.ligar(nasce, "então", cava, ">")
+	g.ligar(cava, "então", guarda, ">")
+	g.ligar(cava, "cubinhos", guarda, "valor")
+	g.ligar(guarda, "então", guarda2, ">")
+	g.ligar(cava, "material", guarda2, "valor")
+	g.ligar(guarda2, "então", guarda3, ">")
+	g.ligar(cava, "quantos desse", guarda3, "valor")
+	p.regras["minerar"] = g
+	CowRocha.jogo_limpar()
+	var s := CowSim.new(p)
+	s.iniciar("w")
+	var mi := s.criar("mineiro", {"posicao": Vector3(0, 0, 20)})
+	s.avancar(0.1)
+	var rocha_e: CowEntidade = null
+	for e: CowEntidade in s.entidades.values():
+		if CowRocha.base_de_versao(str(e.props.get("aparencia", ""))) == peca:
+			rocha_e = e
+	_ok(float(mi.props.get("saiu", 0.0)) > 10.0 and str(mi.props.get("material", "")) == "Veio de ouro" and float(mi.props.get("ouro", 0.0)) < float(mi.props.get("saiu", 0.0)), "minerar: a picareta tirou %d cubinhos e achou o veio (%s: %d)" % [int(float(mi.props.get("saiu", 0.0))), str(mi.props.get("material", "")), int(float(mi.props.get("ouro", 0.0)))])
+	_ok(rocha_e != null and str(rocha_e.props["aparencia"]).contains("#"), "minerar: o pedaço virou uma versão da partida (%s)" % (str(rocha_e.props["aparencia"]) if rocha_e else "?"))
+	_ok(CowRocha.modelo(p, peca).cubos.size() == antes_editor, "minerar: o projeto não muda (só a partida)")
+	var vol := CowVolume.da_peca(p, str(rocha_e.props["aparencia"])) if rocha_e else {}
+	_ok(not vol.is_empty() and CowRocha.modelo_jogo(p, str(rocha_e.props["aparencia"])).cubos.size() < antes_editor, "minerar: a colisão usa a rocha cavada")
+	_ok(not (CowMalhas.da_peca(p, str(rocha_e.props["aparencia"])) as Array).is_empty(), "minerar: a malha da versão sai")
+	# save: o buraco volta
+	var sv := CowSalvar.foto(s)
+	var cavada := CowRocha.modelo_jogo(p, str(rocha_e.props["aparencia"])).cubos.size()
+	CowRocha.jogo_limpar()
+	_ok(CowRocha.modelo_jogo(p, str(rocha_e.props["aparencia"])).cubos.size() == antes_editor, "minerar: limpar a partida volta a rocha do projeto")
+	CowRocha.jogo_do_save(sv.get("rocha"))
+	_ok(CowRocha.modelo_jogo(p, str(rocha_e.props["aparencia"])).cubos.size() == cavada, "minerar: o save guarda o buraco")
+	# pôr pedra: tapa o buraco e cria pedra no chão liso
+	var r := CowRocha.mexer_jogo(s, ponto, 1.2, "encher", Modelo.valor(9, 2))
+	var n_antes := s.entidades.size()
+	var r2 := CowRocha.mexer_jogo(s, Vector3(-20, 0.5, -20), 1.0, "encher", Modelo.valor(9, 2))
+	_ok(int(r["cubinhos"]) > 10 and int(r2["cubinhos"]) > 0 and s.entidades.size() == n_antes + 1, "pôr pedra: tapa o buraco e nasce pedra nova no chão liso")
+	_ok(CowRocha.em_jogo(s, Vector3(-20, 0.3, -20)) >= 0 and CowRocha.em_jogo(s, Vector3(-20, 30, -20)) < 0, "tem rocha?: sim onde pôs, não no ar")
+	CowRocha.jogo_limpar()
+	CowRocha.esquecer()
 
 
 func _teste_construcao() -> void:

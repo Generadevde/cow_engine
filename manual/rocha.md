@@ -2,7 +2,7 @@
 > O morro vira rocha de cubinhos que dá para cavar, encher e pintar direto no Mundo: cavernas, túneis, arcos e paredes que dobram por cima.
 @grupo Objetivos
 @ordem 20
-@palavras rocha, escavável, escavar, cavar, caverna, túnel, arco, gruta, mina, ravina, penhasco, encher, voxel, dentro do morro, montanha
+@palavras rocha, escavável, escavar, cavar, caverna, túnel, arco, gruta, mina, ravina, penhasco, encher, voxel, dentro do morro, montanha, minerar, picareta, minério, veio, ouro, explosão, cavar no jogo
 
 O chão do mundo é um mapa de alturas: cada ponto tem um chão só, então ele faz morro, vale e ravina, mas não tem "dentro". A **rocha escavável** tem: é pedra de cubinhos de 50 cm, em pedaços de 8 × 8 m, junto do chão.
 
@@ -25,6 +25,31 @@ O chão do mundo é um mapa de alturas: cada ponto tem um chão só, então ele 
 ## No jogo
 - Quem anda **entra** na caverna, **sobe** em cima da rocha e bate nas paredes; pulando, bate a cabeça no teto.
 - Quando o jogador entra, o **teto some** em volta dele, para dar para ver. Dentro é escuro: um lampião ou uma tocha ajudam.
+
+## Cavar durante o jogo (minerar)
+Três caixinhas, em {abrir:Lógica} › Terreno:
+- **Cavar a rocha** (ponto, raio): tira pedra numa bola. Diz **cubinhos** (quantos saíram), **material**, **cor** e **quantos desse**.
+- **Pôr pedra** (ponto, raio, pedra): enche uma bola (muro de pedra, tapar buraco, magia de terra). No chão liso, nasce pedra nova.
+- **Tem rocha?** (ponto): se tem pedra ali, e qual (para saber se vai acertar minério).
+
+O **ponto** é como a "posicao": y é a altura acima do chão. Uma picareta que cava na frente, na altura do peito:
+
+**Ao apertar tecla** (C) → **Cavar a rocha**, com o ponto assim:
+- **Posição de** (eu) → **Andar a partir de** (direção: **Para onde olha**, distância 0,9)
+- → **Andar a partir de** de novo (direção: **Ponto** 0, 1, 0; distância 1)
+- raio 1
+
+Para cavar embaixo dos pés, use a distância −0,35 para baixo. Quem está de pé desce junto quando o chão some.
+
+**Minério**: no editor, pinte veios dentro do morro (**Pintar** com **Veio de ouro**, **Veio de ferro**, **Carvão** ou **Cristal**). Quando a bola acerta um veio, **material** diz o nome dele (mesmo que a maior parte da bola seja pedra) e **quantos desse** diz quantos cubinhos dele saíram. Sem veio, diz a pedra mais comum (Pedra, Terra, Grama).
+
+Exemplo: **Cavar a rocha** → **Se** material = "Veio de ouro" → **Guardar item** Ouro (quantidade: quantos desse ÷ 4).
+
+![O herói cavou um poço no alto do morro; o amarelo na encosta é o veio de ouro aparecendo](img/rocha_minerar.png)
+
+- O que se cava no jogo **vale só na partida**: o projeto não muda, e Jogar de novo começa com o morro inteiro.
+- O **save** guarda os buracos: carregou, eles estão lá.
+- Cada vez que cava, aquele pedaço de 8 m é refeito; uma picareta a cada meio segundo vai bem. Muitas bolas grandes no mesmo quadro (uma chuva de explosões) podem dar um tranco.
 
 ## Bom saber
 - A camada de baixo de cada pedaço não se cava: ela segura a rocha no lugar e fica enterrada.

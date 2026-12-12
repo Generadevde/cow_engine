@@ -92,6 +92,7 @@ func _ready() -> void:
 ## com as condições do teste (CowSim.so_parte).
 func comecar(p: CowProjeto, mid: String, so_regiao := {}) -> void:
 	projeto = p
+	CowRocha.jogo_limpar()  # a rocha cavada na partida anterior não vale nesta
 	mundo_id = mid if p.mundos.has(mid) else p.mundo_inicial
 	vista.projeto = p
 	vista.config = p.letras

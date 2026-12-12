@@ -546,6 +546,9 @@ func _montar() -> void:
 	_op("ter.cada_casa", "Terreno", "Para cada casa do chão", "Passa por todo o chão de \"passo\" em \"passo\" metros e faz o que está em \"cada casa\" com o ponto de cada uma.", [["passo", "num", 1.0]], [["ponto", "ponto"]], ">cada casa,fim", f_cada_casa)
 	_op("ter.pincel", "Terreno", "Usar pincel", "Passa um pincel de coisas do espaço Mundo neste ponto (para gerar florestas, vilas...).", [["ponto", "ponto", null], ["pincel", "texto", "", {"dica": "pincel"}], ["raio", "num", 6.0]], [["quantas", "num"]], ">então", f_usar_pincel)
 	_op("ter.carimbo", "Terreno", "Usar carimbo", "Põe um carimbo do espaço Mundo neste ponto.", [["ponto", "ponto", null], ["carimbo", "texto", "", {"dica": "carimbo"}], ["giro", "num", 0.0]], [], ">então", f_usar_carimbo)
+	_op("ter.cavar_rocha", "Terreno", "Cavar a rocha", "Tira a rocha escavável numa bola em volta do ponto, durante o jogo (minerar, abrir um túnel, buraco de explosão). Diz quantos cubinhos saíram e o que saiu: se acertou um veio pintado (Veio de ouro, Carvão...), o nome dele e quantos cubinhos dele; se não, a pedra mais comum (Pedra, Terra, Grama). O ponto é como \"posicao\": y acima do chão. Só vale na partida: o projeto não muda.", [["ponto", "ponto", null], ["raio", "num", 1.0]], [["cubinhos", "num"], ["material", "texto"], ["cor", "texto"], ["quantos desse", "num"]], ">então", f_cavar_rocha)
+	_op("ter.por_rocha", "Terreno", "Pôr pedra", "Enche de rocha escavável uma bola em volta do ponto, durante o jogo (muro de pedra, tapar um buraco, magia de terra). No chão liso, nasce pedra nova. Só vale na partida.", [["ponto", "ponto", null], ["raio", "num", 1.0], ["pedra", "opcao", "Pedra", {"opcoes": ["Pedra", "Pedra escura", "Pedra clara", "Terra", "Areia", "Neve", "Grama", "Musgo", "Lama", "Cinzas", "Veio de ouro", "Veio de ferro", "Carvão", "Cristal"]}]], [["cubinhos", "num"]], ">então", f_por_rocha)
+	_op("ter.tem_rocha", "Terreno", "Tem rocha?", "Se há rocha escavável neste ponto agora, e qual (Pedra, Veio de ouro...) e de que cor (para saber se a picareta vai acertar minério).", [["ponto", "ponto", null]], [["tem", "sim_nao"], ["material", "texto"], ["cor", "texto"]], "", f_tem_rocha)
 	_op("reg.em", "Regiões", "Regiões no ponto", "As regiões que têm este ponto (a de maior prioridade primeiro).", [["ponto", "ponto", null]], [["regiões", "lista"], ["principal", "texto"]], "", f_regioes_em)
 	_op("reg.dentro", "Regiões", "Está na região?", "Se a entidade está dentro da região.", [["entidade", "entidade", null], ["região", "texto", "", REG]], [["sim", "sim_nao"]], "", func(p: CowPasso) -> Variant: return p.e("entidade") != null and p.sim.regioes_de(p.e("entidade")).has(Catalogo.simples(p.t("região"))))
 	_op("reg.quantos", "Regiões", "Quantos na região", "Quantas entidades estão dentro da região agora (só deste modelo, se escrever um; vale também o modelo de que ele herda). Sai também a lista.", [["região", "texto", "", REG], ["modelo", "texto", "", {"dica": "modelo"}]], [["quantos", "num"], ["quem", "lista"]], "", func(p: CowPasso) -> Variant:
@@ -920,6 +923,60 @@ func f_virar_para(p: CowPasso) -> String:
 			p.sim.mudar(e, "giro", g)
 			p.sai("giro", g)
 	return "então"
+
+
+## Nome do material e da cor de um valor de cubinho (material * 64 + tinta).
+static func _mat_cor(v: int) -> Array:
+	if v < 0:
+		return ["", ""]
+	@warning_ignore("integer_division")
+	var id := v / 64 + 1
+	var tt := Catalogo.tinta(v % 64)
+	var nome := ""
+	# o nome da pedra como no pincel da rocha (Pedra, Veio de ouro...), o do chão do mapa, ou o do material
+	for mt: Array in CowRocha.MATERIAIS:
+		if nome == "" and Modelo.valor(int(mt[1]), int(mt[2])) == v:
+			nome = str(mt[0])
+	for tp: Dictionary in CowTerreno.TIPOS:
+		if nome == "" and int(tp["mat"]) == id and int(tp["tinta"]) == v % 64:
+			nome = str(tp["nome"])
+	if nome == "":
+		nome = "Terra" if id == 61 else ("Grama" if id == 62 else str(Catalogo.material(id).get("nome", "")))
+	return [nome, str(tt.get("nome", ""))]
+
+
+## O ponto das regras (y acima do chão do terreno, como "posicao") no mundo de verdade.
+static func _no_mundo(sim: CowSim, pt: Vector3) -> Vector3:
+	if sim.terreno:
+		pt.y += sim.terreno.altura_em(pt.x, pt.z)
+	return pt
+
+
+func f_cavar_rocha(p: CowPasso) -> String:
+	var r := CowRocha.mexer_jogo(p.sim, _no_mundo(p.sim, p.p("ponto")), maxf(p.n("raio"), 0.1), "cavar", 0)
+	var mc := _mat_cor(int(r["valor"]))
+	p.sai("cubinhos", float(r["cubinhos"]))
+	p.sai("material", mc[0])
+	p.sai("cor", mc[1])
+	p.sai("quantos desse", float(r["quantos"]))
+	return "então"
+
+
+func f_por_rocha(p: CowPasso) -> String:
+	var nome := str(p.t("pedra"))
+	var v := Modelo.valor(9, 2)
+	for mt: Array in CowRocha.MATERIAIS:
+		if Catalogo.simples(str(mt[0])) == Catalogo.simples(nome):
+			v = Modelo.valor(int(mt[1]), int(mt[2]))
+	var r := CowRocha.mexer_jogo(p.sim, _no_mundo(p.sim, p.p("ponto")), maxf(p.n("raio"), 0.1), "encher", v)
+	p.sai("cubinhos", float(r["cubinhos"]))
+	return "então"
+
+
+func f_tem_rocha(p: CowPasso) -> Variant:
+	var v := CowRocha.em_jogo(p.sim, _no_mundo(p.sim, p.p("ponto")))
+	var mc := _mat_cor(v)
+	return {"tem": v >= 0, "material": mc[0], "cor": mc[1]}
 
 
 func f_ir_hora(p: CowPasso) -> String:

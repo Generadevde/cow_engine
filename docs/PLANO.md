@@ -1575,9 +1575,10 @@ Depois de usar o Studio para começar um jogo, pedidos e dúvidas viraram ferram
 | Lista do que tem no mundo | "O que tem no mundo": por modelo, com busca; clicar escolhe e vai até a coisa |
 | Cena/prefab da Godot e Unity | Carimbo ligado: mandar uma cópia para o carimbo refaz as outras; soltar uma coisa ou a cópia |
 | Cavar cavernas no morro | Rocha escavável: o morro vira pedaços de cubinhos de 50 cm com forma sólida; cavar, encher, pintar; sem emenda entre pedaços; desfazer por traço |
+| Cavar a rocha durante o jogo | "Cavar a rocha", "Pôr pedra" e "Tem rocha?": mexem só na partida (o projeto não muda), o save guarda; veios pintados (ouro, ferro, carvão, cristal) dizem o que saiu; quem está de pé desce junto |
 
-Os tutoriais ganharam quatro desafios: o ícone do ovo, a caverna no morro, a vila de carimbo e a capa
-que balança (faixa com fórmula). O manual ganhou "Cavar cavernas e túneis", projéteis e coisas que não
+Os tutoriais ganharam cinco desafios: o ícone do ovo, a caverna no morro, a picareta, a vila de carimbo
+e a capa que balança (faixa com fórmula). O manual ganhou "Cavar cavernas e túneis", projéteis e coisas que não
 estão no mundo no começo, cabelo e capa que balançam, e o que corresponde a cena, prefab e chunk.
 
 ### Ordem de trabalho depois das diretrizes de dez/2026

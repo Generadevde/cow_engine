@@ -26,6 +26,8 @@ static func e_volume(aparencia: String, props: Dictionary) -> bool:
 static func da_peca(projeto: CowProjeto, peca: String) -> Dictionary:
 	if projeto == null or peca == "":
 		return {}
+	if CowRocha.e_versao(peca):
+		return CowRocha.volume_jogo(projeto, peca)  # rocha cavada durante o jogo
 	var caminho := str(projeto.pecas.get(peca, ""))
 	if caminho == "" and projeto.pasta != "":
 		caminho = projeto.pasta.path_join("pecas/%s.cow.json" % peca)

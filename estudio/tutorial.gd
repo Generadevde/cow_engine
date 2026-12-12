@@ -166,6 +166,15 @@ func _fio(mid: String, op_de: String, op_para: String, porta_para := ">") -> boo
 	return false
 
 
+## Um fio de uma caixinha "op_de" para "op_para" (na porta) em qualquer regra do projeto.
+func _fio_em_alguma(op_de: String, op_para: String, porta_para: String) -> bool:
+	for g: CowGrafo in logica.projeto.regras.values():
+		for f: Array in g.fios:
+			if g.nos.has(f[0]) and g.nos.has(f[2]) and g.nos[f[0]]["op"] == op_de and g.nos[f[2]]["op"] == op_para and f[3] == porta_para:
+				return true
+	return false
+
+
 func _valor(mid: String, op: String, porta: String, quer: String) -> bool:
 	for x: Array in _nos(mid, op):
 		var v: Variant = x[0].nos[x[1]]["v"].get(porta, "")
@@ -403,6 +412,20 @@ func _montar_desafios() -> void:
 					return false],
 				["Cave a boca", "Esculpir › Rocha escavável, modo Cavar: arraste no lado do morro, na altura do chão, até abrir um buraco que entra.", func() -> bool: return _rocha_com_vao()],
 				["Entre", "Aperte Testar e ande para dentro: o teto some em volta de você. Lá dentro é escuro: um lampião ajuda.", func() -> bool: return _jogando() != null],
+			]},
+		{"nome": "Uma picareta", "conceitos": "cavar a rocha durante o jogo (minerar): só na partida, o save guarda; veios pintados dizem o que saiu.",
+			"fim": "Você minerou. Com \"Se\" material = \"Veio de ouro\" → \"Guardar item\" vira recompensa; \"Pôr pedra\" faz muro e magia de terra.",
+			"passos": [
+				["Pinte um veio", "Precisa de um morro de rocha escavável (o desafio da caverna). Esculpir › Rocha escavável, modo Pintar, pedra \"Veio de ouro\": pinte uma faixa no morro.", func() -> bool:
+					for w: Dictionary in logica.projeto.mundos.values():
+						for pc: String in CowRocha.pedacos(w):
+							var m := CowRocha.modelo(logica.projeto, pc)
+							if m and Modelo.valor(9, 6) in m.cubos.values():
+								return true
+					return false],
+				["A regra da picareta", "Lógica, nas regras do herói: \"Ao apertar tecla\" (C) → \"Cavar a rocha\". O ponto: \"Posição de\" → \"Andar a partir de\" (direção: \"Para onde olha\", 0,9) → \"Andar a partir de\" (\"Ponto\" 0, 1, 0; 1). Raio 1.", func() -> bool: return _fio_em_alguma("ev.tecla", "ter.cavar_rocha", ">")],
+				["Mostre o que saiu", "Ligue o \"material\" do Cavar a rocha no texto de um \"Aviso na tela\".", func() -> bool: return _fio_em_alguma("ter.cavar_rocha", "ui.aviso", "texto")],
+				["Cave", "Testar: vá até o morro e aperte C de frente para ele. Quando acertar o veio, aparece \"Veio de ouro\".", func() -> bool: return _jogando() != null and CowRocha.jogo_mexeu()],
 			]},
 		{"nome": "Uma vila de carimbo", "conceitos": "carimbo ligado (o prefab de outros motores): as cópias acompanham o carimbo.",
 			"fim": "Você mudou uma casa e as outras mudaram juntas. Para uma ser diferente, \"Soltar a cópia toda\" (ou só uma coisa).",

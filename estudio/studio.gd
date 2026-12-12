@@ -1634,6 +1634,9 @@ func _rodar_teste() -> void:
 		"basico":
 			if _quadro == 10:
 				_teste_basico()
+		"rocha_jogo":
+			if _quadro == 10:
+				_teste_rocha_jogo()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -4134,6 +4137,160 @@ func _teste_rocha() -> void:
 	print("CHECAGEM rocha no jogo: o herói está em y %.2f (o chão do túnel fica perto de %.2f); dentro = %s" % [y_mundo, h_fora, str(absf(y_mundo - h_fora) < 0.9)])
 	parar_jogo()
 	get_tree().quit()
+
+
+## Cavar durante o jogo (COW_ESTUDIO_TESTE=rocha_jogo), numa cópia temporária do exemplo: um morro de
+## rocha com um veio de ouro dentro; o herói ganha uma regra de teste (X cava embaixo, C cava na frente),
+## desce pelo poço que ele mesmo abre e anda pelo túnel. O projeto não muda; o save guarda o buraco.
+func _teste_rocha_jogo() -> void:
+	_projeto_temporario("cow_teste_rocha_jogo")
+	ir_para("Mundo")
+	for i in 15:
+		await get_tree().process_frame
+	var t: CowTerreno = mundo.get("_terreno")
+	var spot := t.centro() + Vector2(10, -10)
+	var todas: Array = mundo.call("_entidades")
+	var heroi_def: Dictionary = {}
+	for k in range(todas.size() - 1, -1, -1):
+		var pk: Variant = todas[k]["props"].get("posicao")
+		var e_heroi := str(projeto.resolver_modelo(str(todas[k]["modelo"]))) == str(projeto.resolver_modelo("Herói"))
+		if e_heroi:
+			heroi_def = todas[k]
+		elif pk is Vector3 and Vector2(pk.x, pk.z).distance_to(spot) < 24.0:
+			todas.remove_at(k)
+	for i in 14:
+		t.esculpir("subir", Vector3(spot.x, 0, spot.y), 8.5, 0.6, "redondo", 1.0)
+	mundo.vista.usar_terreno(t)
+	var h_topo := t.altura_em(spot.x, spot.y)
+	mundo.call("virar_rocha", spot - Vector2(9, 9), spot + Vector2(9, 9))
+	var w: Dictionary = projeto.mundos[mundo.mundo_id]
+	# o veio de ouro: uma faixa dentro do morro, 2 m abaixo do topo
+	for k in 8:
+		CowRocha.mexer(projeto, w, mundo.mundo_id, t, Vector3(spot.x - 1.0 + k * 0.6, h_topo - 2.2, spot.y + 0.3), 0.6, "pintar", Modelo.valor(9, 6), 1)
+	CowRocha.salvar(projeto)
+	var arquivo_antes := CowRocha.modelo(projeto, CowRocha.nome_pedaco(mundo.mundo_id, CowRocha.pedaco_de(spot.x, spot.y))).cubos.size()
+	# a regra de teste no herói
+	var g := CowGrafo.new()
+	g.id = "teste_cavar"
+	g.nome = "Cavar (teste)"
+	var tx := g.novo_no("ev.tecla", {"tecla": "X"})
+	var tc := g.novo_no("ev.tecla", {"tecla": "C"})
+	var pos := g.novo_no("esp.posicao")
+	var olha := g.novo_no("cmb.olhando")
+	var cima := g.novo_no("esp.ponto", {"x": 0.0, "y": 1.0, "z": 0.0})
+	var baixo := g.novo_no("esp.somar", {"distância": -0.35})
+	var frente := g.novo_no("esp.somar", {"distância": 0.9})
+	var peito := g.novo_no("esp.somar", {"distância": 0.95})
+	var cava_b := g.novo_no("ter.cavar_rocha", {"raio": 0.9})
+	var cava_f := g.novo_no("ter.cavar_rocha", {"raio": 1.05})
+	var nota_b := g.novo_no("dado.mudar", {"propriedade": "achou"})
+	var nota_f := g.novo_no("dado.mudar", {"propriedade": "achou"})
+	var aviso_b := g.novo_no("ui.aviso")
+	var aviso_f := g.novo_no("ui.aviso")
+	g.ligar(pos, "ponto", baixo, "ponto")
+	g.ligar(cima, "ponto", baixo, "direção")
+	g.ligar(pos, "ponto", frente, "ponto")
+	g.ligar(olha, "direção", frente, "direção")
+	g.ligar(frente, "ponto", peito, "ponto")
+	g.ligar(cima, "ponto", peito, "direção")
+	g.ligar(tx, "então", cava_b, ">")
+	g.ligar(baixo, "ponto", cava_b, "ponto")
+	g.ligar(cava_b, "então", nota_b, ">")
+	g.ligar(cava_b, "material", nota_b, "valor")
+	g.ligar(nota_b, "então", aviso_b, ">")
+	g.ligar(cava_b, "material", aviso_b, "texto")
+	g.ligar(tc, "então", cava_f, ">")
+	g.ligar(peito, "ponto", cava_f, "ponto")
+	g.ligar(cava_f, "então", nota_f, ">")
+	g.ligar(cava_f, "material", nota_f, "valor")
+	g.ligar(nota_f, "então", aviso_f, ">")
+	g.ligar(cava_f, "material", aviso_f, "texto")
+	projeto.regras["teste_cavar"] = g
+	var mh: Dictionary = projeto.modelos[str(projeto.resolver_modelo("Herói"))]
+	mh["regras"] = (mh.get("regras", []) as Array) + ["teste_cavar"]
+	print("CHECAGEM rocha_jogo: herói achado = %s" % str(not heroi_def.is_empty()))
+	testar()
+	for i in 20:
+		await get_tree().process_frame
+	var s := jogar.sim
+	var heroi: CowEntidade = s.camera.get("seguir")
+	var ter_j: CowTerreno = s.terreno
+	# em pé no alto da rocha, meio-dia, câmera perto
+	s.mudar(heroi, "posicao", Vector3(spot.x, s.apoio(spot.x, spot.y, 50.0, heroi), spot.y))
+	s.adiantar_relogio(fposmod(12.0 - s.hora_exata(), float(projeto.calendario["horas_por_dia"])))
+	s.camera["zoom"] = 12.0
+	for i in 40:
+		await get_tree().process_frame
+	_foto("rocha_jogo_antes")
+	var y0 := ter_j.altura_em(spot.x, spot.y) + float((heroi.props["posicao"] as Vector3).y)
+	var achados := []
+	# X: cava embaixo, quatro vezes; o herói desce pelo poço
+	for k in 4:
+		await _apertar_tecla(KEY_X)
+		for i in 25:
+			await get_tree().process_frame
+		achados.append(str(heroi.props.get("achou", "")))
+		if k == 1:
+			_foto("rocha_jogo_ouro")
+			jogar.vista.letras = false
+			for i in 12:
+				await get_tree().process_frame
+			_foto("rocha_jogo_ouro_formas")
+			jogar.vista.letras = true
+	var p1: Vector3 = heroi.props["posicao"]
+	var y1 := ter_j.altura_em(p1.x, p1.z) + p1.y
+	_foto("rocha_jogo_poco")
+	# C: cava na frente e anda (D), abrindo um túnel
+	var lado := CowControles.para_o_mundo(Vector2(1, 0), float(s.camera.get("giro", 45.0)))
+	s.mudar(heroi, "giro", rad_to_deg(atan2(lado.x, lado.z)))
+	for k in 5:
+		await _apertar_tecla(KEY_C)
+		achados.append(str(heroi.props.get("achou", "")))
+		var ev := InputEventKey.new()
+		ev.keycode = KEY_D
+		ev.physical_keycode = KEY_D
+		ev.pressed = true
+		Input.parse_input_event(ev)
+		for i in 18:
+			await get_tree().process_frame
+		var solta := InputEventKey.new()
+		solta.keycode = KEY_D
+		solta.physical_keycode = KEY_D
+		Input.parse_input_event(solta)
+		for i in 4:
+			await get_tree().process_frame
+	var p2: Vector3 = heroi.props["posicao"]
+	var y2 := ter_j.altura_em(p2.x, p2.z) + p2.y
+	for i in 20:
+		await get_tree().process_frame
+	_foto("rocha_jogo_tunel")
+	s.camera["zoom"] = 26.0
+	for i in 25:
+		await get_tree().process_frame
+	_foto("rocha_jogo_de_longe")
+	var sv := CowSalvar.foto(s)
+	var arquivo_depois := CowRocha.modelo(projeto, CowRocha.nome_pedaco(mundo.mundo_id, CowRocha.pedaco_de(spot.x, spot.y))).cubos.size()
+	print("CHECAGEM rocha_jogo: topo %.2f → depois do poço %.2f (desceu %.2f); túnel: andou %.2f m em x (y %.2f)" % [y0, y1, y0 - y1, p2.x - p1.x, y2])
+	print("CHECAGEM rocha_jogo: o que saiu: %s" % ", ".join(achados))
+	print("CHECAGEM rocha_jogo: projeto igual = %s; o save tem %d pedaços mexidos" % [str(arquivo_antes == arquivo_depois), (sv.get("rocha", {}) as Dictionary).size()])
+	parar_jogo()
+	get_tree().quit()
+
+
+func _apertar_tecla(tecla: Key) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = tecla
+	ev.physical_keycode = tecla
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	for i in 3:
+		await get_tree().process_frame
+	var solta := InputEventKey.new()
+	solta.keycode = tecla
+	solta.physical_keycode = tecla
+	Input.parse_input_event(solta)
+	for i in 2:
+		await get_tree().process_frame
 
 
 ## Tutoriais (COW_ESTUDIO_TESTE=tutoriais): roda a conferência de cada passo de cada desafio uma vez
