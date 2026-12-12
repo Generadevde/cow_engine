@@ -10,7 +10,8 @@ O seletor em cima à esquerda escolhe o mundo; **+ Mundo** cria outro; **Começa
 
 ## As ferramentas
 - **Escolher e mover** (R gira, Delete apaga, F vai até ela) e **Selecionar área** (copiar, mover, apagar, trocar o modelo, mexer no chão da área, **Virar carimbo**).
-- **Esculpir**: subir, descer, alisar, nivelar, ruído, erosão (botão direito faz o contrário; Shift alisa).
+- **Esculpir**: subir, descer, alisar, nivelar, ruído, erosão (botão direito faz o contrário; Shift alisa). Montanha: Subir, depois Ruído e Erosão. Ravina: Descer com pincel fino (pode ser funda e de paredes retas). O chão tem uma altura em cada ponto: não dobra por cima de si mesmo.
+- **Rocha escavável** (em Esculpir): cave cavernas e túneis, encha arcos e paredes, pinte a pedra. Para começar: Selecionar área › **Virar rocha escavável**. Veja [[rocha]].
 - **Pintar o chão**: os tipos de chão (grama, terra, areia, pedra, água, grama escura, neve, lama, cinzas, musgo e chão mágico) e, com Água, os líquidos (ondas, correnteza, reflexo, brilho, **Fundo**: o raso claro e o meio escuro). À direita, **Pintar por regras**: cada regra pinta um chão onde a altura, a inclinação, a distância até a água, as **manchas**, o bioma e "só sobre" batem, com a borda sorteada; conjuntos prontos (Natural, Seco, Encostas de pedra) e **Aplicar no mundo todo**. Na geração, a caixinha {caixinha:ter.pintar_regras} faz o mesmo.
 - **Pôr uma coisa**: o modelo escolhido à direita (☆ favoritos, usados há pouco, Procurar…); em cima de pontes e pisos, fica lá em cima. **Encaixar** para construção modular. "Girar ao acaso".
 - **Pincel de coisas**: os seus pincéis (o que espalha, densidade, distância, onde pode, **em grupos** — bosques e clareiras —, **perto ou longe da água**, semente).
@@ -31,6 +32,8 @@ O seletor em cima à esquerda escolhe o mundo; **+ Mundo** cria outro; **Começa
 Cada bioma e cada clima têm luz, névoa, efeito no ar, **vento** e **Cor da cena** (exposição, temperatura, saturação, contraste, vinheta, névoa baixa). O clima tem também **Molhado**: o chão escurece e a água ganha os anéis das gotas.
 
 ## Carimbo ligado (prefab)
+Quem vem da Godot ou da Unity: o carimbo é a "cena" ou o "prefab"; o pincel de coisas espalha vários modelos variados (uma floresta de três árvores diferentes).
+
 Cada cópia posta com **Carimbos** lembra de que carimbo veio. Para mudar todas de uma vez:
 1. Mexa numa cópia: mova, gire, apague coisas. O que você põe com **Pôr uma coisa** dentro do contorno dela passa a fazer parte dela.
 2. Escolha uma coisa dessa cópia: no inspetor, **Carimbo ligado** › **Mandar esta cópia para o carimbo**. O carimbo fica igual a ela e as outras cópias do mundo se refazem (cada uma no lugar, giro e tamanho dela).

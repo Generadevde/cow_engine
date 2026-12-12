@@ -1579,6 +1579,9 @@ func _rodar_teste() -> void:
 		"rocha":
 			if _quadro == 10:
 				_teste_rocha()
+		"tutoriais":
+			if _quadro == 10:
+				_teste_tutoriais()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -4078,6 +4081,25 @@ func _teste_rocha() -> void:
 	_foto("rocha_jogo_tunel")
 	print("CHECAGEM rocha no jogo: o herói está em y %.2f (o chão do túnel fica perto de %.2f); dentro = %s" % [y_mundo, h_fora, str(absf(y_mundo - h_fora) < 0.9)])
 	parar_jogo()
+	get_tree().quit()
+
+
+## Tutoriais (COW_ESTUDIO_TESTE=tutoriais): roda a conferência de cada passo de cada desafio uma vez
+## (num projeto temporário), para nenhuma quebrar; e mostra o menu.
+func _teste_tutoriais() -> void:
+	_projeto_temporario("cow_teste_tutoriais")
+	abrir_tutorial()
+	for i in 5:
+		await get_tree().process_frame
+	_foto("tutoriais_menu")
+	var n := 0
+	var feitos := 0
+	for d: Dictionary in _tutorial._desafios:
+		for p: Array in d["passos"]:
+			n += 1
+			if (p[2] as Callable).call():
+				feitos += 1
+	print("CHECAGEM tutoriais: %d desafios, %d passos conferidos sem quebrar (%d já feitos no exemplo)" % [_tutorial._desafios.size(), n, feitos])
 	get_tree().quit()
 
 

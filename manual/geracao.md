@@ -21,7 +21,7 @@ Em **Pintar o chão**, com Água escolhida: "Água e líquidos". "Começar com 4
 3. A mesma **semente** dá o mesmo mundo. Dá para gerar só a área marcada; Ctrl + Z desfaz; **Regiões** protegidas não mudam.
 
 ## Mundo aberto (maior que a memória)
-**Fazer este mundo aberto**: o mundo vira regiões (32, 64 ou 128 m) e só as de perto do jogador ficam carregadas. As de longe dormem no disco como estavam; as novas nascem das regras de gerar, sem o jogo esperar. {caixinha:ev.acordar} põe em dia o que cresceu enquanto dormia. Modelos com "Nunca dorme" ficam sempre.
+**Fazer este mundo aberto**: o mundo vira regiões (32, 64 ou 128 m) e só as de perto do jogador ficam carregadas: o **Raio** diz quantas para cada lado (2 = 5 × 5 regiões; mais vê mais longe, menos fica mais leve). É o "chunk" de outros motores; o chão também é desenhado em pedaços, sozinho. As de longe dormem no disco como estavam; as novas nascem das regras de gerar, sem o jogo esperar. {caixinha:ev.acordar} põe em dia o que cresceu enquanto dormia. Modelos com "Nunca dorme" ficam sempre.
 
 ## Regiões
 **Regiões**: retângulos e círculos com nome e valores seus (perigo, dono, temperatura). {caixinha:ev.entrar_regiao}, {caixinha:reg.dentro}, {caixinha:reg.valor}.

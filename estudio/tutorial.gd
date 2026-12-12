@@ -221,6 +221,32 @@ func _chaves_na_animacao() -> int:
 	return n
 
 
+## Uma peça do projeto cujo nome tem "parte" ("" se nenhuma).
+func _peca_com(parte: String) -> String:
+	for k: String in logica.projeto.pecas:
+		if Catalogo.simples(k).contains(parte):
+			return k
+	return ""
+
+
+## A rocha escavável de algum mundo tem uma coluna com ar entre pedras (caverna, túnel, arco).
+func _rocha_com_vao() -> bool:
+	for w: Dictionary in logica.projeto.mundos.values():
+		for peca: String in CowRocha.pedacos(w):
+			var m := CowRocha.modelo(logica.projeto, peca)
+			if m == null:
+				continue
+			var cols := {}
+			for c: Vector3i in m.cubos:
+				var k := Vector2i(c.x, c.z)
+				var d: Array = cols.get(k, [0, 0])
+				cols[k] = [int(d[0]) + 1, maxi(int(d[1]), c.y)]
+			for k2: Vector2i in cols:
+				if int(cols[k2][0]) < int(cols[k2][1]) + 1:
+					return true
+	return false
+
+
 func _jogando() -> CowSim:
 	if studio and studio.get("jogar") and studio.jogar.sim:
 		return studio.jogar.sim
@@ -348,5 +374,78 @@ func _montar_desafios() -> void:
 							if str(el.get("tipo", "")) == "grade" and str(el.get("liga", {}).get("propriedade", "")) == "cesta":
 								return true
 					return false],
+			]},
+		{"nome": "O ovo com cara de ovo", "conceitos": "o ícone de um item no inventário: a foto da peça (sozinha ou do seu jeito) ou um desenho seu de 32 × 32.",
+			"fim": "A casinha da cesta mostra o seu ovo. Todo item com peça ganha foto sozinho; para itens que são só tabela, ponha o campo peca com o nome da peça.",
+			"passos": [
+				["Uma peça de ovo", "Em Arte › Peças, desenhe um ovo (uns cubinhos brancos, redondo) e salve com o nome ovo.", func() -> bool: return _peca_com("ovo") != ""],
+				["O Ovo usa a peça", "Clique no modelo Ovo no explorador e escolha a peça ovo em \"Aparência\".", func() -> bool: return _aparencia("ovo")],
+				["O ícone do seu jeito", "Em Peças, com o ovo aberto, aperte \"Ícone no inventário…\" e escolha \"Foto do meu jeito\" (arraste na foto para girar) ou \"Desenho meu\" (\"Começar da foto\" ajuda). Salve a peça.", func() -> bool:
+					var cam := str(logica.projeto.pecas.get(_peca_com("ovo"), ""))
+					var m := Modelo.abrir(cam) if cam != "" else null
+					return m != null and str(CowIcones.ajustes(m.icone)["modo"]) != "auto"],
+				["Veja na cesta", "Aperte Testar com a tela da cesta aberta: cada casinha mostra o ovo.", func() -> bool: return _jogando() != null],
+			]},
+		{"nome": "Uma caverna no morro", "conceitos": "o chão é um mapa de alturas (não tem \"dentro\"); a rocha escavável tem: cave cavernas, túneis e arcos.",
+			"fim": "Você entrou numa caverna cavada por você. Com Encher (botão direito) faz arcos e paredes que dobram por cima; com Pintar, veios de outra pedra.",
+			"passos": [
+				["Faça um morro", "No espaço Mundo, Esculpir › Subir: levante um morro de uns 4 metros (segure e passe o mouse).", func() -> bool:
+					var t: Variant = studio.mundo.get("_terreno") if studio and studio.get("mundo") else null
+					if t is CowTerreno:
+						for h: float in (t as CowTerreno).alturas:
+							if h >= 3.0:
+								return true
+					return false],
+				["Vire rocha", "Selecionar área: arraste em volta do morro todo (com um pouco de chão em volta) e aperte \"Virar rocha escavável\".", func() -> bool:
+					for w: Dictionary in logica.projeto.mundos.values():
+						if not CowRocha.pedacos(w).is_empty():
+							return true
+					return false],
+				["Cave a boca", "Esculpir › Rocha escavável, modo Cavar: arraste no lado do morro, na altura do chão, até abrir um buraco que entra.", func() -> bool: return _rocha_com_vao()],
+				["Entre", "Aperte Testar e ande para dentro: o teto some em volta de você. Lá dentro é escuro: um lampião ajuda.", func() -> bool: return _jogando() != null],
+			]},
+		{"nome": "Uma vila de carimbo", "conceitos": "carimbo ligado (o prefab de outros motores): as cópias acompanham o carimbo.",
+			"fim": "Você mudou uma casa e as outras mudaram juntas. Para uma ser diferente, \"Soltar a cópia toda\" (ou só uma coisa).",
+			"passos": [
+				["Uma casa mobiliada", "Ponha uma casa e umas coisas em volta (Pôr uma coisa ou Construir). Selecionar área em volta e aperte \"Virar carimbo\".", func() -> bool: return not logica.projeto.carimbos.is_empty()],
+				["Três cópias", "Na ferramenta Carimbos, clique em três lugares do mundo.", func() -> bool:
+					for w: Dictionary in logica.projeto.mundos.values():
+						for id: String in logica.projeto.carimbos:
+							if CowCarimbo.quantas_copias(w, id) >= 3:
+								return true
+					return false],
+				["Mude uma e mande", "Mexa numa cópia (mova uma coisa, ou ponha uma árvore dentro do contorno). Escolha uma coisa dela e, no inspetor, \"Mandar esta cópia para o carimbo\".", func() -> bool:
+					for c: Dictionary in logica.projeto.carimbos.values():
+						if int(c.get("versao", 0)) >= 1:
+							return true
+					return false],
+				["Veja a vila", "As outras cópias mudaram junto. Aperte Testar e passeie.", func() -> bool: return _jogando() != null],
+			]},
+		{"nome": "Uma capa que balança", "conceitos": "faixa com fórmula (o movimento sai de uma conta, sem quadros-chave), camada própria e tocar sempre.",
+			"fim": "A capa balança parada e levanta quando ele corre, por cima de qualquer outra animação. Mude os números: * 6 mais alto balança mais rápido, * 10 mais alto, mais largo.",
+			"passos": [
+				["Uma parte capa", "Em Arte › Animação › Esqueleto, crie a parte capa (ou cabelo), pinte os cubinhos dela e marque o ponto de giro nos ombros (ou na nuca).", func() -> bool:
+					for pc: String in logica.projeto.esqueletos:
+						var m := CowEsqueleto.mapa(logica.projeto.esqueletos[pc])
+						for c: Vector3i in m:
+							if Catalogo.simples(str(m[c])).contains("capa") or Catalogo.simples(str(m[c])).contains("cabelo"):
+								return true
+					return false],
+				["A fórmula", "Movimento › + Animação nova. + Faixa: a parte capa, canal giro, tipo fórmula. Escreva sin(t * 6) * 10 + min(p.velocidade, 5) * 4 e deixe \"Quanto vai em x\" = 1. Ponha a animação numa camada só dela (1).", func() -> bool:
+					for a: Dictionary in logica.projeto.animacoes.values():
+						for f: Dictionary in a.get("faixas", []):
+							if str(f.get("tipo", "")) == "formula" and str(f.get("formula", {}).get("texto", "")).contains("sin"):
+								return true
+					return false],
+				["Toca sempre", "Em \"Tocar sozinho no jogo\", o modelo do personagem: + Regra, sempre → a animação da capa.", func() -> bool:
+					for m2: Dictionary in logica.projeto.modelos.values():
+						for r: Dictionary in m2.get("movimentos", []):
+							if str(r.get("quando", "")) == "sempre":
+								var a2 := logica.projeto.resolver_animacao(str(r.get("animacao", "")))
+								for f2: Dictionary in a2.get("faixas", []):
+									if str(f2.get("tipo", "")) == "formula":
+										return true
+					return false],
+				["Teste", "Aperte Testar: parado ela balança devagar; correndo, levanta.", func() -> bool: return _jogando() != null],
 			]},
 	]

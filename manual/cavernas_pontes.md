@@ -6,6 +6,8 @@
 
 O chão do mundo é um mapa de alturas (morros, vales). Tudo o que fica **por cima e por dentro** (ponte, caverna, túnel, ilha no ar, andaime, torre por dentro) é feito de peças de cubinhos com **colisão pela forma**.
 
+Para cavar direto num morro, sem montar peça, use a **rocha escavável**: veja [[rocha]].
+
 {demo:caverna}
 
 ![O herói dentro de uma caverna: o teto some em volta dele e dentro é escuro](img/caverna.png)

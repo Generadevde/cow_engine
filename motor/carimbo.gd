@@ -207,6 +207,7 @@ static func guardar_copia(w: Dictionary, c: Dictionary, cid: String) -> int:
 		if not postas.has(i) and not vistas.has(i):
 			novas.append(CowTipos.de_json(CowTipos.para_json(antigas[i])))
 	c["entidades"] = novas
+	c["versao"] = int(c.get("versao", 0)) + 1  # quantas vezes uma cópia foi mandada para ele
 	return novas.size()
 
 

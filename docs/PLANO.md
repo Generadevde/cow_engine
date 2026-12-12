@@ -1562,6 +1562,24 @@ Limites que ficaram: a árvore e os estados desenhados não se editam arrastando
 botões); o plano usa fatos verdadeiro/falso (números entram pelos testes); com milhares andando ao mesmo
 tempo, o que pesa é andar (achar caminho e mover), não decidir; os números acima são deste computador.
 
+### Pedidos de quem usa (2.4.0)
+
+Depois de usar o Studio para começar um jogo, pedidos e dúvidas viraram ferramentas:
+
+| Pedido | O que ficou |
+|---|---|
+| Câmera presa nas prévias | Câmera livre em Animação, Efeitos e Materiais: por baixo, de lado, arrastar e aproximar onde o mouse está |
+| Fugir do "gráfico de blocos" | Superfície das peças: Cubinhos, Lisa, Bem lisa (casca que passa entre os cubinhos; colisão continua pelos cubinhos) |
+| Ícone dos itens no inventário | A casinha mostra a foto da peça do item, feita uma vez e guardada; na peça, "Ícone no inventário": foto automática (o comprido deita na diagonal), foto do seu jeito ou desenho 32 × 32; "[icone]" num componente |
+| Animação saindo ao contrário | Arrastar uma parte gira para onde o mouse puxa, de qualquer lado da câmera |
+| Lista do que tem no mundo | "O que tem no mundo": por modelo, com busca; clicar escolhe e vai até a coisa |
+| Cena/prefab da Godot e Unity | Carimbo ligado: mandar uma cópia para o carimbo refaz as outras; soltar uma coisa ou a cópia |
+| Cavar cavernas no morro | Rocha escavável: o morro vira pedaços de cubinhos de 50 cm com forma sólida; cavar, encher, pintar; sem emenda entre pedaços; desfazer por traço |
+
+Os tutoriais ganharam quatro desafios: o ícone do ovo, a caverna no morro, a vila de carimbo e a capa
+que balança (faixa com fórmula). O manual ganhou "Cavar cavernas e túneis", projéteis e coisas que não
+estão no mundo no começo, cabelo e capa que balançam, e o que corresponde a cena, prefab e chunk.
+
 ### Ordem de trabalho depois das diretrizes de dez/2026
 
 Diretrizes novas: Mundos, Interfaces, Renderização, Construção, Diálogos e Poderes (todas em `docs/`).

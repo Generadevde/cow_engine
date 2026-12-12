@@ -21,6 +21,18 @@
 - Eventos: {caixinha:ev.acertar} (no projétil), {caixinha:ev.ser_acertado} (no alvo, com o dono), {caixinha:ev.bater} (na parede ou no chão).
 - Depois junte tudo em **Fazer caixinha** ("Bola de fogo") e use em quem quiser.
 
+## Projéteis e coisas que não estão no mundo no começo
+Bala, chumbo, flecha, item de baú, loot: tudo que aparece depois se faz igual.
+1. **Desenhe** em {abrir:Peças} (um chumbinho: cubinho de 1 ou 2 cm).
+2. **O modelo**: {abrir:Lógica} › + em Entidades, Aparência = a peça. **Não ponha no mundo**: ele fica no projeto esperando.
+3. **Na hora**: {caixinha:cmb.lancar} (projétil), {caixinha:ent.criar} (o lobo morre e cria a pele; o baú abre e cria a espada) ou direto na mochila, uma tabela com `peca` = o nome da peça (o ícone sai sozinho, veja [[inventario]]).
+
+**Espingarda**: {caixinha:ctl.repetir} 6 vezes → **Lançar**, com a direção = **Para onde olha** mais um desvio de {caixinha:mat.aleatorio}: os chumbos abrem em leque.
+
+**Sem o Lançar, na mão**: {caixinha:ent.criar} o projétil na ponta da arma → {caixinha:fis.impulso} para onde olha (ou {caixinha:esp.mover} a cada quadro) → no modelo dele, {caixinha:ev.bater} ou {caixinha:esp.perto} tira vida → {caixinha:ent.destruir}. Assim dá para bala que quica, que gruda, que se divide. Toda caixinha pronta (Lançar, ⚡ Poder, telas prontas) é feita de caixinhas simples que você também tem.
+
+O visual (fogo, rastro, explosão) é um efeito de {abrir:Efeitos} (do zero com **Vazio**), escolhido em "Como aparece e soa" ou na caixinha.
+
 ## Testar
 **F3** no jogo mostra as áreas de golpe, as trajetórias e os números que mudam. Um mundo "arena" com bonecos é um bom laboratório ([[combate]]).
 

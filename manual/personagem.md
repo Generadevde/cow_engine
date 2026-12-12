@@ -32,6 +32,17 @@
 ## 5. Equipamentos
 No Esqueleto, **◇ Encaixe** marca um lugar numa parte (mão, cabeça, costas). {caixinha:fx.equipar} prende uma peça ali (espada, elmo, mochila) e ela acompanha a animação.
 
+## Cabelo, capa e roupa que balançam
+Não há simulação de tecido; e nem precisa animar cada movimento à mão. Três jeitos:
+1. **No material** ({abrir:Materiais}): a **ondulação** do material do cabelo ou do pano faz as letras dele balançarem com o vento. Barato e bonito no ASCII.
+2. **Uma faixa com fórmula** (o melhor para começar): no Esqueleto, a parte **capa** (ou cabelo) com o ponto de giro nos ombros (ou na nuca). Em Movimento, **+ Animação nova** numa camada só dela; **+ Faixa**: a capa, canal giro, tipo **fórmula**:
+   `sin(t * 6) * 10 + min(p.velocidade, 5) * 4`
+   - `t` é o tempo; `sin(t * 6)` vai de −1 a 1 e volta (mais ou menos uma vez por segundo); `* 10` faz isso virar 10 graus para cada lado: o balanço calmo.
+   - `p.velocidade` é o quanto ele anda; `min(…, 5) * 4` soma até 20 graus correndo: a capa levanta.
+   - "Quanto vai em x" = 1 (o giro de frente e trás). Em **Tocar sozinho**: **sempre** → esta animação. Ela toca por cima de andar, correr e lutar.
+   - `* 6` maior balança mais rápido; `* 10` maior, mais largo.
+3. **Coisa pendurada** (lanterna, corrente): peça solta presa com **Ligações físicas** (mola, corda). Veja [[caminhos]].
+
 ## Avançado: animação que reage ao jogo
 - Uma faixa pode ser uma **fórmula** (`sin(t * 6) * 20`, `min(p.velocidade, 5) * 4`) ou uma **caixinha** sua, que lê o jogo (quem está perto, o vento).
 - {caixinha:anim.mexer} vira uma parte por cima da animação (olhar para alguém, apontar a arma).
