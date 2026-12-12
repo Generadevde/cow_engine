@@ -484,8 +484,115 @@ func malha() -> ArrayMesh:
 	return m
 
 
+## O ruído que entorta a divisa entre dois chãos (o mesmo em todo o mundo: os pedaços se encaixam).
+static var _ruido_divisa: FastNoiseLite = null
+const DIVISA_PARTES := 4  ## cada casa da divisa vira 4 × 4 pedacinhos
+const DIVISA_ONDA := 0.55  ## quanto a divisa entorta, em casas
+
+
+## O chão de uma casa como fica na malha: material e tinta (a água de um líquido com a cor dele).
+func _uv_casa(i: int, j: int, uv_tipo: Array[Vector2], com_liq: bool) -> Vector2:
+	var k := clampi(j, 0, n - 1) * n + clampi(i, 0, n - 1)
+	var uv: Vector2 = uv_tipo[mini(chao[k], uv_tipo.size() - 1)]
+	if com_liq and chao[k] == AGUA:
+		var lq := liquido[k]
+		if lq > 0 and lq <= liquidos.size():
+			uv.y = float(tintas_liquidos.get(str(liquidos[lq - 1]), uv.y))
+	return uv
+
+
+## Se a casa encosta (dos lados ou na diagonal) noutro chão.
+func _na_divisa(i: int, j: int, com_liq: bool) -> bool:
+	var k := j * n + i
+	var c := chao[k]
+	var l := liquido[k] if com_liq else 0
+	for dj in range(-1, 2):
+		var jj := clampi(j + dj, 0, n - 1)
+		for di in range(-1, 2):
+			var kk := jj * n + clampi(i + di, 0, n - 1)
+			if chao[kk] != c or (com_liq and liquido[kk] != l):
+				return true
+	return false
+
+
+## Uma casa na divisa entre chãos: vira pedacinhos, e cada um pega o chão que "pesa" mais no ponto
+## (a mistura das 4 casas em volta, de centro a centro), um pouco entortado pelo ruído. A escadinha de
+## quadrados vira uma beira ondulada; as alturas seguem os mesmos dois triângulos da casa (não abre fresta).
+func _casa_organica(i: int, j: int, b: int, nw: int, normal: PackedVector3Array, fu: PackedFloat32Array, uv_tipo: Array[Vector2], com_liq: bool, vs: PackedVector3Array, ns: PackedVector3Array, uvs: PackedVector2Array, cores: PackedColorArray) -> void:
+	if _ruido_divisa == null:
+		_ruido_divisa = FastNoiseLite.new()
+		_ruido_divisa.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		_ruido_divisa.frequency = 0.35
+		_ruido_divisa.fractal_octaves = 2
+	var w := n + 1
+	var h00 := alturas[j * w + i]
+	var h10 := alturas[j * w + i + 1]
+	var h11 := alturas[(j + 1) * w + i + 1]
+	var h01 := alturas[(j + 1) * w + i]
+	var n00 := normal[b]
+	var n10 := normal[b + 1]
+	var n11 := normal[b + nw + 1]
+	var n01 := normal[b + nw]
+	var f00 := _fundo_canto(fu, i, j)
+	var f10 := _fundo_canto(fu, i + 1, j)
+	var f11 := _fundo_canto(fu, i + 1, j + 1)
+	var f01 := _fundo_canto(fu, i, j + 1)
+	var x0 := canto.x + i * cel
+	var z0 := canto.y + j * cel
+	var s := DIVISA_PARTES
+	var ps: Array[Vector3] = []
+	var nn: Array[Vector3] = []
+	var ff: Array[float] = []
+	for sj in s + 1:
+		var v := float(sj) / s
+		for si in s + 1:
+			var u := float(si) / s
+			var h := (h00 + u * (h10 - h00) + v * (h11 - h10)) if u >= v else (h00 + v * (h01 - h00) + u * (h11 - h01))
+			ps.append(Vector3(x0 + u * cel, h, z0 + v * cel))
+			nn.append((n00 * (1.0 - u) * (1.0 - v) + n10 * u * (1.0 - v) + n11 * u * v + n01 * (1.0 - u) * v).normalized())
+			ff.append(f00 * (1.0 - u) * (1.0 - v) + f10 * u * (1.0 - v) + f11 * u * v + f01 * (1.0 - u) * v)
+	for sj in s:
+		for si in s:
+			# o ponto do meio do pedacinho, entortado, em "casas" (0 = centro da casa 0)
+			var cx := i + (si + 0.5) / s
+			var cz := j + (sj + 0.5) / s
+			var wx := _ruido_divisa.get_noise_2d(cx * cel / maxf(cel, 0.01), cz) * DIVISA_ONDA
+			var wz := _ruido_divisa.get_noise_2d(cx + 173.0, cz - 91.0) * DIVISA_ONDA
+			var gx := clampf(cx + wx - 0.5, i - 1.0, i + 1.0)
+			var gz := clampf(cz + wz - 0.5, j - 1.0, j + 1.0)
+			var ia := floori(gx)
+			var ja := floori(gz)
+			var fx := gx - ia
+			var fz := gz - ja
+			var pesos := {}
+			for q: Array in [[ia, ja, (1.0 - fx) * (1.0 - fz)], [ia + 1, ja, fx * (1.0 - fz)], [ia, ja + 1, (1.0 - fx) * fz], [ia + 1, ja + 1, fx * fz]]:
+				var uvq := _uv_casa(int(q[0]), int(q[1]), uv_tipo, com_liq)
+				pesos[uvq] = float(pesos.get(uvq, 0.0)) + float(q[2])
+			var uv: Vector2 = uv_tipo[0]
+			var maior := -1.0
+			for k2: Vector2 in pesos:
+				if float(pesos[k2]) > maior:
+					maior = float(pesos[k2])
+					uv = k2
+			var agua := uv.x == float(TIPOS[AGUA]["mat"]) and (uv.y == float(TIPOS[AGUA]["tinta"]) or _tinta_de_liquido(uv.y))
+			var a := sj * (s + 1) + si
+			for k3: int in [a, a + 1, a + s + 2, a, a + s + 2, a + s + 1]:
+				vs.append(ps[k3])
+				ns.append(nn[k3])
+				uvs.append(uv)
+				cores.append(Color(1.0, ff[k3], 0.0, 1.0) if agua else Color(1.0, 0.0, 0.0, 1.0))
+
+
+func _tinta_de_liquido(t: float) -> bool:
+	for v: Variant in tintas_liquidos.values():
+		if float(v) == t:
+			return true
+	return false
+
+
 ## Uma impressão digital de um pedaço do chão (com uma casa de margem, porque as normais da borda
-## olham os vizinhos): muda quando qualquer altura ou tipo de chão do pedaço muda.
+## olham os vizinhos, e a divisa entre chãos olha as casas vizinhas): muda quando qualquer altura ou
+## tipo de chão do pedaço (ou da volta dele) muda.
 func hash_pedaco(i0: int, j0: int, i1: int, j1: int) -> int:
 	var w := n + 1
 	var h := 17
@@ -493,10 +600,12 @@ func hash_pedaco(i0: int, j0: int, i1: int, j1: int) -> int:
 	var b := mini(i1 + 2, w)
 	for j in range(maxi(j0 - 1, 0), mini(j1 + 2, w)):
 		h = (h * 31 + hash(alturas.slice(j * w + a, j * w + b))) & 0x3fffffffffffffff
-	for j in range(j0, j1):
-		h = (h * 31 + hash(chao.slice(j * n + i0, j * n + i1))) & 0x3fffffffffffffff
+	var ca := maxi(i0 - 1, 0)
+	var cb := mini(i1 + 1, n)
+	for j in range(maxi(j0 - 1, 0), mini(j1 + 1, n)):
+		h = (h * 31 + hash(chao.slice(j * n + ca, j * n + cb))) & 0x3fffffffffffffff
 		if liquido.size() == n * n:
-			h = (h * 31 + hash(liquido.slice(j * n + i0, j * n + i1))) & 0x3fffffffffffffff
+			h = (h * 31 + hash(liquido.slice(j * n + ca, j * n + cb))) & 0x3fffffffffffffff
 	return (h * 31 + hash(tintas_liquidos)) & 0x3fffffffffffffff if not tintas_liquidos.is_empty() else h
 
 
@@ -549,7 +658,7 @@ func _fundo_canto(f: PackedFloat32Array, i: int, j: int) -> float:
 	return s * 0.25
 
 
-func malha_pedaco(i0: int, j0: int, i1: int, j1: int, saias := true) -> ArrayMesh:
+func malha_pedaco(i0: int, j0: int, i1: int, j1: int, saias := true, organica := true) -> ArrayMesh:
 	var vs := PackedVector3Array()
 	var cores := PackedColorArray()
 	var fu := fundos()
@@ -578,6 +687,9 @@ func malha_pedaco(i0: int, j0: int, i1: int, j1: int, saias := true) -> ArrayMes
 				var lq := liquido[j * n + i]
 				if lq > 0 and lq <= liquidos.size():
 					uv.y = float(tintas_liquidos.get(str(liquidos[lq - 1]), uv.y))
+			if organica and _na_divisa(i, j, com_liq):
+				_casa_organica(i, j, (j - j0) * nw + (i - i0), nw, normal, fu, uv_tipo, com_liq, vs, ns, uvs, cores)
+				continue
 			var x0 := canto.x + i * cel
 			var x1 := x0 + cel
 			var p00 := Vector3(x0, alturas[j * w + i], z0)

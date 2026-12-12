@@ -345,6 +345,7 @@ func abrir_mundo(mid: String) -> void:
 	if not w.has("terreno"):
 		w["terreno"] = CowTerreno.novo(48, 1.0).para_json()
 	_terreno = CowTerreno.de_json(w["terreno"])
+	vista.bordas_organicas = str(w.get("bordas_chao", "organica")) != "quadrada"
 	vista.usar_terreno(_terreno)
 	vista.alvo = Vector3(_terreno.centro().x, 0, _terreno.centro().y)
 	_escolhido = -1
@@ -599,6 +600,16 @@ func _controle_pincel() -> void:
 		hf.add_child(b)
 	if ferramenta == F.PINTAR:
 		_deslizante(m, "Beira suave", "0 = beira dura; mais = a beira mistura com o chão de antes", suave_pintar, 0.0, 1.0, 0.05, func(v: float) -> void: suave_pintar = v)
+		var co := CheckBox.new()
+		co.text = "Beira ondulada entre chãos"
+		co.tooltip_text = "A divisa entre dois chãos (água e grama, terra e areia) fica ondulada e natural. Desligado: a escadinha de quadrados (visual de bloquinho). Vale para o mundo todo."
+		co.button_pressed = vista.bordas_organicas
+		co.toggled.connect(func(on: bool) -> void:
+			projeto.mundos[mundo_id]["bordas_chao"] = "organica" if on else "quadrada"
+			vista.bordas_organicas = on
+			vista.usar_terreno(_terreno)
+			mudou.emit())
+		m.add_child(co)
 	else:
 		_deslizante(m, "Beira suave", "0 = beira dura; 1 = vai sumindo desde o meio", suave, 0.0, 1.0, 0.05, func(v: float) -> void: suave = v)
 

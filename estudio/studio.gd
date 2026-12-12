@@ -1640,6 +1640,9 @@ func _rodar_teste() -> void:
 		"mundo_com_fim":
 			if _quadro == 10:
 				_teste_mundo_com_fim()
+		"borda_organica":
+			if _quadro == 10:
+				_teste_borda_organica()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -4365,6 +4368,41 @@ func _teste_mundo_com_fim() -> void:
 		await get_tree().process_frame
 	_foto("limite_jogo_montanha_lado")
 	parar_jogo()
+	get_tree().quit()
+
+
+## Beira ondulada entre chãos (COW_ESTUDIO_TESTE=borda_organica): um lago e uma trilha de areia pintados
+## com pincel quadrado, com a beira ondulada e com a escadinha, em letras e em formas.
+func _teste_borda_organica() -> void:
+	_projeto_temporario("cow_teste_borda_organica")
+	ir_para("Mundo")
+	for i in 15:
+		await get_tree().process_frame
+	var t: CowTerreno = mundo.get("_terreno")
+	var c := t.centro() + Vector2(-12, 10)
+	var todas: Array = mundo.call("_entidades")
+	for k in range(todas.size() - 1, -1, -1):
+		var pk: Variant = todas[k]["props"].get("posicao")
+		if pk is Vector3 and Vector2(pk.x, pk.z).distance_to(c) < 14.0:
+			todas.remove_at(k)
+	t.pintar_pincel(Vector3(c.x, 0, c.y), 4.0, CowTerreno.AGUA, "quadrado")
+	t.pintar_pincel(Vector3(c.x + 3, 0, c.y + 3), 3.0, CowTerreno.AGUA, "redondo")
+	for k in 12:
+		t.pintar_pincel(Vector3(c.x - 8 + k, 0, c.y - 6 + k * 0.5), 0.8, 2, "quadrado")
+	mundo.call("_sincronizar")
+	mundo.vista.usar_terreno(t)
+	mundo.vista.alvo = Vector3(c.x, 0, c.y)
+	mundo.vista.giro = 45.0
+	mundo.vista.pular_zoom(22.0)
+	for fase: Array in [[true, true, "ondulada_letras"], [true, false, "ondulada_formas"], [false, false, "quadrada_formas"], [false, true, "quadrada_letras"]]:
+		mundo.vista.bordas_organicas = fase[0]
+		mundo.vista.letras = fase[1]
+		mundo.vista.usar_terreno(t)
+		for i in 20:
+			await get_tree().process_frame
+		_foto("borda_" + str(fase[2]))
+	mundo.vista.bordas_organicas = true
+	mundo.vista.letras = true
 	get_tree().quit()
 
 

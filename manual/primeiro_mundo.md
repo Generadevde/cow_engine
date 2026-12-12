@@ -7,7 +7,9 @@
 ## O chão
 1. {abrir:Mundo}. Em **TAMANHO DO CHÃO** (à direita, com nada escolhido), escolha 32, 48, 64 ou 96 m. Maior, só com "Mundo aberto" ([[geracao]]).
 2. **Esculpir**: arraste para subir. Botão direito desce, **Shift** alisa. Os modos: subir, descer, alisar, nivelar (fica na altura de onde começou), ruído e erosão. Tamanho e força do pincel à direita.
-3. **Pintar o chão**: grama, terra, areia, pedra, água, grama escura, neve. A água pintada vira lago; com "Água e líquidos" ela vira rio com correnteza, pântano ou lava.
+3. **Pintar o chão**: grama, terra, areia, pedra, água, grama escura, neve. A água pintada vira lago; com "Água e líquidos" ela vira rio com correnteza, pântano ou lava. A divisa entre dois chãos fica **ondulada**, natural, em vez da escadinha de quadrados; para o visual de bloquinho, desligue "Beira ondulada entre chãos" (em Mais, na ferramenta Pintar o chão).
+
+![A mesma pintura com a escadinha de quadrados (esquerda) e com a beira ondulada (direita)](img/borda_ondulada.png)
 
 ## As coisas
 1. **Pôr uma coisa**: escolha o modelo à direita (☆ marca favorito; "Procurar…" filtra) e clique no chão. Em cima de uma ponte ou de um piso, ela fica lá em cima.

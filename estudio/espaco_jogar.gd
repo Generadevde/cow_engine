@@ -102,6 +102,7 @@ func comecar(p: CowProjeto, mid: String, so_regiao := {}) -> void:
 	CowMalhas.esquecer()
 	CowVolume.esquecer()
 	var w: Dictionary = p.mundos.get(mundo_id, {})
+	vista.bordas_organicas = str(w.get("bordas_chao", "organica")) != "quadrada"
 	vista.usar_terreno(CowTerreno.de_json(w.get("terreno")))
 	sim = CowSim.new(p, randi())
 	# a câmera do começo: a escolhida em Mundo › Câmeras, ou o ângulo de Letras e zoom
@@ -452,6 +453,7 @@ func _process(delta: float) -> void:
 	if sim.terreno and sim.terreno_versao != _versao_chao and _t_chao <= 0.0:
 		_versao_chao = sim.terreno_versao
 		_t_chao = 0.1
+		vista.bordas_organicas = str(sim.projeto.mundos.get(sim.mundo_id, {}).get("bordas_chao", "organica")) != "quadrada"
 		vista.usar_terreno(sim.terreno)
 	var quem: Variant = sim.camera.get("seguir")
 	vista.esconder_por = quem.props.get("posicao") if (quem is CowEntidade and quem.viva) else null

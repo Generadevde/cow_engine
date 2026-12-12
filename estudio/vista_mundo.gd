@@ -58,6 +58,7 @@ var _ondulacoes: Array = []  ## [Vector4(x, z, quando, força)]: anéis na água
 var _ond_ultima := {}  ## chave -> quando fez o último anel
 var _fx_ar: CowParticulas = null
 var letras := true
+var bordas_organicas := true  ## a divisa entre dois chãos ondulada (falso = a escadinha de quadrados)
 ## "simples": a luz é calculada no próprio passo de dados (leve, como na 0.4).
 ## "media": luz de verdade com sombras. "alta": também oclusão, reflexos e mais sombras.
 var qualidade := "alta"
@@ -396,13 +397,13 @@ func usar_terreno(t: CowTerreno) -> void:
 			var i1 := mini(i0 + PEDACO, t.n)
 			var j1 := mini(j0 + PEDACO, t.n)
 			var borda := int(i0 == 0) | int(j0 == 0) << 1 | int(i1 == t.n) << 2 | int(j1 == t.n) << 3
-			var h := t.hash_pedaco(i0, j0, i1, j1) ^ (borda << 50) ^ hash(t.ponto_de(i0, j0))
+			var h := t.hash_pedaco(i0, j0, i1, j1) ^ (borda << 50) ^ hash(t.ponto_de(i0, j0)) ^ (int(bordas_organicas) << 55)
 			var k := base + Vector2i(ci, cj)
 			usados[k] = true
 			var pd: Array = _pedacos.get(k, [])
 			if not pd.is_empty() and pd[2] == h:
 				continue
-			var m := t.malha_pedaco(i0, j0, i1, j1)
+			var m := t.malha_pedaco(i0, j0, i1, j1, true, bordas_organicas)
 			if pd.is_empty():
 				var a := MeshInstance3D.new()
 				a.material_override = _m_dado
