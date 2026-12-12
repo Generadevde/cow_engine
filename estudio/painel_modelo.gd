@@ -19,6 +19,55 @@ static func _campo_texto(valor: String, ao_mudar: Callable, largura := 120, dica
 	return le
 
 
+## O relógio do jogo (no Mundo): quanto dura um dia, a hora em que começa, as estações.
+static func _tempo_do_jogo(dir: VBoxContainer, lg: CowLogica) -> void:
+	var cal: Dictionary = lg.projeto.calendario
+	dir.add_child(CowTema.secao("Tempo do jogo"))
+	dir.add_child(CowTema.explica("A hora passa sozinha e a luz acompanha (amanhece, anoitece). Caixinhas: \"Calendário\" lê; \"Ir até a hora\" e \"Passar horas\" adiantam (dormir); \"A cada nova hora\" e \"A cada novo dia\" avisam."))
+	var hpd := int(cal.get("horas_por_dia", 24))
+	var num := func(nome: String, dica: String, valor: float, de: float, ate: float, passo: float, quando: Callable) -> void:
+		var h := _linha()
+		var l := CowTema.rotulo(nome, 13, CowTema.APAGADO)
+		l.custom_minimum_size.x = 150
+		l.tooltip_text = dica
+		l.mouse_filter = Control.MOUSE_FILTER_PASS
+		h.add_child(l)
+		var sb := SpinBox.new()
+		sb.min_value = de
+		sb.max_value = ate
+		sb.step = passo
+		sb.value = valor
+		sb.tooltip_text = dica
+		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sb.get_line_edit().focus_mode = Control.FOCUS_CLICK
+		sb.value_changed.connect(func(x: float) -> void:
+			quando.call(x)
+			lg.mudou.emit())
+		h.add_child(sb)
+		dir.add_child(h)
+	num.call("Um dia dura (minutos)", "Quantos minutos de verdade dura um dia inteiro no jogo (dia e noite)", snappedf(float(cal.get("segundos_por_hora", 25.0)) * hpd / 60.0, 0.1), 0.5, 600.0, 0.5, func(x: float) -> void:
+		cal["segundos_por_hora"] = maxf(x * 60.0 / float(cal.get("horas_por_dia", 24)), 0.05))
+	num.call("Começa às (hora)", "A hora do relógio quando o jogo começa (8 = de manhã; 20 = de noite)", float(cal.get("hora_inicial", 0.0)), 0.0, float(hpd) - 0.5, 0.5, func(x: float) -> void:
+		cal["hora_inicial"] = x)
+	num.call("Horas num dia", "Para um mundo diferente: 24 é o de sempre", float(hpd), 4.0, 96.0, 1.0, func(x: float) -> void:
+		var minutos := float(cal.get("segundos_por_hora", 25.0)) * float(cal.get("horas_por_dia", 24)) / 60.0
+		cal["horas_por_dia"] = int(x)
+		cal["segundos_por_hora"] = maxf(minutos * 60.0 / x, 0.05))
+	num.call("Dias por estação", "Quantos dias dura cada estação", float(cal.get("dias_por_estacao", 30)), 1.0, 400.0, 1.0, func(x: float) -> void:
+		cal["dias_por_estacao"] = int(x))
+	var he := _linha()
+	var le := CowTema.rotulo("Estações", 13, CowTema.APAGADO)
+	le.custom_minimum_size.x = 150
+	he.add_child(le)
+	var ce := _campo_texto(", ".join(PackedStringArray((cal.get("estacoes", []) as Array).map(func(x: Variant) -> String: return str(x)))), func(t: String) -> void:
+		var lista := Array(t.split(",")).map(func(x: String) -> String: return x.strip_edges()).filter(func(x: String) -> bool: return x != "")
+		cal["estacoes"] = lista
+		lg.mudou.emit(), 160, "Os nomes, separados por vírgula, na ordem (vazio = sem estações)")
+	ce.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	he.add_child(ce)
+	dir.add_child(he)
+
+
 ## Liga ou desliga uma propriedade sim/não do modelo (se o pai já tem, o filho guarda o próprio valor).
 static func _por_sim_nao(p: CowProjeto, m: Dictionary, nome: String, valor: bool) -> void:
 	if not (m.get("propriedades") is Array):
@@ -42,6 +91,7 @@ static func montar(dir: VBoxContainer, lg: CowLogica, id: String) -> void:
 	if mundo:
 		dir.add_child(CowTema.rotulo("🌐 Mundo", 20))
 		dir.add_child(CowTema.explica("O Mundo existe uma vez só e o jogo todo enxerga. Bom para coisas como clima, dinheiro do reino, ano atual, e para regras gerais (\"a cada novo dia, ...\")."))
+		_tempo_do_jogo(dir, lg)
 	else:
 		dir.add_child(CowTema.rotulo("Nome", 13, CowTema.APAGADO))
 		dir.add_child(_campo_texto(m["nome"], func(t: String) -> void:

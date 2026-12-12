@@ -33,6 +33,11 @@ Bala, chumbo, flecha, item de baú, loot: tudo que aparece depois se faz igual.
 
 O visual (fogo, rastro, explosão) é um efeito de {abrir:Efeitos} (do zero com **Vazio**), escolhido em "Como aparece e soa" ou na caixinha.
 
+## Invocar aliados (um portal)
+- O portal: um efeito em {abrir:Efeitos} (do Vazio, ou começando de "magia"), com partículas girando e puxando para o meio.
+- O aliado: um modelo com peça e uma mente ([[npc]]): inimigo perto → atacar; senão → seguir o líder. {caixinha:ia.escolher_lider} e {caixinha:ia.dar_ordem} fazem o herói ser o líder e o grupo ir atrás.
+- A magia: a tecla → {caixinha:fx.mostrar} (o portal na frente) → {caixinha:ctl.esperar} 1 s → {caixinha:ctl.repetir} 3 vezes {caixinha:ent.criar} "Aliado" ali → esperar 30 s → {caixinha:ent.destruir} com um efeito de sumir. Recarga e mana: {caixinha:cmb.pronto} e "Somar" −30 na mana.
+
 ## Testar
 **F3** no jogo mostra as áreas de golpe, as trajetórias e os números que mudam. Um mundo "arena" com bonecos é um bom laboratório ([[combate]]).
 

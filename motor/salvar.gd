@@ -41,7 +41,7 @@ static func foto(sim: CowSim, descricao := "") -> Dictionary:
 	return {
 		"formato": FORMATO, "projeto": sim.projeto.nome, "descricao": descricao,
 		"quando": Time.get_datetime_string_from_system(false, true), "quando_unix": Time.get_unix_time_from_system(),
-		"tempo": sim.tempo, "dia": sim.dia(), "hora": sim.hora(), "mundo_id": sim.mundo_id,
+		"tempo": sim.tempo, "relogio": sim.relogio, "dia": sim.dia(), "hora": sim.hora(), "mundo_id": sim.mundo_id,
 		"proximo_id": sim._proximo_id, "sorte": str(sim.rng.state),
 		"mundo": {"props": _props_json(sim.mundo.props), "feitos": sim.mundo.feitos.duplicate()},
 		"entidades": ents,
@@ -240,6 +240,7 @@ static func aplicar(sim: CowSim, d: Dictionary) -> void:
 		sim.avisar("Este save foi feito por uma versão mais nova do Cow Studio; pode faltar alguma coisa.")
 	sim.limpar_para_carregar()
 	sim.tempo = float(d.get("tempo", 0.0))
+	sim.relogio = float(d.get("relogio", 0.0))
 	sim._dia_visto = sim.dia()  # o calendário não acha que virou o dia só porque o tempo pulou
 	sim._hora_vista = sim.hora()
 	sim._estacao_vista = sim.estacao()

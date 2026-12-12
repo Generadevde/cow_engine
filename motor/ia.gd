@@ -273,8 +273,7 @@ static func medir(sim: CowSim, e: CowEntidade, c: Dictionary, comportamento := "
 		"percebidos":
 			return float(percebidos(sim, e, str(c.get("modelo", ""))).size())
 		"hora":
-			var sph := float(sim.projeto.calendario["segundos_por_hora"])
-			return fmod(sim.tempo / sph, float(sim.projeto.calendario["horas_por_dia"]))
+			return sim.hora_exata()
 		"relacao":
 			var mid3 := sim.projeto.resolver_modelo(str(c.get("modelo", "")))
 			var o2 := _mais_perto(sim, e, pos, float(c.get("raio", 10.0)), mid3) if mid3 != "" else null

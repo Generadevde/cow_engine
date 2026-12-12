@@ -454,7 +454,7 @@ func _process(delta: float) -> void:
 		var onde := Vector3(pos.x, (vista.terreno.altura_em(pos.x, pos.z) if vista.terreno else 0.0) + pos.y, pos.z)
 		vista.soltar_efeito(projeto.resolver_efeito(str(r["efeito"])), onde, float(r.get("duracao", 0.0)), r.get("entidade") if r.get("seguir", false) else null)
 	sim.visuais.clear()
-	vista.hora = fposmod(sim.tempo / float(projeto.calendario["segundos_por_hora"]), float(projeto.calendario["horas_por_dia"]))
+	vista.hora = sim.hora_exata()
 	vista.ar = sim.ar
 	var seg: Variant = sim.camera.get("seguir")
 	_aplicar_camera(delta, seg)

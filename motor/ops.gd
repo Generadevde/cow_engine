@@ -884,9 +884,22 @@ func _montar() -> void:
 	# --- Tempo ---------------------------------------------------------------------
 	_op("tmp.agora", "Tempo", "Tempo de jogo", "Quantos segundos de jogo passaram desde o começo.", [], [["segundos", "num"]], "", func(p: CowPasso) -> Variant: return p.sim.tempo)
 	_op("tmp.calendario", "Tempo", "Calendário", "Dia, hora, estação e ano de agora.", [], [["dia", "num"], ["hora", "num"], ["estação", "texto"], ["ano", "num"]], "", func(p: CowPasso) -> Variant: return {"dia": float(p.sim.dia()), "hora": float(p.sim.hora()), "estação": p.sim.estacao(), "ano": float(p.sim.ano())})
+	_op("tmp.ir_hora", "Tempo", "Ir até a hora", "Adianta o relógio até a próxima vez que der esta hora (dormir até as 6, esperar a noite): hoje, se ainda não passou; senão, amanhã. A luz muda na hora e as viradas de hora e de dia acontecem. As esperas e os \"A cada\" não pulam.", [["hora", "num", 6.0]], [["horas passadas", "num"]], ">então", f_ir_hora)
+	_op("tmp.passar", "Tempo", "Passar horas", "Adianta o relógio tantas horas (descansar, viajar). Como \"Ir até a hora\", mas contando.", [["horas", "num", 1.0]], [], ">então", func(p: CowPasso) -> String: p.sim.adiantar_relogio(p.n("horas")); return "então")
 
 
 # --- implementações maiores --------------------------------------------------------
+
+func f_ir_hora(p: CowPasso) -> String:
+	var hpd := float(p.sim.projeto.calendario["horas_por_dia"])
+	var alvo := fposmod(p.n("hora"), hpd)
+	var falta := fposmod(alvo - p.sim.hora_exata(), hpd)
+	if falta < 0.001:
+		falta = 0.0
+	p.sim.adiantar_relogio(falta)
+	p.sai("horas passadas", falta)
+	return "então"
+
 
 func f_trocar_material(p: CowPasso) -> String:
 	var e: CowEntidade = p.e("entidade")

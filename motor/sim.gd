@@ -15,6 +15,7 @@ signal avisou(aviso: Dictionary)
 
 var projeto: CowProjeto
 var tempo := 0.0
+var relogio := 0.0  ## segundos que o relógio do dia está na frente do tempo (dormir, "Ir até a hora"): hora, dia e estação contam com ele
 var entidades := {}  ## id -> CowEntidade
 var mundo: CowEntidade
 var rng := RandomNumberGenerator.new()
@@ -2148,7 +2149,7 @@ func avancar(dt: float) -> void:
 	var fim := tempo + maxf(dt, 0.0)
 	var sph := float(projeto.calendario["segundos_por_hora"])
 	while true:
-		var prox_hora := (floorf(tempo / sph) + 1.0) * sph
+		var prox_hora := (floorf((tempo + relogio) / sph) + 1.0) * sph - relogio
 		var limite := minf(fim, prox_hora)
 		while not _chaves.is_empty() and _chaves[0] <= int(limite * 1000.0):
 			var k: int = _chaves[0]
@@ -2237,10 +2238,10 @@ func proximo_instante() -> float:
 		t = _chaves[0] / 1000.0
 	var sph := float(projeto.calendario["segundos_por_hora"])
 	if _globais.has("_hora"):
-		t = minf(t, (floorf(tempo / sph) + 1.0) * sph)
+		t = minf(t, (floorf((tempo + relogio) / sph) + 1.0) * sph - relogio)
 	if _globais.has("_dia") or _globais.has("_estacao"):
 		var spd := segundos_por_dia()
-		t = minf(t, (floorf(tempo / spd) + 1.0) * spd)
+		t = minf(t, (floorf((tempo + relogio) / spd) + 1.0) * spd - relogio)
 	return t if t < INF else -1.0
 
 
@@ -2305,7 +2306,19 @@ func segundos_por_dia() -> float:
 
 
 func dia() -> int:
-	return int(tempo / segundos_por_dia()) + 1
+	return int((tempo + relogio) / segundos_por_dia()) + 1
+
+
+## A hora com fração (8,5 = 8 h 30), para a luz do dia e as mentes.
+func hora_exata() -> float:
+	return fposmod((tempo + relogio) / float(projeto.calendario["segundos_por_hora"]), float(projeto.calendario["horas_por_dia"]))
+
+
+## Adianta o relógio (dormir, esperar a noite) sem mexer no resto do tempo: as esperas e os "A cada"
+## continuam como estavam; as viradas de hora, dia e estação acontecem (uma por uma) no próximo passo.
+func adiantar_relogio(horas: float) -> void:
+	relogio += maxf(horas, 0.0) * float(projeto.calendario["segundos_por_hora"])
+	_calendario(false)
 
 
 ## Troca o clima (por "segundos" do jogo). "regra" = uma regra mandou (fica mesmo onde ele não acontece).
@@ -2367,7 +2380,7 @@ func desloc_ui(tela_id: String, el_id: String) -> Vector2:
 
 
 func hora() -> int:
-	return int(tempo / float(projeto.calendario["segundos_por_hora"])) % int(projeto.calendario["horas_por_dia"])
+	return int((tempo + relogio) / float(projeto.calendario["segundos_por_hora"])) % int(projeto.calendario["horas_por_dia"])
 
 
 func estacao() -> String:
@@ -2385,7 +2398,7 @@ func ano() -> int:
 ## Dispara as viradas de hora, dia e estação que aconteceram até agora.
 func _calendario(inicio: bool) -> void:
 	var d := dia()
-	var h := int(tempo / float(projeto.calendario["segundos_por_hora"]))
+	var h := int((tempo + relogio) / float(projeto.calendario["segundos_por_hora"]))
 	var es := estacao()
 	if inicio:
 		_dia_visto = d

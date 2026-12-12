@@ -29,6 +29,7 @@ func _init() -> void:
 	_teste_pincel_e_carimbo()
 	_teste_carimbo_ligado()
 	_teste_rocha()
+	_teste_relogio()
 	_teste_construcao()
 	_teste_volumes()
 	_teste_desfazer_geral()
@@ -840,6 +841,44 @@ func _teste_rocha() -> void:
 	var com := CowRocha.construir(p, peca, m)
 	_ok(com.get_surface_count() == 1 and so.surface_get_array_len(0) > com.surface_get_array_len(0), "rocha: sem emenda entre pedaços (%d → %d pontos)" % [so.surface_get_array_len(0), com.surface_get_array_len(0)])
 	CowRocha.esquecer()
+
+
+## O relógio: começa na hora escolhida, "Ir até a hora" dorme até de manhã (o dia vira e avisa), a
+## espera de 5 s não pula, e o save guarda o relógio.
+func _teste_relogio() -> void:
+	var p := CowProjeto.new()
+	p.calendario["segundos_por_hora"] = 10.0
+	p.calendario["hora_inicial"] = 20.0
+	var m := CowProjeto.novo_modelo_vazio("cama", "Cama")
+	m["regras"] = ["dormir", "dia_novo"]
+	p.modelos["cama"] = m
+	var g := CowGrafo.new()
+	g.id = "dormir"
+	var nasce := g.novo_no("ev.nascer")
+	var vai := g.novo_no("tmp.ir_hora", {"hora": 6.0})
+	var espera := g.novo_no("ctl.esperar", {"segundos": 5.0})
+	var marca := g.novo_no("dado.somar", {"propriedade": "esperou", "quanto": 1.0})
+	g.ligar(nasce, "então", vai, ">")
+	g.ligar(vai, "então", espera, ">")
+	g.ligar(espera, "depois", marca, ">")
+	p.regras["dormir"] = g
+	var g2 := CowGrafo.new()
+	g2.id = "dia_novo"
+	var nd := g2.novo_no("ev.novo_dia")
+	var conta := g2.novo_no("dado.somar", {"propriedade": "dias", "quanto": 1.0})
+	g2.ligar(nd, "então", conta, ">")
+	p.regras["dia_novo"] = g2
+	var s := CowSim.new(p)
+	_ok(s.hora() == 20, "relógio: começa às 20 h (hora escolhida)")
+	var c := s.criar("cama")
+	s.avancar(0.2)
+	_ok(s.hora() == 6 and s.dia() == 2, "relógio: \"Ir até a hora\" dormiu até as 6 do dia 2 (%d h, dia %d)" % [s.hora(), s.dia()])
+	_ok(float(c.props.get("dias", 0.0)) >= 1.0, "relógio: a virada do dia avisou \"A cada novo dia\"")
+	_ok(float(c.props.get("esperou", 0.0)) == 0.0, "relógio: a espera de 5 s não pulou junto")
+	s.avancar(5.0)
+	_ok(float(c.props.get("esperou", 0.0)) == 1.0, "relógio: a espera terminou no tempo dela")
+	var sv := CowSalvar.foto(s)
+	_ok(sv.has("relogio") and float(sv["relogio"]) > 0.0, "relógio: o save guarda o adiantamento")
 
 
 func _teste_construcao() -> void:

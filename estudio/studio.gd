@@ -1582,6 +1582,9 @@ func _rodar_teste() -> void:
 		"tutoriais":
 			if _quadro == 10:
 				_teste_tutoriais()
+		"relogio":
+			if _quadro == 10:
+				_teste_relogio()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -4100,6 +4103,32 @@ func _teste_tutoriais() -> void:
 			if (p[2] as Callable).call():
 				feitos += 1
 	print("CHECAGEM tutoriais: %d desafios, %d passos conferidos sem quebrar (%d já feitos no exemplo)" % [_tutorial._desafios.size(), n, feitos])
+	get_tree().quit()
+
+
+## Relógio (COW_ESTUDIO_TESTE=relogio): o "Tempo do jogo" no Mundo (o jogo todo), e o jogo às 20 h.
+func _teste_relogio() -> void:
+	_projeto_temporario("cow_teste_relogio")
+	ir_para("Lógica")
+	for i in 10:
+		await get_tree().process_frame
+	logica.escolher_recurso("modelo", CowProjeto.MUNDO)
+	for i in 10:
+		await get_tree().process_frame
+	_foto("relogio_painel")
+	projeto.calendario["hora_inicial"] = 20.0
+	testar()
+	for i in 40:
+		await get_tree().process_frame
+	_foto("relogio_noite")
+	var s := jogar.sim
+	var antes := s.hora()
+	s.adiantar_relogio(fposmod(6.0 - s.hora_exata(), 24.0))
+	for i in 20:
+		await get_tree().process_frame
+	_foto("relogio_manha")
+	print("CHECAGEM relógio: começou às %d h, dormiu até as %d h do dia %d" % [antes, s.hora(), s.dia()])
+	parar_jogo()
 	get_tree().quit()
 
 
