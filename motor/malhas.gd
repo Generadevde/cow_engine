@@ -6,6 +6,32 @@ class_name CowMalhas
 static var _cache := {}  ## caminho -> [data do arquivo, ArrayMesh, AABB]
 static var _cache_partes := {}  ## peça -> [data do arquivo, versão do esqueleto, resultado]
 static var _cache_lod := {}  ## "caminho|nível" -> [data do arquivo, ArrayMesh, AABB]
+static var _ass_fios := ""  ## como estavam os fios dos materiais quando as malhas guardadas foram feitas
+static var _versao_fios := 0
+const FIOS_POR_M2 := 2500.0  ## com "fios" 1: um fio a cada 2 x 2 cm
+const MAX_FIOS := 7000  ## por malha (peça ou parte): mais que isso, os fios ficam mais ralos
+
+
+## Os fios dos materiais (pelo, cabelo) num texto: muda quando algum muda.
+static func assinatura_fios() -> String:
+	var s := ""
+	for id in range(1, 64):
+		var f := float(Catalogo.representacao_base(id, "fios"))
+		if f > 0.0:
+			s += "%d:%.3f,%.3f,%.2f,%.2f,%.2f,%.2f;" % [id, f, float(Catalogo.representacao_base(id, "fios_comprimento")), float(Catalogo.representacao_base(id, "fios_grossura")),
+				float(Catalogo.representacao_base(id, "fios_ponta")), float(Catalogo.representacao_base(id, "fios_cair")), float(Catalogo.representacao_base(id, "fios_espalhar"))]
+	return s
+
+
+## Muda (sobe) quando os fios dos materiais mudam: quem desenha refaz as peças. Esquece as malhas velhas.
+static func versao_fios() -> int:
+	var a := assinatura_fios()
+	if a != _ass_fios:
+		_ass_fios = a
+		_versao_fios += 1
+		_cache.clear()
+		_cache_partes.clear()
+	return _versao_fios
 
 
 static func esquecer() -> void:
@@ -79,7 +105,7 @@ static func partes_da_peca(projeto: CowProjeto, peca: String) -> Dictionary:
 		return {}
 	var caminho: String = projeto.pecas.get(peca, "")
 	var quando := FileAccess.get_modified_time(caminho)
-	var versao := int(projeto.versao_esqueleto.get(peca, 0))
+	var versao := int(projeto.versao_esqueleto.get(peca, 0)) * 1000 + versao_fios()
 	var c: Array = _cache_partes.get(peca, [])
 	if not c.is_empty() and c[0] == quando and c[1] == versao:
 		return c[2]
@@ -116,7 +142,7 @@ static func separar(cubos: Dictionary, vox: float, esq: Dictionary, lisa := 0) -
 		var desloc := centro + pv
 		var casas: Dictionary = por.get(n, {})
 		partes.append({"nome": n, "chave": Catalogo.simples(n), "pai": str(p.get("pai", "")), "pivo": pv,
-			"malha": de_cubos(casas, vox, 0.75, desloc, lisa) if not casas.is_empty() else null, "desloc": desloc, "casas": casas})
+			"malha": com_fios(de_cubos(casas, vox, 0.75, desloc, lisa)) if not casas.is_empty() else null, "desloc": desloc, "casas": casas})
 	# encaixes: o lugar (relativo ao ponto de giro da parte, em metros) e o giro de cada um
 	var encs: Array = []
 	for e: Dictionary in esq.get("encaixes", []):
@@ -143,6 +169,7 @@ static func da_peca(projeto: CowProjeto, peca: String) -> Array:
 			projeto.pecas[peca] = caminho
 	if caminho == "":
 		return []
+	versao_fios()
 	var quando := FileAccess.get_modified_time(caminho)
 	var c: Array = _cache.get(caminho, [])
 	if not c.is_empty() and c[0] == quando:
@@ -151,7 +178,7 @@ static func da_peca(projeto: CowProjeto, peca: String) -> Array:
 	if m == null:
 		return []
 	# rocha escavável: a casca olha a borda dos pedaços vizinhos (sem emenda)
-	var malha := CowRocha.construir(projeto, peca, m) if CowRocha.e_rocha(peca) else de_cubos(m.cubos, m.vox, 0.75, null, m.lisa)
+	var malha := CowRocha.construir(projeto, peca, m) if CowRocha.e_rocha(peca) else com_fios(de_cubos(m.cubos, m.vox, 0.75, null, m.lisa))
 	var caixa := m.caixa()
 	_cache[caminho] = [quando, malha, caixa]
 	return [malha, caixa]
@@ -256,6 +283,118 @@ static func de_cubos(cubos: Dictionary, vox: float, suave := 0.75, desloc: Varia
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return m
 
+
+
+## Os fios (pelo, cabelo): onde a malha tem um material com "fios" > 0, nascem traços finos da superfície.
+## Ficam numa segunda parte da mesma malha (andam junto com a peça e com a parte do esqueleto).
+## Cada fio é uma fita de 2 ou 3 pedaços: VERTEX no meio do fio, NORMAL a da superfície (para a luz),
+## TANGENT para onde o fio vai (a largura é aberta na tela pelo shader), UV o material e a tinta,
+## UV2 = (lado * largura em pixels, 1 + quanto do fio: 0 no pé, 1 na ponta).
+static func com_fios(m: ArrayMesh) -> ArrayMesh:
+	if m == null or m.get_surface_count() != 1 or _ass_fios == "":
+		return m
+	var arr := m.surface_get_arrays(0)
+	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+	var cs: PackedColorArray = arr[Mesh.ARRAY_COLOR] if arr[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	var n_tri := (idx.size() if not idx.is_empty() else vs.size()) / 3
+	var conf := {}
+	var quantos := 0.0
+	var tris: Array = []  # [i0, i1, i2, área, material]
+	for k in n_tri:
+		var i0 := idx[k * 3] if not idx.is_empty() else k * 3
+		var i1 := idx[k * 3 + 1] if not idx.is_empty() else k * 3 + 1
+		var i2 := idx[k * 3 + 2] if not idx.is_empty() else k * 3 + 2
+		var mat := int(uvs[i0].x + 0.5)
+		if not conf.has(mat):
+			var f := float(Catalogo.representacao_base(mat, "fios")) if mat >= 1 and mat < 64 else 0.0
+			conf[mat] = [f, float(Catalogo.representacao_base(mat, "fios_comprimento")), float(Catalogo.representacao_base(mat, "fios_grossura")),
+				float(Catalogo.representacao_base(mat, "fios_ponta")), float(Catalogo.representacao_base(mat, "fios_cair")), float(Catalogo.representacao_base(mat, "fios_espalhar"))] if f > 0.0 else []
+		var c: Array = conf[mat]
+		if c.is_empty():
+			continue
+		var area := (vs[i1] - vs[i0]).cross(vs[i2] - vs[i0]).length() * 0.5
+		tris.append([i0, i1, i2, area, mat])
+		quantos += area * float(c[0]) * FIOS_POR_M2
+	if tris.is_empty():
+		return m
+	var ralo := minf(1.0, MAX_FIOS / maxf(quantos, 1.0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7177
+	var fv := PackedVector3Array()
+	var fn := PackedVector3Array()
+	var ft := PackedFloat32Array()
+	var fuv := PackedVector2Array()
+	var fuv2 := PackedVector2Array()
+	var fc := PackedColorArray()
+	for tr: Array in tris:
+		var c: Array = conf[tr[4]]
+		var esperado: float = float(tr[3]) * float(c[0]) * FIOS_POR_M2 * ralo
+		var n := int(esperado) + (1 if rng.randf() < esperado - floorf(esperado) else 0)
+		var i0: int = tr[0]
+		var i1: int = tr[1]
+		var i2: int = tr[2]
+		var cor := cs[i0] if not cs.is_empty() else Color(1.0, 0.5, 1.0, 1.0)
+		for _f in n:
+			var r1 := sqrt(rng.randf())
+			var r2 := rng.randf()
+			var a := 1.0 - r1
+			var b := r1 * (1.0 - r2)
+			var g := r1 * r2
+			var p := vs[i0] * a + vs[i1] * b + vs[i2] * g
+			var nrm := (ns[i0] * a + ns[i1] * b + ns[i2] * g).normalized()
+			_um_fio(p, nrm, uvs[i0], cor, c, rng, fv, fn, ft, fuv, fuv2, fc)
+	if fv.is_empty():
+		return m
+	var fa := []
+	fa.resize(Mesh.ARRAY_MAX)
+	fa[Mesh.ARRAY_VERTEX] = fv
+	fa[Mesh.ARRAY_NORMAL] = fn
+	fa[Mesh.ARRAY_TANGENT] = ft
+	fa[Mesh.ARRAY_TEX_UV] = fuv
+	fa[Mesh.ARRAY_TEX_UV2] = fuv2
+	fa[Mesh.ARRAY_COLOR] = fc
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, fa)
+	return m
+
+
+## Um fio: do pé (p, na superfície de normal nrm) para fora, curvando para baixo com "cair".
+## c = [fios, comprimento, grossura, ponta, cair, espalhar].
+static func _um_fio(p: Vector3, nrm: Vector3, uv: Vector2, cor: Color, c: Array, rng: RandomNumberGenerator, fv: PackedVector3Array, fn: PackedVector3Array,
+		ft: PackedFloat32Array, fuv: PackedVector2Array, fuv2: PackedVector2Array, fc: PackedColorArray) -> void:
+	var comp: float = float(c[1]) * rng.randf_range(0.7, 1.3)
+	var gross: float = c[2]
+	var ponta: float = c[3]
+	var cair: float = c[4]
+	var bag: float = c[5]
+	var torto := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * bag
+	var d0 := (nrm + torto).normalized()
+	if d0.length() < 0.1:
+		d0 = nrm
+	var partes := 3 if cair > 0.25 else 2
+	var pts: Array[Vector3] = [p - nrm * 0.004]
+	var dirs: Array[Vector3] = []
+	for k in partes:
+		var tk := (k + 0.5) / partes
+		var dk := (d0 * (1.0 - cair * tk) + Vector3.DOWN * cair * tk * 1.6).normalized()
+		if dk.length() < 0.1:
+			dk = d0
+		dirs.append(dk)
+		pts.append(pts[k] + dk * comp / partes)
+	for k in partes:
+		# a ordem dos cantos deixa a fita sempre de frente para a câmera (a largura abre na tela)
+		for lado_t: Array in [[-1.0, 0], [1.0, 1], [1.0, 0], [-1.0, 0], [-1.0, 1], [1.0, 1]]:
+			var j: int = k + int(lado_t[1])
+			var t := float(j) / partes
+			var dir: Vector3 = dirs[mini(j, partes - 1)] if j == 0 or j == partes else (dirs[j - 1] + dirs[j]).normalized()
+			fv.append(pts[j])
+			fn.append(nrm)
+			ft.append_array([dir.x, dir.y, dir.z, 1.0])
+			fuv.append(uv)
+			fuv2.append(Vector2(float(lado_t[0]) * gross * (1.0 - ponta * 0.85 * t), 1.0 + t))
+			fc.append(cor)
 
 
 ## Quanto céu a face (do cubinho "c", para o lado "l") vê: 1 = aberto, 0 = tapado (peças grandes).

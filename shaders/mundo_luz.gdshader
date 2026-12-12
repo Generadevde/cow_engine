@@ -23,7 +23,9 @@ uniform float realce = 0.0;
 uniform vec3 centro = vec3(0.0);
 uniform float nevoa_ini = 40.0;
 uniform float nevoa_fim = 90.0;
+#include "res://shaders/fio.gdshaderinc"
 varying vec3 pm;
+varying float fio_t;
 uniform vec4 dentro_a[8];  // tetos escondidos (o jogador entrou): xy = meio (x, z), zw = meia largura e meio fundo
 uniform vec4 dentro_b[8];  // xy = direção do giro, z = altura do teto
 uniform int n_dentro = 0;
@@ -71,6 +73,8 @@ float ondas(vec2 p, float rap) {
 
 void vertex() {
 	pm = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	fio_t = UV2.y > 0.5 ? UV2.y - 1.0 : -1.0;
+	POSITION = fio_posicao(VERTEX, TANGENT, UV2, MODELVIEW_MATRIX, PROJECTION_MATRIX, VIEWPORT_SIZE);
 }
 
 void fragment() {
@@ -111,7 +115,7 @@ void fragment() {
 	float nv = 1.0 - 0.8 * smoothstep(nevoa_ini, nevoa_fim, length(pm.xz - centro.xz));
 	// dentro de uma construção (teto escondido): menos luz do céu (o teto faz sombra de verdade também)
 	nv *= n_dentro > 0 ? 1.0 - 0.5 * interior(pm) : 1.0;
-	ALBEDO = cor * nv;
+	ALBEDO = cor * nv * (fio_t >= 0.0 ? 0.75 + 0.4 * fio_t : 1.0);
 	AO = 0.15 + 0.85 * COLOR.r;  // onde o céu não chega (caverna, debaixo da ponte): menos luz ambiente
 	AO_LIGHT_AFFECT = 0.0;
 	ROUGHNESS = rugosidade[m];

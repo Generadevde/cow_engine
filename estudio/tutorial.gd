@@ -488,6 +488,21 @@ func _montar_desafios() -> void:
 					return false],
 				["Veja", "Testar (no Ajustes do teste, ponha o clima Chuva, ou espere ele chegar).", func() -> bool: return _jogando() != null],
 			]},
+		{"nome": "Cabelo de verdade", "conceitos": "fios em traços nas peças (pelo, cabelo, barba), que acompanham a animação.",
+			"fim": "Os fios andam com a parte que se mexe. Pelo curto num bicho é o jeito Pelo de traços.",
+			"passos": [
+				["Ligue os fios", "Materiais › Pelo (ou o material do cabelo) › jeito pronto \"Cabelo de traços\", ou suba \"Fios\" na seção Fios.", func() -> bool:
+					for id in range(1, 64):
+						if float(Catalogo.representacao_base(id, "fios")) > 0.0:
+							return true
+					return false],
+				["Escolha o jeito", "Na seção Fios: Comprimento, Cair (reto ou caindo) e Bagunça. Ponha Cair perto de 0 para pelo eriçado.", func() -> bool:
+					for id in range(1, 64):
+						if float(Catalogo.representacao_base(id, "fios")) > 0.0 and absf(float(Catalogo.representacao_base(id, "fios_cair")) - 0.85) > 0.01 and absf(float(Catalogo.representacao_base(id, "fios_cair")) - 0.15) > 0.01:
+							return true
+					return false],
+				["Veja andando", "Pinte a cabeça de alguém com esse material (Peças) e Testar: o cabelo vai junto quando ele anda.", func() -> bool: return _jogando() != null],
+			]},
 		{"nome": "Uma vila de carimbo", "conceitos": "carimbo ligado (o prefab de outros motores): as cópias acompanham o carimbo.",
 			"fim": "Você mudou uma casa e as outras mudaram juntas. Para uma ser diferente, \"Soltar a cópia toda\" (ou só uma coisa).",
 			"passos": [

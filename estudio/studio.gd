@@ -1671,6 +1671,9 @@ func _rodar_teste() -> void:
 		"chuva_tracos":
 			if _quadro == 10:
 				_teste_chuva_tracos()
+		"fios":
+			if _quadro == 10:
+				_teste_fios()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -4660,6 +4663,68 @@ func _teste_chuva_tracos() -> void:
 	for i in 40:
 		await get_tree().process_frame
 	_foto("chuva_editor")
+	get_tree().quit()
+
+
+## Fios (COW_ESTUDIO_TESTE=fios): numa cópia do exemplo, o capuz do guerreiro vira Pelo com o jeito
+## "Cabelo de traços"; fotos de perto, parado e andando, em letras e em formas.
+func _teste_fios() -> void:
+	var tmp := _projeto_temporario("cow_teste_fios")
+	var caminho := tmp.path_join("pecas/guerreiro.cow.json")
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(caminho))
+	var cb: Array = d["cubos"]
+	for i in range(0, cb.size(), 5):
+		if int(cb[i + 3]) == 2 and int(cb[i + 4]) == 16:
+			cb[i + 3] = 6
+	var fa := FileAccess.open(caminho, FileAccess.WRITE)
+	fa.store_string(JSON.stringify(d))
+	fa.close()
+	CowMalhas.esquecer()
+	var mp: Dictionary = projeto.materiais.get(6, {})
+	for par: Array in Catalogo.JEITOS_PRONTOS:
+		if str(par[0]) == "Cabelo de traços":
+			for k: String in par[2]:
+				mp[k] = par[2][k]
+	projeto.materiais[6] = mp
+	projeto.aplicar_catalogo()
+	testar()
+	for i in 30:
+		await get_tree().process_frame
+	var s := jogar.sim
+	s.adiantar_relogio(fposmod(10.0 - s.hora_exata(), float(projeto.calendario["horas_por_dia"])))
+	s.camera["zoom"] = 4.0
+	for i in 60:
+		await get_tree().process_frame
+	_foto("fios_parado")
+	# sem os fios (a vista refaz a peça sozinha) e de volta
+	var guardado: Dictionary = mp.duplicate()
+	mp["fios"] = 0.0
+	for i in 20:
+		await get_tree().process_frame
+	_foto("fios_desligados")
+	projeto.materiais[6] = guardado
+	mp = guardado
+	projeto.aplicar_catalogo()
+	for i in 20:
+		await get_tree().process_frame
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_D
+	ev.physical_keycode = KEY_D
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	for i in 25:
+		await get_tree().process_frame
+	_foto("fios_andando")
+	var solta := InputEventKey.new()
+	solta.keycode = KEY_D
+	solta.physical_keycode = KEY_D
+	Input.parse_input_event(solta)
+	jogar.vista.letras = false
+	for i in 30:
+		await get_tree().process_frame
+	_foto("fios_formas")
+	jogar.vista.letras = true
+	parar_jogo()
 	get_tree().quit()
 
 

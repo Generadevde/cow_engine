@@ -273,6 +273,9 @@ func _ready() -> void:
 	vista.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vista.focus_mode = Control.FOCUS_CLICK
 	vista.gui_input.connect(_mouse)
+	vista.pecas_mudaram.connect(func() -> void:
+		if projeto and projeto.mundos.has(mundo_id):
+			_sincronizar())
 	meio.add_child(vista)
 	_sobre = Control.new()
 	_sobre.mouse_filter = Control.MOUSE_FILTER_IGNORE

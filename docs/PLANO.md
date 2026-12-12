@@ -1580,6 +1580,7 @@ Depois de usar o Studio para começar um jogo, pedidos e dúvidas viraram ferram
 | Capim como no vídeo (traços, não letras) | Capim de traços no Chão de grama: folhas 3D em pé, traço fino com ponta, cobre o pé, vento e pisadas; liga em Materiais |
 | Capim que cresce e se corta | Capim vivo: altura por casa (no json, no save, nos pedaços do mundo aberto); ferramenta Capim no Mundo; caixinhas Mudar o capim e Altura do capim aqui |
 | Chuva em traços | Partículas com Desenho: traços (risco na direção em que andam, comprimento e grossura em pixels); pronto Chuva em traços; material 58 nas letras |
+| Pelo e cabelo em fios | Materiais com Fios: traços que nascem da superfície das peças (comprimento, grossura, ponta, cair, bagunça), andam com as partes da animação; jeitos Pelo de traços e Cabelo de traços |
 
 Os tutoriais ganharam sete desafios: o ícone do ovo, a caverna no morro, a picareta, o mapa grande com
 fim, o capim alto, a vila de carimbo e a capa que balança (faixa com fórmula). O manual ganhou "Cavar cavernas e túneis", projéteis e coisas que não

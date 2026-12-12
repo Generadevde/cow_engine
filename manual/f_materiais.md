@@ -3,7 +3,7 @@
 @grupo Ferramentas
 @ordem 2
 @espaco Materiais
-@palavras capim de traços, capim alto, folhas de capim, grama em pé, materiais, material, letras, cor, cores, tinta, paleta, metal, brilho, transparente, unicode, híbrido, gráfico, densidade, saturação, contraste, silhueta, chão, grama, terra, jeitos, biblioteca, exportar, importar, segunda cor, musgo, ferrugem, ondulação, cintilar, agitação, correnteza, lava, laboratório, flores
+@palavras fios, pelo, cabelo, barba, juba, crina, pelagem, cabelo de traços, pelo de traços, capim de traços, capim alto, folhas de capim, grama em pé, materiais, material, letras, cor, cores, tinta, paleta, metal, brilho, transparente, unicode, híbrido, gráfico, densidade, saturação, contraste, silhueta, chão, grama, terra, jeitos, biblioteca, exportar, importar, segunda cor, musgo, ferrugem, ondulação, cintilar, agitação, correnteza, lava, laboratório, flores
 
 **Material = quais letras e como reage à luz. A cor vem da tinta.**
 
@@ -38,6 +38,15 @@ O inspetor tem seções (as que você fechar ficam fechadas):
 - O que mudou fica no save.
 
 ![Um caminho cortado no capim com a ferramenta Capim](img/capim_vivo.png)
+
+**Fios (pelo, cabelo)**: em qualquer material que não é chão, a seção **Fios** faz nascer fios finos em traços da superfície das peças pintadas com ele: pelo de bicho, cabelo, barba, juba, crina, musgo. Os fios andam junto com a peça e com as partes que a animação mexe (o cabelo vai com a cabeça).
+- **Fios**: 0 desliga; mais = mais fios (1 = um a cada 2 x 2 cm).
+- **Comprimento dos fios** (metros; cada fio sorteia entre 70% e 130%), **Grossura** (pixels da tela), **Ponta fina** (afinar até a ponta), **Cair** (0 = sai reto, eriçado; 1 = cai como cabelo comprido) e **Bagunça** (cada fio torto para um lado; 0 = penteado).
+- Jeitos prontos: **Pelo de traços** (curto) e **Cabelo de traços** (comprido, caindo).
+- Para só o cabelo ter fios, pinte o cabelo com um material só dele (Pelo, por exemplo) e ligue os fios nesse material.
+- Aparecem no Mundo, na Animação e no jogo (no editor de Peças a peça fica sem fios, para você ver os cubinhos). Peça grande demais fica com fios mais ralos, para não pesar. Mudar os números refaz as peças na hora.
+
+![Fios ligados e desligados no mesmo personagem](img/fios.png)
 
 A grade da cena inteira (letras por metro, menor e maior letra, **Chão em volta** e **Contorno da letra**) fica em Mundo › **Letras e zoom…**.
 

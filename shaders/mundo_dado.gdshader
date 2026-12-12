@@ -52,8 +52,10 @@ float interior(vec3 p) {
 	}
 	return r;
 }
+#include "res://shaders/fio.gdshaderinc"
 varying vec3 pm;
 varying vec3 nm;
+varying float fio_t;  // fio de pelo ou cabelo: 0 no pé, 1 na ponta (-1 = não é fio)
 
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float ruido(vec2 p) {
@@ -66,6 +68,8 @@ vec3 sai(float m, float t, float g, float f) {
 void vertex() {
 	pm = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	nm = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	fio_t = UV2.y > 0.5 ? UV2.y - 1.0 : -1.0;
+	POSITION = fio_posicao(VERTEX, TANGENT, UV2, MODELVIEW_MATRIX, PROJECTION_MATRIX, VIEWPORT_SIZE);
 }
 void fragment() {
 	if (corte.z > 0.0 && pm.y > corte.w) {
@@ -154,6 +158,11 @@ void fragment() {
 		// COLOR.r: quanto do céu este ponto da peça vê (1 se a peça não diz; 0 no fundo de uma caverna)
 		float aberto = COLOR.r;
 		tot = amb * (0.55 + 0.45 * ceu) * (0.55 + 0.45 * ao) * (1.0 - 0.45 * di) * (0.15 + 0.85 * aberto) + frente * sol_f * ao * (1.0 - 0.88 * di) * aberto + f;
+	}
+	if (fio_t >= 0.0) {
+		// fio: o pé fica na sombra dos outros fios, a ponta pega mais luz; desenhado como traço (material 59)
+		tot *= 0.7 + 0.45 * fio_t;
+		m = 59.0;
 	}
 	tot += realce;
 	float nv = smoothstep(nevoa_ini, nevoa_fim, length(pm.xz - centro.xz));

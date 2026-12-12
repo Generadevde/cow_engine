@@ -83,6 +83,8 @@ const PEDACO := 32  ## casas de chão por pedaço
 var _estado := {}  ## chave -> {"onde", "raio", "lote"}
 var _lotes := {}  ## chave do lote -> {"mm", "a", "b", "membros": {chave: Transform3D}, "sujo", "peca"}
 var _lod := 0
+signal pecas_mudaram  ## as malhas das peças mudaram (fios dos materiais): quem mostra a lista sincroniza de novo
+var _fios_v := 0  ## versão dos fios dos materiais (pelo, cabelo): quando muda, as peças são refeitas
 var _raios := {}  ## malha -> raio
 var _info_mod := {}  ## modelo -> aparência herdada
 var _luz_de := {}  ## chave -> Vector4 (as coisas que brilham)
@@ -626,9 +628,9 @@ func _aplicar(x: Variant) -> void:
 		return
 	_tirar_do_lote(chave)
 	# peça com esqueleto: uma junta para cada parte, que a animação mexe
-	var chave_peca := peca
+	var chave_peca := "%s#%d" % [peca, _fios_v]
 	if esq:
-		chave_peca = "esq:%s:%d" % [peca, int(projeto.versao_esqueleto.get(peca, 0))]
+		chave_peca = "esq:%s:%d#%d" % [peca, int(projeto.versao_esqueleto.get(peca, 0)), _fios_v]
 	var o: Dictionary = _objs.get(chave, {})
 	if o.is_empty() or o["peca"] != chave_peca:
 		if not o.is_empty():
@@ -816,7 +818,7 @@ func _tirar_do_lote(chave: Variant) -> void:
 
 ## Põe a coisa no lote da peça dela, no pedaço do mundo onde ela está. Devolve a chave do lote.
 func _por_no_lote(chave: Variant, peca: String, malha_direta: ArrayMesh, tr: Transform3D) -> String:
-	var lk := "%s|%d|%d" % [peca, floori(tr.origin.x / LOTE_M), floori(tr.origin.z / LOTE_M)]
+	var lk := "%s|%d|%d|%d" % [peca, floori(tr.origin.x / LOTE_M), floori(tr.origin.z / LOTE_M), _fios_v]
 	var antigo := str(_estado.get(chave, {}).get("lote", ""))
 	if antigo != "" and antigo != lk:
 		_tirar_do_lote(chave)
@@ -1384,6 +1386,12 @@ func _process(delta: float) -> void:
 		ancora_zoom = null
 	# nível de detalhe: de longe as peças dos lotes usam menos cubinhos (as letras ficam miúdas de qualquer jeito)
 	var nivel := 0 if zoom < 45.0 else (1 if zoom < 100.0 else 2)
+	var vf := CowMalhas.versao_fios()
+	if vf != _fios_v:
+		# os fios de algum material mudaram: as peças são refeitas (no jogo, tudo de novo no próximo quadro)
+		_fios_v = vf
+		_sim_visto = null
+		pecas_mudaram.emit()
 	if nivel != _lod:
 		_lod = nivel
 		for l: Dictionary in _lotes.values():

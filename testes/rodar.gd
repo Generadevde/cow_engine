@@ -72,6 +72,7 @@ func _init() -> void:
 	_teste_instrumentos()
 	_teste_capim_vivo()
 	_teste_chuva_tracos()
+	_teste_fios()
 	_teste_sons_gravados()
 	_teste_poderes()
 	_teste_anim_procedural()
@@ -4692,6 +4693,68 @@ func _teste_componentes() -> void:
 ## regras nem vão para o disco; ninguém passa da beira; no editor, o que ficou fora volta guardado.
 ## O capim vivo: a altura em cada casa (crescer, encurtar, cortar, altura, queimar, normal), no json, nos
 ## pedaços do mundo aberto, na janela que anda, e pelas caixinhas no jogo.
+func _teste_fios() -> void:
+	var antes: Dictionary = Catalogo.do_projeto
+	Catalogo.do_projeto = {}
+	CowMalhas.versao_fios()
+	# um bloco de 4 x 4 x 4 cubinhos de 5 cm: metade de cima é Pelo (6), a de baixo é Pano (2)
+	var cubos := {}
+	for x in 4:
+		for y in 4:
+			for z in 4:
+				cubos[Vector3i(x, y, z)] = Modelo.valor(6 if y >= 2 else 2, 10)
+	var sem := CowMalhas.com_fios(CowMalhas.de_cubos(cubos, 0.05))
+	_ok(sem.get_surface_count() == 1, "sem fios ligados, a malha é só a superfície")
+	var v0 := CowMalhas.versao_fios()
+	Catalogo.do_projeto = {6: {"fios": 0.8, "fios_comprimento": 0.1, "fios_cair": 0.9}}
+	var v1 := CowMalhas.versao_fios()
+	_ok(v1 != v0 and CowMalhas.versao_fios() == v1, "ligar fios muda a versão (quem desenha refaz as peças) só uma vez")
+	var com := CowMalhas.com_fios(CowMalhas.de_cubos(cubos, 0.05))
+	_ok(com.get_surface_count() == 2, "com fios no Pelo, a malha ganha a parte dos fios")
+	var fa := com.surface_get_arrays(1)
+	var fv: PackedVector3Array = fa[Mesh.ARRAY_VERTEX]
+	var fuv: PackedVector2Array = fa[Mesh.ARRAY_TEX_UV]
+	var fuv2: PackedVector2Array = fa[Mesh.ARRAY_TEX_UV2]
+	var so_pelo := true
+	var pontas := 0
+	var baixo := 0.0
+	for i in fv.size():
+		if int(fuv[i].x + 0.5) != 6:
+			so_pelo = false
+		if fuv2[i].y > 1.99:
+			pontas += 1
+			baixo = minf(baixo, fv[i].y)
+	_ok(so_pelo and fv.size() > 100 and fv.size() % 6 == 0, "os fios saem só do Pelo (o Pano não ganha): %d pontos" % fv.size())
+	_ok(pontas > 0 and fuv2[0].y >= 1.0 and absf(fuv2[0].x) > 0.5, "cada fio tem o pé, a ponta e a largura em pixels")
+	_ok(baixo < 0.05, "com Cair, os fios do lado caem para baixo do começo do pelo (cabelo): %.2f" % baixo)
+	# muitos fios: fica mais ralo, sem passar do limite
+	var grande := {}
+	for x in 40:
+		for z in 40:
+			grande[Vector3i(x, 0, z)] = Modelo.valor(6, 10)
+	Catalogo.do_projeto = {6: {"fios": 1.0}}
+	CowMalhas.versao_fios()
+	var gm := CowMalhas.com_fios(CowMalhas.de_cubos(grande, 0.1))
+	var n_fios := (gm.surface_get_arrays(1)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 12
+	_ok(n_fios <= int(CowMalhas.MAX_FIOS * 1.1) and n_fios > CowMalhas.MAX_FIOS / 2, "peça grande: os fios ficam mais ralos, até o limite: %d" % n_fios)
+	# partes do esqueleto: cada parte tem os seus fios (andam com a parte)
+	var esq := CowEsqueleto.novo(cubos)
+	(esq["partes"] as Array).append({"nome": "cabeça", "pai": CowEsqueleto.RAIZ, "pivo": [2, 2, 2]})
+	var cab := []
+	for c: Vector3i in cubos:
+		if c.y >= 2:
+			cab.append_array([c.x, c.y, c.z])
+	esq["cubos"] = {"cabeça": cab}
+	var sep := CowMalhas.separar(cubos, 0.05, esq)
+	var com_fio := 0
+	for p: Dictionary in sep["partes"]:
+		if p["malha"] != null and (p["malha"] as ArrayMesh).get_surface_count() == 2:
+			com_fio += 1
+	_ok(com_fio == 1, "nas peças com esqueleto, só a parte de Pelo (a cabeça) leva fios, e eles vão com ela: %d" % com_fio)
+	Catalogo.do_projeto = antes
+	CowMalhas.versao_fios()
+
+
 func _teste_chuva_tracos() -> void:
 	var ef := CowEfeito.novo("ct", "Chuva em traços", "Chuva em traços")
 	_ok(CowEfeito.PRONTOS.has("Chuva em traços") and str(ef["camadas"][0].get("desenho", "")) == "traços", "o pronto Chuva em traços tem a camada de gotas em traços")
