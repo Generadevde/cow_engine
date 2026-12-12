@@ -4,6 +4,7 @@ extends Node3D
 ## quadradinhos virados para a câmera (shaders/particula.gdshader).
 
 const SHADER := preload("res://shaders/particula.gdshader")
+const SHADER_TRACO := preload("res://shaders/particula_traco.gdshader")
 const MAX_TOTAL := 2500  ## proteção: um efeito nunca passa disso, por mais que se peça
 
 var ef: Dictionary
@@ -16,6 +17,31 @@ var _rng := RandomNumberGenerator.new()
 ## usam. Vazio = sem chão (efeito dentro de uma tela).
 var chao: Callable
 static var _material: ShaderMaterial
+static var _material_traco: ShaderMaterial
+static var _malha_traco: ArrayMesh
+
+
+## Onde fica o risco de uma partícula: o eixo x vai de onde ela estava (rastro segundos atrás) até onde está.
+## Os outros eixos só servem para a conta não ficar achatada.
+static func transform_traco(p: Vector3, v: Vector3, rastro: float) -> Transform3D:
+	var tr := v * rastro
+	if tr.length() < 0.02:
+		tr = Vector3(0, -0.02, 0)
+	var lado := tr.cross(Vector3.FORWARD if absf(tr.normalized().z) < 0.9 else Vector3.RIGHT).normalized()
+	return Transform3D(Basis(tr, lado, tr.cross(lado).normalized()), p)
+
+
+## A fita de um traço: lado -1 e 1, do rabo (0) à ponta (1).
+static func _fita() -> ArrayMesh:
+	if _malha_traco == null:
+		var vs := PackedVector3Array([Vector3(-1, 0, 0), Vector3(1, 0, 0), Vector3(1, 1, 0), Vector3(-1, 0, 0), Vector3(1, 1, 0), Vector3(-1, 1, 0)])
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = vs
+		_malha_traco = ArrayMesh.new()
+		_malha_traco.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		_malha_traco.custom_aabb = AABB(Vector3(-2, -2, -2), Vector3(4, 4, 4))
+	return _malha_traco
 
 
 func montar(efeito: Dictionary, dur := 0.0) -> void:
@@ -25,6 +51,9 @@ func montar(efeito: Dictionary, dur := 0.0) -> void:
 	if _material == null:
 		_material = ShaderMaterial.new()
 		_material.shader = SHADER
+	if _material_traco == null:
+		_material_traco = ShaderMaterial.new()
+		_material_traco.shader = SHADER_TRACO
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
 	var total := 0
@@ -33,15 +62,16 @@ func montar(efeito: Dictionary, dur := 0.0) -> void:
 		if mx <= 0:
 			break
 		total += mx
+		var traco := str(c.get("desenho", "letras")) == "traços"
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
-		mm.mesh = quad
+		mm.mesh = _fita() if traco else quad
 		mm.instance_count = mx
 		mm.visible_instance_count = 0
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
-		mi.material_override = _material
+		mi.material_override = _material_traco if traco else _material
 		mi.extra_cull_margin = 50.0
 		add_child(mi)
 		_camadas.append({"c": c, "mm": mm, "max": mx, "p": PackedVector3Array(), "v": PackedVector3Array(), "idade": PackedFloat32Array(), "vida": PackedFloat32Array(),
@@ -175,6 +205,16 @@ func _camada(k: Dictionary, dt: float) -> void:
 	var b0 := float(c.get("brilho", 1.0))
 	var b1 := float(c.get("brilho_fim", b0))
 	mm.visible_instance_count = p.size()
+	if str(c.get("desenho", "letras")) == "traços":
+		# traço: do lugar de agora para trás, na direção em que anda ("rastro" segundos de caminho)
+		var rastro := float(c.get("rastro", 0.06))
+		var larg := float(c.get("grossura", 1.5)) / 16.0
+		for j in p.size():
+			var f2 := idade[j] / vida[j]
+			mm.set_instance_transform(j, transform_traco(p[j], v[j], rastro))
+			var cor2 := int(cores[mini(int(f2 * cores.size()), cores.size() - 1)])
+			mm.set_instance_custom_data(j, Color(larg, cor2 / 63.0, lerpf(b0, b1, f2), 1.0))
+		return
 	for j in p.size():
 		var f := idade[j] / vida[j]
 		var s := lerpf(t0, t1, f)

@@ -2,7 +2,7 @@
 > Fogo, fumaça, magia, chuva, explosão: camadas de letras que nascem, mudam e somem.
 @grupo Objetivos
 @ordem 14
-@palavras efeito, partícula, particula, fogo, fumaça, fumaca, magia, faísca, explosão, chuva, neve, cachoeira, névoa, vagalume, folhas, poeira, vento, cor da cena, aura, brilho, luz, respingo, quicar, bater no chão, distorção, distorcao, onda de choque, calor, portal, lente, tremor
+@palavras efeito, partícula, particula, fogo, fumaça, fumaca, magia, faísca, explosão, chuva, neve, cachoeira, névoa, vagalume, folhas, poeira, vento, cor da cena, aura, brilho, luz, respingo, quicar, bater no chão, traço, traços, riscos, chuva em traços, distorção, distorcao, onda de choque, calor, portal, lente, tremor
 
 ## Fazer um efeito
 1. {abrir:Efeitos} › **+ Efeito novo**. Comece do **Vazio** (uma camada simples, para fazer do zero) ou de um pronto (fogo, fumaça, faíscas, magia, chuva, explosão, cachoeira, neve, névoa rasteira, folhas ao vento, vagalumes, poeira) e mude.
@@ -14,6 +14,16 @@
   - **Quando**: começa, para, cresce (linha do tempo);
   - **No chão**: passa direto, para (fica no chão), quica (com **Quique**) ou some. **Ao bater, solta** outra camada do mesmo efeito, **Quantas** por letra: o respingo da chuva, a faísca da bala, o sangue que espirra.
 3. A prévia mostra na hora; **↻ De novo** recomeça.
+
+## Traços em vez de letras
+Em **Aparência ao longo da vida**, **Desenho: traços (riscos)** troca as letras da camada por riscos finos que seguem o caminho de cada partícula: chuva de verdade, faísca riscando, estrela cadente.
+- **Comprimento**: quantos segundos do caminho o risco mostra (quem anda mais rápido fica com risco mais comprido).
+- **Grossura**: em pixels da tela, igual de perto e de longe.
+- As **cores** continuam as da camada; o **brilho** deixa o risco mais forte ou mais apagado. O rabo do risco é mais fino e mais apagado que a ponta.
+- O pronto **Chuva em traços** já vem assim (com respingo de letras no chão). Para o clima chover com ele: Mundo › Céu e clima › **Chuva** › **Efeito**.
+- Funciona em letras e em formas (o risco não ganha sombra nem luz das lâmpadas: tem a cor que você deu).
+
+![Chuva em traços](img/chuva_tracos.png)
 
 O chão de quem bate é o terreno ou o alto de uma peça com forma sólida (piso, ponte, telhado de cubinhos): a chuva para no telhado e não entra na casa.
 

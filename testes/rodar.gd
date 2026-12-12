@@ -71,6 +71,7 @@ func _init() -> void:
 	_teste_mundo_com_fim()
 	_teste_instrumentos()
 	_teste_capim_vivo()
+	_teste_chuva_tracos()
 	_teste_sons_gravados()
 	_teste_poderes()
 	_teste_anim_procedural()
@@ -4691,6 +4692,33 @@ func _teste_componentes() -> void:
 ## regras nem vão para o disco; ninguém passa da beira; no editor, o que ficou fora volta guardado.
 ## O capim vivo: a altura em cada casa (crescer, encurtar, cortar, altura, queimar, normal), no json, nos
 ## pedaços do mundo aberto, na janela que anda, e pelas caixinhas no jogo.
+func _teste_chuva_tracos() -> void:
+	var ef := CowEfeito.novo("ct", "Chuva em traços", "Chuva em traços")
+	_ok(CowEfeito.PRONTOS.has("Chuva em traços") and str(ef["camadas"][0].get("desenho", "")) == "traços", "o pronto Chuva em traços tem a camada de gotas em traços")
+	var fx := CowParticulas.new()
+	fx.montar(ef, 10.0)
+	for i in 30:
+		fx.passo(1.0 / 30.0)
+	var mis: Array = fx.get_children().filter(func(n: Node) -> bool: return n is MultiMeshInstance3D)
+	var gotas: MultiMeshInstance3D = mis[0]
+	var resp: MultiMeshInstance3D = mis[1]
+	_ok((gotas.material_override as ShaderMaterial).shader == CowParticulas.SHADER_TRACO and (resp.material_override as ShaderMaterial).shader == CowParticulas.SHADER,
+		"a camada de traços usa o desenho de risco; o respingo continua de letras")
+	var mm := gotas.multimesh
+	_ok(mm.visible_instance_count > 50, "a chuva solta gotas: %d" % mm.visible_instance_count)
+	var tr := CowParticulas.transform_traco(Vector3(1, 5, 2), Vector3(1.0, -10.0, 0.0), 0.05)
+	_ok(tr.basis.x.is_equal_approx(Vector3(0.05, -0.5, 0.0)) and tr.origin == Vector3(1, 5, 2) and absf(tr.basis.determinant()) > 0.0001,
+		"o risco vai de onde a gota estava até onde está, sem ficar achatado: %s" % str(tr.basis.x))
+	var parada := CowParticulas.transform_traco(Vector3.ZERO, Vector3.ZERO, 0.05)
+	_ok(parada.basis.x.length() > 0.01 and absf(parada.basis.determinant()) > 0.000001, "partícula parada ainda tem um risquinho")
+	ef["camadas"][0]["desenho"] = "letras"
+	var fx2 := CowParticulas.new()
+	fx2.montar(ef, 10.0)
+	_ok(((fx2.get_child(0) as MultiMeshInstance3D).material_override as ShaderMaterial).shader == CowParticulas.SHADER, "voltando para letras, desenha letras")
+	fx.free()
+	fx2.free()
+
+
 func _teste_capim_vivo() -> void:
 	var t := CowTerreno.novo(16, 1.0)
 	_ok(_perto(t.capim_em(0.5, 0.5), 1.0) and t.capim.is_empty(), "capim: sem mexer, a altura é a normal e não ocupa memória")

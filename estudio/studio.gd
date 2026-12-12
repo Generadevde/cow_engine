@@ -1668,6 +1668,9 @@ func _rodar_teste() -> void:
 		"capim_vivo":
 			if _quadro == 10:
 				_teste_capim_vivo()
+		"chuva_tracos":
+			if _quadro == 10:
+				_teste_chuva_tracos()
 		"demo_ia":
 			if _quadro == 10:
 				_teste_demo_ia()
@@ -4619,6 +4622,50 @@ func _teste_capim_vivo() -> void:
 	var moita := t.capim_em(c0.x + 2, c0.y - 4)
 	print("CHECAGEM capim_vivo: ligou = %s; caminho cortado = %.2f; moita = %.2f; no mundo salvo = %s" % [str(ligou), corte, moita, str(str((projeto.mundos[mundo.mundo_id]["terreno"] as Dictionary).get("capim", "")) != "")])
 	get_tree().quit()
+
+
+## Chuva em traços (COW_ESTUDIO_TESTE=chuva_tracos): o efeito pronto "Chuva em traços" em volta do herói,
+## com o capim de traços ligado, em letras e em formas.
+func _teste_chuva_tracos() -> void:
+	_projeto_temporario("cow_teste_chuva_tracos")
+	var mg: Dictionary = projeto.materiais.get(62, {})
+	for par: Array in Catalogo.JEITOS_PRONTOS:
+		if str(par[0]) == "Capim de traços":
+			for k: String in par[2]:
+				mg[k] = par[2][k]
+	projeto.materiais[62] = mg
+	projeto.aplicar_catalogo()
+	testar()
+	for i in 30:
+		await get_tree().process_frame
+	var s := jogar.sim
+	s.adiantar_relogio(fposmod(17.0 - s.hora_exata(), float(projeto.calendario["horas_por_dia"])))
+	s.camera["zoom"] = 13.0
+	var heroi: CowEntidade = s.camera.get("seguir")
+	var ef := CowEfeito.novo("chuva_t", "Chuva em traços", "Chuva em traços")
+	jogar.vista.soltar_efeito(ef, heroi.props["posicao"] + Vector3(0, ter_altura(s, heroi), 0), 60.0)
+	for i in 70:
+		await get_tree().process_frame
+	_foto("chuva_letras")
+	jogar.vista.letras = false
+	for i in 8:
+		await get_tree().process_frame
+	_foto("chuva_formas")
+	jogar.vista.letras = true
+	parar_jogo()
+	for i in 10:
+		await get_tree().process_frame
+	ir_para("Efeitos")
+	efeitos.novo_efeito("Chuva em traços")
+	for i in 40:
+		await get_tree().process_frame
+	_foto("chuva_editor")
+	get_tree().quit()
+
+
+func ter_altura(s: CowSim, e: CowEntidade) -> float:
+	var p: Vector3 = e.props["posicao"]
+	return s.terreno.altura_em(p.x, p.z) if s.terreno else 0.0
 
 
 ## Tutoriais (COW_ESTUDIO_TESTE=tutoriais): roda a conferência de cada passo de cada desafio uma vez

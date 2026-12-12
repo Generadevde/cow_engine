@@ -216,6 +216,12 @@ vec3 celula(vec2 pix, vec2 grade_base) {
 	if (mp == 0) {
 		return cor_ceu(uvp);
 	}
+	if (mp == 58) {
+		// partícula em traço (chuva, faísca): a cor da tinta, mais forte com o brilho
+		int tq; float lq; float fq;
+		ler(uvp, mp, tq, lq, fq);
+		return paleta[tq] * (0.35 + 1.1 * lq);
+	}
 	if (mp == 59) {
 		// capim de traços: a folha é o próprio traço (a cor, sem letra), por cima das letras do chão
 		int tf; float lf; float ff;
@@ -637,7 +643,7 @@ void fragment() {
 		int m; int t; float luz; float fogo;
 		vec2 uvd = n_dist > 0 ? distorcer(UV) : UV;
 		ler(uvd, m, t, luz, fogo);
-		COLOR = vec4(graduar(com_ar(m == 0 ? cor_ceu(uvd) : (com_luz ? texture(cor_luz, uvd).rgb : pintar(t, luz, fogo) * 1.3), uvd), uvd), 1.0);
+		COLOR = vec4(graduar(com_ar(m == 0 ? cor_ceu(uvd) : (m == 58 ? paleta[t] * (0.35 + 1.1 * luz) : (com_luz ? texture(cor_luz, uvd).rgb : pintar(t, luz, fogo) * 1.3)), uvd), uvd), 1.0);
 	} else {
 		vec3 c = celula(pix, cel_a);
 		if (mistura > 0.002) {

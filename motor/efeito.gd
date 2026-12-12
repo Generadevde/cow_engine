@@ -21,7 +21,7 @@ const FORMAS := ["ponto", "disco", "anel", "esfera", "quadrado", "casca", "camin
 const NOMES_FORMAS := {"ponto": "Um ponto", "disco": "Um disco no chão", "anel": "Um anel", "esfera": "Uma bola", "quadrado": "Uma área quadrada (chuva, neve)", "casca": "A casca de uma bola (bolha, campo de força)", "caminho": "Ao longo de um caminho (desenhado no Mundo)"}
 
 const PRONTOS := ["Vazio", "Fogo", "Fogo pegando", "Fumaça", "Faíscas", "Magia", "Chuva", "Explosão", "Cachoeira", "Neve", "Névoa rasteira",
-	"Folhas ao vento", "Vagalumes", "Poeira", "Raio", "Portal", "Campo de força", "Sangue", "Areia soprada", "Tornado"]
+	"Folhas ao vento", "Vagalumes", "Poeira", "Raio", "Portal", "Campo de força", "Sangue", "Areia soprada", "Tornado", "Chuva em traços"]
 
 
 static func camada(d := {}) -> Dictionary:
@@ -75,6 +75,13 @@ static func novo(id: String, nome: String, pronto := "Vazio") -> Dictionary:
 			e["camadas"] = [camada({"nome": "Gotas", "forma": "quadrado", "raio": 8.0, "origem": [0.0, 7.0, 0.0], "quantidade": 160.0, "max": 400.0, "vida": 1.6, "vida_var": 0.1,
 				"letras": "|", "cores": [24, 25], "brilho": 0.7, "brilho_fim": 0.5, "velocidade": [0.6, -7.0, 0.0], "espalhar": 0.1, "tamanho": 0.25, "tamanho_fim": 0.25,
 				"bate": "some", "respingo": "Respingo", "respingo_n": 2.0}),
+				camada({"nome": "Respingo", "quantidade": 0.0, "max": 300.0, "vida": 0.25, "vida_var": 0.3, "letras": "'.", "cores": [24],
+				"brilho": 0.6, "brilho_fim": 0.3, "velocidade": [0.0, 1.2, 0.0], "espalhar": 1.0, "gravidade": 8.0, "tamanho": 0.16, "tamanho_fim": 0.1})]
+		"Chuva em traços":
+			e["descricao"] = "Chuva de riscos finos (não letras), numa área de 16 por 16 metros; respinga no chão."
+			e["camadas"] = [camada({"nome": "Gotas", "forma": "quadrado", "raio": 8.0, "origem": [0.0, 7.0, 0.0], "quantidade": 420.0, "max": 900.0, "vida": 1.1, "vida_var": 0.1,
+				"desenho": "traços", "rastro": 0.05, "grossura": 1.3, "cores": [24, 1], "brilho": 0.75, "brilho_fim": 0.6, "velocidade": [1.0, -10.0, 0.0], "espalhar": 0.1,
+				"tamanho": 0.25, "tamanho_fim": 0.25, "bate": "some", "respingo": "Respingo", "respingo_n": 1.0}),
 				camada({"nome": "Respingo", "quantidade": 0.0, "max": 300.0, "vida": 0.25, "vida_var": 0.3, "letras": "'.", "cores": [24],
 				"brilho": 0.6, "brilho_fim": 0.3, "velocidade": [0.0, 1.2, 0.0], "espalhar": 1.0, "gravidade": 8.0, "tamanho": 0.16, "tamanho_fim": 0.1})]
 		"Explosão":

@@ -461,6 +461,33 @@ func _montar_desafios() -> void:
 				["Capim que cresce", "Lógica, regra do Mundo: \"A cada novo dia\" → \"Mudar o capim\" (Crescer, quanto 0,1, raio 999).", func() -> bool: return _fio_em_alguma("ev.novo_dia", "ter.mudar_capim", ">")],
 				["Veja", "Testar: o vento balança o capim; ande no meio dele.", func() -> bool: return _jogando() != null],
 			]},
+		{"nome": "Chuva de riscos", "conceitos": "partículas desenhadas como traços (riscos finos na direção em que andam) em vez de letras.",
+			"fim": "A chuva agora é de riscos. Qualquer camada de qualquer efeito pode ser traço: faísca riscando, estrela cadente, flecha de luz.",
+			"passos": [
+				["Um efeito de traços", "Efeitos › + Efeito novo, Começar de \"Chuva em traços\" (ou, numa camada sua, Desenho: traços).", func() -> bool:
+					for ef: Dictionary in logica.projeto.efeitos.values():
+						for c: Dictionary in ef.get("camadas", []):
+							if str(c.get("desenho", "")) == "traços":
+								return true
+					return false],
+				["Ajuste o risco", "Na camada de traços: Comprimento (quanto do caminho o risco mostra) e Grossura (em pixels).", func() -> bool:
+					for ef: Dictionary in logica.projeto.efeitos.values():
+						for c: Dictionary in ef.get("camadas", []):
+							if str(c.get("desenho", "")) == "traços" and (absf(float(c.get("rastro", 0.06)) - 0.06) > 0.001 and absf(float(c.get("rastro", 0.06)) - 0.05) > 0.001 or absf(float(c.get("grossura", 1.5)) - 1.5) > 0.01 and absf(float(c.get("grossura", 1.5)) - 1.3) > 0.01):
+								return true
+					return false],
+				["Chova com ele", "Mundo › Céu e clima › o clima Chuva › Efeito: escolha o seu efeito de traços.", func() -> bool:
+					var nomes: Array = []
+					for ef: Dictionary in logica.projeto.efeitos.values():
+						for c: Dictionary in ef.get("camadas", []):
+							if str(c.get("desenho", "")) == "traços":
+								nomes.append(str(ef.get("nome", "")))
+					for cl: Dictionary in logica.projeto.climas.values():
+						if nomes.has(str(cl.get("efeito_ar", ""))):
+							return true
+					return false],
+				["Veja", "Testar (no Ajustes do teste, ponha o clima Chuva, ou espere ele chegar).", func() -> bool: return _jogando() != null],
+			]},
 		{"nome": "Uma vila de carimbo", "conceitos": "carimbo ligado (o prefab de outros motores): as cópias acompanham o carimbo.",
 			"fim": "Você mudou uma casa e as outras mudaram juntas. Para uma ser diferente, \"Soltar a cópia toda\" (ou só uma coisa).",
 			"passos": [

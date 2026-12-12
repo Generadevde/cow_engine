@@ -322,6 +322,19 @@ func _camada(camadas: Array, i: int) -> void:
 	_num(v, c, "quantidade", "Por segundo", 0.0, 2000.0, 1.0, "Quantas letras nascem a cada segundo.")
 	_num(v, c, "vida", "Vivem (s)", 0.05, 10.0, 0.05, "Quanto tempo cada letra dura.")
 	v.add_child(CowTema.secao("Aparência ao longo da vida"))
+	var od2 := OptionButton.new()
+	od2.add_item("Desenho: letras")
+	od2.add_item("Desenho: traços (riscos)")
+	od2.tooltip_text = "Traços: cada partícula vira um risco fino na direção em que anda (chuva, faísca riscando, estrela cadente), em vez de letra"
+	od2.select(1 if str(c.get("desenho", "letras")) == "traços" else 0)
+	od2.item_selected.connect(func(k: int) -> void:
+		c["desenho"] = "traços" if k == 1 else "letras"
+		_mexeu()
+		_painel.call_deferred())
+	v.add_child(od2)
+	if str(c.get("desenho", "letras")) == "traços":
+		_num(v, c, "rastro", "Comprimento", 0.01, 0.3, 0.01, "O tamanho do risco: quantos segundos do caminho ele mostra (mais rápido = mais comprido).")
+		_num(v, c, "grossura", "Grossura", 0.75, 6.0, 0.25, "A grossura do risco, em pixels da tela.")
 	var hl := HBoxContainer.new()
 	v.add_child(hl)
 	var rl := CowTema.rotulo("Letras", 13)
