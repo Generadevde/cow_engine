@@ -174,8 +174,8 @@ func _ready() -> void:
 			b.pressed.connect(func() -> void: escolher_ferramenta(f))
 			ev.add_child(b)
 			_b_ferr[f] = b
+	# as opções da ferramenta e o "Ver" ficam no inspetor (à direita); aqui, as ferramentas e a lista
 	_esq_extra = VBoxContainer.new()
-	ev.add_child(_esq_extra)
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	ev.add_child(sp)
@@ -186,9 +186,9 @@ func _ready() -> void:
 	var dc := CowTema.dobravel("Camadas")
 	ev.add_child(dc[0])
 	_caixa_camadas = dc[1]
-	ev.add_child(CowTema.titulo("Ver"))
+	var vv := VBoxContainer.new()
 	var hl := HBoxContainer.new()
-	ev.add_child(hl)
+	vv.add_child(hl)
 	var bl := CowTema.botao("Letras", "Ver em letras, como no jogo")
 	bl.toggle_mode = true
 	bl.button_pressed = true
@@ -209,9 +209,9 @@ func _ready() -> void:
 	bz.pressed.connect(func() -> void:
 		painel_letras.visible = not painel_letras.visible
 		painel_letras.atualizar())
-	ev.add_child(bz)
+	vv.add_child(bz)
 	var hh := HBoxContainer.new()
-	ev.add_child(hh)
+	vv.add_child(hh)
 	hh.add_child(CowTema.rotulo("Hora", 13, CowTema.APAGADO))
 	var sh := HSlider.new()
 	sh.min_value = 0
@@ -223,7 +223,7 @@ func _ready() -> void:
 	sh.value_changed.connect(func(v: float) -> void: vista.hora = v)
 	hh.add_child(sh)
 	var hv := HBoxContainer.new()
-	ev.add_child(hv)
+	vv.add_child(hv)
 	hv.add_child(CowTema.rotulo("Vista", 13, CowTema.APAGADO))
 	var ov := OptionButton.new()
 	for par: Array in [["Isométrica", 35.264], ["De cima", 89.0], ["Mais de lado", 20.0], ["Perspectiva", 35.0]]:
@@ -235,7 +235,7 @@ func _ready() -> void:
 		vista.perspectiva = i == 3)
 	hv.add_child(ov)
 	var hc := HBoxContainer.new()
-	ev.add_child(hc)
+	vv.add_child(hc)
 	hc.add_child(CowTema.rotulo("Clima", 13, CowTema.APAGADO))
 	var oc := OptionButton.new()
 	oc.add_item("(limpo)")
@@ -259,7 +259,7 @@ func _ready() -> void:
 	cb.toggled.connect(func(on: bool) -> void:
 		ver_bloqueios = on
 		_sobre.queue_redraw())
-	ev.add_child(cb)
+	vv.add_child(cb)
 
 	var meio := VBoxContainer.new()
 	meio.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -295,9 +295,18 @@ func _ready() -> void:
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.add_child(pc)
+	# o inspetor: as opções da ferramenta, o "Ver" (dobrável) e o que está escolhido
+	var insp := VBoxContainer.new()
+	insp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.add_child(insp)
+	insp.add_child(_esq_extra)
+	var dv := CowTema.dobravel("Ver (letras ou formas, hora, vista, clima)")
+	(dv[0] as Control).tooltip_text = "Como a vista do editor mostra o mundo (não muda o jogo)"
+	insp.add_child(dv[0])
+	(dv[1] as VBoxContainer).add_child(vv)
 	_dir = VBoxContainer.new()
 	_dir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pc.add_child(_dir)
+	insp.add_child(_dir)
 	add_child(sc)
 	# a escolha do mundo fica no explorador (Mundos): aqui só as ferramentas, numa coluna ao lado da vista
 	ev.get_child(0).visible = false
@@ -464,6 +473,9 @@ func escolher_ferramenta(f: int) -> void:
 		_b_ferr[k].button_pressed = k == f
 	for c in _esq_extra.get_children():
 		c.queue_free()
+	var tf := CowTema.titulo(NOMES[f])
+	tf.add_theme_color_override("font_color", CowTema.TEXTO)
+	_esq_extra.add_child(tf)
 	match f:
 		F.ROCHA:
 			_painel_rocha_esq()

@@ -4422,6 +4422,10 @@ func _teste_borda_organica() -> void:
 		_foto("borda_" + str(fase[2]))
 	mundo.vista.bordas_organicas = true
 	mundo.vista.letras = true
+	mundo.escolher_ferramenta(mundo.F.PINTAR)
+	for i in 15:
+		await get_tree().process_frame
+	_foto("inspetor_mundo_pintar")
 	get_tree().quit()
 
 
